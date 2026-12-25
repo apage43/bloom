@@ -1,0 +1,167 @@
+namespace bloom
+
+// A pin is a cross-section, not a disc normal to the current. The ribbon
+// interpolates both banks linearly in world Z, even on the steep bends.
+fn between_banks(p: V3, a: HeadPin, b: HeadPin) -> bool {
+    let t = (p.z-a.z)/(b.z-a.z)
+    (p.x-mix(a.x,b.x,t)).abs() < mix(a.half,b.half,t)
+}
+fn boot_water(p: V3) -> f64 {
+    if p.y == HEAD_BED {
+        let a = head_pin(0)
+        if p.z > a.z { return 0.0 }
+        for j in 1..=12i64 {
+            let b = head_pin(j)
+            if p.z >= b.z { return if between_banks(p,a,b) { HEAD_BED+0.137 } else { 0.0 } }
+            a = b
+        }
+        return 0.0
+    }
+    if p.y == 8.21 {
+        let t = (p.z-head_pin(0).z-3.02)/3.48
+        if t >= 0.0 && t <= 1.0 && (p.x+23.56-0.11*t).abs() < mix(3.71,3.95,t) { return 8.347 }
+        return 0.0
+    }
+    // Only a sole on the bed displaces the river. A deck, a growing raft
+    // or a grating over the same strip has already raised the support plane.
+    if p.y != 0.0 || p.z < -832.5 || p.z > 28.5 { return 0.0 }
+    if head_pool_bank(p.x,p.z) < 0.0 { return 0.087 }
+    if p.z <= -420.61 && p.z >= -466.24 {
+        let a = race_start()
+        for j in 1..=13i64 {
+            let b = race_next(a,j)
+            if p.z >= b.z {
+                if between_banks(p,a,b) { return 0.124 }
+                break
+            }
+            a = b
+        }
+    }
+    // Includes the widening apron under the dam, but not the dry shoulders.
+    let z = (p.z/1.5).floor()*1.5
+    let t = (p.z-z)/1.5
+    let x = mix(channel_x(z),channel_x(z+1.5),t)
+    if (p.x-x).abs() < mix(bank_width(z),bank_width(z+1.5),t) { 0.036 } else { 0.0 }
+}
+
+// Four spokes bound one swept-back shoulder. Resolve its run just once,
+// against the same solids as the player, before any spray leaves the boot.
+@derive(Copy)
+struct BootFan {
+    root: V3 = V3 {}, rim: [V3;4] = [V3 {};4], born: f64 = -1.0,
+    load: f64 = 0.0, seed: u64 = 0
+}
+struct Wakes {
+    fans: [BootFan;8] = [BootFan {};8], next: u64 = 0, rng: u64 = 723757,
+    skid: f64 = 0.0
+}
+fn Game.wade(mut g: Game, before: Player, dt: f64) {
+    let p = g.player
+    if !p.grounded { return }
+    let landing = !before.grounded
+    let dash = p.dash > 0.0
+    let step = (p.step/3.14159265).floor()
+    if !landing && !dash && step == (before.step/3.14159265).floor() { return }
+    let delta = p.p.sub(before.p).flat()
+    let travel = delta.len()
+    if !landing && travel < 0.35*dt { return }
+    if dash && !landing && p.dash <= before.dash {
+        g.wakes.skid = decay(g.wakes.skid,travel)
+        if g.wakes.skid > 0.0 { return }
+    }
+    let surface = boot_water(p.p)
+    if surface == 0.0 { g.wakes.skid = 0.0; return }
+    // The race's first iron span lies flush with the salt before it rises.
+    for id in g.land.cells[area_slot(p.p)].ids {
+        let s = g.land.slabs[id]
+        if s.mat != 23 { continue }
+        let d = p.p.sub(s.p)
+        let along = d.dot(s.axis)
+        let side = d.dot(s.side)
+        if along.abs() <= s.run && side.abs() <= s.half && p.p.y == s.height(along,side) { return }
+    }
+    let root = xyz(p.p.x,surface,p.p.z)
+    let dir = if travel < 0.35*dt { facing(p.yaw) } else { delta.mul(1.0/travel) }
+    let pace = sat(travel/(9.35*dt))
+    let fall = if landing { sat(-before.vel.y/13.0) } else { 0.0 }
+    let drive = if dash { sat(travel/(26.0*dt)) } else { 0.0 }
+    let force = (0.32*pace).max(fall).max(drive)
+    if force < 0.03 { return }
+    g.wakes.skid = 2.73
+    // The first kick outruns the toe. A later kick has less of the dash
+    // left to carry it and falls back into the tracks instead.
+    let reach = 0.73+1.41*pace+2.25*force+18.4*p.dash*drive
+    let foot = if step.to_i64()%2 == 0 { 1.0 } else { -1.0 }
+    for sign in [-1.0f64,1.0] {
+        let weight = if !landing && !dash && sign != foot { 0.54 } else { 1.0 }
+        let power = force*weight
+        let ahead = dir.mul(reach*(0.92+0.15*rand01(mut g.wakes.rng))*weight)
+        let out = floor_at(-dir.z,dir.x).mul(sign*(0.29+1.91*power)*(0.88+0.23*rand01(mut g.wakes.rng)))
+        let rim = [ahead.mul(0.46).add(out),ahead.mul(0.81).add(out.mul(0.97)),
+            ahead.mul(0.98).add(out.mul(0.74)),ahead.add(out.mul(0.39))]
+        let run = 1.0
+        for ray in rim {
+            run = g.wall(root,ray,run)
+            if run < 0.11 { break }
+            let hops = (ray.len()*run/0.67).ceil().to_i64()
+            for k in 1..=hops {
+                let t = run*k.to_f64()/hops.to_f64()
+                if boot_water(p.p.add(ray.mul(t))) != surface {
+                    run = run*(k-1).to_f64()/hops.to_f64()
+                    break
+                }
+            }
+        }
+        if run < 0.11 { continue }
+        // Leave the outer foot of the curl inside the swept volume too.
+        for i in 0..rim.len() { rim[i] = rim[i].mul(0.96*run) }
+        let slot = g.wakes.next
+        g.wakes.fans[slot] = BootFan { root,rim,born:g.clock,load:power*run.sqrt(),seed:g.wakes.rng }
+        g.wakes.next = (slot+1)%g.wakes.fans.len()
+    }
+}
+
+fn draw_wakes(g: Game, time: f64) needs { Draw } {
+    for fan in g.wakes.fans {
+        let age = time-fan.born
+        if age <= 0.0 || age >= 0.39 { continue }
+        let u = sat(age/0.194)
+        let advance = u*(2.0-u)
+        let lift = fan.load*beat_in(age,0.0,0.053)*(1.0-beat_in(age,0.071,0.39))
+        if lift < 0.005 { continue }
+        let seed = fan.seed
+        let body: i64 = if g.stage == 6 && 1060.0*g.garden() > fan.root.distance(g.center)+19.0 { 35 } else { 8 }
+        let high = 0.34*lift
+        let a = fan.root.add(fan.rim[0].mul(advance)).up(-0.007)
+        let b = fan.root.add(fan.rim[1].mul(advance)).up(high*(0.47+0.46*rand01(mut seed)))
+        let c = fan.root.add(fan.rim[2].mul(advance)).up(high*(0.68+0.48*rand01(mut seed)))
+        let d = fan.root.add(fan.rim[3].mul(advance)).up(-0.009)
+        // The slow face is drawn out; the rolled edge drops almost straight
+        // back into the bed. Only the torn top carries entrained air.
+        for k in [0.79f64,1.036] {
+            let x = fan.root.add(fan.rim[1].mul(advance*k)).up(-0.012)
+            let y = fan.root.add(fan.rim[2].mul(advance*k)).up(-0.012)
+            web(a,b,a,x,high*0.13,0x8d0817,body)
+            web(b,c,x,y,high*0.24,0x990b18,body)
+            web(c,d,y,d,high*0.17,0x820713,body)
+        }
+        let bend = between(b,c,0.57).up(high*0.18)
+        sinew(b,bend,c,0.013*lift,0.027*lift,5,0x8d1723,35)
+        let count: i64 = if fan.load > 0.41 { 7 } else { 3 }
+        for j in 0..count {
+            let k = rand01(mut seed)
+            let weight = rand01(mut seed)
+            let drift = rand01(mut seed)
+            let f = (age-0.026*drift)/(0.155+0.13*weight)
+            if f <= 0.0 || f >= 1.0 { continue }
+            let arc = 4.0*f*(1.0-f)
+            let lane = if k < 0.72 { between(fan.rim[1],fan.rim[2],k/0.72) }
+                else { between(fan.rim[2],fan.rim[3],(k-0.72)/0.28) }
+            let at = fan.root.add(lane.mul(advance*(1.0-0.19*drift*f)))
+                .up(fan.load*arc*(0.35+0.52*k+0.19*weight))
+            let r = (0.012+0.025*weight)*lift*arc
+            Draw.shape(2,at.x,at.y,at.z,r,0.81*r,r*(1.39+1.67*weight),towards(lane),
+                0.74-1.36*f,0.0,if j%3 == 0 { 0xd57865 } else { 0x880717 },if j%3 == 0 { 35 } else { body })
+        }
+    }
+}

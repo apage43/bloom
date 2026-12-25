@@ -1,0 +1,236 @@
+namespace bloom
+
+// The brake takes a single shot through either end of the spindle. The
+// exposed run is faster. At salt level the nearer port is blind, but the
+// counterweight on the back of the drum has lost its inspection cover.
+fn brake_stop(i: i64, low: bool) -> V3 {
+    if low {
+        return match i {
+            0 => waypoint(20), 1 => floor_at(132.0,-501.0),
+            2 => floor_at(175.0,-566.0), 3 => floor_at(198.0,-568.0),
+            4 => floor_at(130.0,-564.0), _ => waypoint(22)
+        }
+    }
+    match i {
+        0 => waypoint(20), 1 => xyz(198.0,12.0,-453.0),
+        2 => xyz(198.0,12.0,-508.0), 3 => xyz(198.0,12.0,-542.0),
+        4 => floor_at(102.0,-542.0), _ => waypoint(22)
+    }
+}
+fn spindle(low: bool) -> V3 { if low { xyz(198.0,2.21,-558.1) } else { xyz(198.0,14.18,-549.3) } }
+fn gantry_stop(i: i64) -> V3 {
+    match i {
+        0 => waypoint(52), 1 => xyz(105.0,16.0,-613.0),
+        2 => xyz(105.0,16.0,-569.0), 3 => xyz(162.0,16.0,-569.0),
+        4 => xyz(213.0,16.0,-569.0), 5 => xyz(213.0,16.0,-656.0),
+        _ => waypoint(53)
+    }
+}
+fn Land.outworks(mut land: Land) {
+    land.overfall()
+    for k in 1..4i64 {
+        let a = brake_stop(k,false)
+        let b = brake_stop(k+1,false)
+        land.deck(a,b,7.76,63)
+        if k != 2 { land.landing(a,7.57,63) }
+    }
+    land.physical(198.0,28.5,-553.7,7.96,29.0,8.04)
+    for side in [-1.0f64,1.0] {
+        land.wall(198.0+side*7.3,14.8,-553.7,2.72,15.2,5.63)
+        land.cover(192.0,12.0,-453.0+side*6.5,2.51,2.21,2.28)
+        land.wall(163.0+side*8.75,5.12,-531.0+side*3.2,3.68,5.21,4.8)
+        land.cover(198.0+side*5.73,12.0,-503.0,2.85,1.92,4.86)
+    }
+    land.cover(148.0,0.0,-510.0,4.15,2.86,3.63)
+    land.cover(174.0,0.0,-553.5,3.8,2.31,5.86)
+    land.cover(196.2,12.0,-488.0,3.5,1.48,2.38)
+    land.cover(202.6,12.0,-526.0,4.12,2.1,4.4)
+    land.cover(190.0,0.0,-579.0,3.72,2.27,4.08)
+    // Cross the exposed outer arm twice: along the rim, then back inside the crane.
+    for i in 0..6i64 {
+        let a = gantry_stop(i)
+        let b = gantry_stop(i+1)
+        land.deck(a,b,if i < 2 { 7.6 } else { 9.19 },64)
+        if i != 1 { land.landing(a,8.92,64) }
+    }
+    land.landing(waypoint(53),8.0,64)
+    land.door(8,138.0,16.0,-569.0,0.84,18.38)
+    land.cover(99.74,16.0,-622.0,3.35,2.69,5.7)
+    land.cover(109.5,16.0,-596.0,4.58,1.72,4.37)
+    land.cover(122.4,16.0,-575.0,3.56,2.33,4.56)
+    land.cover(150.0,16.0,-562.9,2.4,2.41,4.17)
+    land.cover(214.3,16.0,-612.0,5.35,3.54,6.12)
+    land.cover(207.2,16.0,-628.0,4.77,1.49,4.72)
+    land.cover(218.5,16.0,-643.0,5.26,2.63,4.18)
+}
+fn brake_housing() needs { Draw } {
+    Draw.push(198.0,0.0,-553.7,0.0,0.0,0.0,1.0)
+    let start = xyz(0.0,-1.3,0.0)
+    stem(start,xyz(0.0,31.0,0.0),4.21,3.67,0x573a2a,1)
+    stem(start,xyz(0.0,5.8,0.0),4.08,4.32,0x363236,1)
+    for k in 0..11 {
+        let y = k.to_f64()*2.81
+        let a = 4.43-y*0.016
+        Draw.rod(0.0,y,0.0,0.0,y+0.27,0.0,a,a,0x7e4a26,2)
+        for j in 0..13 {
+            let angle = j.to_f64()*0.48332
+            let x = sin(angle)*a
+            let z = cos(angle)*a
+            Draw.rod(x,y, z,x,y+0.38,z,0.095,0.081,0x3e3935,1)
+        }
+    }
+    for sign in [-1.0f64,1.0] {
+        let x = sign*7.33
+        let tip = xyz(x,27.2,0.0)
+        stem(tip,tip.up(-15.6),0.73,1.36,0x38312d,1)
+        block(x,15.79,0.0,3.42,1.64,8.21,0x38271e,1)
+        for i in 0..6 {
+            let y = 17.0+i.to_f64()*1.69
+            ashBeam(x,y,x*0.515,y-2.34,0.0,0.32,1.12,0x724431,1)
+            for z in [-1.0f64,1.0] { block(x,y,z,2.21,0.29,0.73,0x8d5b34,2) }
+        }
+        let h = if sign > 0.0 { 14.18 } else { 2.21 }
+        ashRing(0.0,h,sign*4.38,1.82,0.3,0.51,33,0x684527,2)
+        ashRing(0.0,h,sign*4.19,1.54,0.66,0.29,28,0x29201e,1)
+        // Split nozzles: the new water keeps using the same catchpipe.
+        for j in 0..4 {
+            let y = 29.0-j.to_f64()*1.97
+            let z = -0.23*j.to_f64()
+            Draw.sweep(x*0.38,y,z,x*3.5,y+4.12,z+2.7,x*4.32,-0.61,z+0.4,1.11,1.33,18,0x532f22,1)
+        }
+    }
+    Draw.rod(0.0,29.6,0.0,0.0,32.1,0.0,5.13,5.13,0x2b2727,1)
+    Draw.rod(0.0,32.1,0.0,0.0,35.2,0.0,5.11,2.03,0x6d4634,1)
+    Draw.rod(0.0,35.1,0.0,0.0,39.51,0.0,1.96,1.92,0x302b29,1)
+    for t in [36.4f64,37.36,38.32] { Draw.rod(0.0,t,0.0,0.0,t+0.15,0.0,2.13,2.13,0xfc6721,5) }
+    Draw.pop()
+}
+fn carriage_run() needs { Draw } {
+    // A light travelling crane frames the last fight looking back at the rim.
+    // Its jaws are offset, so a low wave is visible through the centre.
+    for i in [0i64,2i64,3i64,4i64,5i64] { shore_trestle(gantry_stop(i),8.95,false) }
+    for side in [-1.0f64,1.0] {
+        let x = 213.0+side*9.21
+        Draw.rod(x,24.32,-648.5,x,24.32,-571.2,0.46,0.45,0x2c2827,1)
+        for j in 0..8 {
+            let z = -578.1-9.11*j.to_f64()
+            let yaw = if side < 0.0 { 1.0 } else { -1.0 }
+            block(x,20.0,z,0.47,8.76,0.86,0x6a4934,1)
+            block(x,24.0,z,1.26,0.72,1.77,0x8c5733,2)
+            let y = 19.0+0.51*sin(z)
+            Draw.rod(x,23.1,z,x+yaw*4.15,27.1,z,0.22,0.23,0x623f2c,1)
+            Draw.rod(x+yaw*4.15,27.1,z,213.0,27.1,z,0.28,0.28,0x593e32,1)
+            if j%2 == 0 { block(x+0.27*yaw,y,z,0.21,1.32,0.19,0xffac49,5) }
+        }
+        let z = -608.2
+        block(x,25.4,z,1.73,1.84,7.79,0x3c3631,1)
+        Draw.rod(x,27.67,z,213.0,27.67,z,0.62,0.61,0x5a4033,1)
+        let q = xyz(213.0+side*3.85,26.72,z)
+        stem(q,q.up(-4.61),0.081,0.082,0x905938,1)
+        stem(q.up(-4.5),q.up(-5.68),0.38,0.24,0x4c3327,2)
+    }
+}
+fn Game.bypass_goal(g: Game) -> V3 {
+    if g.next == 17 && g.under && g.circuit == 2 && g.player.p.x > -181.0 && g.player.p.z > -387.0 {
+        return floor_at(-186.0,-366.0)
+    }
+    if g.next == 21 { return brake_stop(g.circuit,g.under) }
+    if g.next == 53 || g.next == 52 { return gantry_stop(g.circuit) }
+    let p = wheel_stop(g.circuit)
+    if g.under { p.flat() } else { p }
+}
+fn beside_headrace(p: V3) -> bool {
+    // The eastern brake leaves the wheel nearly parallel to the low
+    // flume. The cleft turns southwest; the salt track does not.
+    p.z < -349.0 && p.z > -540.0 && p.x > -59.0 && (p.x < -19.0 ||
+        (p.x < 23.0 && p.z < -426.0-0.54*(p.x+19.0)) || (p.x < 61.0 && p.z < -478.0))
+}
+fn Game.pass_brake(mut g: Game) {
+    let p = g.player.p
+    if beside_headrace(p) {
+        g.circuit = 0
+        g.under = p.y < 8.0
+        if button(g.opened,16) {
+            g.marker = headrace_goal(p).up(1.2)
+            g.hint = 1
+        } else {
+            g.marker = headrace_contact(g.under)
+            g.locked = true
+            g.shards = 1
+            g.hint = 14
+        }
+        return
+    }
+    if p.x >= -19.0 && p.x < 55.0 && p.z >= -432.0 && !button(g.opened,16) {
+        g.arrive(19)
+        return
+    }
+    if g.circuit <= 1 && on_outfall(p) {
+        g.marker = spill_exit().up(1.1)
+        g.hint = 39
+        return
+    }
+    if g.circuit == 0 {
+        g.marker = brake_stop(1,false).up(1.5)
+        g.hint = 13
+        if p.z < -465.0 { g.under = true; g.circuit = 1 }
+        else if p.x > 132.5 { g.circuit = 1 }
+        else if button(g.opened,16) { g.advance(); return }
+        else { return }
+    }
+    if p.y < 1.1 && p.z < -472.0 && g.circuit < 4 { g.under = true }
+    if p.y > 8.6 { g.under = false }
+    let goal = brake_stop(g.circuit,g.under)
+    let dist = goal.distance(p)
+    let opened = button(g.opened,16)
+    if opened && p.y < 2.0 && p.x < 112.0 && p.z < -516.0 {
+        g.circuit = 0
+        g.under = false
+        g.advance()
+        return
+    }
+    g.marker = goal.up(1.31)
+    g.hint = if opened { 1 } else { 13 }
+    if g.circuit == 3 && !opened {
+        g.lock_marker(4)
+    }
+    let win = opened && g.circuit < 4 && (g.under || (p.z < -537.8 && p.y > 9.0))
+    if win || (dist < (if g.under { 9.1 } else { 5.16 }) && (opened || g.circuit < 3)) {
+        if g.circuit == 4 { g.circuit = 0; g.under = false; g.advance() }
+        else { g.circuit = if win { 4 } else { g.circuit+1 } }
+    }
+}
+fn under_guyline(p: V3) -> bool {
+    p.z < -636.7 && p.z > -677.8 && p.x > 96.2 && p.x < 174.0 && p.y > 8.0
+}
+fn Game.outer_arm(mut g: Game) {
+    let p = g.player.p
+    let closed = !button(g.opened,256)
+    if intake_envelope(p) { g.in_comb(); return }
+    if under_guyline(p) {
+        g.circuit = 0
+        if !closed && p.x > 169.5 { g.arrive(54); return }
+        g.marker = if closed { guyline_pin() } else { guyline_goal(p,true).up(1.22) }
+        g.locked = closed
+        g.shards = if closed { 1 } else { 0 }
+        g.hint = if closed { 18 } else { 1 }
+        return
+    }
+    if g.circuit == 0 {
+        if !closed && p.z < -633.0 && p.x > 141.0 {
+            g.arrive(54)
+            return
+        }
+        g.circuit = if p.z < -620.0 { 1 } else if p.z < -575.0 { 2 } else { 3 }
+    }
+    let goal = gantry_stop(g.circuit)
+    let d = goal.distance(p)
+    let lock = closed && g.circuit == 3
+    g.hint = 15
+    g.marker = goal.up(1.14)
+    if lock { g.lock_marker(8) }
+    if d < 6.24 && !lock && (p.y-goal.y).abs() < 4.5 {
+        if g.circuit == 6 { g.circuit = 0; g.advance() }
+        else { g.circuit = g.circuit+1 }
+    }
+}

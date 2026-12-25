@@ -1,0 +1,367 @@
+namespace bloom
+
+test "court pier stops pellets and petals settle on the raised court" {
+    let g = new_game()
+    g.player.p = xyz(7.0,48.0,10.0)
+    g.summon(0,xyz(7.0,48.0,0.0),0.0)
+    let aim = g.enemies[0].chest().sub(g.player.eye())
+    g.player.pitch = aim.y.atan2(aim.flat().len())
+    g.shoot()
+    assert g.enemies[0].hp == g.enemies[0].max_hp && g.fx.flying.len() > 0
+    g.player.p = xyz(7.0,48.0,4.2)
+    let close = g.enemies[0].chest().sub(g.player.eye())
+    g.player.pitch = close.y.atan2(close.flat().len())
+    g.shoot()
+    assert g.enemies[0].hp > 0 && g.enemies[0].hp < g.enemies[0].max_hp
+    g.think(0.06)
+    assert g.enemies[0].growth > 0.08
+    let blood = false
+    for f in g.fx.flying { if f.kind == 0 { blood = true } }
+    assert blood
+    // A wound sheds almost nothing. The garden belongs to the kill.
+    for i in 0..650 { g.fx.tick(0.01,g.land) }
+    assert g.fx.flying.is_empty() && g.fx.petals < 15
+    g.enemies[0].hp = 1
+    g.shoot()
+    assert g.enemies[0].hp == 0 && g.player.felled == 1.0
+    for i in 0..650 { g.fx.tick(0.01,g.land) }
+    assert g.fx.flying.is_empty() && g.fx.petals >= 15
+    let petals = g.fx.petals
+    g.fx.tick(30.0,g.land)
+    assert g.fx.petals == petals && !g.fx.ground.is_empty()
+}
+
+test "a dash cannot bypass a closed gate and the third jump costs altitude" {
+    let g = new_game()
+    g.player.p = xyz(0.0,48.0,-8.0)
+    g.walk(Input { bits:128 },0.01)
+    for i in 0..24 { g.walk(Input { bits:2 },0.01) }
+    assert g.player.p.z >= -9.61
+    g.walk(Input { bits:64 },0.01)
+    g.walk(Input { bits:64 },0.01)
+    let v = g.player.vel.y
+    g.walk(Input { bits:64 },0.01)
+    assert g.player.jumps == 0 && g.player.vel.y < v
+    g.relieve(1,0)
+    for i in 0..147 { g.progress(0.01); g.walk(Input { bits:2 },0.01) }
+    assert g.player.p.z < -14.0 && g.player.jumps == 2
+}
+
+test "a gallery underneath a second floor is not the upper floor" {
+    let g = new_game()
+    let point = xyz(-257.0,4.0,-762.0)
+    assert (floor_level(g.land,point)-4.0).abs() < 0.03
+    assert (floor_level(g.land,point.up(24.0))-28.0).abs() < 0.03
+    let up = xyz(0.0,1.0,0.0)
+    let d = g.wall(point.up(1.7),up,40.0)
+    assert d > 21.0 && d < 23.0
+    let ramp = waypoint(3).add(waypoint(4)).mul(0.5)
+    ramp.y = deck_height(g.land,ramp)
+    let h = g.wall(ramp.up(3.0),up.mul(-1.0),10.0)
+    assert (h-3.0).abs() < 0.05
+}
+
+test "a shot lowers the gallery bridge; the seal and deck both roll back on retry" {
+    let g = new_game()
+    g.next = 28
+    g.stage = 3
+    g.opened = 62
+    g.store()
+    g.next = 31
+    g.player.p = xyz(-200.0,4.0,-762.0)
+    let gap = xyz(-215.0,4.0,-762.0)
+    assert floor_level(g.land,gap) == 0.0
+    let aim = valve_point(6,0).sub(g.player.eye())
+    g.player.yaw = towards(aim)
+    g.player.pitch = aim.y.atan2(aim.flat().len())
+    g.shoot()
+    assert g.seal > 0.0 && floor_level(g.land,gap) == 0.0
+    for i in 0..180 { g.progress(0.01) }
+    assert (floor_level(g.land,gap)-4.0).abs() < 0.04
+    let down = xyz(0.0,-1.0,0.0)
+    assert (g.wall(gap.up(1.83),down,8.0)-1.83).abs() < 0.03
+    g.retry()
+    assert g.seal == 0.0 && floor_level(g.land,gap) == 0.0
+    assert !button(g.opened,64) && g.next == 28
+}
+
+test "both broken spans catch a short jump; the wrong storey cannot advance a gallery" {
+    let g = new_game()
+    let span = xyz(-268.0,22.0,-280.0)
+    let rib = xyz(93.0,49.0,-733.0)
+    assert (floor_level(g.land,span)-15.8).abs() < 0.04
+    assert (floor_level(g.land,rib)-45.4).abs() < 0.04
+    g.stage = 1
+    g.opened = 6
+    g.next = 12
+    g.player.p = span
+    for i in 0..105 { g.tick(Input {},0.01) }
+    assert g.lower && g.chute == 1 && g.player.health == 100
+    g.next = 36
+    g.chute = 0
+    g.player.p = waypoint(36).flat().up(4.0)
+    assert !g.at_bend(waypoint(36),6.0)
+    g.player.p = waypoint(36).add(floor_at(1.5,-13.6))
+    assert g.at_bend(waypoint(36),6.0)
+}
+
+test "the raised power landings are solid to both a dash and low gunfire" {
+    let g = new_game()
+    for kind in [1i64,2i64] {
+        let axis = floor_at(if kind == 1 { -1.0 } else { 1.0 },0.0)
+        let p = shrine(kind).flat().sub(axis.mul(7.0))
+        p.y = floor_level(g.land,p.up(3.8))
+        let target = g.slide(p,p.add(axis.mul(2.0)),0.39)
+        assert target.distance(shrine(kind)) > 5.35
+        let hit = g.wall(p.up(1.2),axis,9.0)
+        assert hit > 1.8 && hit < 2.1
+    }
+}
+
+test "both casts and an actual short shot are required in either order" {
+    for lead in [1i64,2i64] {
+        let g = new_game()
+        g.stage = 5
+        g.zone = 5
+        g.opened = 510|DRAINED
+        g.player.p = waypoint(55)
+        g.progress(0.01)
+        let boss = g.enemies[0]
+        let heart = g.center.up(3.1)
+        g.wound(0,9000,boss.chest(),false,0)
+        assert g.boss_hp == 3000 && g.braces == 0
+        for kind in [2i64,1i64] {
+            g.player.p = shrine(kind)
+            g.powers(0)
+            assert !button(g.owned,kind)
+            let brace = brace_organ(kind)
+            g.wound(0,1100,brace,true,kind)
+            g.powers(0)
+        }
+        assert g.owned == 3 && g.cast == 0 && g.boss_hp == 1000
+        g.powers(lead*1048576)
+        g.powers(512)
+        g.powers(512)
+        g.wound(0,9000,heart,true,3)
+        assert g.boss_hp == 1000 && g.cast == lead
+        g.spell_time = 0.0
+        g.powers(512)
+        g.spell_time = 0.0
+        g.player.p = waypoint(55)
+        g.wound(0,9000,heart,true,3)
+        assert g.stage == 5 && g.boss_hp == 1000
+        g.player.p = xyz(180.0,0.0,-788.0)
+        g.player.pitch = 0.18
+        g.shoot()
+        assert g.boss_hp < 1000
+        g.wound(0,9000,heart,true,3)
+        assert g.stage == 6 && g.boss_hp == 0 && g.bolts.is_empty()
+        for i in 0..1410+(100.0*FAILING).to_i64() { g.tick(Input {},0.01) }
+        assert g.garden() == 1.0 && g.player.health == 100 && g.fx.petals > 1000
+    }
+}
+
+test "shots go through empty anatomy, exposed organs are critical" {
+    let g = new_game()
+    for kind in 0..=2i64 {
+        g.enemies.clear()
+        g.summon(kind,xyz(0.0,48.0,-0.5),0.0)
+        let e = g.enemies[0]
+        let eye = g.player.eye()
+        let heart = trace(g,eye,e.organ().sub(eye).unit())
+        assert heart.index == 0 && heart.critical
+        let gap = trace(g,eye,e.p.up(0.11).sub(eye).unit())
+        assert gap.index == g.enemies.len()
+    }
+}
+
+test "shoulder announces a line and will not turn through a sidestep" {
+    for dodge in [false,true] {
+        let g = new_game()
+        g.summon(0,xyz(0.0,48.0,3.52),0.0)
+        g.enemies[0].timer = 0.0
+        g.think(0.01)
+        assert g.enemies[0].wind > 0.0 && g.sounds[0].id == FX_RUSH
+        for i in 0..121 {
+            if dodge && i < 47 { g.walk(Input { bits:16 },0.01) }
+            g.clock = g.clock+0.01
+            g.think(0.01)
+        }
+        assert g.enemies[0].action == 1
+        if dodge { assert g.player.health == 100 }
+        else { assert g.player.health < 100 }
+    }
+}
+
+test "vault the low blast or interrupt the bellows before it exhales" {
+    for action in 0..3i64 {
+        let g = new_game()
+        g.summon(1,xyz(0.0,48.0,-1.0),0.0)
+        g.enemies[0].timer = 0.0
+        for i in 0..166 {
+            if action == 1 && i == 112 { g.walk(Input { bits:64 },0.01) }
+            else { g.walk(Input {},0.01) }
+            if action == 2 && i == 60 { g.wound(0,19,g.enemies[0].organ(),true,0) }
+            g.think(0.01)
+            g.fly(0.01)
+        }
+        if action == 0 { assert g.player.health < 100 }
+        else { assert g.player.health == 100 }
+        if action == 2 { assert g.enemies[0].action == 0 && g.bolts.is_empty() }
+    }
+}
+
+test "from either bank the opened flower burns overhead, never under the player or the centre shot" {
+    let g = new_game()
+    for kind in 1..=2i64 {
+        g.spell_origin = shrine(kind).up(1.65)
+        for i in 0..=235 {
+            g.spell_time = 2.35-i.to_f64()*0.01
+            let p = g.sun_head()
+            assert p.y > 2.0 && p.y < 23.0 && p.distance(g.center) < 14.6
+            if g.spell_time < 1.66 { assert p.y > 17.0 }
+        }
+    }
+}
+
+test "interrupting a load fires the old block until it actually seats" {
+    for lead in [0.32f64,0.73,0.88,1.13] {
+        let g = new_game()
+        g.player.ammo = 2
+        g.trigger(256,0.01)
+        for t in 0..(lead*100.0).round().to_i64() { g.trigger(0,0.01) }
+        g.trigger(32,0.01)
+        assert g.player.ammo == (if lead < 0.84 { 1 } else { 7 })
+        assert g.player.kick > 0.0 && g.player.reload == 0.0
+        for t in 0..42 { g.trigger(0,0.01) }
+        assert g.player.ammo == (if lead < 0.84 { 1 } else { 7 })
+    }
+}
+test "a dry gun seats the new block before firing and a buffered tap is consumed once" {
+    let g = new_game()
+    g.player.ammo = 0
+    for i in 0..79 { g.trigger(32,0.01) }
+    assert g.player.ammo == 0 && g.player.kick == 0.0
+    for i in 0..12 { g.trigger(32,0.01) }
+    assert g.player.ammo == 7 && g.player.kick > 0.0
+    for i in 0..15 { g.trigger(0,0.01) }
+    g.trigger(32,0.01)
+    for i in 0..39 { g.trigger(0,0.01) }
+    assert g.player.ammo == 6
+}
+
+test "running through flowers does not cancel a block, and a picked shell can fire before the seat" {
+    let g = new_game()
+    g.player.ammo = 1
+    g.trigger(256,0.01)
+    for i in 0..18 { g.trigger(0,0.01) }
+    g.gather(1)
+    assert g.player.ammo == 2 && g.player.reload > 0.0
+    for i in 0..73 { g.trigger(0,0.01) }
+    assert g.player.ammo == 8
+    g.player = Player { p:g.player.p,ammo:0 }
+    for i in 0..26 { g.trigger(0,0.01) }
+    g.gather(1)
+    g.trigger(32,0.01)
+    assert g.player.ammo == 0 && g.player.kick > 0.0 && g.player.reload == 0.0
+}
+
+test "a flower can reload at most one shell and a retry cannot farm it" {
+    let g = new_game()
+    g.next = 17
+    g.stage = 2
+    g.player.p = waypoint(16)
+    g.fx.mark(g.player.p,0.082,0xff0826,1)
+    g.kills = 14
+    g.store()
+    for i in 0..2 {
+        g.summon(0,g.player.p.add(floor_at(1.0,-3.0)),0.0)
+        g.wound(0,400,g.enemies[0].chest(),false,0)
+        g.player.ammo = 2
+        g.player.p = g.seeds[0].p
+        g.harvest_flowers(0.01)
+        g.harvest_flowers(0.01)
+        assert g.player.ammo == 3 && g.kills == 15 && g.seeds.is_empty()
+        g.player.health = 0
+        g.retry()
+        assert g.kills == 14 && g.player.health == 100 && g.enemies.is_empty()
+        assert g.fx.petals == 1 && g.player.p.distance(waypoint(16)) < 0.01
+    }
+}
+
+test "cross the basin by both aqueducts and walk home under ordinary controls" {
+    for lower in [false,true] {
+        let g = new_game()
+        g.shells = !lower
+        let driver = Pilot { lower, sun_first:lower, scenic:true }
+        let wheel = false
+        let race = false
+        let press = false
+        let crossing = false
+        let spill = false
+        for i in 0..110000 {
+            let input = pilot(g,driver)
+            simulate(mut g,input)
+            g.sounds.clear()
+            let p = g.player.p
+            if g.stage == 2 && g.next == 17 && (p.x+122.0).abs() < 4.0 {
+                if (lower && p.y < 0.5) || (!lower && p.y > 14.0) { wheel = true }
+            }
+            if g.stage == 2 && g.next == 21 && p.z < -426.0 && p.z > -455.0 {
+                if (lower && p.y < 0.5) || (!lower && p.y > 9.0) { race = true }
+            }
+            if g.stage == 2 && g.next == 23 && (p.x-7.0).abs() < 0.6 {
+                if (lower && p.y < 1.0 && (p.z+531.5).abs() < 4.3) ||
+                    (!lower && p.y >= 5.4 && (p.z+542.0).abs() < 4.0) { press = true }
+            }
+            if g.stage == 4 && g.next == 49 {
+                if lower && p.x > 106.0 && p.y < 47.0 { crossing = true }
+                if !lower && p.x < 99.0 && p.z > -727.0 && p.y >= 49.0 { crossing = true }
+            }
+            if g.stage == 4 && g.next == 51 && !button(g.opened,DRAINED) {
+                if lower && g.scour.part > 0.75 && p.y > 5.0 && p.y < 15.0 && p.distance(tray()) < 8.1 { spill = true }
+                if !lower && p.x > 4.0 && p.y > 11.1 && p.y < 13.0 && (p.z+677.0).abs() < 2.0 { spill = true }
+            }
+            if g.player.health == 0 || (g.stage == 6 && g.next == 0 && g.player.p.z > 7.3) { break }
+        }
+        assert wheel
+        assert race
+        assert press
+        assert crossing
+        assert spill
+        assert g.stage == 6 && g.kills > 100 && g.seal == 1.0 && g.lower == lower
+        assert g.garden() == 1.0 && g.player.p.z > 7.3 && g.player.p.y >= 47.9
+    }
+}
+
+test "every saved approach can be retried and the garden can be rejoined without undoing the breach" {
+    let g = new_game()
+    let driver = Pilot { sun_first:true, scenic:true }
+    let restores: i64 = 0
+    for i in 0..84000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        let saved = g.save
+        if g.stage == 6 { break }
+        if !button(restores,1i64<<saved.next) && g.clock-saved.elapsed > 6.0 {
+            let petals = g.fx.saved.petals
+            g.rejoin()
+            restores = restores | (1i64<<g.next)
+            assert g.player.health == 100 && g.bolts.is_empty() && g.enemies.is_empty()
+            assert (floor_level(g.land,g.player.p)-g.player.p.y).abs() < 0.05
+            assert g.kills == saved.kills && g.opened == saved.opened && g.fx.petals == petals
+            assert g.owned == 0 && g.braces == 0 && g.boss_hp == 3000
+        }
+        if g.player.health == 0 { break }
+    }
+    for index in [1i64,8i64,9i64,10i64,17i64,23i64,28i64,34i64,39i64,43i64,49i64,51i64,52i64,55i64] {
+        assert button(restores,1i64<<index)
+    }
+    assert g.stage == 6 && g.cast == 3
+    let petals = g.fx.petals
+    g.player.p = floor_at(70.0,-739.0)
+    let q = g.route_goal()
+    g.rejoin()
+    assert g.player.p.sub(q).len() < 0.01 && g.stage == 6 && g.boss_hp == 0 && g.fx.petals == petals
+}

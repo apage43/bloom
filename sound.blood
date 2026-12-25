@@ -1,0 +1,243 @@
+namespace bloom
+
+service Sound {
+    fn open(mode: i64)
+    fn listen(ear: Ear)
+    fn play(id: i64, x: f64, y: f64, z: f64, gain: f64)
+    fn mix(dt: f64)
+    fn close()
+}
+
+// The device owns the queue and decoded storage. Its only copy of the initial
+// stream is a pointer-free value, never a borrow into the game's stack.
+extern service AudioDevice {
+    fn open(mode: i64, audible: i64) -> i64 = "bl_audio_open"
+    fn decode(mut files: [AudioFile]) = "bl_audio_decode"
+    fn start(stream: AudioStream, bytes: u64, enabled: u64) = "bl_audio_start"
+    fn listen(ear: Ear) = "bl_audio_listen"
+    fn play(event: Trigger) = "bl_audio_play"
+    fn mix(dt: f64) = "bl_audio_mix"
+    fn write(samples: [f32]) = "bl_audio_write"
+    fn close() = "bl_audio_close"
+}
+
+const GUN: u64 = 0
+const RACK: u64 = 1
+const SLAM: u64 = 11
+const HURT: u64 = 17
+const WORKS: u64 = 20
+const MEADOW: u64 = 21
+const WATER: u64 = 22
+const WIND: u64 = 23
+const PRESS: u64 = 24
+const BREACH: u64 = 27
+const COURT: u64 = 28
+const AQUEDUCT: u64 = 29
+const GALLERY: u64 = 30
+const SHOOT: u64 = 31
+const BANK: u64 = 32
+// The original score. Everything between PRESS and here is an older recording,
+// loaded only when BLOOM_TRACK asks for it by name.
+const BUD: u64 = 33
+const BUD_LOW: u64 = 34
+const BUD_TURN: u64 = 35
+
+// Reach is the distance in metres at which the direct level falls by 3 dB.
+// Only the attack gets focus, not the entire decay or padding of the file.
+@repr(C) @derive(Copy)
+struct AudioRoute {
+    level: f32 = 0.0, reach: f32 = 0.0, priority: i64 = 0,
+    variants: bool = false, player: bool = false,
+    attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
+    score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
+}
+fn audio_route(id: u64) -> AudioRoute {
+    match id {
+        0 => AudioRoute { level:0.98, reach:28.0, priority:5, variants:true, player:true, attack_ms:155, beds:0.14 },
+        1 => AudioRoute { level:0.69, reach:8.0, priority:3, variants:true, player:true, attack_ms:150, beds:0.18 },
+        2 => AudioRoute { level:0.92, reach:24.0, priority:3, variants:true },
+        3 => AudioRoute { level:0.69, reach:22.0, priority:3, variants:true },
+        4 => AudioRoute { level:0.43, reach:8.0, priority:1, variants:true, player:true },
+        5 => AudioRoute { level:0.46, reach:10.0, priority:1, variants:true, player:true },
+        6 => AudioRoute { level:0.62, reach:22.0, priority:3 },
+        7 => AudioRoute { level:0.58, reach:12.0, priority:3, player:true },
+        8 => AudioRoute { level:0.94, reach:18.0, priority:6, variants:true, attack_ms:190, beds:0.53, voices:0.49, score:0.34 },
+        9 => AudioRoute { level:0.96, reach:29.0, priority:6, variants:true, attack_ms:280, beds:0.50, voices:0.46, score:0.34 },
+        10 => AudioRoute { level:0.92, reach:21.0, priority:6, variants:true, attack_ms:230, beds:0.53, voices:0.50, score:0.30 },
+        11 => AudioRoute { level:0.86, reach:38.0, priority:4, attack_ms:300, beds:0.32 },
+        12 => AudioRoute { level:0.85, reach:53.0, priority:4, attack_ms:620, beds:0.38 },
+        13 => AudioRoute { level:0.56, reach:13.0, priority:2 },
+        14 => AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:740, beds:0.32 },
+        15 => AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:510, beds:0.33 },
+        16 => AudioRoute { level:1.00, reach:95.0, priority:6, attack_ms:680, beds:0.76, voices:0.44, score:0.37 },
+        17 => AudioRoute { level:0.74, reach:8.0, priority:5, player:true, attack_ms:155, beds:0.34 },
+        18 => AudioRoute { level:0.52, reach:16.0, priority:2, variants:true },
+        19 => AudioRoute { level:0.92, reach:85.0, priority:6, attack_ms:1120, beds:0.57, voices:0.36, score:0.30 },
+        _ => feel_route(id)
+    }
+}
+
+@repr(C) @derive(Copy)
+struct Ear {
+    x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, cosine: f32 = 0.0, sine: f32 = 0.0,
+    pressure: f32 = 0.0, victory: f32 = 0.0, volume: f32 = 0.0, clock: f32 = 0.0,
+    stage: i64 = 0, mode: i64 = 0, space: i64 = 0, cue: i64 = 0
+}
+@repr(C) @derive(Copy)
+struct Trigger {
+    x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, gain: f32 = 0.0, id: u64 = 0
+}
+@repr(C) @derive(Copy)
+struct Take { offset: u64 = 0, frames: i64 = 0, channels: u64 = 0 }
+@repr(C) @derive(Copy)
+struct AudioFile { take: Take = Take {}, optional: i64 = 0, path: [u8;32] = [0;32] }
+@repr(C) @derive(Copy)
+struct AudioBank { takes: [Take;3] = [Take {};3], count: u64 = 0, last: u64 = 0 }
+
+// Only displace a strictly lower-priority event when the input packet fills.
+@export("bl_audio_victim")
+pub fn audio_victim(events: [Trigger], id: u64) -> u64 {
+    let slot = events.len()
+    let priority = audio_route(id).priority
+    for i in 0..events.len() {
+        let rank = audio_route(events[i].id).priority
+        if rank < priority { slot = i; priority = rank }
+    }
+    slot
+}
+
+fn audio_volume(key: str) -> f32 needs { std.sys.Env, std.sys.Stdio } {
+    let .Some(text) = std.sys.Env.var(key) else { return 1.0 }
+    let percent = std.num.parse_i64(std.text.trim_start_view(text)) ?? -1
+    if percent >= 0 && percent <= 100 { return percent.to_f32()*0.01 }
+    std.sys.Stdio.eprintln("BLOOM | $key must be 0..100; using 100")
+    1.0
+}
+fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
+    let recording = mode != 0 && std.sys.Env.var_non_empty("BLOOM_AUDIO_OUT").is_some()
+    if mode != 0 && mode != 6 && !recording { return }
+    let names: [str;64] = ["gun","rack","meat","bone","step","grate","skid","dash","clack","hiss","cable",
+        "slam","seal","sprout","vine","sun","burst","hurt","stone","haul","works","meadow","water","wind",
+        "press","breath","crest","breach","court","aqueduct","gallery","shoot","bank","bud","bud-low","bud-turn",
+        "rush","fan","trip","reach","crawl","stagger","kill","iron","growth","breech","last","blunt","burn","whip",
+        "dam-breath","dam-step","dam-wind","dam-fall","bind","solar","gate","wheel","sluice","coil","launch",
+        "surge","erupt","fluid"]
+    let stream = AudioStream {}
+    stream.mixer.music = audio_volume("BLOOM_MUSIC")
+    stream.mixer.effects = audio_volume("BLOOM_SFX")
+    if std.sys.Env.var_non_empty("BLOOM_TRACK") is .Some(track) {
+        for i in PRESS..FX_RUSH.to_u64() {
+            if names[i] == track { stream.mixer.forced = i; break }
+        }
+        if stream.mixer.forced == 0 { std.sys.Stdio.eprintln("BLOOM | unknown BLOOM_TRACK; using game score") }
+    }
+    let audible = stream.mixer.music != 0.0 || stream.mixer.effects != 0.0
+    if AudioDevice.open(if recording { 1 } else { 0 },if audible { 1 } else { 0 }) == 0 { return }
+    // Probe the selected files together so the decoder can fill one contiguous
+    // sample pool, with no reallocation or sample pointer on the callback path.
+    let files: [AudioFile;192] = [AudioFile {};192]
+    for i in 0..names.len() {
+        if i >= PRESS && i < FX_RUSH.to_u64() {
+            if stream.mixer.music == 0.0 || (stream.mixer.forced != 0 && stream.mixer.forced != i) { continue }
+            if stream.mixer.forced == 0 && i < BUD { continue }
+        } else if stream.mixer.effects == 0.0 { continue }
+        let variants: u64 = if audio_route(i).variants { 3 } else { 1 }
+        for t in 0..variants {
+            let suffix = match t { 0 => "", 1 => "2", _ => "3" }
+            let path = "audio/${names[i]}$suffix.ogg"
+            let slot = i*3+t
+            for j in 0..path.len() { files[slot].path[j] = path.byte(j) }
+            if t != 0 || i == WATER || i == BUD_LOW { files[slot].optional = 1 }
+        }
+    }
+    AudioDevice.decode(mut files)
+    let enabled: u64 = 0
+    for i in 0..names.len() {
+        let bank = AudioBank {}
+        for t in 0..bank.takes.len() {
+            let take = files[i*3+t].take
+            if take.frames == 0 { continue }
+            // The second and third rack takes contain a separate closing
+            // click at 373/591 ms. Cue that click at the breech seat, not
+            // halfway through the next shot. Keep the cable's rising scrape.
+            let lead: i64 = if i == RACK && t == 1 { 340 } else if i == RACK && t == 2 { 565 }
+                else if i == 10 { 185 } else { 0 }
+            let skip = lead*(RATE/1000)
+            if take.frames > skip {
+                take.offset = take.offset+skip.to_u64()*take.channels
+                take.frames = take.frames-skip
+            }
+            bank.takes[bank.count] = take
+            bank.count = bank.count+1
+        }
+        if bank.count != 0 { enabled = enabled | (1u64 << i) }
+        stream.mixer.bank[i] = bank
+    }
+    if !stream.mixer.score.load(stream.mixer.bank) {
+        std.sys.Stdio.eprintln("BLOOM | score table and audio files disagree on length; check score_tune")
+    }
+    AudioDevice.start(stream,std.mem.size_of<AudioStream>(),enabled)
+}
+
+// Rooms shape the acoustics. Music decisions travel separately, by value.
+const OVERLOOK: i64 = 1
+const UNDER_DECK: i64 = 2
+const SPIRAL: i64 = 3
+const SCOURED: i64 = 4
+fn Game.listening_space(g: Game, p: V3) -> i64 {
+    if g.stage == 4 {
+        if g.next <= 44 { return OVERLOOK }
+        if in_winding_house(p) { return if button(g.opened,DRAINED) { SCOURED } else { SPIRAL } }
+    }
+    if g.stage != RESTORED && g.wall(p,xyz(0.0,1.0,0.0),12.0) < 12.0 { return UNDER_DECK }
+    0
+}
+// The music follows consequences, not the district currently underfoot.
+// The numbers are the slots in score_slot.
+fn Game.music_cut(g: Game) -> i64 {
+    if g.stage == RESTORED { return HOME }
+    if g.stage == 5 { return if g.cast == 3 { HOLE } else if g.engaged { ARRIVAL } else { BREAKING } }
+    if g.stage == 4 {
+        if g.next <= 44 { return CROSSING }
+        return if g.next >= 53 || (g.next == 52 && g.player.p.x > 43.0) { BREAKING } else { DESCENT }
+    }
+    if g.stage == 3 || g.intake >= 3 { return 4 }
+    if g.stage == 2 || g.next >= 11 || g.branch >= 2 { return 3 }
+    if g.stage > 0 || g.next >= 5 || g.player.p.x < -103.0 { return 2 }
+    // The first growth starts the music. Someone still looking around the
+    // broken overflow after a while gets it anyway.
+    if g.kills > 0 || g.clock > 40.0 { GROWTH } else { OPENING }
+}
+fn Game.mixdown(mut g: Game, dt: f64, mode: i64) needs { Sound } {
+    let p = g.player.eye()
+    let yaw = g.player.yaw
+    let space = if mode == 0 || mode == 3 { 0 } else { g.listening_space(p) }
+    Sound.listen(Ear { x:p.x.to_f32(), y:p.y.to_f32(), z:p.z.to_f32(), cosine:yaw.cos().to_f32(), sine:yaw.sin().to_f32(),
+        stage:if g.failing() { 5 } else { g.stage }, pressure:g.pressure.to_f32(), victory:g.victory.to_f32(), volume:g.volume.to_f32()*0.01, clock:g.clock.to_f32(),
+        mode:if g.player.health <= 0 { DEAD } else { mode }, space, cue:g.music_cut() })
+    for s in g.sounds {
+        let gain = s.gain
+        // A wall takes the edge off machinery and movement, never attack
+        // warnings. Hits already have a clear pellet path; don't retrace them.
+        if s.id == 4 || s.id == 6 || s.id == 11 || s.id == 12 || s.id == 13 || s.id == FX_GROWTH || s.id >= FX_GATE {
+            let ray = s.p.up(0.4).sub(p)
+            let d = ray.len()
+            if d > 3.0 && g.wall(p,ray.mul(1.0/d),d) < d-0.5 { gain = gain*0.32 }
+        }
+        Sound.play(s.id,s.p.x,s.p.y,s.p.z,gain)
+    }
+    g.sounds.clear()
+    Sound.mix(dt)
+}
+
+layer Sound.Live: Sound needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
+    fn open(mode: i64) { open_audio(mode) }
+    fn listen(ear: Ear) { AudioDevice.listen(ear) }
+    fn play(id: i64, x: f64, y: f64, z: f64, gain: f64) {
+        if effect_id(id) && gain > 0.0 {
+            AudioDevice.play(Trigger { id:id.to_u64(), x:x.to_f32(), y:y.to_f32(), z:z.to_f32(), gain:gain.to_f32() })
+        }
+    }
+    fn mix(dt: f64) { AudioDevice.mix(dt) }
+    fn close() { AudioDevice.close() }
+}

@@ -1,0 +1,368 @@
+namespace bloom
+
+@derive(Copy)
+struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
+fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
+fn floor_at(x: f64, z: f64) -> V3 { xyz(x,0.0,z) }
+fn V3.add(a: V3, b: V3) -> V3 { xyz(a.x+b.x,a.y+b.y,a.z+b.z) }
+fn V3.sub(a: V3, b: V3) -> V3 { xyz(a.x-b.x,a.y-b.y,a.z-b.z) }
+fn V3.mul(a: V3, k: f64) -> V3 { xyz(a.x*k,a.y*k,a.z*k) }
+fn V3.up(a: V3, y: f64) -> V3 { xyz(a.x,a.y+y,a.z) }
+fn V3.dot(a: V3, b: V3) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
+fn V3.len(a: V3) -> f64 { a.dot(a).sqrt() }
+fn V3.unit(a: V3) -> V3 { a.mul(1.0/a.len().max(0.00001)) }
+fn V3.flat(a: V3) -> V3 { floor_at(a.x,a.z) }
+fn V3.distance(a: V3, b: V3) -> f64 { a.sub(b).flat().len() }
+fn facing(yaw: f64) -> V3 { floor_at(-sin(yaw),-cos(yaw)) }
+fn right(yaw: f64) -> V3 { floor_at(cos(yaw),-sin(yaw)) }
+fn direction(yaw: f64, pitch: f64) -> V3 { facing(yaw).mul(cos(pitch)).up(sin(pitch)) }
+fn towards(v: V3) -> f64 { (-v.x).atan2(-v.z) }
+fn decay(a: f64, dt: f64) -> f64 { (a-dt).max(0.0) }
+fn sat(a: f64) -> f64 { clamp(a,0.0,1.0) }
+fn button(bits: i64, key: i64) -> bool { (bits & key) != 0 }
+fn axis(bits: i64, pos: i64, neg: i64) -> f64 {
+    let a = if button(bits,pos) { 1.0 } else { 0.0 }
+    let b = if button(bits,neg) { 1.0 } else { 0.0 }
+    a-b
+}
+
+@repr(C) @derive(Copy)
+struct Input {
+    elapsed: f64 = 0.0, mx: f64 = 0.0, my: f64 = 0.0, aspect: f64 = 1.77778,
+    bits: i64 = 0, width: i32 = 0, height: i32 = 0
+}
+
+@derive(Copy)
+struct Player {
+    p: V3, vel: V3 = V3 {}, yaw: f64 = 0.0, pitch: f64 = 0.035,
+    health: i64 = 100, ammo: i64 = 8, reload: f64 = 0.0, cooldown: f64 = 0.0,
+    feed: bool = false, pulling: bool = false, tap: f64 = 0.0, abort: f64 = 0.0, stroke: f64 = 0.0,
+    dash: f64 = 0.0, fuel: f64 = 2.0, jumps: i64 = 2, step: f64 = 0.0, speed: f64 = 0.0,
+    hurt: f64 = 0.0, grace: f64 = 0.0, kick: f64 = 0.0, hitmark: f64 = 0.0,
+    sway_x: f64 = 0.0, sway_y: f64 = 0.0, lean: f64 = 0.0, last_hit: f64 = 0.0,
+    struck_at: f64 = -3.0, felled: f64 = 0.0, pad: i64 = 0,
+    grounded: bool = true, edge_time: f64 = 0.0, jump_time: f64 = 0.0, land: f64 = 0.0,
+    surf: f64 = 0.0, crest: f64 = 0.0, pressure_lane: i64 = 0,
+    haul: f64 = 0.0,
+    dip: f64 = 0.0, bounce: f64 = 0.0, riser: f64 = 0.0, jet: f64 = 0.0
+}
+// Two frames of climb the hand answers at once: never enough to lose the bead.
+fn Player.climb(p: Player) -> f64 { 0.021*p.kick*p.kick }
+fn Player.eye(p: Player) -> V3 { p.p.up(1.65+p.dip+p.riser+0.026*p.speed*sin(2.0*p.step)) }
+
+@derive(Copy)
+struct Mob {
+    kind: i64, p: V3, size: f64, hp: i64, max_hp: i64, phase: f64,
+    timer: f64, yaw: f64 = 0.0, wind: f64 = 0.0, action: i64 = 0, target: V3 = V3 {},
+    birth: f64 = 0.0, hurt: f64 = 0.0, death: f64 = 0.0, stride: f64 = 0.0, growth: f64 = 0.0,
+    wound: V3 = V3 {}, scar: Scar = Scar {}, gait: f64 = 0.0, anim: f64 = 0.0, drag: f64 = 0.0,
+    lunge: f64 = 0.0, connected: bool = false, braces: i64 = 0, cast: i64 = 0,
+    bit_at: f64 = -3.0, knock: V3 = V3 {}, jolt: f64 = 9.0, charm: i64 = 0,
+    grade: V3 = V3 {}, stagger: f64 = 0.0, travel: f64 = 0.0, turn: f64 = 0.0, rise: f64 = 0.0,
+    stance: Stance = Stance {}, temper: Temper = Temper {},
+    sling: f64 = 0.0, shunt: V3 = V3 {}, grip: Grip = Grip {},
+    cling: Cling = Cling {},
+    water_until: f64 = 0.0, spit: bool = false, toss: f64 = 0.0, flight: f64 = 0.0, milled: bool = false,
+    gape: V3 = V3 {}, compression: [f64;2] = [0.0,0.0],
+    previous: [Scar;3] = [Scar {},Scar {},Scar {}]
+}
+fn Mob.front(e: Mob) -> V3 { floor_at(sin(e.yaw),cos(e.yaw)) }
+@derive(Copy)
+struct Bolt {
+    p: V3, vel: V3, size: f64, life: f64 = 5.0, wave: bool = false,
+    start: V3 = V3 {}, sheet: bool = false, spit: bool = false, slag: bool = false
+}
+@derive(Copy)
+struct Cue { id: i64, p: V3, gain: f64 }
+@derive(Copy)
+struct Seed { p: V3, life: f64 = 2.0 }
+@derive(Copy)
+struct Checkpoint {
+    player: Player, next: i64, stage: i64, kills: i64, opened: i64, random: u64,
+    elapsed: f64, taken: i64, seal: f64, lower: bool, collapse: f64 = 0.0,
+    tear: V3 = V3 {},
+    rake: Rake = Rake {},
+    teeth: Teeth = Teeth {},
+    rooms: Rooms = Rooms {}, valves: i64 = 0, intake: i64 = 0, sap: i64 = 0, reed_count: u64 = 0
+}
+struct Game {
+    player: Player, enemies: Vec<Mob>, bolts: Vec<Bolt>, fx: Effects, land: Land,
+    hands: Vec<LostHand>,
+    sounds: Vec<Cue>, seeds: Vec<Seed>, save: Checkpoint, stage: i64 = 0, zone: i64 = 0,
+    timer: f64 = 0.0, clock: f64 = 0.0, kills: i64 = 0, saved: f64 = 0.0,
+    shake: f64 = 0.0, flash: f64 = 0.0, owned: i64 = 0, cast: i64 = 0, selected: i64 = 0,
+    spell: i64 = 0, spell_time: f64 = 0.0, spell_origin: V3 = V3 {},
+    center: V3 = V3 {}, wave: f64 = 0.0, wave_center: V3 = V3 {},
+    spill: Spill = Spill {},
+    pour: f64 = 0.0,
+    gust: Gust = Gust {},
+    backwash: Backwash = Backwash {},
+    rake: Rake = Rake {}, scoop: Shovel = Shovel {},
+    teeth: Teeth = Teeth {},
+    covey: Covey = Covey {},
+    wakes: Wakes = Wakes {},
+    boss_hp: i64 = 3000, braces: i64 = 0, left_hp: i64 = 1000, right_hp: i64 = 1000,
+    blocked: f64 = 0.0, victory: f64 = 0.0, dead_time: f64 = 0.0, random: u64 = 32174,
+    rebound: V3 = V3 {},
+    volume: i64 = 85, volume_time: f64 = 0.0, unmute: i64 = 85, guide: bool = false,
+    marker: V3 = V3 {}, hint: i64 = 1, locked: bool = false, shards: i64 = 0,
+    scent: Scent = Scent {},
+    familiar: Familiar = Familiar {}, bearings: Bearings = Bearings {},
+    harvest: f64 = 0.0, gathered: i64 = 0, taken: i64 = 0, critical: f64 = 0.0, pressure: f64 = 0.0,
+    feed_time: f64 = 0.0,
+    wave_hit: bool = false, echo: f64 = 0.0, echo_hit: bool = false, fracture: f64 = 0.0, hammer: f64 = 0.0,
+    circuit: i64 = 0, under: bool = false, rattle: f64 = 0.0, charge: f64 = 0.0,
+    wash: Wash = Wash {},
+    scour: Scour = Scour {},
+    last_brace: i64 = 0, chute: i64 = 0,
+    next: i64 = 1, branch: i64 = 0, lower: bool = false, engaged: bool = false,
+    rooms: Rooms = Rooms {}, intake: i64 = 0, nest: f64 = 0.0, feeds: [RootFeed;5] = [RootFeed {};5],
+    sap: i64 = 0, briar_time: f64 = 0.0, briar_origin: V3 = V3 {},
+    canes: [Cane;23] = [Cane {};23], seed_miss: f64 = 0.0,
+    opened: i64 = 0, door_id: i64 = 0, door_lift: f64 = 1.0, valves: i64 = 0,
+    socket_age: f64 = 5.0, socket_id: i64 = 0, socket_slot: i64 = 0,
+    seal: f64 = 0.0, tear: V3 = V3 {}, collapse: f64 = 0.0, shells: bool = true
+}
+fn Game.garden(g: Game) -> f64 { sat((g.victory-0.4)/13.0) }
+fn Game.alive(g: Game) -> i64 {
+    let left: i64 = 0
+    for e in g.enemies { if e.hp > 0 { left = left+1 } }
+    left
+}
+fn Game.cue(mut g: Game, id: i64, p: V3, gain: f64) {
+    if g.sounds.len() < 48 { g.sounds.push(Cue { id,p,gain }) }
+}
+fn Game.summon(mut g: Game, kind: i64, pos: V3, delay: f64) {
+    let hp: i64 = match kind { 0 => 128, 1 => 168, 2 => 123, 4 => 173, _ => 3000 }
+    let dir = g.player.p.sub(pos)
+    let phase = rand01(mut g.random)*6.28318
+    let size = if kind == 3 { 1.0 } else { 0.94+rand01(mut g.random)*0.16 }
+    g.enemies.push(Mob { kind, p: pos, size, hp, max_hp: hp, phase, birth: delay,
+        temper: new_temper(kind,phase), stance: Stance { phase:phase/6.28318 },
+        timer: 0.8+phase*0.19, yaw: if kind == 3 { 0.0 } else { dir.x.atan2(dir.z) }, anim: g.clock })
+}
+fn new_game() -> Game {
+    let start = waypoint(0)
+    let player = Player { p: start, pitch: -0.018 }
+    let save = Checkpoint { player, next: 1, stage: 0, kills: 0, opened: 0,
+        random: 32174, elapsed: 0.0, taken: 0, seal: 0.0, lower: false }
+    let g = Game { player, save, land: make_land(), enemies: Vec.with_capacity<Mob>(16),
+        hands:Vec.new<LostHand>(),
+        bolts: Vec.with_capacity<Bolt>(72), sounds: Vec.with_capacity<Cue>(48), seeds: Vec.with_capacity<Seed>(12),
+        center: plug().add(floor_at(0.0,13.0)), marker: waypoint(1), fx: new_effects() }
+    g.fx.checkpoint()
+    g
+}
+fn Game.walk(mut g: Game, input: Input, dt: f64) {
+    let p = g.player
+    p.yaw = p.yaw - input.mx*0.0021 + axis(input.bits,32768,65536)*dt*2.35
+    p.pitch = clamp(p.pitch-input.my*0.0021,-1.44,1.44)
+    p.sway_x = clamp(p.sway_x*(-dt*12.0).exp()+input.mx*0.008,-1.0,1.0)
+    p.sway_y = clamp(p.sway_y*(-dt*12.0).exp()+input.my*0.008,-1.0,1.0)
+    let strafe = axis(input.bits,16,8)
+    let forward = facing(p.yaw)
+    let wish = forward.mul(axis(input.bits,2,4)).add(right(p.yaw).mul(strafe)).unit()
+    p.lean = mix(p.lean,-strafe*0.028,sat(dt*9.0))
+    p.dash = decay(p.dash,dt)
+    p.fuel = (p.fuel+dt*0.88).min(2.0)
+    p.hurt = decay(p.hurt,dt*2.1)
+    p.grace = decay(p.grace,dt)
+    p.hitmark = decay(p.hitmark,dt*5.6)
+    p.felled = decay(p.felled,dt*2.6)
+    p.kick = decay(p.kick,dt/0.19)
+    p.land = decay(p.land,dt*5.4)
+    p.jet = decay(p.jet,dt)
+    p.surf = decay(p.surf,dt)
+    p.crest = decay(p.crest,dt)
+    let lane = g.runout(mut p)
+    // A late press at a lip still leaves the second jump. A press just
+    // before touchdown survives contact, but never buys a third air jump.
+    // A launcher answers the weight before it answers the jump.
+    let pad = g.launcher_underfoot()
+    if pad != 0 && p.pad == 0 { g.cue(FX_COIL,p.p,1.0) }
+    p.pad = pad
+    p.jump_time = if button(input.bits,64) { 0.13 } else { decay(p.jump_time,dt) }
+    if p.jump_time > 0.0 && p.jumps > 0 {
+        let jet = g.jet_underfoot()
+        if jet != 0 {
+            p.ride(relief_jet(jet))
+            if jet == WING_VENT { g.gust.launch = g.clock }
+            g.cue(FX_LAUNCH,p.p,1.0)
+            g.fx.spray(p.p,64,1.21)
+        } else {
+            p.jet = 0.0
+            if lane > 0 && race(lane).can_spring(p.p) { g.lift_off(mut p,lane,wish) }
+            else if p.grounded && g.shovel_rider(p.p) {
+                p.vel.y = if g.scoop.crush { 20.38 } else { 18.94 }
+                p.haul = (if g.scoop.crush { 16.52 } else { 14.64 })*sat(wish.z)
+                p.bounce = 1.56
+                g.cue(FX_LAUNCH,p.p,0.95)
+                g.fx.sparks(p.p,24,0xffca6b)
+            } else if p.grounded && g.rake.speed > 0.0 && g.land.aboard(p.p) {
+                p.vel.y = 8.7
+                p.haul = -g.rake.speed
+            } else if p.grounded && g.land.takeoff(p.p) {
+                p.vel.y = 12.13
+                g.cue(FX_LAUNCH,p.p,0.7)
+                g.fx.spray(p.p,38,1.21)
+            } else { p.vel.y = 8.7 }
+            p.jumps = p.jumps-1
+        }
+        p.grounded = false
+        p.jump_time = 0.0
+        p.edge_time = 0.0
+    }
+    if button(input.bits,128) && p.dash <= 0.0 && p.fuel >= 1.0 {
+        p.jet = 0.0
+        p.surf = 0.0
+        p.haul = 0.0
+        p.dash = 0.145
+        p.fuel = p.fuel-1.0
+        p.grace = p.grace.max(0.2)
+        let dash_dir = if wish.dot(wish) < 0.1 { forward } else { wish }
+        p.vel = dash_dir.mul(29.0).up(p.vel.y.max(0.0))
+        g.cue(7,p.eye(),0.8)
+    }
+    if p.jet > 0.0 {
+        p.vel.y = p.vel.y-22.0*dt
+        // Look around freely on the ascent. Steering gets the last 0.68 s
+        // of the arc; holding W on takeoff must not miss a narrow receiver.
+        if p.jet < 0.68 {
+            p.vel.x = p.vel.x+wish.x*dt*4.0
+            p.vel.z = p.vel.z+wish.z*dt*4.0
+        }
+    } else if p.dash <= 0.0 {
+        let steer = if p.grounded { 25.0 } else if wish.dot(wish) == 0.0 { 4.3 } else { 12.8 }
+        let accel = 1.0-(-dt*steer).exp()
+        p.vel.x = mix(p.vel.x,wish.x*9.35,accel)
+        p.vel.z = mix(p.vel.z,wish.z*9.35,accel)
+        p.vel.y = p.vel.y-22.0*dt
+    }
+    let goal = p.p.add(p.vel.mul(dt))
+    if p.haul != 0.0 {
+        goal.z = goal.z+p.haul*dt
+        p.haul = p.haul*(-dt*0.41).exp()
+    }
+    if lane > 0 || p.surf > 0.0 || (p.dash > 0.0 && p.grounded && g.stage == 4 && intake_envelope(p.p)) {
+        if p.dash > 0.0 {
+            let caught = if lane > 0 { lane } else { g.dash_crest(p.p) }
+            if caught > 0 && !g.backwash.powered(caught) {
+                g.player = p
+                g.turn_spray(caught,p)
+                p = g.player
+            }
+        }
+        goal = goal.add(p.surf_step(wish,lane,dt,g.backwash))
+    }
+    if g.stage == 2 && p.grounded && p.dash <= 0.0 {
+        if in_race(p.p) { goal = goal.add(g.land.carry(p.p).mul(dt)) }
+        if button(g.opened,16) { goal = goal.add(headrace_push(p.p,wish).mul(dt)) }
+    }
+    if g.stage < 6 && p.grounded && p.dash <= 0.0 { goal = goal.add(spillrun_push(p.p,wish,g.opened).mul(dt)) }
+    if goal.y < scab().y+1.4 { goal = rest_against(p.p,goal,scab(),2.14) }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if (g.stage == 6 && !g.failing()) || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 { continue }
+        if e.kind == 3 {
+            goal = e.abutments(p.p,goal)
+        } else {
+            let stop = e.keep_out(p.p,goal)
+            let hit = stop.sub(goal)
+            if p.dash > 0.0 && hit.dot(hit) > 0.00000001 {
+                g.player = p
+                g.barge(i,p)
+                p = g.player
+                if g.enemies[i].hp <= 0 { continue }
+            }
+            goal = stop
+        }
+    }
+    let from = p.p
+    p.p = g.slide(from,goal,0.39)
+    // The solver already spent part of the step on the wall. Do not
+    // carry that speed into a jump or make a reversal fight it. A graze
+    // keeps the whole tangent, including the moving part of a dash.
+    let lost = goal.sub(p.p).flat()
+    let blocked = lost.dot(lost)
+    if blocked > 0.0000000001 {
+        let into = p.vel.dot(lost)
+        if into > 0.0 { p.vel = p.vel.sub(lost.mul(into/blocked)) }
+        if p.haul*lost.z > 0.0 { p.haul = p.haul*(1.0-lost.z*lost.z/blocked) }
+        if p.dash > 0.0 && p.vel.flat().dot(p.vel) < 1.0 { p.dash = 0.0 }
+    }
+    if p.vel.y > 0.0 && p.p.y < goal.y-0.001 { p.vel.y = 0.0; p.jet = 0.0 }
+    // Intersect the fall from the *old* foot height at the new horizontal
+    // position. A fast fall can pass through a whole grating in one tick.
+    let floor = support(g.land,p.p,from.y+0.405,0.31)
+    if p.vel.y <= 0.0 && g.stage < 6 {
+        for i in 0..g.enemies.len() {
+            let e = g.enemies[i]
+            if e.hp <= 0 || e.kind == 3 || e.sling > 0.0 || e.birth > 0.0 { continue }
+            let cap = e.back_height()
+            if from.y < cap || p.p.y > cap || floor >= cap { continue }
+            let d = p.p.sub(e.core(p.p)).flat()
+            if d.dot(d) > e.shell()*e.shell() { continue }
+            if p.vel.y < -6.6 {
+                g.player = p
+                g.trample(i,p)
+                p = g.player
+            }
+            floor = cap
+        }
+    }
+    // A rising step can catch the soles before a jump reaches its apex.
+    // Resolve the overlap without spending the jump or giving another one.
+    if p.vel.y > 0.0 && p.p.y < floor { p.p.y = floor }
+    let follow = p.grounded && floor >= from.y-0.405
+    if p.vel.y <= 0.0 && (p.p.y <= floor || follow) {
+        // Move the feet immediately, not the sight. A ramp moves both at
+        // its actual grade; only discrete risers need the spring.
+        if follow {
+            let dy = from.y-floor
+            if dy.abs() > 0.083 {
+                let run = p.p.sub(from).flat()
+                if run.dot(run) < dy*dy { p.riser = clamp(p.riser+dy,-0.42,0.42) }
+            }
+        }
+        if p.vel.y < -7.4 {
+            p.land = sat((-p.vel.y-6.0)*0.079)
+            p.bounce = -p.land*4.3
+            g.cue(if g.zone >= 3 && g.zone < 5 { 5 } else { 4 },p.p,0.43+p.land*0.48)
+            if p.vel.y < -33.0 && g.in_flight() && p.p.distance(wing_jet().to) < 4.0 {
+                g.player = p
+                g.windfall(xyz(p.p.x,floor,p.p.z))
+                p = g.player
+            }
+        }
+        p.p.y = floor
+        p.vel.y = 0.0
+        p.jet = 0.0
+        p.surf = 0.0
+        p.haul = 0.0
+        p.jumps = 2
+        p.grounded = true
+        p.edge_time = 0.11
+    } else {
+        p.grounded = false
+        p.edge_time = decay(p.edge_time,dt)
+        if p.edge_time == 0.0 && p.jumps == 2 { p.jumps = 1 }
+    }
+    p.bounce = p.bounce-(p.dip*330.0+p.bounce*26.0)*dt
+    p.dip = p.dip+p.bounce*dt
+    if p.riser != 0.0 {
+        p.riser = p.riser*(-dt*19.4).exp()
+        if p.riser.abs() < 0.001 { p.riser = 0.0 }
+        if p.riser > 0.036 {
+            let cap = g.wall(p.p.up(1.65),xyz(0.0,1.0,0.0),p.riser+0.08)
+            p.riser = (cap-0.08).max(0.0)
+        }
+    }
+    let stride = if p.grounded && p.dash <= 0.0 { sat(p.p.distance(from)/(9.35*dt)) } else { 0.0 }
+    p.speed = mix(p.speed,stride,sat(dt*19.0))
+    let cycle = (p.step/3.14159265).floor()
+    p.step = p.step+dt*10.5*stride
+    if (p.step/3.14159265).floor() != cycle {
+        g.cue(if g.zone >= 3 && g.zone < 5 { 5 } else { 4 },p.p,0.47)
+    }
+    g.player = p
+}

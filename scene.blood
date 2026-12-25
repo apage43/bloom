@@ -1,0 +1,326 @@
+namespace bloom
+
+fn build_level(land: Land, seed: u64) needs { Draw } {
+    Draw.layer(4)
+    floodway(land,seed)
+    masonry(land,seed)
+    outfalls()
+    pour_bell()
+    swallow_irons()
+    lantern_castings()
+    salt_wing()
+    spill_kite()
+    tail_castings()
+    kiln_sluice()
+    headrace_detail()
+    cleft_iron()
+    wash_trough()
+    guyline_iron()
+    salt_soundings(seed)
+    filter_detail()
+    scour_detail()
+    for edge in forebay_shoes() { edge.paint() }
+    jump_nosings()
+    rim_lights()
+    jet_sockets()
+    Draw.bake()
+    Draw.layer(0)
+    hell(land,seed)
+    outfall_current(false)
+    overflow_streams(false)
+    Draw.bake()
+    Draw.layer(1)
+    forest(land,seed)
+    restored_water(seed)
+    outfall_current(true)
+    overflow_streams(true)
+    Draw.bake()
+}
+fn relic(kind: i64, time: f64) needs { Draw } {
+    let c: i64 = if kind == 1 { 0x38ff9d } else { 0xffc337 }
+    let p = shrine(kind)
+    let center = p.up(1.44+0.087*sin(time*2.6))
+    light(center,c,4.7,2.32)
+    ring(p.up(0.09),1.31,0.024,c,5,32)
+    ring(p.up(0.12),1.16,0.018,0xe8dfa2,5,32)
+    for i in 0..12i64 {
+        let a = i.to_f64()*0.523599
+        let root = p.add(facing(a).mul(0.85))
+        wildflower(root.x,p.y,root.z,0.48+0.12*cos(a*4.0),c,a)
+        let q = center.add(facing(a+time).mul(0.84))
+        let tip = q.up(0.4*sin(time*2.3+a*3.0))
+        Draw.shape(3,tip.x,tip.y,tip.z,0.028,0.09,0.026,a+time,0.63,0.2,c,5)
+        let mote = p.add(facing(a-time*0.47).mul(1.07)).up(1.9+1.8*sin(a+time))
+        sphere(mote,0.032,c,5)
+    }
+    let stalk = p
+    for k in 1..=17i64 {
+        let t = k.to_f64()/17.0
+        let q = p.add(facing(6.6*t+time).mul(0.16*sin(t*3.14159))).up((center.y-p.y)*t)
+        stem(stalk,q,0.049,0.047,0x427e37,6)
+        if k%3 == 1 {
+            let a = 2.4*k.to_f64()+time
+            Draw.shape(3,q.x,q.y,q.z,0.13,0.39,0.064,a,1.1,0.18,0x6e9835,6)
+        }
+        stalk = q
+    }
+    // The player can tell the two flowers apart even without the color cue:
+    // a fused, spiralling bell and a disc of florets with two ranks of rays.
+    Draw.push(center.x,center.y,center.z,0.51*sin(time*1.7),-0.37,0.12*sin(time),1.0)
+    if kind == 1 {
+        for i in 0..5i64 {
+            let a = i.to_f64()*1.25664+time*0.51
+            Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
+            Draw.shape(11,0.0,0.36,0.0,0.41,0.45,0.16,0.33,0.52,0.0,0x78ffb8,7)
+            stem(xyz(0.0,0.0,-0.05),xyz(0.0,0.59,0.19),0.016,0.003,c,5)
+            Draw.pop()
+        }
+    } else {
+        for i in 0..37i64 {
+            let a = i.to_f64()*2.39996
+            let curl = 0.15+0.32*sin(a*5.0+time)
+            Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
+            Draw.shape(3,0.0,0.48,0.0,0.086,0.36,0.097,0.0,curl,0.0,if i%3 == 0 { 0xff9917 } else { 0xffd648 },7)
+            Draw.pop()
+        }
+        orb(0.0,0.0,0.0,0.302,0.302,0.12,0x502715,12)
+    }
+    for k in 0..84i64 {
+        let a = k.to_f64()*2.39996
+        let r = k.to_f64().sqrt()*(if kind == 1 { 0.014 } else { 0.031 })
+        let depth = 0.21-0.35*r
+        orb(sin(a)*r,cos(a)*r,depth,0.021,0.022,0.034,c,if k%4 == 0 { 5 } else { 7 })
+    }
+    Draw.pop()
+}
+fn aftermath(g: Game) needs { Draw } {
+    let t = g.victory
+    if t < 1.95 {
+        let s = sat(1.95-t)
+        let core = g.center.up(4.0)
+        light(core,0xffac3c,65.0,29.0*s)
+        let open = sat(t*1.3)
+        for i in 0..113i64 {
+            let a = i.to_f64()*2.39996
+            let d = facing(a).up(sin(i.to_f64()*7.71)*1.17)
+            let r = t*(18.4+12.59*cos(a*3.0))
+            let trail = core.add(d.mul(r))
+            let head = core.add(d.mul(r+(3.1+1.46*sin(a))*s))
+            let color: i64 = if i%3 == 0 { 0xff5109 } else { 0xffb640 }
+            stem(trail,head,0.039*s,0.0,color,5)
+            if i%2 == 0 {
+                let stretch = open*s*(0.82+0.61*sin(a*2.6))
+                Draw.shape(11,trail.x,trail.y,trail.z,0.41*stretch,1.35*stretch,0.19*stretch,
+                    a,t+a*7.0,t*2.0+a,petal_color(i),7)
+            }
+        }
+    }
+    if t < 13.41 {
+        // A surge follows the actual thalweg. Each fan sheds pale petals
+        // behind its red face, even when the player looks back from a flank.
+        let front = 1060.0*g.garden()
+        for i in 0..61i64 {
+            let n = i.to_f64()
+            let z = g.center.z+front-n*0.97
+            if z > 30.0 || z < -812.0 { continue }
+            let a = n*2.39996
+            let b = bank_width(z)
+            let x = channel_x(z)
+            let h = 0.49+2.9*(1.0-n/61.0)
+            let q = xyz(x+sin(a)*b*0.83,h*(0.96+0.75*cos(3.0*a+t*4.0)),z)
+            let range = q.distance(g.player.p)
+            let color: i64 = if i < 12 { 0xff2112 } else { 0xfbecc9 }
+            Draw.shape(2,q.x,q.y,q.z,b*0.54,h,2.4,0.23,0.21,0.12,color,27)
+            if i < 9 { Draw.shape(2,x,h*0.15,z,b*1.04,h*0.23,2.9,0.0,0.03,0.0,0xe70911,18) }
+            for k in 0..4i64 {
+                let u = a+1.57*k.to_f64()+t*1.42
+                let s = 0.21+0.26*(1.0+sin(3.71*u))
+                let y = q.y+0.83+sin(u*3.1)*h
+                Draw.shape(if range > 35.0 { 3 } else { 11 },q.x+b*cos(u)*0.67,y,q.z+2.44*sin(u),s,s*1.6,0.39*s,u,2.4*u,u+t,color,7)
+            }
+        }
+    }
+}
+fn render_mob(g: Game, e: Mob) needs { Draw } {
+    if e.death >= 1.0 { return }
+    let range = e.p.sub(g.player.p).len()
+    let emerge = sat(1.0-e.birth*2.0)
+    if e.birth > 0.0 && e.birth < 0.63 {
+        let color: i64 = if e.p.y == 0.0 { 0xba9385 } else { 0x452324 }
+        for i in 0..15i64 {
+            let a = i.to_f64()*2.39996
+            let q = e.p.add(facing(a).mul(0.27+emerge*1.45)).up(0.19+sin(3.14*emerge)*(1.0+0.28*sin(a)))
+            let r = 0.091+0.071*cos(a)
+            Draw.shape(10,q.x,q.y,q.z,r,r*2.1,r,a,emerge*4.29,a*0.98,color,15)
+        }
+    }
+    if emerge <= 0.0 { return }
+    let y = e.p.y+(emerge-1.0)*2.75*e.size
+    let origin = if e.milled { e.on_teeth(g.rake) } else { xyz(e.p.x,y,e.p.z) }
+    let fold = if e.milled { beat_in(e.death,0.04,0.31)*(1.0-beat_in(e.death,0.39,0.72)) }
+        else { 0.0 }
+    if e.toss != 0.0 {
+        let f = e.frame()
+        Draw.push(f.p.x,f.p.y,f.p.z,e.yaw,f.pitch,f.roll,e.size)
+    } else {
+        let tip = e.topple()
+        Draw.push(origin.x,origin.y,origin.z,e.yaw,tip.x-0.57*fold,tip.z+fold*0.87*sin(e.phase),e.size)
+    }
+    demon(g,e,range)
+    Draw.pop()
+    if e.wind > 0.0 && e.hp > 0 {
+        if e.kind == 3 && e.action%3 == 0 {
+            hammer_suction(e,g.clock)
+        } else if e.kind == 1 && e.spit { warning_breath(e) }
+        else if e.kind == HINGE { light(e.business_end().up(0.108),0xff611d,2.71,1.96*e.wind) }
+        else { tell_light(e,g.player.eye()) }
+    }
+}
+fn broken_span(g: Game) needs { Draw } {
+    let p = waypoint(11).add(waypoint(12)).mul(0.5)
+    if g.player.p.distance(p) > 162.0 || g.collapse == 1.0 || g.stage == 6 { return }
+    for k in -5i64..=5i64 {
+        let x = k.to_f64()*0.96
+        let c = sat(g.collapse*(1.4+0.31*cos(x))-0.11*sin(0.52*x)*g.collapse)
+        let q = p.add(xyz(x,-0.44-23.0*c*c,-0.91*c))
+        Draw.shape(0,q.x,q.y,q.z,0.97,0.88,4.15,c*0.7,1.26*c,c*x,0x857067,14)
+        if c > 0.0 { stem(q.up(0.5),q.up(1.15+c),0.051,0.008,0xfdb36b,5) }
+    }
+}
+fn flower_pickup(p: V3, time: f64, life: f64) needs { Draw } {
+    let rise = sat((2.0-life)*7.0)*sat(life*2.5)
+    Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
+    wildflower(0.0,0.0,0.0,0.97+rise*0.45,0xffbd22,1.3)
+    let q = xyz(0.0,1.2+rise*0.35+0.08*cos(time*5.7),0.0)
+    sphere(q,rise*0.083,0xffcf36,5)
+    light(q,0xff8314,2.16,1.45*rise)
+    Draw.pop()
+}
+fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
+    let player = g.player
+    let tremor = g.shake*0.017
+    let eye = player.eye().up(-sat(g.dead_time*1.6)*1.27)
+    let rush = sat(player.dash/0.13)
+    let title_pan = if title { 0.045*sin(time*0.27) } else { 0.0 }
+    let pitch = if title { 0.159 } else { player.pitch+player.climb()+cos(time*102.0)*tremor }
+    let lift = if g.stage == 5 && g.engaged { breach_lift(g.enemies[0].rise) } else { 0.0 }
+    Draw.view_at(eye,player.yaw+title_pan+tremor*sin(time*81.0),pitch,
+        player.lean+tremor*cos(time*97.0)-sat(g.dead_time)*0.36,1.185+0.165*rush,time,g.garden(),
+        g.center,lift,player.hurt,g.flash,rush,g.victory,g.land.bed,title)
+    Draw.layer(2)
+    works(g,time)
+    gates(g,time)
+    first_flush(g,eye,time)
+    filter_motion(g)
+    scour_motion(g)
+    race_motion(g,time)
+    headspray(g,time)
+    draw_wakes(g,time)
+    comb_spray(g,time)
+    comb_wake(g,time)
+    if !title && g.stage < 6 { bell_fire(time,eye) }
+    if g.pour > 0.0 { draw_quench(POUR_TIME-g.pour,eye) }
+    swallow_motion(g,eye,time)
+    lantern_motion(g,eye,time)
+    wing_motion(g,eye,time)
+    cross_bloom(g,eye,time)
+    kite_motion(g,eye,time)
+    tail_motion(g,eye,time)
+    sluice_motion(g,time)
+    headrace_motion(g,time)
+    spillrun_motion(g,time)
+    guyline_drive(g,time)
+    western_motion(g,eye,time)
+    if g.teeth.loaded { blade_bed(g,time) }
+    if !title { updrafts(g,time) }
+    if !title && g.blown() && g.scent.count > 0 {
+        crosswind(g.scent,player.p,g.stage == 6,time,if g.guide { 0.0 } else { g.bearings.gust })
+    }
+    broken_span(g)
+    if g.stage >= 5 { flower_walk(g,time) }
+    if !title && g.stage < 6 {
+        if g.briar_time > 0.0 { briar_art(g,time) }
+        if !g.engaged && player.p.distance(plug()) < 264.0 {
+            // Before the first knock the animal is the dam. No active
+            // opponent, combat UI or damage can be triggered from the crest.
+            render_mob(g,Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:0.0 })
+        }
+        for e in g.enemies { render_mob(g,e) }
+        for f in g.hands { fallen_hand(f,eye) }
+        for s in g.seeds { flower_pickup(s.p,time,s.life) }
+    }
+    near_meadow(g,time,aspect)
+    if g.stage == 6 {
+        crossbill(time,g.victory,eye)
+        birds(g,time)
+    }
+    let slag: i64 = 0
+    for b in g.bolts {
+        if b.spit { spit_drawing(b,time); continue }
+        if b.wave {
+            if !b.sheet { ground_wave(b,time); continue }
+            let v = b.vel.unit()
+            let u = floor_at(-v.z,v.x).mul(0.55)
+            stem(b.p.sub(u),b.p.add(u),0.092,0.082,0xffb766,5)
+            for k in 0..10i64 {
+                let n = k.to_f64()
+                let q = b.p.add(u.mul(cos(n*3.81))).sub(v.mul(0.2+0.161*n)).up(0.27*sin(n*4.37+time*14.0))
+                Draw.shape(5,q.x,q.y,q.z,0.09,0.066,0.163,towards(v),n,time,0xedd7c1,20)
+            }
+            continue
+        }
+        if b.slag { slag_drawing(b,time,eye); if slag%3 == 0 { light(b.p,0xff5a14,4.6,5.0) }; slag = slag+1; continue }
+        sphere(b.p,b.size,0xff6c10,5)
+        light(b.p,0xff3404,3.8,7.0)
+        stem(b.p,b.p.sub(b.vel.mul(0.14)),b.size,0.0,0xff2407,5)
+        for i in 0..7i64 {
+            let a = i.to_f64()*0.8976+time*9.0
+            let q = b.p.add(facing(a).up(sin(a*3.0)).mul(b.size*1.3))
+            stem(q,q.sub(b.vel.mul(0.07)),b.size*0.24,0.0,0xffb819,5)
+        }
+    }
+    if player.kick > 0.63 {
+        light(eye.add(facing(player.yaw)),0xffae63,5.7,4.81*beat_in(player.kick,0.63,1.0))
+    }
+    if g.stage == 5 && g.engaged {
+        for kind in 1..=2i64 {
+            if button(g.braces,kind) {
+                root_thread(g,kind,time)
+                underfoot_shoot(g,kind,time)
+                if !button(g.owned,kind) { relic(kind,time) }
+            }
+        }
+        apron_pressure(g,time)
+        backpressure(g,time)
+        cross_load(g.enemies[0].grip,time)
+        outflow(g.spill,eye,time)
+        if g.spell_time > 0.0 { spell_art(g) }
+        if g.wave > 0.0 { boiling_front(g,g.wave) }
+        if g.echo > 0.0 { boiling_front(g,g.echo) }
+        if g.spell_time > 0.0 && g.spell == 1 { yoke(g,2.35-g.spell_time) }
+        if g.spell_time > 0.0 && g.spell == 2 { sunfall(g,2.35-g.spell_time) }
+        furnace_tell(g.enemies[0],time)
+        dam_failure(g.enemies[0],time,eye)
+    }
+    if g.stage == 6 {
+        aftermath(g)
+        let growth = sat((g.victory-0.76)/1.59)
+        if growth > 0.0 {
+            Draw.push(g.center.x,5.18*growth,g.center.z,0.0,-0.12,0.0,1.86*growth)
+            poppy(time,sat(growth*1.34))
+            Draw.pop()
+        }
+    }
+    render_effects(g.fx,player,g.garden(),aspect)
+    Draw.bake()
+    Draw.layer(3)
+    if title { frontispiece(time,aspect) }
+    if !title && g.stage != 6 && player.health > 0 {
+        let power = if g.owned != g.cast || g.spell_time > 0.0 || (g.stage < 5 && g.sap == 3) { 1.0 } else { 0.0 }
+        Draw.push(0.046,-0.041,-0.075,0.0,0.0,0.0,1.0)
+        let caught = if g.spill.reversed { g.clock-g.spill.returned } else { -1.0 }
+        weapon(time,player,power,g.spell,g.spell_time,if caught <= 0.6 { caught } else { -1.0 })
+        Draw.pop()
+    }
+    Draw.bake()
+}

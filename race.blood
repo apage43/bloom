@@ -1,0 +1,138 @@
+namespace bloom
+
+// The outfall enters from the side. It sweeps across the salt, splits at
+// the still and turns right through the scoured channel along the far bank.
+// The root fan takes energy out of this field, not out of stick or air input.
+@derive(Copy)
+struct Reed { p: V3, cut: V3, age: f64 = 0.0, width: f64 = 1.0 }
+fn in_race(p: V3) -> bool {
+    p.x > 65.5 && p.x < 122.0 && p.z < -419.0 && p.z > -469.0 && p.y < 0.57
+}
+fn Reed.strength(r: Reed, p: V3) -> f64 {
+    let d = p.sub(r.p)
+    let tail = clamp(-d.z,0.0,12.8)
+    let across = d.x-0.18*tail
+    let behind = d.z+tail
+    let gap = across*across+behind*behind
+    let w = (5.32-0.19*tail)*r.width
+    (1.0-beat_in(gap,w*w*0.31,w*w))*beat_in(r.age,0.02,0.41)
+}
+fn Reed.pad(r: Reed, p: V3) -> f64 {
+    let d = p.sub(r.p)
+    let u = d.x/r.width
+    let v = d.z+0.78
+    (1.0-beat_in(u*u+v*v*0.46,3.2,11.21))*beat_in(r.age,0.06,0.38)
+}
+fn Land.footing(land: Land, p: V3) -> f64 {
+    let h: f64 = 0.0
+    for r in land.reeds { h = h.max(r.pad(p)) }
+    0.297*h
+}
+fn Land.shelter(land: Land, p: V3) -> f64 {
+    let f: f64 = 0.0
+    for r in land.reeds { f = f.max(r.strength(p)) }
+    f
+}
+fn drift(p: V3) -> V3 {
+    let lip = beat_in(p.x,65.5,73.0)*(1.0-beat_in(p.x,113.6,122.0))
+    let tongue = (1.0-beat_in(p.z,-427.0,-419.0))*beat_in(p.z,-469.0,-461.2)
+    let tail = 1.0-beat_in(p.z,-463.0,-455.0)
+    let bend = 1.0-beat_in(p.z,-462.5,-457.0)
+    let upstream = p.x-86.0
+    let eddy = (1.0-beat_in(upstream.abs(),2.9,6.83))*beat_in(p.z,-450.0,-433.0)
+    let delta = p.x-101.4
+    let stern = p.z+457.12
+    let diversion = 1.0-beat_in(delta*delta+stern*stern,26.1,117.0)
+    let split = clamp(delta*0.83,-1.0,1.0)
+    let flank = 1.0-beat_in(stern,0.65,4.46)
+    let along = 1.07+5.21*tail+4.32*split*diversion*(1.0-0.84*bend)
+    let down = -(4.68+1.61*flank*diversion)*(1.0-0.66*(1.0-flank)*diversion)*(1.0-bend)
+    floor_at(along,down).mul(lip*tongue*(1.0-0.87*eddy))
+}
+fn Land.carry(land: Land, p: V3) -> V3 {
+    if !in_race(p) { return V3 {} }
+    drift(p).mul(1.0-land.shelter(p))
+}
+fn Game.catch_seed(mut g: Game, e: Mob, cut: V3) {
+    if !in_race(e.p) { return }
+    let p = between(e.p,cut,0.42).flat()
+    if !in_race(p) { return }
+    // The first landing is a new lee; repeat shots in it thicken its root
+    // mat rather than restarting the growth each time a pellet gets through.
+    for i in 0..g.land.reeds.len() {
+        let old = g.land.reeds[i]
+        if old.p.distance(p) < 2.38 {
+            g.land.reeds[i].width = (old.width+0.073).min(1.34)
+            return
+        }
+    }
+    g.land.reeds.push(Reed { p,cut,width:if e.kind == 0 { 1.17 } else { 1.0 } })
+    g.fx.plant(p,1.12)
+    g.fx.spray(p.up(0.36),18,0.91)
+    g.cue(14,p,0.39)
+}
+fn Game.mats(mut g: Game, dt: f64) {
+    for i in 0..g.land.reeds.len() {
+        if g.land.reeds[i].age < 1.21 { g.land.reeds[i].age = g.land.reeds[i].age+dt }
+    }
+}
+fn Land.takeoff(land: Land, p: V3) -> bool {
+    in_race(p) && p.y > 0.09 && land.footing(p) > 0.09
+}
+
+// Both flights below share the exact brake gradient. The last section of
+// the bypass replaces the south rail and runs flush into the old grating.
+fn high_gauge(x: f64, z: f64) -> V3 {
+    xyz(x,(x-131.41)*(12.0/58.18),z)
+}
+fn race_lip() -> V3 { xyz(101.43,2.68,-437.38) }
+fn Land.overfall(mut land: Land) {
+    let z = -453.0
+    let a = high_gauge(131.41,z)
+    let b = high_gauge(160.9,z)
+    let c = high_gauge(174.8,z)
+    let d = high_gauge(189.59,z)
+    land.runway(waypoint(20),a,7.76,63)
+    land.runway(a,b,7.76,63)
+    land.runway(b,c,7.76,78)
+    land.runway(c,d,7.76,63)
+    land.runway(d,brake_stop(1,false),7.76,63)
+    let lip = race_lip()
+    let joist = xyz(119.46,5.01,-437.38)
+    let fold = high_gauge(155.7,lip.z)
+    land.runway(lip,joist,3.14,77)
+    land.runway(joist,fold,3.14,77)
+    land.runway(fold,high_gauge(174.8,lip.z),3.14,77)
+    land.runway(high_gauge(160.9,-442.88),high_gauge(174.8,-442.88),2.39,79)
+    land.sill(119.3,0.0,-436.1,1.71,4.95,3.06)
+    land.sill(140.57,0.0,-437.2,2.06,4.94,5.19)
+    land.sill(164.1,0.0,-436.4,2.16,6.6,3.74)
+    // The outlet is inset in the wall, with a service cut behind each
+    // cheek. Below the drum there is a real six-metre-wide gutter.
+    for x in [76.2f64,103.7] {
+        land.sill(x,0.0,-418.6,16.16,12.4,5.2)
+        for side in [-1.0f64,1.0] {
+            land.wall(x+side*7.24,14.92,-419.61,1.6,15.0,6.14)
+        }
+    }
+}
+fn on_outfall(p: V3) -> bool { p.x > 101.0 && p.x < 164.88 && p.z > -440.98 && p.z < -433.82 && p.y > 2.36 }
+fn spill_exit() -> V3 { high_gauge(169.3,-437.92) }
+
+fn Game.read_race(mut g: Game, p: V3) {
+    if on_outfall(p) { g.hint = 39; return }
+    if p.z < -454.0 {
+        g.marker = if p.x < 100.7 { xyz(98.6,1.24,-463.07) } else { brake_stop(1,true).up(1.1) }
+        g.hint = 40
+        return
+    }
+    if g.land.takeoff(p) {
+        if p.x > 92.7 && p.x < 101.73 && p.z > -443.72 && p.z < -432.01 {
+            g.hint = 38
+            g.marker = race_lip().up(0.61)
+        } else if p.x < 101.43 { g.hint = 41 }
+    } else if g.player.grounded && p.x < 95.5 {
+        if g.land.reeds.is_empty() { g.hint = 37 }
+        else if p.x > 78.0 { g.hint = 42 }
+    }
+}

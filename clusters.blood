@@ -1,0 +1,63 @@
+namespace bloom
+
+// Keep brush, saplings and towers in separate size bands. Distant stone
+// shouldn't force the flowers under it to the same level of detail.
+@derive(Copy)
+struct MeshCell { center: F3, extent: F3, scale: f32, first: u32 }
+fn tile_key(item: Instance) -> i32 {
+    let m = item.frame
+    let sq = m.a.squared()+m.b.squared()+m.c.squared()
+    let band: i32 = if sq > 256.0 { 4 } else if sq > 25.0 { 3 } else if sq > 1.6 { 2 } else if sq > 0.16 { 1 } else { 0 }
+    (m.p.x*0.125).floor().to_i32()-1024i32*(m.p.z*0.125).floor().to_i32()+band*1048576
+}
+fn Stream.partition(mut batch: Stream, k: u64) {
+    batch.items.sort_by_key { item => tile_key(item) }
+    batch.groups.clear()
+    let first = 0u64
+    while first < batch.items.len() {
+        let key = tile_key(batch.items[first])
+        let low = batch.items[first].frame.p
+        let high = low
+        let scale = 0.0f32
+        let j = first
+        while j < batch.items.len() && tile_key(batch.items[j]) == key {
+            let item = batch.items[j]
+            let f = item.frame
+            let a = f.a.mag()
+            let b = f.b.mag()
+            let c = f.c.mag()
+            let size = a.squared().max(b.squared()).max(c.squared()).sqrt()
+            if k == ROD || k == TENDON || k == ARCH {
+                // Bound the control hull rather than the full sweep radius
+                // about the base. A long cable needn't keep every subdivision.
+                let mid = f.p.add(if k == ROD { f.b } else { f.a })
+                let tip = if k == ROD { mid } else { mid.add(f.b) }
+                let r = c.squared().sqrt()*item.taper.max(1.0)*1.22
+                let pad = f3(r,r,r)
+                low = low.min(f.p.min(mid).min(tip).sub(pad))
+                high = high.max(f.p.max(mid).max(tip).add(pad))
+                size = (r*2.0).max(size*0.22)
+            } else {
+                let ext = a.add(b).add(c)
+                if k == 14 { ext = a.mul(item.taper.max(1.0)).add(F3 { y:b.y }).add(c).mul(0.5) }
+                else if k == 0 || k == 6 { ext = ext.mul(0.5) }
+                else if k == 15 { ext = ext.mul(0.5).add(f3(1.0,1.0,7.0)) }
+                else if k == 19 { ext = ext.mul(0.5).add(f3(0.35,0.2,0.35)) }
+                else if k == 17 { ext = ext.mul(0.72) }
+                else if k == 2 || k == 9 || k == 8 || k == 16 || k == 18 { ext = ext.mul(1.35) }
+                else if k == 11 { ext = ext.mul(1.6) }
+                else if k == WEB {
+                    let pad = 2.0f32*item.taper.abs()
+                    ext = ext.add(f3(pad,pad,pad))
+                }
+                low = low.min(f.p.sub(ext))
+                high = high.max(f.p.add(ext))
+            }
+            scale = scale.max(size)
+            j = j+1
+        }
+        batch.groups.push(MeshCell { first:first.to_u32(),center:low.add(high).mul(0.5),
+            extent:high.sub(low).mul(0.5).add(f3(0.12,0.12,0.12)),scale })
+        first = j
+    }
+}

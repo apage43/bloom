@@ -1,0 +1,56 @@
+namespace bloom
+
+fn Game.scour_fights(mut g: Game) {
+    let p = g.player.p
+    if !button(g.opened,128) || p.x < -68.0 || p.x > 55.0 || p.z > -622.0 || p.z < -788.0 { return }
+    if button(g.opened,DRAINED) {
+        if g.wake(91,sump(),34.0,8.0) {
+            g.emerge(0,floor_at(-8.12,-742.3),0.17)
+        }
+        if g.wake(92,waypoint(50),18.81,6.37) {
+            g.clutch(3,24.97,33.0,-683.7,0.0,0.0)
+            g.emerge(1,xyz(26.3,33.0,-665.6),0.26)
+        }
+        return
+    }
+    // The load and what eats below it share a sight line, not an AI task.
+    // The smaller animals can walk clear before the iron gives way.
+    if g.wake(78,scour_stop(1),48.0,13.1) {
+        g.hoist()
+        g.clutch(11,-20.56,21.0,-729.5,3.5,-1.3)
+        g.emerge(1,xyz(-33.42,21.0,-732.87),0.69)
+    }
+    if g.wake(79,scour_stop(1),19.28,5.2) {
+        g.emerge(0,xyz(-38.2,33.0,-699.6),0.07)
+    }
+    if g.wake(80,xyz(-46.0,27.0,-721.4),18.7,7.12) {
+        g.clutch(31,-44.87,21.0,-746.24,9.12,0.46)
+    }
+    if g.wake(81,xyz(-16.0,21.0,-746.0),20.8,6.1) {
+        g.clutch(121,1.99,21.0,-750.27,3.1,2.34)
+    }
+    if g.wake(82,xyz(10.0,16.49,-726.0),17.6,5.8) {
+        g.clutch(21,11.09,12.0,-703.67,-3.87,-7.24)
+        g.clutch(1,10.23,21.0,-746.3,0.0,0.0)
+    }
+    if g.wake(83,xyz(10.0,12.0,-677.56),18.86,5.84) {
+        g.clutch(311,8.24,12.0,-667.18,1.29,6.6)
+    }
+    if g.wake(84,xyz(-13.0,9.0,-651.0),17.95,6.48) {
+        g.clutch(211,-21.05,8.58,-648.6,-7.16,-1.74)
+    }
+    if g.wake(85,xyz(-45.0,4.0,-660.0),14.78,6.29) {
+        g.clutch(12,-43.74,0.0,-680.12,-2.98,-6.65)
+    }
+    // The straight entrance from a missed jump is not a back door out of
+    // the level. The pump can shear its defenders as well as the player.
+    if g.wake(86,floor_at(24.54,-716.0),25.0,7.6) { g.clutch(131,14.75,0.0,-716.9,-8.41,2.6) }
+    if g.wake(87,floor_at(-40.2,-704.0),21.0,6.1) {
+        g.clutch(31,-44.43,0.0,-717.0,7.4,-5.2)
+        g.clutch(1,-24.6,0.0,-698.3,0.0,0.0)
+    }
+    if g.wake(88,floor_at(-30.2,-735.0),21.61,6.9) {
+        g.emerge(1,floor_at(-18.21,-750.7),0.13)
+    }
+    if g.wake(89,floor_at(-6.01,-719.8),17.42,5.73) { g.emerge(0,floor_at(3.34,-735.14),0.15) }
+}

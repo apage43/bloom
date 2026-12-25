@@ -1,0 +1,607 @@
+namespace bloom
+
+// Vesper. Dimensions in millimetres, measured from the breech. -Z is downrange.
+fn vesper_sleeve(z0: f64, z1: f64, r0: f64, r1: f64, color: i64, mat: i64) needs { Draw } {
+    Draw.rod(0.0,0.0,z0, 0.0,0.0,z1, r0,r1, color,mat)
+}
+
+// A recessed fastener on a panel facing +Z.
+fn vesper_stud(x: f64, y: f64, z: f64, r: f64) needs { Draw } {
+    Draw.rod(x,y,z - 0.8, x,y,z + 0.9, r,r * 0.92, 0x101720,1)
+    Draw.rod(x,y,z + 0.8, x,y,z + 1.8, r * 0.65,r * 0.56, 0xb6915a,2)
+    Draw.shape(0, x,y,z + 1.85, r * 0.84,0.7,0.35, 0.0,0.0,0.62, 0x2a211d,1)
+}
+
+fn vesper_flare(time: f64, shot: f64, side: f64, spark: i64, hot: i64) needs { Draw } {
+    let flash = (1.0 - vesper_ease(shot,0.012,0.071)) * (1.0 + 0.34 * (1.0 - vesper_ease(shot,0.0,0.019)))
+    if flash > 0.0 {
+        let length = (184.0 + 34.0 * sin(time * 91.0 + side)) * flash
+        let reach = 34.0 * flash
+        vesper_sleeve(-559.0,-592.0, 23.0 * flash,reach * 1.3, hot,5)
+        vesper_sleeve(-592.0,-592.0 - length, reach * 1.3,0.0, 0xfff3bb,5)
+        for i in 0..8 {
+            let n = i.to_f64()
+            let a = n * 0.785398 + side * 0.22 + shot * 9.0
+            let spread = (67.0 + 24.0 * sin(n * 7.3 + time * 71.0)) * flash
+            let z = -576.0 - length * (0.65 + 0.27 * cos(a * 4.0))
+            let x = cos(a)
+            let y = sin(a)
+            let tint = if i % 3 == 0 { hot } else { spark }
+            Draw.rod(x * 16.0,y * 16.0,-574.0, x * spread,y * spread,z, reach * 0.55,0.0, tint,5)
+            Draw.rod(x * spread * 1.08,y * spread * 1.08,z - 15.0, x * spread * 1.22,y * spread * 1.22,z - 41.0, flash * 3.2,0.0, hot,5)
+        }
+    }
+}
+
+fn vesper_barrel(side: f64, time: f64, shot: f64, spark: i64, hot: i64) needs { Draw } {
+    Draw.push(side * 47.0,0.0,0.0, 0.0,0.0,0.0, 1.0)
+    // Recessed hot liner, flared compensator, and the two turned steps at its heel.
+    vesper_sleeve(-562.0,-90.0, 32.0,38.0, 0x202732,1)
+    vesper_sleeve(-562.0,-548.0, 43.0,46.0, 0x687580,1)
+    vesper_sleeve(-548.0,-488.0, 46.0,45.0, 0x323e4a,1)
+    vesper_sleeve(-488.0,-478.0, 45.0,40.0, 0x868785,1)
+    vesper_sleeve(-477.0,-462.0, 38.0,37.0, 0x141922,1)
+    vesper_sleeve(-475.0,-470.0, 39.0,39.0, 0xce8a40,2)
+    vesper_sleeve(-465.0,-458.0, 38.0,41.0, 0x8c633e,2)
+    vesper_sleeve(-458.0,-345.0, 40.0,40.0, 0x455361,1)
+    vesper_sleeve(-348.0,-339.0, 42.0,44.0, 0x939ca1,1)
+    vesper_sleeve(-339.0,-312.0, 44.0,42.0, 0x29303b,1)
+    vesper_sleeve(-327.0,-319.0, 45.0,45.0, 0xb38652,2)
+    vesper_sleeve(-316.0,-85.0, 42.0,45.0, 0x4c5860,1)
+    // Long flutes and paired transverse slots follow the faces of each brake.
+    for i in 0..4 {
+        let a = (i.to_f64() - 1.5) * 0.785398
+        Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
+        block(0.0,39.0,-402.0, 15.0,3.5,96.0, 0x1a222b,1)
+        block(-5.8,40.8,-402.0, 2.4,2.0,92.0, 0x828e95,1)
+        for j in 0..3 {
+            let z = -538.0 + j.to_f64() * 18.0
+            block(0.0,44.0,z, 25.0,5.0,11.0, 0x11151a,1)
+            block(0.0,46.0,z + 5.0, 23.0,2.0,2.3, 0x798690,1)
+        }
+        Draw.pop()
+    }
+    // A raised, split spine gives each barrel its own sight line.
+    block(0.0,41.0,-402.0, 19.0,8.0,112.0, 0x141b25,1)
+    block(0.0,45.0,-404.0, 10.0,3.5,99.0, 0xaa7341,2)
+    block(0.0,47.0,-403.0, 3.0,1.2,85.0, 0xeac382,2)
+    vesper_flare(time,shot,side,spark,hot)
+    Draw.pop()
+}
+
+fn vesper_bridge(spark: i64) needs { Draw } {
+    block(0.0,9.0,-303.0, 27.0,39.0,399.0, 0x131d26,1)
+    block(0.0,31.0,-327.0, 18.0,13.0,380.0, 0x50616b,1)
+    block(0.0,38.0,-352.0, 7.0,3.0,287.0, 0x131922,1)
+    block(0.0,39.5,-475.0, 3.3,1.0,37.0, spark,5)
+    block(0.0,41.0,-510.0, 34.0,11.0,30.0, 0x282d36,1)
+    for i in 0..2 {
+        let s = i.to_f64() * 2.0 - 1.0
+        Draw.rod(14.0 * s,43.0,-510.0, 18.0 * s,69.0,-514.0, 6.4,3.2, 0x778085,1)
+        Draw.rod(18.0 * s,69.0,-514.0, 10.0 * s,76.0,-515.0, 3.2,1.6, 0xcea564,2)
+    }
+    block(0.0,53.0,-510.0, 7.0,22.0,9.0, 0x10141b,1)
+    block(0.0,63.0,-505.0, 4.0,6.0,4.0, spark,5)
+}
+
+fn vesper_pump(spark: i64) needs { Draw } {
+    block(0.0,-29.0,-235.0, 188.0,67.0,158.0, 0x1a1d24,1)
+    block(0.0,-61.0,-227.0, 143.0,22.0,132.0, 0x545962,1)
+    for i in 0..2 {
+        let s = i.to_f64() * 2.0 - 1.0
+        block(s * 92.0,-12.0,-235.0, 21.0,61.0,152.0, 0x374456,1)
+        Draw.shape(0, s * 85.0,21.0,-235.0, 34.0,20.0,155.0, 0.0,0.0,-s * 0.82, 0x647681,1)
+        block(s * 68.0,39.0,-235.0, 22.0,14.0,146.0, 0x323c48,1)
+        block(s * 68.0,46.0,-235.0, 9.0,3.5,141.0, 0xb38d55,2)
+        block(s * 68.0,48.0,-272.0, 3.0,1.3,50.0, spark,5)
+        for j in 0..6 {
+            let z = -292.0 + 23.0 * j.to_f64()
+            Draw.shape(0, s * 95.0,-13.0,z, 24.0,69.0,12.0, 0.18,0.0,0.0, 0x202730,1)
+            Draw.shape(0, s * 86.0,25.0,z, 34.0,19.0,12.0, 0.0,0.0,-s * 0.82, 0x202730,1)
+        }
+    }
+}
+
+// Sample the cast on the same clock as the runners and the flower head.
+// The loader owns the left hand until it has cleared its guides.
+@derive(Copy)
+struct VesperCast {
+    sun: bool = false, pull: f64 = 0.0, reach: f64 = 0.0, fan: f64 = 0.0,
+    trace: f64 = 0.0, clasp: f64 = 0.0, pressure: f64 = 0.0
+}
+fn vesper_cast(spell: i64, remain: f64, load: f64, exit: f64) -> VesperCast {
+    if spell == 0 || remain <= 0.0 { return VesperCast {} }
+    let age = 2.35 - remain
+    let free = 1.0 - vesper_stroke(load,0.0,0.094,1.03,1.15) * (1.0 - vesper_ease(exit,0.088,0.155))
+    if spell == 1 {
+        // Hook the runner, pay out a loop, then haul it tight.
+        return VesperCast {
+            pull:free * vesper_stroke(age,0.0,0.112,0.126,0.254),
+            reach:free * vesper_stroke(age,0.092,0.247,0.352,0.673),
+            fan:free * vesper_stroke(age,0.123,0.268,0.34,0.549),
+            trace:free * vesper_stroke(age,0.186,0.297,0.339,0.501),
+            clasp:free * vesper_stroke(age,0.589,0.68,0.699,0.83),
+            pressure:vesper_stroke(age,0.0,0.133,0.58,1.71)
+        }
+    }
+    // Compress the seed against the palm before turning it up to the light.
+    VesperCast {
+        sun:true,
+        pull:free * vesper_stroke(age,0.0,0.162,0.18,0.323),
+        reach:free * vesper_stroke(age,0.136,0.314,0.478,0.741),
+        fan:free * vesper_stroke(age,0.187,0.315,0.477,0.665),
+        trace:free * vesper_stroke(age,0.243,0.348,0.43,0.57),
+        clasp:free * vesper_stroke(age,0.655,0.75,0.77,0.897),
+        pressure:vesper_stroke(age,0.0,0.304,0.93,2.08)
+    }
+}
+
+// These are rooted in the moving finger pads. Cut the rays back to the
+// glove before the fingers curl; the long growth belongs to the world.
+fn vesper_trace(sun: bool, finger: f64, x: f64, y: f64, z: f64, size: f64) needs { Draw } {
+    if sun {
+        Draw.push(x,y,z, (1.5 - finger) * 0.25,0.0,-1.37, size)
+        let length = 49.0 - (finger - 1.0) * (finger - 1.0) * 4.5
+        Draw.shape(11, 0.0,length,0.0, 13.0,length,8.0, 0.0,0.08,0.0, 0xffb317,7)
+        Draw.sweep(0.0,0.0,0.0, -13.0,length,5.0, 0.0,length * 1.91,7.0, 3.5,0.3,7,0xffdf59,5)
+        Draw.shape(8, 0.0,9.0,5.0, 7.0,14.0,6.0, 0.0,0.21,0.0, 0x743812,12)
+        Draw.pop()
+    } else {
+        Draw.push(x,y,z, 0.0,0.0,0.0, size)
+        Draw.sweep(0.0,0.0,0.0, 66.0,22.0,-27.0, 38.0,9.0,-87.0, 7.0,5.0,10,0x81ba34,6)
+        Draw.sweep(38.0,9.0,-87.0, 12.0,-3.0,-143.0, -37.0,1.0,-115.0, 5.0,3.0,10,0x9acc41,6)
+        Draw.sweep(-37.0,1.0,-115.0, -73.0,4.0,-91.0, -31.0,3.0,-71.0, 3.0,0.3,9,0xcfff96,5)
+        Draw.shape(3, 51.0,14.0,-103.0, 12.0,25.0,5.0, 0.0,-0.72,-0.65, 0x7ab238,6)
+        Draw.shape(3, 19.0,9.0,-77.0, 10.0,23.0,4.0, 0.0,0.44,1.76, 0xb7d956,6)
+        Draw.pop()
+    }
+}
+
+// Keep the wrist in the heel of the glove; counter-roll only the forearm.
+fn vesper_gauntlet(grip: f64, loose: f64, squeeze: f64, roll: f64, flex: f64, spark: i64, cast: VesperCast) needs { Draw } {
+    let fan = cast.fan
+    Draw.push(-26.0,-30.0,59.0, 0.0,0.0,-roll - 0.11, 1.0)
+    Draw.push(0.0,0.0,0.0, -0.71 - grip * 0.26 + cast.reach * 0.68 + cast.pull * 0.24,
+        0.46 + loose * 0.17 - squeeze * 0.08 + flex + cast.reach * 0.12,-0.33, 1.0)
+    vesper_sleeve(-21.0,294.0, 42.0,71.0, 0x201f24,1)
+    vesper_sleeve(-9.0,12.0, 55.0,56.0, 0x3d484d,1)
+    for i in 0..5 {
+        let z = 12.0 + i.to_f64() * 10.5
+        vesper_sleeve(z,z + 6.0, 53.0,55.0, 0x424249,1)
+    }
+    vesper_sleeve(61.0,68.0, 60.0,64.0, 0xe1ba7e,2)
+    vesper_sleeve(68.0,85.0, 64.0,65.0, 0x252f36,1)
+    vesper_sleeve(85.0,94.0, 65.0,66.0, 0x758185,1)
+    vesper_sleeve(94.0,237.0, 64.0,79.0, 0x283c3c,11)
+    vesper_sleeve(236.0,254.0, 80.0,79.0, 0x151d22,1)
+    vesper_sleeve(250.0,442.0, 75.0,86.0, 0x22282e,4)
+    for i in 0..4 {
+        let a = (i.to_f64() - 1.5) * 0.785398
+        Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
+        Draw.shape(0, 0.0,68.0,171.0, 45.0,14.0,143.0, 0.0,-0.105,0.0, 0x4e6863,11)
+        Draw.shape(0, 0.0,75.0,176.0, 27.0,4.0,106.0, 0.0,-0.105,0.0, 0x20333a,1)
+        Draw.shape(0, 0.0,77.0,167.0, 7.0,3.0,73.0, 0.0,-0.105,0.0, 0x9b744a,2)
+        block(0.0,69.5,110.0, 31.0,6.0,11.0, 0xcac1a0,3)
+        block(0.0,64.0,76.0, 20.0,5.0,5.0, spark,5)
+        Draw.pop()
+    }
+    Draw.pop()
+    Draw.pop()
+    // Rotate the palm about the wrist, not about the centre of the pump.
+    if fan > 0.0 {
+        let yaw = if cast.sun { 1.24 } else { 0.96 }
+        let roll_hand = if cast.sun { 1.48 } else { 1.03 }
+        Draw.push(-26.0,-30.0,59.0, yaw * fan,0.17 * fan,roll_hand * fan, 1.0)
+        Draw.push(26.0,30.0,-59.0, 0.0,0.0,0.0, 1.0)
+    }
+    orb(-14.0,-18.0,31.0, 40.0,35.0,50.0, 0x292327,4)
+    orb(-3.0,-13.0,-8.0, 32.0,31.0,57.0, 0x362e29,4)
+    // The first two pads reach around the lip; the little finger trails.
+    for i in 0..4 {
+        let n = i.to_f64()
+        let z = -44.0 + n * 28.0 + (n - 1.5) * loose * 5.0
+        let bend = loose * (14.0 + n * 3.0) - squeeze * 2.3
+        let y = -36.0 - bend * 0.48 - sin(n * 1.3) * 2.0
+        let reach = 76.0 - n * 3.2 + loose * 7.0
+        Draw.rod(-11.0,-10.0,z, 8.0,y,z, 16.0,14.0, 0x322b28,4)
+        let spread = fan * (n - 1.5) * (if cast.sun { 17.0 } else { 9.0 })
+        let uncurl = fan * (if cast.sun { 1.0 } else { 1.0 - n * 0.29 })
+        let pad = y - 2.0 + uncurl * 13.0
+        let tip_y = y + 7.0 - bend + grip * 2.0 + uncurl * 16.0 - (fan - uncurl) * 26.0
+        let tip_z = z + spread
+        Draw.rod(8.0,y,z, 40.0,pad,z + spread * 0.42, 14.0,13.0, 0x4d3b30,4)
+        Draw.rod(40.0,pad,z + spread * 0.42, reach,tip_y,tip_z, 13.0,10.0, 0x241f23,4)
+        orb(reach,tip_y,tip_z, 10.0,10.0,11.0, 0x241f23,4)
+        if cast.trace > 0.01 && (cast.sun || i == 0) {
+            vesper_trace(cast.sun,n,reach,tip_y,tip_z,cast.trace)
+        }
+        Draw.shape(0, -23.0,-11.0,z, 24.0,37.0,26.0, 0.0,0.0,0.43 + bend * 0.011, 0x17242c,1)
+        Draw.shape(0, -29.0,-9.0,z, 19.0,31.0,22.0, 0.0,0.0,0.43 + bend * 0.011, 0x597068,11)
+    }
+    // Seat the thumb on the forward cheek or the outboard cartridge rail.
+    let knuckle = -4.0 - loose * 14.0 + squeeze * 3.0
+    let tip = 17.0 - grip * 4.0 - loose * 27.0 + squeeze * 2.0 - fan * 15.0
+    let lift = 44.0 + grip * 8.0 + loose * 19.0 - squeeze * 4.0 + fan * 8.0
+    Draw.rod(-13.0,-16.0,37.0, knuckle,21.0,13.0, 26.0,22.0, 0x282328,4)
+    orb(knuckle,21.0,13.0, 22.0,22.0,22.0, 0x392e26,4)
+    Draw.rod(knuckle,21.0,13.0, tip,lift,-20.0, 22.0,16.0, 0x41332a,4)
+    orb(tip,lift,-20.0, 17.0,16.0,18.0, 0x25242a,4)
+    Draw.shape(0, knuckle - 12.0,21.0,23.0, 29.0,34.0,37.0, -0.38,0.67,0.42, 0x52635f,11)
+    Draw.shape(0, knuckle - 20.0,29.0,30.0, 13.0,27.0,23.0, -0.38,0.67,0.42, 0xc49b60,2)
+    Draw.shape(0, tip - 8.0,lift + 7.0,-15.0, 24.0,20.0,33.0, -0.26,0.48,0.61, 0x607b70,11)
+    if fan > 0.0 {
+        Draw.pop()
+        Draw.pop()
+    }
+}
+
+// The firing hand stays on the stock. The web bears against the raised
+// cheek; only the leather and the plates over the thumb yield to the shot.
+fn vesper_grip(press: f64) needs { Draw } {
+    Draw.push(79.0,-24.0,162.0, 0.0,0.0,press * 0.085, 1.0)
+    orb(12.0,-23.0,7.0, 38.0,54.0,54.0, 0x282227,4)
+    Draw.rod(21.0,-21.0,15.0, -4.0,31.0,19.0, 33.0,24.0, 0x382d26,4)
+    orb(-4.0,31.0,19.0, 24.0,24.0,24.0, 0x3b2d25,4)
+    Draw.rod(-4.0,31.0,19.0, -44.0,49.0,9.0, 23.0,18.0, 0x3c3129,4)
+    orb(-44.0,49.0,9.0, 19.0,18.0,20.0, 0x231f21,4)
+    Draw.shape(0, 18.0,10.0,36.0, 35.0,52.0,18.0, 0.36,-0.14,0.43, 0x283338,1)
+    Draw.shape(0, 20.0,12.0,42.0, 26.0,41.0,12.0, 0.36,-0.14,0.43, 0x52685f,11)
+    Draw.shape(0, -8.0,45.0,32.0, 34.0,24.0,21.0, -0.32,-0.49,-0.52, 0x586f65,11)
+    Draw.shape(0, -11.0,51.0,39.0, 23.0,5.0,7.0, -0.32,-0.49,-0.52, 0xd1a463,2)
+    Draw.pop()
+}
+
+// A two-high, four-deep speedloader. Only the last column is visible
+// through the feed window once the guide rails nest inside the receiver.
+fn vesper_magazine(rounds: i64, exposed: bool, shell: i64, spark: i64) needs { Draw } {
+    let columns = if exposed { 4i64 } else { 1i64 }
+    let width = 32.0 * columns.to_f64()
+    let mid = -157.0 + width * 0.5
+    if !exposed { block(-111.0,-14.0,-10.0, 31.0,81.0,136.0, 0x273641,1) }
+    block(mid,24.0,-10.0, width,10.0,141.0, 0x536372,1)
+    block(mid,-53.0,-10.0, width,13.0,141.0, 0x394852,1)
+    block(mid,-14.0,-10.0, width,3.0,134.0, 0x775038,2)
+    for j in 0..columns {
+        let x = -141.0 + 32.0 * j.to_f64()
+        for i in 0..2i64 {
+            let y = 2.5 - 33.0 * i.to_f64()
+            Draw.push(x,y,-10.0, 0.0,0.0,0.0, 1.0)
+            if rounds > j * 2 + i {
+                vesper_sleeve(-61.0,35.0, 15.0,15.0, shell,11)
+                vesper_sleeve(-60.0,-53.0, 15.3,15.3, 0x916c42,2)
+                vesper_sleeve(-50.0,-47.0, 15.3,15.3, spark,5)
+                vesper_sleeve(31.0,59.0, 15.6,15.6, 0xb87938,2)
+                vesper_sleeve(55.0,61.0, 16.0,16.0, 0xf0c47d,2)
+                vesper_sleeve(61.0,62.0, 10.0,10.0, 0x64412a,1)
+                vesper_sleeve(62.0,64.0, 6.0,6.0, 0xe5ce99,2)
+            } else {
+                block(8.0,0.0,0.0, 12.0,31.0,127.0, 0x10161c,1)
+                block(1.0,0.0,0.0, 7.0,9.0,117.0, 0x84603d,2)
+            }
+            Draw.pop()
+        }
+    }
+    block(-158.0,23.0,-10.0, 5.0,5.0,132.0, 0xd6a562,2)
+    for i in 0..2 {
+        let z = -74.0 + i.to_f64() * 128.0
+        block(-154.0,-14.0,z, 14.0,86.0,12.0, 0x435460,1)
+        block(-161.0,-14.0,z, 4.0,46.0,9.0, 0x192330,1)
+    }
+}
+
+fn vesper_port(unlock: f64) needs { Draw } {
+    Draw.push(-97.0,0.0,0.0, -1.570796,0.0,0.0, 1.0)
+    block(-10.0,-14.0,0.0, 160.0,83.0,9.0, 0x0c121a,1)
+    for i in 0..5 {
+        let x = -63.0 + i.to_f64() * 26.0
+        block(x,-14.0,4.0, 12.0,52.0,5.0, 0x36414a,1)
+        block(x,-14.0,7.0, 3.0,32.0,2.0, 0xb98850,2)
+    }
+    block(-10.0,36.0,13.0, 149.0,12.0,30.0, 0x536374,1)
+    block(-10.0,37.0,29.0, 109.0,5.0,4.0, 0xc69a5a,2)
+    block(18.0 + unlock * 35.0,36.0,32.0, 36.0,15.0,9.0, 0x17232c,1)
+    block(18.0 + unlock * 35.0,36.0,37.0, 15.0,8.0,3.0, 0xe9c17d,2)
+    // Stops at the front and back leave the bottom edge open to the fingers.
+    for i in 0..2 {
+        let s = i.to_f64() * 2.0 - 1.0
+        let x = -10.0 + s * 81.0
+        block(x,-8.0,10.0, 19.0,93.0,22.0, 0x556675,1)
+        block(x,-14.0,21.0, 12.0,54.0,4.0, 0x28303a,1)
+        block(x,-14.0,23.0, 4.5,31.0,2.0, 0xb78c56,2)
+        vesper_stud(x,18.0,21.0,5.8)
+        vesper_stud(x,-46.0,21.0,5.8)
+    }
+    Draw.pop()
+}
+
+// The roof shutter runs forward on the left rail. Lift the hull straight
+// through the cutout first; once free, it tumbles away in camera space.
+fn vesper_eject(shot: f64, shutter: f64, roll: f64, yaw: f64, pitch: f64, shell: i64) needs { Draw } {
+    block(-49.0,51.0,-19.0, 43.0,2.0,152.0, 0x0b1018,1)
+    block(-49.0,54.0,51.0, 39.0,8.0,16.0, 0x455162,1)
+    Draw.push(-49.0,58.0,-22.0 - shutter * 132.0, 0.0,0.0,0.0, 1.0)
+    block(0.0,0.0,0.0, 37.0,10.0,134.0, 0x465764,1)
+    block(0.0,5.0,0.0, 26.0,4.0,124.0, 0x1d2936,1)
+    for i in 0..5 {
+        let z = -44.0 + i.to_f64() * 22.0
+        Draw.shape(0, 0.0,7.0,z, 32.0,5.0,11.0, 0.18,0.0,0.0, 0x77868a,1)
+    }
+    block(0.0,10.0,55.0, 33.0,5.0,8.0, 0xd39a4c,2)
+    Draw.pop()
+    if shot <= 0.026 || shot >= 0.17 { return }
+    let lift = vesper_ease(shot,0.026,0.045)
+    let flight = (shot - 0.045).max(0.0)
+    Draw.push(-49.0,35.0 + lift * 47.0,-22.0, 0.0,0.0,-roll, 1.0)
+    Draw.push(0.0,0.0,0.0, 0.0,-pitch,0.0, 1.0)
+    Draw.push(0.0,0.0,0.0, -yaw,0.0,0.0, 1.0)
+    // Over the receiver and away to the right, always below the bead. Nothing
+    // the gun throws may cross the target.
+    Draw.push(4300.0 * flight,flight * (260.0 - 7400.0 * flight),-260.0 * flight,
+        yaw + flight * 34.0,pitch - flight * 23.0,roll + flight * 41.0, 0.58)
+    vesper_sleeve(-52.0,28.0, 14.0,15.0, shell,11)
+    vesper_sleeve(-55.0,-50.0, 15.0,14.0, 0x8c4728,2)
+    vesper_sleeve(-55.8,-55.0, 12.0,12.0, 0x221418,1)
+    vesper_sleeve(-52.0,-51.0, 15.2,15.2, 0xff8f36,5)
+    vesper_sleeve(26.0,49.0, 15.2,15.2, 0xd38c37,2)
+    vesper_sleeve(49.0,55.0, 17.0,17.0, 0xffd892,2)
+    vesper_sleeve(55.0,56.0, 6.0,6.0, 0x49291e,1)
+    Draw.pop()
+    Draw.pop()
+    Draw.pop()
+    Draw.pop()
+}
+
+fn vesper_body(spark: i64) needs { Draw } {
+    block(0.0,-11.0,-24.0, 193.0,111.0,206.0, 0x202732,1)
+    block(0.0,-6.0,-111.0, 203.0,84.0,37.0, 0x424e5d,1)
+    block(0.0,-29.0,63.0, 181.0,95.0,49.0, 0x303c46,1)
+    block(0.0,-68.0,-5.0, 159.0,28.0,170.0, 0x151d28,1)
+    block(0.0,40.0,-19.0, 166.0,22.0,182.0, 0x525f6c,1)
+    // Sloping shoulders, gold arrises and paired cooling galleries.
+    for i in 0..2 {
+        let s = i.to_f64() * 2.0 - 1.0
+        Draw.push(86.0 * s,38.0,-19.0, 0.0,0.0,-s * 0.71, 1.0)
+        block(0.0,0.0,0.0, 45.0,18.0,185.0, 0x303c49,1)
+        block(0.0,10.0,-8.0, 32.0,7.0,149.0, 0x738087,1)
+        block(0.0,14.0,-9.0, 21.0,2.0,142.0, 0x19202b,1)
+        block(0.0,15.0,-11.0, 8.0,2.0,104.0, 0xc09254,2)
+        block(0.0,16.0,-11.0, 3.0,1.0,94.0, 0x553723,2)
+        for j in 0..3 {
+            let z = -52.0 + j.to_f64() * 41.0
+            Draw.shape(0, 0.0,16.0,z, 12.0,2.4,12.0, 0.785398,0.0,0.0, 0xe4c58f,2)
+            Draw.shape(0, 0.0,17.5,z, 7.0,1.6,7.0, 0.785398,0.0,0.0, 0x24323c,1)
+        }
+        Draw.pop()
+        block(s * 70.0,57.0,-11.0, 4.0,5.0,174.0, 0xbb915c,2)
+        if i == 1 {
+            block(49.0,51.0,-14.0, 48.0,11.0,187.0, 0x283540,1)
+            block(49.0,56.0,-14.0, 39.0,6.0,163.0, 0x101a24,1)
+            for j in 0..7 {
+                let z = -80.0 + 21.0 * j.to_f64()
+                Draw.shape(0, 49.0,60.0,z, 38.0,8.0,12.0, -0.19,0.0,0.0, 0x63727e,1)
+                Draw.shape(0, 49.0,64.0,z + 3.8, 35.0,1.5,2.2, -0.19,0.0,0.0, 0x939d9c,1)
+            }
+        }
+        block(s * 20.0,56.0,-19.0, 7.0,12.0,172.0, 0x9f743f,2)
+        block(s * 17.0,65.0,-39.0, 9.0,14.0,44.0, 0x18232e,1)
+        block(s * 17.0,71.0,-16.0, 5.0,4.0,2.0, spark,5)
+    }
+    block(0.0,55.0,-30.0, 29.0,15.0,177.0, 0x36414b,1)
+    block(0.0,63.0,-37.0, 10.0,2.0,148.0, 0x141921,1)
+    block(0.0,64.0,-77.0, 3.0,2.0,59.0, 0xc6914c,2)
+    // The stock has offset, interlocking cheeks around the reliquary socket.
+    block(19.0,-31.0,122.0, 114.0,102.0,105.0, 0x17212c,1)
+    block(49.0,6.0,94.0, 78.0,88.0,54.0, 0x485662,1)
+    block(52.0,46.0,87.0, 65.0,19.0,42.0, 0x687781,1)
+    block(52.0,55.0,87.0, 40.0,6.0,29.0, 0x202a32,1)
+    block(52.0,58.0,87.0, 22.0,3.0,16.0, 0xc09659,2)
+    Draw.push(45.0,12.0,126.0, -0.20,-0.24,0.0, 1.0)
+    block(0.0,0.0,-5.0, 76.0,76.0,21.0, 0x303e4b,1)
+    block(0.0,0.0,5.0, 67.0,67.0,9.0, 0x758491,1)
+    block(0.0,0.0,9.0, 56.0,56.0,5.0, 0x1d2731,1)
+    for i in 0..5 {
+        let y = -19.0 + i.to_f64() * 9.5
+        Draw.shape(0, -9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,-0.31, 0xb18957,2)
+        Draw.shape(0, 9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,0.31, 0xb18957,2)
+    }
+    vesper_stud(-28.0,27.0,10.0,4.1)
+    vesper_stud(28.0,27.0,10.0,4.1)
+    vesper_stud(-28.0,-27.0,10.0,4.1)
+    vesper_stud(28.0,-27.0,10.0,4.1)
+    Draw.pop()
+    Draw.push(9.0,-50.0,199.0, 0.0,0.24,0.0, 1.0)
+    block(0.0,0.0,0.0, 101.0,107.0,125.0, 0x202b35,1)
+    block(0.0,51.0,0.0, 94.0,17.0,126.0, 0x35383e,1)
+    for i in 0..5 {
+        block(0.0,59.0,-47.0 + 23.0 * i.to_f64(), 88.0,7.0,13.0, 0x171f29,1)
+    }
+    Draw.pop()
+}
+
+// Each loaded chamber lights one lancet. The action advances one tooth
+// against the stationary screws; the complete rotor winds back at the latch.
+fn vesper_rose(time: f64, open: f64, turn: f64, kick: f64, ammo: i64, spark: i64, hot: i64) needs { Draw } {
+    Draw.push(-39.0,27.0,98.0, -0.54,-0.39,0.0, 1.0)
+    vesper_sleeve(-44.0,-5.0, 58.0,52.0, 0x232e3b,1)
+    vesper_sleeve(-5.0,4.0, 52.0,54.0, 0x65717b,1)
+    vesper_sleeve(4.0,7.0, 54.0,54.0, 0xcc9956,2)
+    vesper_sleeve(7.0,14.0, 52.0,51.0, 0x152230,1)
+    Draw.push(0.0,0.0,12.0 * open - kick * 3.0, 0.0,0.0,0.0, 1.0)
+    vesper_sleeve(1.0,16.0, 48.0,48.0, 0x9a6c42,2)
+    vesper_sleeve(16.0,21.0, 51.0,48.0, 0x879396,1)
+    vesper_sleeve(21.0,23.0, 45.0,44.0, 0x1b2026,1)
+    vesper_sleeve(23.0,25.0, 40.0,39.0, 0xe8bc71,2)
+    vesper_sleeve(25.0,26.0, 37.0,36.0, 0x663e21,2)
+    vesper_sleeve(26.0,27.0, 35.0,34.0, 0x111822,11)
+    let pulse = 0.5 + 0.5 * sin(time * 3.1)
+    for i in 0..8i64 {
+        let n = i.to_f64()
+        let a = n * 0.785398
+        Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
+        block(0.0,45.0,22.0, 14.0,12.0,6.0, 0x3b4954,1)
+        vesper_stud(0.0,44.5,25.0,4.6)
+        for j in 0..2 {
+            let s = j.to_f64() * 2.0 - 1.0
+            Draw.shape(0, 11.0 * s,40.0,23.5, 3.0,6.0,2.0, 0.0,0.0,-0.26 * s, 0xbb8c50,2)
+        }
+        Draw.pop()
+        Draw.push(0.0,0.0,0.0, 0.0,0.0,a + 0.785398 * turn, 1.0)
+        let spread = 19.0 + open * 2.0 - kick * 1.4
+        Draw.shape(3, 0.0,spread,27.8, 8.2,15.0,3.0, 0.0,0.0,-0.09, 0xd6a966,2)
+        Draw.shape(3, 0.0,spread,29.3, 6.5,12.7,2.5, 0.0,0.0,-0.09, 0x472a26,1)
+        if i < ammo {
+            Draw.shape(3, 0.0,spread,30.6, 4.2 + pulse * 0.6,10.7,2.1, 0.0,0.0,-0.09, spark,5)
+            Draw.shape(3, -0.4,spread - 2.0,32.5, 1.45,6.7,0.7, 0.0,0.0,-0.09, hot,5)
+        } else {
+            Draw.shape(3, 0.0,spread,30.6, 4.2,10.7,2.1, 0.0,0.0,-0.09, 0x16202c,11)
+        }
+        Draw.shape(5, 11.1,26.8,28.0, 2.1,2.8,2.0, 0.0,0.0,-0.39, 0xaf8548,2)
+        Draw.pop()
+    }
+    vesper_sleeve(27.0,33.0, 11.5,10.0, 0xf2c57e,2)
+    vesper_sleeve(33.0,34.0, 8.4,8.4, 0x261d20,1)
+    Draw.shape(5, 0.0,0.0,34.0, 6.8,6.8,5.0 + pulse * 1.8, 0.0,0.0,time * 0.31, hot,5)
+    Draw.pop()
+    Draw.pop()
+}
+
+fn vesper_ease(t: f64, start: f64, end: f64) -> f64 {
+    let x = clamp((t - start) / (end - start), 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+
+fn vesper_stroke(t: f64, start: f64, peak: f64, release: f64, end: f64) -> f64 {
+    vesper_ease(t,start,peak) - vesper_ease(t,release,end)
+}
+
+// The spring follower retracts into the well, leaving the old rounds in
+// battery. A cancelled insert has to clear the slot before it can come back.
+fn vesper_support(load: f64, exit: f64, seated: bool, ammo: i64, slide: f64, roll: f64, flex: f64,
+    cycle: f64, seat: f64, shell: i64, spark: i64, cast: VesperCast) needs { Draw } {
+    let tuck = if seated { 0.0 } else { vesper_ease(load,0.078,0.233) * (1.0 - vesper_ease(exit,0.034,0.089)) }
+    if tuck < 1.0 {
+        Draw.push(72.0 * tuck,0.0,0.0, 0.0,0.0,0.0, 1.0)
+        vesper_magazine(ammo,false,shell,spark)
+        Draw.pop()
+    }
+    // Pick up the block below frame. On an early shot, draw it back
+    // along its runners, pocket it, then take the moving fore-end.
+    let carrying = load >= 0.31 && !seated
+    let clear = if carrying { vesper_ease(exit,0.0,0.039) } else { 0.0 }
+    let stow = if carrying { vesper_ease(exit,0.021,0.073) } else { 0.0 }
+    let arm = 1.0 - vesper_ease(exit,if carrying { 0.073 } else { 0.0 },0.155)
+    let pull = mix(vesper_stroke(load,0.06,0.235,0.675,0.84),1.0,clear) * arm
+    let lower = mix(vesper_stroke(load,0.082,0.288,0.352,0.621),1.0,stow) * arm
+    let present = vesper_stroke(load,0.327,0.54,0.548,0.67) * (1.0 - clear)
+    let grip = vesper_stroke(load,0.016,0.281,0.856,1.031) * arm
+    let loose = 4.0 * grip * (1.0 - grip)
+    // Pivot about the outer pair so thumb, strap and primer faces travel
+    // as a unit even while the wrist turns to find the guides.
+    Draw.push(-141.0 - 132.0 * pull - 29.0 * present,-14.0 - 479.0 * lower - 34.0 * present,
+        -10.0 + 75.0 * lower + 51.0 * present, -0.25 * present,-0.31 * present,-0.12 * present, 1.0)
+    Draw.push(141.0,14.0,10.0, 0.0,0.0,0.0, 1.0)
+    if carrying && exit < 0.073 && lower < 0.94 { vesper_magazine(8,true,shell,spark) }
+    let out = cast.pull * 134.0 + cast.reach * (if cast.sun { 319.0 } else { 366.0 })
+    let up = cast.reach * (if cast.sun { 81.0 } else { -26.0 }) - cast.pull * 24.0
+    let throw = cast.pull * 104.0 - cast.reach * (if cast.sun { 54.0 } else { 136.0 })
+    Draw.push(-132.0 - 51.0 * grip - loose * 58.0 - out,-49.0 + 14.0 * grip - loose * 45.0 + up,
+        mix(-227.0 + slide,-10.0,grip) + throw, 0.0,0.0,0.0, 1.0)
+    vesper_gauntlet(grip,loose,cycle * (1.0 - grip) + seat + cast.clasp,roll - 0.12 * present,flex,spark,cast)
+    Draw.pop()
+    Draw.pop()
+    Draw.pop()
+}
+
+fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: f64) needs { Draw } {
+    let sun = spell == 2 && remain > 0.0
+    let spark = if sun { 0xffae16i64 } else if power > 0.0 { 0x15d398i64 } else { 0xf15c16i64 }
+    let hot = if sun { 0xffef83i64 } else if power > 0.0 { 0x89ffe2i64 } else { 0xffc873i64 }
+    let shell = if power > 0.0 { 0x1d8275i64 } else { 0xa13026i64 }
+    // The firing frame already carries most of the blow. The muzzle climbs
+    // over the next two, then the weight comes down slowly enough that the
+    // return is only just finished when the next shell is allowed to go.
+    let shot = 0.265 - p.cooldown
+    let barrel = 1.0 - vesper_ease(shot,0.017,0.101)
+    let drive = 0.78 + 0.22 * vesper_ease(shot,0.0,0.018) - vesper_ease(shot,0.03,0.178)
+    let rise = 0.43 + 0.57 * vesper_ease(shot,0.0,0.036) - vesper_ease(shot,0.047,0.203)
+    let settle = vesper_stroke(shot,0.141,0.201,0.207,0.262)
+    let cycle = vesper_stroke(shot,0.019,0.077,0.084,0.155)
+
+    // Freeze the exact interrupted stroke and unwind it under recoil.
+    let exit = if p.abort > 0.0 { 0.155 - p.abort } else { 0.0 }
+    let load = if p.abort > 0.0 { p.stroke * 1.15 } else if p.reload > 0.0 { 1.15 - p.reload } else { 0.0 }
+    let seated = if p.abort > 0.0 { p.stroke >= 1.0 - 0.31 / 1.15 } else { p.reload <= 0.31 }
+    let hold = 1.0 - vesper_ease(exit,0.0,0.133)
+    let bank = vesper_stroke(load,0.016,0.314,0.844,1.131) * hold
+    let unlock = vesper_stroke(load,0.0,0.091,0.802,0.84) * hold
+    let seat = vesper_stroke(load,0.783,0.84,0.84,0.957) * hold
+    // The fore-end runs back, slams forward and stops dead at 1.095 s. The
+    // whole gun takes that stop: this is the click that says loaded.
+    let rack = vesper_stroke(load,1.0,1.045,1.049,1.095) * hold
+    let lock = vesper_stroke(load,1.083,1.1,1.104,1.15) * hold
+    let wind = vesper_stroke(load,0.31,0.684,0.709,0.84) * hold
+    let cast = vesper_cast(spell,remain,load,exit)
+    let snap = vesper_stroke(catch_age,0.0,0.067,0.081,0.226)
+    let release = vesper_stroke(catch_age,0.14,0.228,0.24,0.396)
+    let strain = cast.pressure * (if sun { 0.62 } else { -0.57 }) + 0.31 * snap - 0.13 * release
+    let turn = 8.0 - p.ammo.to_f64() - (1.0 - vesper_ease(shot,0.024,0.126)) + 0.074 * settle -
+        1.32 * wind + strain + cast.pull * 0.42 - cast.clasp * 0.26
+    // An empty gun stays open until the block is home.
+    let empty = if p.ammo == 0 { vesper_ease(shot,0.0,0.026) } else { 0.0 }
+    let shutter = vesper_stroke(shot,0.0,0.026,0.087,0.159).max(unlock).max(empty)
+
+    // Jet pads are at floor level. Let the gun lag over the first few
+    // metres, then ease off as the ascent slows. A second kick is shorter.
+    let rush = vesper_stroke(0.145 - p.dash,0.0,0.044,0.064,0.145)
+    let jet = if p.jet > 0.0 { vesper_ease(p.p.y,0.47,4.6) * vesper_ease(p.vel.y,2.0,22.0) } else { 0.0 }
+    let jump = if p.jumps == 0 { vesper_stroke(8.7 - p.vel.y,0.0,1.36,1.79,6.12) } else { 0.0 }
+    let brace = (jet + 0.79 * jump) * (1.0 - bank * 0.8)
+    let fall = (vesper_ease(-p.vel.y,2.0,18.0) + p.land) * (1.0 - bank * 0.8)
+    let compression = -p.dip * 8.6
+    let rebound = p.bounce / 4.3
+    let flex = 0.19 * brace - 0.083 * fall + 0.11 * compression - 0.079 * drive - 0.088 * rebound -
+        0.084 * cast.clasp - 0.097 * snap
+    let gait = p.speed * (1.0 - bank * 0.72) * (1.0 - rush)
+    let stride = sin(p.step - 0.21) * gait
+    let lift = (0.78 * sin(2.0 * p.step - 0.65) - 0.22 * cos(4.0 * p.step)) * gait
+    let breath = sin(time * 1.78) + 0.22 * sin(time * 3.56 - 0.67)
+    let x = 188.0 + stride * 12.0 + p.sway_x * 9.0 + cos(time * 1.78) * 1.8 + rush * 24.0 -
+        bank * 46.0 + seat * 19.0 + drive * 13.0 + compression * 7.0 + brace * 34.0 - fall * 11.0 +
+        cast.pull * 19.0 + cast.reach * 39.0 - cast.clasp * 11.0 - snap * 24.0 + release * 7.0
+    let y = -168.0 + lift * 8.0 - gait * 7.0 + breath * 3.1 + p.sway_y * 8.0 - brace * 24.0 + fall * 10.0 -
+        compression * 35.0 + rebound * 8.0 - rush * 31.0 - bank * 57.0 + seat * 24.0 - lock * 15.0 +
+        rise * 17.0 - settle * 7.0 - cast.pull * 16.0 - cast.reach * 18.0 + cast.clasp * 9.0 + snap * 12.0
+    let z = -490.0 - lock * 21.0 + drive * 104.0 - settle * 12.0 - bank * 17.0 + rack * 14.0 +
+        cos(2.0 * p.step) * gait * 5.0 + rush * 36.0 + compression * 39.0 - rebound * 19.0 -
+        brace * 52.0 + fall * 18.0 + cast.pull * 37.0 - cast.reach * 43.0 + cast.clasp * 17.0 -
+        snap * 32.0 + release * 12.0
+    let yaw = 0.137 + bank * 0.22 + stride * 0.013 - p.sway_x * 0.023 + rush * 0.077 - rise * 0.023 -
+        brace * 0.072 + fall * 0.026 + cast.pull * 0.046 - cast.reach * 0.093 + snap * 0.042
+    let pitch = 0.065 - lock * 0.041 + rise * 0.121 - settle * 0.027 + p.sway_y * 0.022 + breath * 0.004 -
+        bank * 0.043 - seat * 0.029 - rush * 0.064 - compression * 0.066 - brace * 0.048 + lift * 0.008 -
+        cast.pull * 0.041 - cast.reach * 0.036 + cast.clasp * 0.021 - snap * 0.043 + release * 0.016
+    let roll = -0.113 - bank * 0.465 + seat * 0.085 + stride * 0.037 + p.sway_x * 0.038 -
+        drive * 0.107 + lock * 0.05 + settle * 0.029 - rush * 0.27 + brace * 0.194 - fall * 0.076 - compression * 0.11 -
+        cast.pull * 0.17 + cast.reach * (if sun { 0.075 } else { -0.157 }) + cast.clasp * 0.085 +
+        snap * 0.21 - release * 0.061
+    Draw.push(x * 0.001,y * 0.001,z * 0.001, yaw,pitch,roll, 0.001)
+    Draw.push(0.0,0.0,barrel * 27.0 - settle * 3.0, 0.0,0.0,0.0, 1.0)
+    vesper_barrel(-1.0,time,shot,spark,hot)
+    vesper_barrel(1.0,time,shot,spark,hot)
+    vesper_bridge(spark)
+    Draw.pop()
+    // All pulls share the same stops. A live shot can run the action
+    // straight through the catch without doubling its travel.
+    let latch = (cast.pull * 0.64 + cast.clasp * 0.85).max(snap * 0.81).max(brace * 0.48)
+    let slide = -12.0 + (rack * 39.0).max(cycle * 34.0).max(latch * 36.0).max(empty * 39.0) - drive * 7.0 - settle * 4.0
+    Draw.push(0.0,0.0,slide, 0.0,0.0,0.0, 1.0)
+    vesper_pump(spark)
+    Draw.pop()
+    vesper_body(spark)
+    vesper_grip(drive + seat * 0.54 + cast.reach * 0.68 + latch * 0.4)
+    vesper_port(unlock)
+    vesper_eject(shot,shutter,roll,yaw,pitch,shell)
+    vesper_rose(time,unlock.max(cast.pressure * 0.93).max(snap),turn,drive + cast.clasp,p.ammo,spark,hot)
+    vesper_support(load,exit,seated,p.ammo,slide,roll,flex,cycle.max(rack).max(latch),seat,shell,spark,cast)
+    Draw.pop()
+}

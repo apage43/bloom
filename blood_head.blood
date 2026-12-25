@@ -1,0 +1,247 @@
+namespace bloom
+
+// The hanging reach is impounded above the low walk. Its last two bends
+// follow the buried river; the water then slews west through the broken dam.
+const HEAD_BED: f64 = 14.38
+@derive(Copy)
+struct HeadPin { x: f64, z: f64, half: f64 }
+fn head_pin(i: i64) -> HeadPin {
+    match i {
+        0 => HeadPin { x:-15.0,z:-140.0,half:12.4 },
+        1 => HeadPin { x:-10.6,z:-145.0,half:14.3 },
+        2 => HeadPin { x:-1.2,z:-152.0,half:15.9 },
+        3 => HeadPin { x:4.4,z:-160.0,half:13.2 },
+        4 => HeadPin { x:1.3,z:-168.0,half:13.9 },
+        12 => HeadPin { x:4.1,z:-248.0,half:12.3 },
+        _ => {
+            let z = -128.0-10.0*i.to_f64()
+            HeadPin { x:channel_x(z),z,half:bank_width(z)+1.35 }
+        }
+    }
+}
+fn HeadPin.bank(p: HeadPin, sign: f64) -> V3 { floor_at(p.x+sign*p.half,p.z) }
+fn HeadPin.grade(p: HeadPin, q: HeadPin) -> f64 { (q.x-p.x)/(q.z-p.z) }
+
+// Work outwards from the wetted face, not from the middle of a wall.
+// Short rotated flats follow the chords. The dark toe occasionally emerges
+// in the flow, while the bleached cap breaks back on a different joint.
+fn Land.head_bank(mut land: Land, a: V3, b: V3, sign: f64) {
+    let delta = b.sub(a)
+    let axis = delta.unit()
+    let side = floor_at(axis.z,-axis.x)
+    let mid = between(a,b,0.5)
+    let fault = sin(mid.x*0.38+mid.z*0.17)
+    let wash = cos(mid.z*0.27-mid.x*0.19)
+    let heel = 2.86+0.81*wash
+    let toe = mid.sub(side.mul(sign*(heel-1.04-0.64*fault)))
+    let wet = HEAD_BED+0.62+0.39*wash
+    land.add(Slab { p:toe.up(wet),axis,side,half:heel,run:delta.len()*0.5+1.06,
+        rise:0.0,depth:wet+0.6,color:if fault > 0.0 { 0x784534 } else { 0x61413b },mat:0 })
+    let width = (6.2+1.8*fault)*mix(0.47,1.0,beat_in(-a.z,140.0,157.0))
+    let high = HEAD_BED+2.77+0.94*fault+0.73*wash
+    let cap = mid.sub(side.mul(sign*(width+0.86+1.17*wash)))
+    land.add(Slab { p:cap.up(high),axis,side,half:width,run:delta.len()*0.5+2.11,
+        rise:0.0,depth:high+0.8,color:0x795145,mat:29,station:-2 })
+}
+fn Land.blood_head(mut land: Land) {
+    // Continuous rock all the way to the salt, even under the wet notch.
+    // Set the overfall well behind the last pot: neither the pot nor the
+    // half-height step in the falls gives the floor a stair around gate 2.
+    let lip = head_pin(0)
+    let source = head_pin(12)
+    land.add(slab(-19.5,HEAD_BED,(lip.z+source.z)*0.5,99.0,HEAD_BED+0.8,lip.z-source.z,0x936d5c,20))
+    land.cut(-86.0,-134.0,-43.0,-141.0,23.0,25.6,20.3)
+    land.cut(-47.0,-140.0,-28.0,-136.8,15.8,21.1,17.7)
+    land.cut(51.0,-129.0,14.0,-136.0,19.0,23.5,19.1)
+    land.cut(16.0,-136.0,-1.5,-134.0,12.2,22.6,22.1)
+    land.cut(-58.0,-145.0,-40.0,-175.0,26.3,19.6,16.3)
+    land.cut(-42.0,-169.0,-57.0,-225.0,18.1,16.9,18.7)
+    land.cut(-58.0,-218.0,-24.0,-250.0,21.0,18.5,15.9)
+    for i in 0..12i64 {
+        let a = head_pin(i)
+        let b = head_pin(i+1)
+        for sign in [-1.0f64,1.0] { land.head_bank(a.bank(sign),b.bank(sign),sign) }
+    }
+    // The intake is mortised into its own back wall. A wide broken tooth
+    // on the west catches part of the curtain before the second plunge.
+    land.add(slab(source.x,18.73,source.z-1.0,35.4,19.4,5.0,0x643f36,29))
+    let m = head_inlet()
+    land.physical(m.lip.x,m.lip.y+1.675,m.lip.z-0.24,m.width+1.76,2.73,1.23)
+    land.physical(m.lip.x,m.lip.y+1.55,m.lip.z+0.37,m.width+1.39,0.38,0.56)
+    land.add(slab(-24.3,8.21,lip.z+2.9,9.6,9.0,7.2,0x6d3b2f,29))
+    land.add(slab(-28.7,5.78,lip.z+5.1,4.94,6.31,6.8,0x54372f,0))
+}
+fn head_inlet() -> RaceMouth {
+    let source = head_pin(12)
+    RaceMouth { lip:xyz(source.x,HEAD_BED+0.19,source.z+1.49),yaw:0.0,width:21.8 }
+}
+
+// Share the outline with boot spray and the plants that stop at its edge.
+fn head_pool(j: i64) -> HeadPin {
+    let lip = head_pin(0)
+    let t = j.to_f64()/14.0
+    let theta = t*std.f64.PI
+    let x = lip.x+3.86*t-3.25*sin(theta)+0.68*sin(4.0*theta)
+    let width = 25.4*(1.0-t*t)+16.2*sin(theta)+1.13*sin(7.0*theta)+0.44*t
+    HeadPin { x,z:lip.z+2.53*j.to_f64(),half:width*0.5 }
+}
+fn head_pool_bank(x: f64, z: f64) -> f64 {
+    let v = (z-head_pin(0).z)/2.53
+    if v < 0.0 || v >= 14.0 { return 1000.0 }
+    let i = v.to_i64()
+    let a = head_pool(i)
+    let b = head_pool(i+1)
+    let u = v-i.to_f64()
+    (x-mix(a.x,b.x,u)).abs()-mix(a.half,b.half,u)
+}
+
+// Sustained flow is on the permanent layer, like the floodway. Translate
+// a shallow ribbon onto the bed so the sides never draw a column of water.
+fn head_water() needs { Draw } {
+    Draw.push(0.0,HEAD_BED,0.0,0.0,0.0,0.0,1.0)
+    let a = head_pin(12)
+    let slope = a.grade(head_pin(11))
+    for j in 1..=12i64 {
+        let i = 12-j
+        let b = head_pin(i)
+        let end = if i == 0 { a.grade(b) } else { a.grade(head_pin(i-1)) }
+        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.137,0x720914,21)
+        a = b
+        slope = end
+    }
+    Draw.pop()
+    // The first sheet spreads over the tooth before it leaves the second lip.
+    Draw.push(0.0,8.21,0.0,0.0,0.0,0.0,1.0)
+    Draw.ribbon(-23.56,a.z+3.02,7.42,7.9,0.11,3.48,0.02,0.0,0.137,0x870913,21)
+    Draw.pop()
+    // The impact scours a deep scallop; the slack side eddies out around
+    // the still. Only inches of water stand over the traversable salt here.
+    a = head_pool(0)
+    slope = a.grade(head_pool(1))
+    for j in 1..=14i64 {
+        let b = head_pool(j)
+        let end = a.grade(b)
+        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.087,0x7d0a18,21)
+        a = b
+        slope = end
+    }
+}
+
+// Neighbouring parts of the curtain share a flight path, not just a point
+// on the sill. The western edge of the long drop follows the short drop
+// almost to the tooth, then peels past its end into the lower pool.
+@derive(Copy)
+struct FallRail { lip: V3, hit: V3, fold: f64, rush: f64 }
+fn fall_lanes(tier: i64) -> i64 { if tier == 2 { 12 } else { 6 } }
+fn fall_rail(tier: i64, i: i64) -> FallRail {
+    let pin = head_pin(0)
+    let shelf = tier == 0
+    let second = tier == 1
+    let u = i.to_f64()/fall_lanes(tier).to_f64()
+    let span = sin(std.f64.PI*u)
+    let x = if tier == 2 { -19.5+(pin.x+pin.half+19.5)*u } else { pin.x-pin.half+7.9*u }
+    let phase = 1.56*x+3.41*tier.to_f64()
+    let fold = (4.0*span).min(1.0)*sin(phase+0.62*sin(phase*0.41))
+    let rush = 0.5+0.31*cos(phase*0.46)+0.19*fold
+    let lip = xyz(x,if second { 8.347 } else { HEAD_BED+0.137 },pin.z+if second { 6.37 } else { -0.13 })
+    let run = if shelf { 4.46+span*(0.71*fold-0.23) }
+        else if second { 5.36+span*(1.21*fold-0.79*cos(phase*0.61)) }
+        else { 6.76+span*(1.13+1.64*fold+1.07*sin(phase*0.39)) }
+    let drift = if shelf { span*(0.43*fold-0.18) }
+        else if second { 0.52+1.16*u+span*0.64*cos(phase*0.67) }
+        else { -1.26*u+span*(0.79*cos(phase*0.49)-0.57) }
+    FallRail { lip,hit:xyz(x+drift,if shelf { 8.21 } else { 0.0 },lip.z+run),fold,rush }
+}
+fn FallRail.at(r: FallRail, t: f64) -> V3 {
+    let bow = 4.0*t*(1.0-t)
+    let f = t+0.036*r.fold*bow
+    let delta = r.hit.sub(r.lip)
+    let p = r.lip.add(delta.flat().mul(f)).up(delta.y*f*f)
+    p.add(xyz(0.23*r.fold,0.19*r.rush,0.34*sin(7.4*t+r.fold*2.2)).mul(bow*r.fold.abs()))
+}
+
+// Fast water riding over a slower fold opens out, turns edge on, then
+// fans back into the foot. Leave air between the fold and this torn veil.
+fn plunge(a: V3, width: f64, bed: f64, run: f64, drift: f64, phase: f64, garden: bool) needs { Draw } {
+    let mat = if garden { 24 } else { 30 }
+    let color = if garden { 0xb8e5eb } else { 0x9e0b18 }
+    let twist = sin(phase)
+    let p = a
+    let edge = floor_at(width*0.5,0.0)
+    for t in [0.23f64,0.52,0.79,1.0] {
+        let bow = 4.0*t*(1.0-t)
+        let q = xyz(a.x+drift*t+0.53*twist*bow,mix(a.y,bed,t*t)+0.23*bow,
+            a.z+run*t+bow*(0.84+0.31*twist))
+        let turn = t*phase+2.5*t
+        let curl = xyz(width*(0.49-0.29*bow+0.13*sin(turn)),0.27*bow*cos(turn),0.4*bow*sin(turn))
+        web(p.sub(edge),q.sub(curl),p.add(edge),q.add(curl),0.09+0.17*bow,color,mat)
+        p = q
+        edge = curl
+    }
+    if twist > 0.0 {
+        let start = a.up(-0.07)
+        let tip = p.add(floor_at(-0.36*width,0.27))
+        let control = xyz(a.x+0.43*drift+twist,a.y+0.53,a.z+0.5*run+2.07)
+        sinew(start,control,tip,0.16+0.079*twist,0.039,12,color,mat)
+    }
+}
+
+// A standing roller, with an undercut on the downstream side. The shelf
+// has less than two metres of runout before it spills over the next lip.
+@derive(Copy)
+struct FallRoll { crown: V3, nose: V3, tuck: V3, wash: V3 }
+fn FallRail.roll(r: FallRail) -> FallRoll {
+    let shelf = r.hit.y > 1.0
+    let size = if shelf { 0.49 } else { 1.0 }
+    let height = size*(0.54+1.03*r.rush)
+    let front = size*(0.91+0.41*r.fold)
+    let crown = r.hit.add(xyz(0.17*r.fold*size,height,front))
+    let nose = crown.add(xyz(0.21*r.fold,-0.24*height,0.58*size))
+    let tuck = r.hit.add(xyz(0.09*r.fold,0.26*height,front+0.34*size))
+    let run = if shelf { 1.24 } else { 3.64+1.28*r.rush }
+    let wash = r.hit.add(xyz(0.67*size*r.fold,-0.31+0.17*r.fold,run))
+    FallRoll { crown,nose,tuck,wash }
+}
+fn head_cascade(garden: bool) needs { Draw } {
+    let mat = if garden { 24 } else { 30 }
+    let color = if garden { 0x84bfce } else { 0x710513 }
+    let froth = if garden { 0xe5f8f7 } else { 0xcd5849 }
+    for tier in 0..3i64 {
+        let a = fall_rail(tier,0)
+        let left = a.roll()
+        for i in 1..=fall_lanes(tier) {
+            let b = fall_rail(tier,i)
+            let right = b.roll()
+            let p = a.lip
+            let q = b.lip
+            let pressure = 0.5*(a.rush+b.rush)
+            for t in [0.086f64,0.21,0.38,0.57,0.78,1.0] {
+                let next = a.at(t)
+                let far = b.at(t)
+                let buckle = (0.048+0.29*t)*(0.52+pressure)
+                web(p,next,q,far,buckle,color,mat)
+                p = next
+                q = far
+            }
+            if a.fold > 0.09 || b.fold < -0.73 {
+                let lip = between(a.lip,b.lip,0.47)
+                let hit = between(a.hit,b.hit,0.61)
+                plunge(lip,(b.lip.x-a.lip.x)*(0.52+0.34*pressure),hit.y,
+                    hit.z-lip.z+0.57,hit.x-lip.x,lip.x*1.79,garden)
+            }
+            let foam = 0.16+0.27*pressure
+            web(a.hit,left.crown,b.hit,right.crown,foam,color,mat)
+            web(left.crown,left.nose,right.crown,right.nose,foam*0.58,froth,mat)
+            web(left.nose,left.tuck,right.nose,right.tuck,-foam*0.42,color,mat)
+            web(left.tuck,left.wash,right.tuck,right.wash,foam*0.51,color,mat)
+            // Only the suspended spray is volumetric. Its base sinks into
+            // the turbulent water; the silhouette is the folded sheet.
+            let mist = between(left.crown,right.crown,0.47)
+            let scale = if tier == 0 { 0.62 } else { 1.0 }
+            Draw.shape(2,mist.x,mist.y+0.36*scale,mist.z,1.36+0.57*pressure,
+                scale*(1.12+1.59*a.rush),1.43*scale,0.38*b.fold,-0.29,0.36*a.fold,froth,27)
+            a = b
+            left = right
+        }
+    }
+}

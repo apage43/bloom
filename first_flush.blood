@@ -1,0 +1,181 @@
+namespace bloom
+
+// A single split rose comes out of the first brass tooth. The two
+// hips can be brushed off in either order. With the court animal that
+// is enough to try the stock's full charge on the first group together.
+fn hip_point(i: i64) -> V3 {
+    if i == 0 { xyz(0.96,48.0,-22.3) } else { xyz(-1.94,48.0,-39.34) }
+}
+fn Game.flush_run(g: Game) -> f64 {
+    if g.socket_id != 1 { 60.0 } else { clamp((g.socket_age-0.19)*21.7,0.0,60.0) }
+}
+fn Game.brush_hips(mut g: Game) {
+    if !g.shells || g.rooms.hips == 3 || g.sap == 3 || !button(g.opened,2) { return }
+    let p = g.player.p
+    if p.x.abs() > 4.1 || p.z < -41.4 || p.z > -20.3 || p.y < 47.76 || p.y > 49.87 { return }
+    for i in 0..2i64 {
+        let bit = 1i64<<i
+        if button(g.rooms.hips,bit) { continue }
+        let hip = hip_point(i)
+        if g.flush_run() < -hip.z-9.0 { continue }
+        let d = p.sub(hip).flat()
+        if d.dot(d) > 3.53 { continue }
+        g.rooms.hips = g.rooms.hips | bit
+        g.sap = g.sap+1
+        g.fx.spray(hip.up(0.88),34,0.67)
+        g.cue(13,hip,0.66)
+        return
+    }
+}
+// Follow the two narrow drainage cuts until the far parapet turns.
+// Intermittent laterals cross the masonry joints rather than carpeting it.
+priv fn cane_at(s: f64, run: f64) -> V3 {
+    let t = sat((run-23.0)/10.0)
+    let x = s*(2.82+0.64*sin(0.63*run+2.59*s)+0.12*cos(2.14*run)+0.32*cos(1.41*run+s))
+    let sweep = 4.0*t*t+(run-33.0).max(0.0)
+    let turn = 1.0-(1.0-t)*(1.0-t)
+    xyz(x-sweep,48.052+0.041*cos(run*4.1+s),-10.3-run.min(23.0)-turn*(8.63+s*2.46))
+}
+priv fn latch_rose(g: Game, s: f64, age: f64, eye: V3) needs { Draw } {
+    let f = g.gate_travel(1)
+    let latch = valve_point(1,0).up(f.min(6.92))
+    let x = 4.65*s
+    let a = latch.add(xyz(0.37*s,0.0,0.91*beat_in(f,4.21,6.92)))
+    let b = xyz(x,49.51+0.94*f,-9.33)
+    let c = xyz(x+0.21*s,48.04,-9.11)
+    let root = between(a,b,0.62).add(xyz(0.72*s,0.53,0.53))
+    let start = beat_in(age,0.026,0.29)
+    if start < 0.01 { return }
+    let face = between(a,b,start)
+    let end = between(b,c,beat_in(age,0.16,0.46))
+    let elbow = between(a,root,start)
+    sinew(a,elbow,face,0.24*start,0.139*start,7,0x5a6322,6)
+    if age > 0.16 {
+        sinew(face,between(face,end,0.53).add(xyz(-0.18*s,0.18,0.46)),end,0.15,0.22,7,0x566829,6)
+        let tail = cane_at(s,0.0)
+        sinew(end,c.add(xyz(-0.16*s,0.3,0.0)),tail,0.17,0.105,5,0x788634,6)
+    }
+    for k in 0..13i64 {
+        let n = k.to_f64()
+        let t = n/12.0
+        let grow = beat_in(age,0.04+t*0.23,0.31+t*0.31)
+        if grow <= 0.03 { continue }
+        let p = arch_point(a,elbow,face,t)
+        let foot = arch_point(face,between(face,end,0.53).add(xyz(-0.18*s,0.18,0.46)),end,t)
+        let center = if k%2 == 0 { p } else { foot }
+        let u = (0.56+0.25*sin(n*4.29+s))*grow
+        Draw.shape(9,center.x,center.y,center.z,0.83*u,u,u*1.17,n,1.5*s,0.4*cos(n),
+            if k%2 == 0 { 0x465827 } else { 0x749427 },6)
+        brier_node(center,s*(2.1+sin(n)),grow*1.47,n+s,eye,k%3 == 0)
+    }
+}
+priv fn lateral(a: V3, b: V3, n: f64, s: f64, age: f64, dist: f64, eye: V3) needs { Draw } {
+    let grow = beat_in(age,0.0,5.6)
+    if grow < 0.024 { return }
+    let phase = 2.34*n+s
+    let fan = 0.62+0.38*sin(n*0.86+s*2.21)
+    let angle = phase+0.38*sin(n)
+    let across = facing(angle)
+    let p = between(a,b,0.47)
+    let r = (0.13+0.41*fan)*grow
+    let darker: i64 = if fan < 0.36 { 0x484a19 } else { 0x446722 }
+    Draw.shape(9,p.x,p.y,p.z,r*1.48,r*0.72,r*1.76,angle,0.14,s*0.37,darker,6)
+    if dist > 441.0 { return }
+    let heel = p.add(across.mul(0.66*r)).up(r*0.19)
+    let tip = p.add(across.mul(r*2.62)).up(r*(0.18+0.14*cos(phase)))
+    let k = p.add(right(angle).mul(r*1.28)).add(across.mul(r)).up(r*0.16)
+    sinew(p,k,tip,0.033*grow,0.003,5,0x758732,6)
+    let u = 0.64*r
+    Draw.shape(9,heel.x,heel.y,heel.z,u,u*0.71,u*1.31,n,0.49,-0.29,0x86a72b,6)
+    if dist < 170.0 {
+        for j in 0..4i64 {
+            let t = 0.21+j.to_f64()*0.23
+            let q = arch_point(p,k,tip,t)
+            let size = 0.37*r+0.148*grow*(1.0-t)
+            Draw.push(q.x,q.y,q.z,angle,0.0,0.0,size)
+            bind_leaf(if j%2 == 0 { -1.26 } else { 1.21 },0.86+t*0.42,s*t,1.0,
+                if j < 2 { 0x788324 } else { 0x9bb735 },1)
+            Draw.pop()
+        }
+    }
+    if cos(n*1.85+s) > 0.54 {
+        brier_node(heel,phase,r*1.57,n,eye,fan > 0.54)
+    }
+}
+priv fn running_brier(s: f64, run: f64, eye: V3, time: f64) needs { Draw } {
+    let last = cane_at(s,0.0)
+    for i in 1..=78i64 {
+        let n = i.to_f64()
+        let t = 0.62*n
+        let h = run-t
+        if h < -0.62 { break }
+        let p = cane_at(s,t.min(run))
+        let d = eye.sub(p)
+        let dist = d.dot(d)
+        if dist < 1444.0 {
+            let r = 0.051+0.021*cos(n*1.186+s)
+            let w = 0.051+0.021*cos((n-1.0)*1.186+s)
+            stem(last,p,w,r,if i%8 == 0 { 0x7f8335 } else { 0x636124 },6)
+            if h < 1.7 {
+                for j in 0..6i64 {
+                    let a = j.to_f64()*5.14+n
+                    let tip = p.add(xyz(cos(a+time),0.29+0.36*sin(a),sin(a)).mul(0.78))
+                    let w = 0.094+0.036*sin(n)
+                    Draw.shape(11,tip.x,tip.y,tip.z,w,w*1.88,w*0.33,a,time*7.63+n,4.62*h,0xff1a26,7)
+                }
+            }
+            if h > 0.16 { lateral(last,p,n,s,h,dist,eye) }
+        }
+        last = p
+    }
+}
+priv fn rose_hip(g: Game, i: i64, run: f64, time: f64) needs { Draw } {
+    let p = hip_point(i)
+    let start = -p.z-10.3
+    let reach = beat_in(run,start-2.0,start+0.14)
+    if reach < 0.01 { return }
+    let s = if i == 0 { 1.0 } else { -1.0 }
+    let a = cane_at(s,start)
+    let b = between(a,p,reach)
+    let ripe = g.shells && g.stage == 0 && !button(g.rooms.hips,1i64<<i)
+    let bloom = beat_in(run,start-0.46,start+3.21)
+    let sway = 0.097*sin(time*2.91+s)
+    let head = b.add(xyz(0.18*s+sway,(if ripe { 1.09 } else { 0.54 })*bloom,0.13))
+    let knee = between(a,b,0.56).up(0.14)
+    ridge(a,knee,b,0.11,0.084,0x668022,6)
+    if bloom <= 0.03 { return }
+    let joint = between(b,head,0.48).add(xyz(0.19*s,0.0,-0.2))
+    ridge(b,joint,head,0.073,0.037,0x7f9f29,6)
+    for j in 0..5i64 {
+        let n = j.to_f64()
+        let q = between(b,joint,n*0.19)
+        Draw.push(q.x,q.y,q.z,n*2.41,sway,0.0,bloom)
+        bind_leaf(n*0.55,1.34-0.12*n,0.15*s,0.54+0.16*sin(n),if j%2 == 0 { 0x90bd46 } else { 0x4e6313 },2)
+        Draw.pop()
+    }
+    Draw.push(head.x,head.y,head.z,0.17*s,0.82,sway,if ripe { 3.09 } else { 1.44 })
+    wound_corolla(0.29,bloom,true,true,false)
+    Draw.pop()
+    if !ripe { return }
+    let seed = head.add(xyz(0.039*s,0.211+0.045*sin(time*4.06),0.199))
+    let color: i64 = if i == 0 { 0xffc553 } else { 0x94ffbe }
+    sphere(seed,bloom*0.079,color,5)
+    light(seed.up(0.17),color,2.64,bloom*3.04)
+    for j in 0..24i64 {
+        let n = j.to_f64()
+        let t = n*0.618+time*0.73
+        let phase = t-t.floor()
+        let a = n*2.41+time*1.98
+        let mote = seed.add(facing(a).mul(0.57*phase)).up(phase*0.93)
+        sphere(mote,0.029*(1.0-phase)*bloom,color,5)
+    }
+}
+fn first_flush(g: Game, eye: V3, time: f64) needs { Draw } {
+    if !button(g.opened,2) || eye.y < 30.0 || eye.x.abs() > 58.0 || eye.z < -83.0 || eye.z > 17.0 { return }
+    let run = g.flush_run()
+    for s in [-1.0f64,1.0] {
+        if eye.distance(valve_point(1,0)) < 36.0 { latch_rose(g,s,if g.socket_id == 1 { g.socket_age } else { 5.0 },eye) }
+        if run > 0.001 { running_brier(s,run,eye,time) }
+    }
+    for i in 0..2i64 { if eye.distance(hip_point(i)) < 34.0 { rose_hip(g,i,run,time) } }
+}

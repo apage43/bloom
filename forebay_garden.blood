@@ -1,0 +1,204 @@
+namespace bloom
+
+// A bank chord can cross the toe, two overlapping caps and a higher cut.
+// Only take root on the uppermost stone, inside its weathered edge.
+fn forebay_soil(land: Land, p: V3) -> Option<V3> {
+    let y = support(land,p,128.0,0.0)
+    if y <= HEAD_BED { return .None }
+    for id in land.cells[area_slot(p)].ids {
+        let s = land.slabs[id]
+        if s.p.y != y || !s.visible || (s.station != -2 && s.mat != 0) { continue }
+        let d = p.sub(s.p)
+        if d.dot(s.axis).abs() < s.run-0.48 && d.dot(s.side).abs() < s.half-0.48 {
+            return .Some(xyz(p.x,y,p.z))
+        }
+    }
+    .None
+}
+
+// A water-side stool, not a standard. Thin whips part below ankle height;
+// the longest two bow away from the rock and the short ones turn back up.
+fn forebay_withy(root: V3, out: V3, size: f64, wet: bool, mut rng: u64) needs { Draw } {
+    let p = if wet { river_colors(RIVER_WILLOW) } else { groveColors(0) }
+    let phase = rand01(mut rng)*1.87-0.93
+    Draw.push(root.x,root.y,root.z,out.x.atan2(out.z),0.0,0.0,size)
+    Draw.shape(9,0.0,0.31,0.0,1.19,0.76,1.34,phase,0.43,-0.17,p.shade,6)
+    Draw.shape(9,-0.38,0.58,-0.13,1.31,0.87,0.93,phase+1.57,0.34,0.29,p.low,6)
+    let arms: i64 = if size > 1.1 { 4 } else { 3 }
+    for j in 0..arms {
+        let a = phase+2.4*j.to_f64()+0.48*rand01(mut rng)
+        let axis = floor_at(sin(a),cos(a))
+        let side = right(a)
+        let reach = 1.43+0.95*rand01(mut rng)-0.23*j.to_f64()
+        let h = 0.72+0.65*rand01(mut rng)+0.27*j.to_f64()
+        let start = axis.mul(0.16).up(-0.27)
+        let fork = axis.mul(reach*0.49).up(h*0.58)
+        let bow = axis.mul(0.19).add(side.mul(0.51*sin(2.37*a))).up(h*0.63)
+        let end = axis.mul(reach).up(h).add(floor_at(0.0,0.34))
+        sinew(start,bow,fork,0.093,0.057,5,p.bark,12)
+        Draw.shape(9,fork.x,fork.y,fork.z,0.84,0.71,1.09,a,-0.34,0.21,p.low,6)
+        river_spray(fork,end,a,0.73+0.30*rand01(mut rng),p,false,j > 1,0)
+        if j == 2 && phase > 0.27 {
+            let bud = end.add(side.mul(0.27)).up(0.63)
+            stem(end,bud,0.021,0.006,p.ridge,12)
+            Draw.shape(9,bud.x,bud.y,bud.z,0.48,0.27,0.42,a,0.13,-0.34,if wet { 0xffe8c2 } else { 0xffb9a2 },7)
+        }
+    }
+    Draw.pop()
+}
+
+fn forebay_satellite(land: Land, site: V3, size: f64, mut rng: u64) needs { Draw } {
+    if forebay_soil(land,site) is .Some(root) {
+        Draw.push(root.x,root.y-0.11,root.z,0.0,0.0,0.0,1.0)
+        meadow_stool(0.0,0.0,size,mut rng)
+        Draw.pop()
+    }
+}
+
+// Along the inside of a bend, low rushes persist between the woody islands.
+// The blades fade close to the eye; dark leaf fans carry the line beyond them.
+fn forebay_bend(land: Land, a: V3, b: V3, sign: f64, mut rng: u64) needs { Draw } {
+    let axis = b.sub(a).unit()
+    let inward = floor_at(axis.z,-axis.x).mul(sign)
+    let center = between(a,b,0.24+0.52*rand01(mut rng))
+    let flood = sin(0.124*center.z-0.23*center.x)+0.54*cos(0.31*center.z+sign)
+    if flood > -0.59 {
+        let site = center.sub(inward.mul(3.96+2.61*rand01(mut rng)))
+        let size = 0.94+0.46*flood+0.29*rand01(mut rng)
+        if flood > 0.34 {
+            if forebay_soil(land,site) is .Some(root) {
+                forebay_withy(root,inward,size,flood > 0.82,mut rng)
+            }
+        }
+        if flood < 0.34 || flood > 0.91 {
+            forebay_satellite(land,site.add(axis.mul(3.24*sign)).sub(inward.mul(2.57)),size*1.21,mut rng)
+        }
+    }
+    if flood < -1.13 { return }
+    for j in 0..6i64 {
+        let u = (j.to_f64()+rand01(mut rng))/6.0-0.5
+        let q = center.add(axis.mul(u*7.73)).sub(inward.mul(0.63+1.84*rand01(mut rng)))
+        if forebay_soil(land,q) is .Some(root) {
+            let h = (0.81+0.51*rand01(mut rng))*(1.0-1.72*u*u)
+            let yaw = inward.x.atan2(inward.z)+u
+            Draw.shape(10,q.x,root.y-0.11,q.z,1.79,h,1.28,yaw,0.0,0.0,0x87a64e,13)
+            Draw.shape(9,q.x,root.y+0.17,q.z,1.11,h*0.61,0.76,yaw,0.27,0.16,if j%2 == 0 { 0x346944 } else { 0x5d873e },6)
+            if j%3 == 1 { Draw.shape(22,q.x,root.y-0.13,q.z,1.7,h*1.48,1.31,yaw,0.33,u,0xacc665,6) }
+        }
+    }
+}
+
+// The west seep carries one stand of flowering reeds. Wind combs the heads
+// east, but fans the young leaves outwards from each separate root.
+fn forebay_plumes(root: V3, size: f64, mut rng: u64) needs { Draw } {
+    for j in 0..3i64 {
+        let yaw = 1.04+0.79*rand01(mut rng)
+        let h = size*(1.46+1.24*rand01(mut rng))
+        let lean = facing(yaw).mul(h*(0.16+0.26*rand01(mut rng)))
+        let foot = root.add(facing(2.4*j.to_f64()).mul(0.23)).up(-0.11)
+        let tip = foot.add(lean).up(h)
+        sinew(foot,foot.up(h*0.74),tip,0.064,0.024,5,0x859644,6)
+        Draw.shape(22,foot.x,foot.y,foot.z,1.78,h*0.66,2.4,yaw+1.96*(j.to_f64()-1.0),0.26,0.13,0x789c4d,6)
+        Draw.shape(9,tip.x,tip.y,tip.z,0.27,h*0.19,0.34,yaw,0.67,0.08,
+            if j == 0 { 0xd99861 } else { 0xe4cd81 },6)
+    }
+}
+
+// A bowed tongue of bracken crossing a joint, not a row down the centre
+// of a slab. Re-seat each fan on its own tread. Broad low shoots persist
+// at silhouette LOD; the taller pinnae leave light between them.
+fn forebay_lap(land: Land, a: V3, b: V3, bow: f64, size: f64, plumes: bool, mut rng: u64) needs { Draw } {
+    let delta = b.sub(a)
+    let axis = delta.unit()
+    let across = floor_at(axis.z,-axis.x)
+    let n = 2+(delta.len()/2.19).to_i64()
+    for i in 0..n {
+        let t = (i.to_f64()+rand01(mut rng)*0.72)/n.to_f64()
+        let belly = sin(3.14159*t)
+        let drift = bow*belly+(rand01(mut rng)-0.5)*(1.41+3.67*belly)
+        let q = a.add(delta.mul(t)).add(across.mul(drift))
+        if forebay_soil(land,q) is .Some(root) {
+            let r = size*(0.52+0.53*belly+0.22*rand01(mut rng))
+            let yaw = axis.x.atan2(axis.z)+1.76*rand01(mut rng)-0.88
+            let wet = plumes || root.y < HEAD_BED+4.6 || (q.x-head_pin(0).x).abs() < 21.0
+            Draw.shape(9,q.x,root.y+0.13,q.z,r*1.18,r*0.51,r*1.43,yaw,0.09,-0.11,
+                if wet { 0x285741 } else { 0x46652f },6)
+            Draw.shape(22,q.x,root.y-0.09,q.z,2.11*r,1.37*r,1.69*r,yaw,0.43,0.21,
+                if wet { 0x58935c } else { 0xa3b84b },6)
+            if i%3 != 1 {
+                Draw.shape(22,q.x,root.y-0.09,q.z,r*1.85,r*1.19,r*2.04,yaw+2.56,0.55,-0.25,
+                    if wet { 0x81b765 } else { 0x789738 },6)
+            }
+            if plumes { forebay_plumes(root,r,mut rng) }
+        }
+    }
+}
+
+// Local +Z of a drape must point over the edge, whichever way the quarry
+// was surveyed. Catch the runner in the stone and stop short of the shelf below.
+fn forebay_runner(land: Land, lip: V3, out: V3, length: f64, width: f64, mut rng: u64) needs { Draw } {
+    let seat = lip.sub(out.mul(0.91))
+    let .Some(root) = forebay_soil(land,seat) else { return }
+    if root.y != lip.y { return }
+    let toe = lip.add(out.mul(0.47))
+    let fringe = floor_at(out.z,-out.x).mul(0.61*width)
+    let below = support(land,toe,128.0,0.0)
+    below = below.max(support(land,toe.add(fringe),128.0,0.0))
+    below = below.max(support(land,toe.sub(fringe),128.0,0.0))
+    let drop = lip.y-below-1.05
+    if drop < 2.1 { return }
+    let yaw = out.x.atan2(out.z)
+    let crook = lip.add(out.mul(0.17))
+    sinew(seat.up(-0.23),seat.up(0.39),crook.sub(out.mul(0.31)).up(0.041),0.083,0.049,5,0x524632,12)
+    Draw.shape(9,seat.x,seat.y+0.21,seat.z,1.37*width,0.68*width,1.18,yaw,0.28,0.16,0x305e40,6)
+    meadow_drape(crook,yaw,length.min(drop),width,mut rng)
+}
+
+// Project a wet pocket onto the actual down-valley face. A few runners
+// share a root mat, with a long tongue and an uneven, much shorter fringe.
+fn forebay_seep(land: Land, pin: V3, back: V3, west: bool, mut rng: u64) needs { Draw } {
+    let y = support(land,pin,128.0,0.0)
+    for id in land.cells[area_slot(pin)].ids {
+        let s = land.slabs[id]
+        if s.station != -2 || s.p.y != y || s.side.z.abs() < 0.78 { continue }
+        let d = pin.sub(s.p)
+        let u = d.dot(s.axis)
+        if u.abs() >= s.run || d.dot(s.side).abs() >= s.half { continue }
+        let out = if s.side.z > 0.0 { s.side } else { s.side.mul(-1.0) }
+        let lip = s.p.add(out.mul(s.half)).add(s.axis.mul(u))
+        let size = if west { 2.32 } else { 1.63 }
+        forebay_lap(land,lip.flat().sub(out.mul(0.93)),back,if west { 3.6 } else { 2.3 },size,west,mut rng)
+        for offset in [-1.28f64,-0.53,0.12,1.21] {
+            let along = offset*size
+            if (u+along).abs() > s.run-0.61 { continue }
+            let length = size*(4.71-2.64*offset.abs()+rand01(mut rng))
+            let width = size*(0.96-0.33*offset.abs())
+            forebay_runner(land,lip.add(s.axis.mul(along)),out,length,width,mut rng)
+        }
+        return
+    }
+}
+
+fn forebay_gallery(land: Land) needs { Draw } {
+    let rng: u64 = 6158723
+    for i in 0..12i64 {
+        let a = head_pin(i)
+        let b = head_pin(i+1)
+        for sign in [-1.0f64,1.0] { forebay_bend(land,a.bank(sign),b.bank(sign),sign,mut rng) }
+    }
+    // Leave the broken tooth, the dry west stair beside it and the full
+    // width of the fall exposed. The east pocket lies low across the wind.
+    forebay_seep(land,floor_at(-51.8,-137.0),floor_at(-65.0,-146.0),true,mut rng)
+    forebay_seep(land,floor_at(3.7,-134.5),floor_at(21.0,-140.0),false,mut rng)
+    forebay_lap(land,floor_at(-82.0,-132.0),floor_at(-68.0,-125.0),-2.8,1.77,false,mut rng)
+    forebay_lap(land,floor_at(22.0,-126.0),floor_at(38.0,-138.0),-3.3,2.06,false,mut rng)
+
+    // Stagger the pockets on the two returns. On the wheel side the lap
+    // stays outside the bend, leaving a clear window along the river.
+    forebay_lap(land,floor_at(-58.0,-151.0),floor_at(-38.0,-170.0),3.1,2.18,false,mut rng)
+    forebay_lap(land,floor_at(-39.0,-181.0),floor_at(-55.0,-198.0),-3.8,1.73,false,mut rng)
+    forebay_lap(land,floor_at(-61.0,-218.0),floor_at(-39.0,-238.0),4.6,2.28,false,mut rng)
+    forebay_lap(land,floor_at(42.0,-155.0),floor_at(23.0,-181.0),-4.1,1.84,false,mut rng)
+    forebay_lap(land,floor_at(12.0,-196.0),floor_at(23.0,-212.0),3.3,2.34,false,mut rng)
+    forebay_lap(land,floor_at(20.0,-231.0),floor_at(39.0,-254.0),-5.2,2.12,false,mut rng)
+}

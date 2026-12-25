@@ -1,0 +1,69 @@
+namespace bloom
+
+fn Land.road(mut land: Land, a: V3, b: V3, width: f64) {
+    let run = b.sub(a)
+    let axis = run.flat().unit()
+    let length = run.flat().len()
+    land.add(Slab { p:between(a,b,0.5),axis,side:floor_at(axis.z,-axis.x),half:0.5*width,
+        run:0.5*length+0.014,rise:run.y/length,depth:1.14,mat:14,color:0x5c4e42,station:84 })
+}
+fn Land.furnace_yard(mut land: Land) {
+    // The upper switch house shares the aqueduct counterweight. Its
+    // existing deck runs level through both grilles above the river vault.
+    land.cut(-248.0,-115.76,-260.9,-115.76,15.35,38.0,45.0)
+    land.cut(-275.9,-115.76,-323.8,-114.0,15.35,47.0,31.0)
+    land.sill(-259.2,0.0,-114.0,5.8,39.0,15.41)
+    land.sill(-276.8,0.0,-114.0,5.8,40.0,15.41)
+    land.sill(-268.0,34.0,-114.0,15.0,9.26,15.41)
+    land.door(2,-268.0,26.0,-106.2,12.17,0.94)
+    land.door(2,-268.0,26.0,-121.8,12.17,0.94)
+    // A steep pair of abutments frame the bell with a narrow view of the
+    // road climbing behind it. They leave the whole 22m throat walkable.
+    land.still(-303.68,0.0,-78.9,4.94,44.5)
+    land.still(-303.68,0.0,-101.57,4.94,44.5)
+    land.sill(-303.68,39.5,-90.23,5.11,3.4,23.6)
+    land.road(turnout(0),turnout(1),22.0)
+    land.road(turnout(1),xyz(-353.0,38.0,-90.0),22.0)
+    land.road(xyz(-353.0,38.0,-90.0),xyz(-375.0,38.0,-90.0),22.0)
+    land.road(xyz(-364.0,38.0,-80.14),xyz(-364.0,38.0,-78.0),19.8)
+    land.road(xyz(-364.0,38.0,-78.0),xyz(-364.0,61.0,-23.0),19.8)
+    land.road(xyz(-364.0,61.0,-23.0),xyz(-364.0,61.0,-18.77),19.8)
+    land.road(xyz(-354.0,61.0,-9.0),xyz(-432.4,61.0,-9.0),20.0)
+    land.road(xyz(-420.0,61.0,-18.8),track_bed(0.0,0.0),24.8)
+    land.road(track_bed(0.0,0.0),track_bed(116.0,0.0),24.8)
+    land.road(track_bed(116.0,0.0),xyz(-420.0,26.0,-162.0),25.0)
+    land.road(turnout(5),turnout(6),20.0)
+    land.road(turnout(6),turnout(7),20.0)
+    land.road(turnout(7),turnout(8),20.0)
+    land.buffers()
+    // Fill the two outside mitres. The inside faces overlap on the same
+    // plane; these shoes are lower so there are no coplanar flashing ends.
+    for i in [6i64,7i64] {
+        let q = turnout(i)
+        land.add(slab(q.x,25.983,q.z,9.4,1.11,19.9,0x635749,14))
+    }
+    land.still(-279.0,0.0,-84.68,2.31,27.13)
+    land.sill(-291.74,0.0,-97.88,3.21,28.29,3.04)
+    land.still(-321.38,0.0,-95.17,2.95,31.24)
+    land.sill(-359.17,0.0,-94.72,4.2,40.42,5.32)
+    land.sill(-372.7,0.0,-86.4,3.1,39.39,4.43)
+    land.still(-356.86,0.0,-51.62,2.36,52.19)
+    land.still(-361.29,0.0,-14.97,2.14,62.15)
+    land.sill(-389.3,0.0,-2.49,4.12,64.4,2.14)
+    land.still(-401.79,0.0,-16.03,2.1,63.88)
+    land.sill(-408.62,0.0,-156.53,5.63,27.34,3.76)
+    land.still(-395.93,0.0,-146.0,2.49,28.19)
+    land.still(-353.72,0.0,-152.52,3.04,31.66)
+    land.sill(-328.76,0.0,-142.05,4.61,27.26,3.64)
+    land.still(-310.8,0.0,-131.33,2.31,31.62)
+    land.still(-285.6,0.0,-144.54,2.89,30.52)
+    land.haulage()
+    land.conehouse()
+    land.shovel = land.slabs.len()
+    land.add(scooper(0.0))
+    // Index the entire swept prism just once. Slide, ray and footing
+    // queries all see the exact same four moving contact planes thereafter.
+    land.sled = land.slabs.len()
+    for j in 0..4 { land.physical(-420.0,64.0,-82.0,15.0,42.0,116.0) }
+    land.set_sled(Rake {})
+}

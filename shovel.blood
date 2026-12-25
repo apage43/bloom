@@ -1,0 +1,124 @@
+namespace bloom
+
+// The heel is flush with the climb. The toe describes a real arc, not
+// a jump volume; the beam gets shorter in plan as the angle increases.
+@derive(Copy)
+struct Shovel { left: f64 = 0.0, lift: f64 = 0.0, crush: bool = false }
+fn shovel_heel() -> V3 { xyz(-365.0,38.19,-78.0) }
+fn scooper(lift: f64) -> Slab {
+    let a = (23.0f64).atan2(55.0)+0.314*lift
+    let radius: f64 = 6.8135
+    let d = xyz(0.0,radius*sin(a),radius*cos(a))
+    Slab { p:shovel_heel().add(d),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:3.1,
+        run:d.z,rise:d.y/d.z,depth:0.31+4.59*lift,mat:1,color:0,visible:false }
+}
+fn Slab.shoe(s: Slab, p: V3, pad: f64) -> f64 {
+    let d = p.sub(s.p)
+    if d.x.abs() > s.half+pad || d.z.abs() > s.run+pad { return -1000.0 }
+    s.p.y+clamp(d.z,-s.run,s.run)*s.rise
+}
+fn Game.shovel_rider(g: Game, p: V3) -> bool {
+    if g.scoop.lift < 0.61 || p.z < -71.4 { return false }
+    (p.y-g.land.slabs[g.land.shovel].shoe(p,0.31)).abs() < 0.03
+}
+fn Game.kick_shovel(mut g: Game, hard: bool) {
+    if g.stage == 6 { return }
+    if g.scoop.left > 1.96 {
+        if hard && g.scoop.lift < 0.64 { g.scoop.crush = true }
+        return
+    }
+    let pos = shovel_heel().up(0.42)
+    g.scoop.left = 2.96
+    g.scoop.crush = hard
+    g.shake = g.shake.max(if hard { 0.48 } else { 0.27 })
+    g.cue(11,pos,0.94)
+    g.fx.sparks(pos,38,0xffc039)
+}
+// Both machines accept a blast on the actual bearing surface. Shots
+// stopped by another piece of cover never reach the shoe behind it.
+fn Game.trip_iron(mut g: Game, point: V3) {
+    if point.x > -357.0 || point.y < 37.71 || point.z < -78.21 { return }
+    if !g.rake.lit && g.rake.near(point) {
+        let side = if track_v(point) < 0.0 { -1.0 } else { 1.0 }
+        let pin = g.rake.pin(side)
+        let blade = (track_u(point)-g.rake.u).abs() < 0.79 && track_v(point).abs() < 6.21
+        if point.distance(pin) < 0.93 || (blade && point.distance(g.player.p) < 7.5) { g.let_go(point) }
+    } else if point.z < -72.21 && point.x > -369.0 {
+        let s = g.land.slabs[g.land.shovel]
+        if (s.shoe(point,0.08)-point.y).abs() < 0.42 { g.kick_shovel(false) }
+    }
+}
+fn Game.kiln_hit(mut g: Game, idx: u64, damage: i64) {
+    let e = g.enemies[idx]
+    if damage < 12 || e.p.z < -80.1 || e.p.z > -65.4 || (e.p.x+365.0).abs() > 3.76 { return }
+    let floor = g.land.slabs[g.land.shovel].shoe(e.p,1.17)
+    if (floor-e.p.y).abs() > 0.94 { return }
+    if e.hp > 0 && e.toss == 0.0 && g.scoop.lift < 0.16 {
+        g.enemies[idx].buckle(e.p.sub(g.player.p).flat(),false)
+        g.enemies[idx].shunt = g.enemies[idx].shunt.mul(0.25)
+    }
+    g.kick_shovel(true)
+}
+fn Game.scoop_step(mut g: Game, dt: f64) {
+    let p = g.player.p
+    if g.scoop.left <= 0.0 {
+        if p.z < -90.0 || p.z > -45.0 || (p.x+365.0).abs() > 18.0 { return }
+        if g.player.grounded && (g.player.dash > 0.0 || g.player.land > 0.64) && p.z < -73.31 &&
+            (p.y-g.land.slabs[g.land.shovel].shoe(p,0.16)).abs() < 0.09 { g.kick_shovel(false) }
+        return
+    }
+    let past = g.land.slabs[g.land.shovel]
+    let last = g.scoop.lift
+    g.scoop.left = decay(g.scoop.left,dt)
+    let speed: f64 = if g.scoop.crush { 4.1 } else { 3.25 }
+    g.scoop.lift = if g.scoop.left < 0.69 { sat(last-dt*1.62) } else { sat(last+dt*speed) }
+    if g.scoop.left == 0.0 { g.scoop.lift = 0.0 }
+    if last == g.scoop.lift { return }
+    let arm = scooper(g.scoop.lift)
+    g.land.slabs[g.land.shovel] = arm
+    let foot = arm.shoe(p,0.31)
+    let was = past.shoe(p,0.31)
+    if (p.y-was).abs() < 0.032 && g.player.grounded && foot > 0.0 { g.player.p.y = foot }
+    else if p.y >= was-0.04 && p.y < foot && p.y > kiln_height(p.z)-0.28 { g.player.p.y = foot }
+    let throw = last < 0.64 && g.scoop.lift >= 0.64
+    if throw {
+        let q = arm.p.add(xyz(0.0,arm.run*arm.rise,arm.run))
+        for side in [-1.0f64,1.0] { g.fx.sparks(q.add(floor_at(2.71*side,0.0)),17,0xffcc69) }
+    }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.toss != 0.0 || e.p.y < 37.18 || e.p.z < -78.56 || e.p.z > -63.81 { continue }
+        let floor = arm.shoe(e.p,0.11)
+        if floor < 0.0 || (e.p.y-past.shoe(e.p,0.19)).abs() > 0.35 { continue }
+        g.enemies[i].p.y = floor
+        if throw && e.p.z > -76.62 {
+            g.enemies[i].buckle(floor_at(0.0,1.0),true)
+            g.enemies[i].toss = if g.scoop.crush { 27.96 } else { 23.8 }
+            g.enemies[i].stance.bed.ready = false
+            g.enemies[i].grade = V3 {}
+            g.enemies[i].shunt = floor_at(sin(e.phase)*1.74,if g.scoop.crush { 16.72 } else { 14.54 })
+            g.cue(8,e.chest(),0.83)
+        }
+    }
+}
+fn Game.thrown(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let old = e.p
+    e.flight = e.flight+dt
+    e.toss = e.toss-22.0*dt
+    if e.toss == 0.0 { e.toss = -0.000001 }
+    let goal = old.add(e.shunt.up(e.toss).mul(dt))
+    e.p = g.slide(old,goal,e.clearance())
+    e.tuck(dt)
+    let floor = support(g.land,e.p,old.y+0.32,0.31)
+    if e.toss > 0.0 && e.p.y < goal.y-0.017 { e.toss = -0.01 }
+    if e.toss > 0.0 || e.p.y > floor { return e }
+    e.p.y = floor
+    e.toss = 0.0
+    e.shunt = V3 {}
+    e.grade = contact_grade(g.land,e)
+    e.stance.brake = 1.0
+    e.stagger = 0.91
+    e.timer = 1.39
+    e
+}

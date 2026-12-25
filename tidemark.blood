@@ -1,0 +1,99 @@
+namespace bloom
+
+// Throw lines run through the eyes of the old depth rods. The light is on
+// the upstream face. They give a line through white glare without a waypoint.
+fn depth_rod(p: V3, dir: V3, height: f64, tilt: f64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,towards(dir),0.0,tilt,1.0)
+    Draw.rod(0.0,-0.42,0.0,0.0,height,0.0,0.097,0.064,0x4b3530,1)
+    Draw.rod(0.0,-0.12,0.0,0.0,0.265,0.0,0.163,0.156,0x887d6f,22)
+    let n = (height*4.0).to_i64()
+    for i in 1..n {
+        let t = i.to_f64()*0.25
+        Draw.rod(0.0,t,0.0,0.0,t+0.085,0.0,0.097,0.096,if i%4 == 0 { 0xde5127 } else { 0xe8d5ae },11)
+    }
+    Draw.push(0.0,height,0.0,1.570796,0.0,0.0,1.0)
+    ashRing(0.0,0.0,0.0,0.189,0.041,0.11,10,0xbb743b,2)
+    Draw.pop()
+    block(0.0,height+0.22,0.0,0.28,0.052,0.44,0x572d19,1)
+    block(0.0,height+0.38,0.0,0.168,0.284,0.192,0xff9925,5)
+    Draw.shape(0,0.0,height+0.57,-0.12,0.34,0.085,0.67,0.0,-0.13,0.0,0xa66832,2)
+    Draw.pop()
+}
+fn throw_line(a: V3, b: V3, side: f64, mut rng: u64) needs { Draw } {
+    let axis = b.sub(a).flat().unit()
+    let bank = floor_at(axis.z,-axis.x).mul(side)
+    let length = a.distance(b)
+    let n = (length/14.5).to_i64()+1
+    let last = a
+    for j in 0..=n {
+        let at = length*(j.to_f64()+0.26)/(n.to_f64()+0.53)
+        let t = at/length
+        let p = a.add(axis.mul(at)).add(bank.mul(4.91+1.18*sin(t*6.28)))
+        let h = 0.99+0.24*rand01(mut rng)+if j == n { 1.47 } else { 0.0 }
+        let tilt = (rand01(mut rng)-0.5)*0.21
+        depth_rod(p,axis,h,tilt)
+        let q = p.up(h).sub(right(towards(axis)).mul(h*tilt))
+        if j != 0 && j%5 != 4 {
+            let mid = q.add(last).mul(0.5).up(-1.3-0.58*rand01(mut rng))
+            Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.019,0.019,12,0x65482f,1)
+        }
+        last = q
+    }
+}
+fn salt_soundings(seed: u64) needs { Draw } {
+    let rng = seed
+    for i in [18i64,19i64,22i64,23i64,24i64,25i64,26i64] {
+        throw_line(waypoint(i),waypoint(i+1),if i < 20 { 1.0 } else { -1.0 },mut rng)
+    }
+    for i in 0..3i64 { throw_line(brake_stop(i,true),brake_stop(i+1,true),1.0,mut rng) }
+    throw_line(brake_stop(4,true),waypoint(22),-1.0,mut rng)
+    // The valve at the opposite heel has a foot-level port too.
+    for i in 2..5i64 { throw_line(wheel_stop(i).flat(),wheel_stop(i+1).flat(),-1.0,mut rng) }
+    // Silt on the outside banks: broad shelves, then smaller crusts that
+    // break into littoral pools. Keep to the foreground below the rim.
+    for j in 0..25 {
+        let z = -66.0-j.to_f64()*10.43
+        let slope = channel_slope(z)
+        let dir = floor_at(slope,1.0).unit()
+        let tangent = slope.atan2(1.0)
+        let side = if j%3 == 0 { -1.0 } else { 1.0 }
+        let r = 0.43+rand01(mut rng)*0.77
+        let a = floor_at(channel_x(z)+side*(bank_width(z)+7.3*r),z)
+        let off = floor_at(dir.z,-dir.x).mul(side)
+        for i in 0..24 {
+            let scale = r*(0.27+rand01(mut rng)*0.74)
+            let loc = a.add(dir.mul((rand01(mut rng)-0.5)*19.6)).add(off.mul(5.0*rand01(mut rng)))
+            let y = (0.12+rand01(mut rng)*0.19)*r
+            Draw.shape(2,loc.x,-0.12,loc.z,scale,y,scale*1.96,tangent,0.067,0.047,0xb5a190,15)
+            Draw.shape(2,loc.x,0.65*y-0.16,loc.z,scale*1.043,y*0.53,scale*1.87,tangent,0.054,0.098,0xe1cfb3,20)
+        }
+    }
+}
+fn flood_lip(mut rng: u64) needs { Draw } {
+    // A surviving brake jaw, its chain torn out over the water. The walk
+    // turns left of this stump; the open throat frames the entire bed.
+    for i in 0..12 {
+        let x = -16.1+i.to_f64()*1.63
+        let r = 0.71+0.41*rand01(mut rng)
+        Draw.shape(2,x,46.86,-49.69,1.31*r,0.97*r,0.81*r,x,0.23,-0.09,0x65554f,22)
+        Draw.rod(x,47.71,-49.6,x+0.48,46.81,-50.1-r,0.065,0.06,0x8e4324,1)
+    }
+    for k in 0..3i64 {
+        let x = 5.31+k.to_f64()*0.4
+        let h = 2.96+0.42*cos(3.0*x)
+        block(x,46.3,-46.43,0.34,h*2.47,1.31,0x663322,1)
+        block(x,46.3+h*1.15,-46.43,0.43,0.26,1.54,0x99603c,2)
+    }
+    Draw.rod(5.28,48.85,-46.51,6.31,48.85,-46.51,0.24,0.26,0x4d3831,1)
+    Draw.rod(4.89,48.85,-46.51,5.46,48.85,-46.51,0.17,0.17,0xb86f3d,2)
+    for i in 0..28 {
+        let v = i.to_f64()
+        let h = 49.0-0.29*v
+        let x = 5.6+0.26*sin(v*0.18)
+        let z = -47.2-0.067*v
+        Draw.push(x,h,z,if i%2 == 0 { 0.0 } else { 1.5708 },0.13,0.0,1.0)
+        ashRing(0.0,0.0,0.0,0.18,0.047,0.087,12,0x643c28,1)
+        Draw.pop()
+    }
+    depth_rod(xyz(-3.23,48.0,-46.59),floor_at(-1.0,0.0),1.78,-0.22)
+}

@@ -1,0 +1,273 @@
+namespace bloom
+
+// The film changes grade at the foot of the iron. Keep the split there even
+// in the distance: a single patch from sill to apron floats above the grate.
+fn comb_film(run: Race, time: f64, tier: i64, idle: bool, clear: bool) needs { Draw } {
+    let depth = if clear { 0.029 } else { 0.043 }
+    let speed = if clear { -1.37 } else { 8.42 }
+    let tint: i64 = 0x581121
+    let t = time*speed
+    let end = run.length+5.4
+    let a = run.at(0.0,-3.02)
+    let b = run.at(run.length,-3.02)
+    let c = run.at(end,-3.02)
+    for j in 1..=10i64 {
+        let v = -3.02+1.368*j.to_f64()
+        let h = if j == 10 { 0.0 } else { depth*(0.86+0.14*sin(4.7*v+0.51*t)) }
+        let x = run.at(0.0,v).up(h)
+        let y = run.at(run.length,v).up(h)
+        let z = run.at(end,v).up(-0.008)
+        web(a,b,x,y,0.28*h*sin(1.8*v-0.29*t),tint,35)
+        web(b,c,y,z,0.18*h,tint,35)
+        a = x
+        b = y
+        c = z
+    }
+    if tier == 0 { return }
+
+    // Stretched pockets of entrained air. The thin ends are buried, and the
+    // neck pulls apart before the fat end clears the change in grade.
+    let n: i64 = if clear { 43 } else if tier == 2 { 132 } else if idle { 37 } else { 72 }
+    let pitch = run.sign*run.drop.atan2(run.length)
+    let seed: u64 = if run.sign > 0.0 { 73243 } else { 910739 }
+    for k in 0..n {
+        let lane = -2.77+13.18*rand01(mut seed)
+        let phase = rand01(mut seed)+t*(0.61+0.87*rand01(mut seed))/end
+        let u = end*(phase-phase.floor())
+        let v = lane+0.14*sin(0.67*u+4.3*lane)
+        let w = rand01(mut seed)
+        let size = beat_in(u,0.0,1.92)*(1.0-beat_in(u,end-3.78,end))
+        if size < 0.025 { continue }
+        let at = run.at(u,v).up(depth*(0.71+0.24*w))
+        let r = (0.026+0.091*w*w)*size
+        let half = (0.18+0.59*w)*size
+        let slope = if u < run.length { pitch } else { 0.0 }
+        let yaw = 0.087*cos(0.67*u+4.3*lane)
+        let color: i64 = if k%5 == 0 { 0xbf7660 } else if k%3 == 0 { 0x350815 } else { 0x942535 }
+        Draw.shape(2,at.x,at.y,at.z,r,depth*(0.51+0.27*w),half,yaw,slope,0.0,color,35)
+        if k%3 == 1 {
+            let back = run.at(u-1.17*half,v+0.73*r).up(depth*0.96)
+            orb(back.x,back.y,back.z,0.64*r,0.37*depth,0.92*r,0xf2cabc,35)
+        }
+    }
+}
+
+// A section of the bore, in the moving frame of the contact test. It sucks
+// a long hollow behind it, then folds back underneath its own breaking lip.
+@derive(Copy)
+struct Bore {
+    tail: V3, hollow: V3, back: V3, crown: V3, fold: V3, boil: V3, toe: V3,
+    power: f64, curl: f64
+}
+fn comb_section(run: Race, head: f64, v: f64, time: f64) -> Bore {
+    let end = run.length+5.4
+    let u = clamp(head+run.bow(v),0.0,end)
+    let power = beat_in(u,0.0,1.23)*(1.0-beat_in(u,end-3.78,end))
+    let wall = beat_in((v-3.82).abs(),5.21,6.84)
+    let eddy = sin(2.42*v+0.39*head+run.sign)
+    let cut = cos(5.17*v-10.7*time+1.13*eddy)
+    let curl = 0.52+0.32*eddy+0.16*cut
+    let h = power*(0.56+0.32*curl+wall*(0.61+0.11*cut))
+    let lift = 0.012+power*0.057
+    Bore {
+        tail:run.at((u-3.72-0.32*cut).max(0.0),v).up(0.008),
+        hollow:run.at((u-1.64-0.54*eddy).max(0.0),v).up(lift),
+        back:run.at((u-0.24-0.59*curl).max(0.0),v).up(0.57*h+0.011),
+        crown:run.at(u,v).up(h+0.013),
+        fold:run.at((u+0.17+0.27*curl).min(end),v).up(0.83*h+0.009),
+        boil:run.at((u+0.61-0.29*eddy).min(end),v).up(0.27*h+0.018),
+        toe:run.at((u+1.66+0.49*cut).min(end),v).up(0.009),
+        power,curl
+    }
+}
+
+// Shed a ragged flap above the receding face. The water hanging from its
+// corners is thin enough to see the boiling foot through the gaps.
+fn comb_break(run: Race, a: Bore, b: Bore) needs { Draw } {
+    let power = a.power.min(b.power)
+    if power < 0.12 || a.curl < 0.37 { return }
+    let throw = run.sign*power
+    let tip = a.fold.add(xyz(throw*0.063,0.058*power,throw*(0.22+0.31*b.curl)))
+    let edge = between(a.fold,b.fold,0.81).add(xyz(0.0,0.029*power,throw*(0.13+0.14*a.curl)))
+    let torn = between(a.boil,a.toe,0.38)
+    web(a.crown,tip,between(a.crown,b.crown,0.91),edge,0.057*power,0xeeb4a2,35)
+    web(tip,torn,edge,between(torn,b.boil,0.35),0.073*power,0xb64949,35)
+}
+
+fn comb_lace(run: Race, a: Bore, b: Bore, time: f64, count: i64, mut seed: u64) needs { Draw } {
+    for j in 0..count {
+        let k = rand01(mut seed)
+        let phase = rand01(mut seed)+time*(1.74+1.27*rand01(mut seed))
+        let drift = rand01(mut seed)-0.5
+        let weight = rand01(mut seed)
+        let f = phase-phase.floor()
+        let life = 4.0*f*(1.0-f)
+        let pressure = mix(a.power,b.power,k)
+        let size = pressure*life
+        if size < 0.022 { continue }
+        let start = between(a.crown,b.crown,k)
+        let v = clamp(run.v(start)+drift*f*1.27,-3.02,10.66)
+        // Some spray shoots ahead of the bore; the slower droplets are
+        // overtaken and combed into the low-pressure wake behind it.
+        let reach = if j%3 == 1 { -1.87-1.77*weight } else { 0.86+1.33*weight }
+        let u = run.u(start)+reach*f
+        if u <= 0.0 || u >= run.length+5.4 { continue }
+        let at = run.at(u,v)
+        let high = start.y-run.at(run.u(start),run.v(start)).y
+        let arc = size*(0.13+0.37*weight+0.23*drift)
+        let p = at.up(high*(1.0-f)+arc+0.052)
+        let r = size*(0.017+0.047*weight)
+        let color: i64 = if j == 0 { 0xbd655a } else { 0xffdbbc }
+        Draw.shape(2,p.x,p.y,p.z,r,0.81*r,2.04*r,drift,run.sign*(f-0.38),0.0,color,35)
+        let grit = p.add(xyz(r*(2.34+drift),r*1.14,-run.sign*3.1*r))
+        orb(grit.x,grit.y,grit.z,0.44*r,0.52*r,0.79*r,0xffefda,35)
+        if j%2 == 0 {
+            let mist = grit.add(xyz(drift*6.21*r,2.43*r,-run.sign*1.97*r))
+            orb(mist.x,mist.y,mist.z,0.36*r,0.29*r,0.42*r,0xeebcad,35)
+        }
+        let foot = between(a.boil,b.boil,k)
+        let foam = between(foot,between(a.toe,b.toe,k),f).up(0.027*size)
+        Draw.shape(2,foam.x,foam.y,foam.z,2.53*r,1.18*r,4.37*r,drift,0.26*run.sign,0.0,color,35)
+    }
+}
+
+fn comb_bore(run: Race, head: f64, time: f64, tier: i64) needs { Draw } {
+    let strips: i64 = if tier == 2 { 32 } else if tier == 1 { 20 } else { 11 }
+    let clusters: i64 = if tier == 2 { 4 } else if tier == 1 { 2 } else { 0 }
+    let a = comb_section(run,head,-3.02,time)
+    let seed: u64 = if run.sign > 0.0 { 3133819 } else { 877907 }
+    for j in 1..=strips {
+        let v = -3.02+13.68*j.to_f64()/strips.to_f64()
+        let b = comb_section(run,head,v,time)
+        let power = a.power.max(b.power)
+        if power > 0.005 {
+            let ridge = (0.023+0.045*b.curl)*power
+            web(a.tail,a.hollow,b.tail,b.hollow,0.016*power,0x250514,35)
+            web(a.hollow,a.back,b.hollow,b.back,-0.61*ridge,0x410818,35)
+            web(a.back,a.crown,b.back,b.crown,ridge,0x9e2630,35)
+            web(a.crown,a.fold,b.crown,b.fold,0.54*ridge,if a.curl > 0.61 { 0xf4bba3 } else { 0xad3e40 },35)
+            web(a.fold,a.boil,b.fold,b.boil,-0.86*ridge,0x8b1525,35)
+            web(a.boil,a.toe,b.boil,b.toe,ridge,if b.curl < 0.33 { 0xd08371 } else { 0x902433 },35)
+            if tier > 0 { comb_break(run,a,b) }
+        }
+        comb_lace(run,a,b,time,clusters,mut seed)
+        a = b
+    }
+}
+
+// Before release only the cracks under the slot spit. Nothing travels out
+// onto the course until the actual head arrives.
+fn comb_prime(run: Race, time: f64, pressure: f64) needs { Draw } {
+    let seed: u64 = 420457
+    for k in 0..31i64 {
+        let v = -2.85+13.21*rand01(mut seed)
+        let phase = 3.45*time+rand01(mut seed)
+        let f = phase-phase.floor()
+        let jet = pressure*(0.26+0.74*rand01(mut seed))
+        let at = run.at(0.031,v).up(0.04)
+        let hit = run.at(0.13+0.94*jet,v).up(0.007)
+        let w = floor_at(run.sign*0.16*jet,0.0)
+        web(at.sub(w),hit.sub(w.mul(0.29)),at.add(w),hit.add(w.mul(0.72)),0.17*jet,0xa63b42,35)
+        let dot = between(at,hit,f).up(1.36*jet*f*(1.0-f))
+        let r = 0.19*f*(1.0-f)*jet
+        if r > 0.004 { orb(dot.x,dot.y,dot.z,r,r*0.86,r*1.53,0xf4ba9b,35) }
+    }
+}
+
+// Flakes leave fixed seams in the salt. The two ends of the dash sweep
+// see the same bowed face as a foot, 4.21 m ahead and 1.97 m behind it.
+fn comb_scour(r: Race, head: f64, eye: V3) needs { Draw } {
+    let lead = 4.21+2.21
+    let wake = 1.97+4.05
+    for i in 0..6i64 {
+        let band = i.to_f64()
+        let v = -1.89+2.31*band
+        let nose = head+r.bow(v)
+        let seam = 1.24+0.93*sin(band*3.7)
+        let first = ((nose-wake-seam)/3.68).floor().to_i64()+1
+        for j in first..(first+4) {
+            let u = seam+3.68*j.to_f64()
+            if u < 0.0 || u > r.length+4.8 { continue }
+            let f = (nose+lead-u)/(lead+wake)
+            if f <= 0.0 || f >= 1.0 { continue }
+            let roll = 4.0*f*(1.0-f)
+            let twist = sin(2.7*band+3.91*u)
+            let run = u+(7.21+2.57*twist)*f
+            let size = (0.11+0.035*twist)*beat_in(f,0.0,0.09)*(1.0-beat_in(run,r.length+2.1,r.length+5.4))
+            if size < 0.01 { continue }
+            let lift = if r.can_spring(r.at(u,v)) { 2.82+0.49*twist } else { 0.91 }
+            let at = r.at(run,v+0.78*twist*f).up(0.053+lift*roll)
+            let delta = at.sub(eye)
+            if delta.dot(delta) < 0.86 { continue }
+            // Each chip trails a short, tapering tongue of brine on the
+            // ascent. The flat mineral face is left tumbling on its own.
+            if f < 0.46 {
+                let t = (f-0.12).max(0.0)
+                let tail = r.at(u+(run-u)*t/f,v+0.78*twist*t).up(0.041+lift*4.0*t*(1.0-t))
+                stem(tail,at,size*0.07,size*(0.46-f),0xffdfb3,35)
+            }
+            let w = size*(1.0-beat_in(f,0.76,1.0))
+            Draw.shape(2,at.x,at.y,at.z,w,0.34*w,1.47*w,twist,r.sign*(7.4*f-0.82),f*twist*5.0,0xf5dfbb,15)
+        }
+    }
+}
+
+// The two shoulders of the first break throw heavier pieces clear of
+// the iron. They skid down the actual top plane, not through its fascia.
+fn comb_throw(r: Race, head: f64, eye: V3) needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        let v = 6.13+side*2.84
+        for j in 0..4i64 {
+            let k = j.to_f64()
+            let u = 7.46+0.69*k+side*0.33
+            let t = (head+r.bow(v)+2.21-u)/r.speed
+            if t < 0.0 || t > 1.18 { continue }
+            let f = sat(t/(0.86+0.032*k))
+            let x = 21.34+0.41*k+2.08*beat_in(t,0.87,1.18)
+            let a = r.at(u,v).up(0.26)
+            let b = r.perch(x,v+side*0.57*cos(2.7*k)).up(0.056)
+            let p = between(a,b,f).up((12.37+0.54*k)*f*(1.0-f))
+            let d = p.sub(eye)
+            let w = (0.17-0.022*k)*beat_in(f,0.0,0.11)*(1.0-beat_in(t,1.01,1.18))*beat_in(d.dot(d),0.81,3.61)
+            if w < 0.003 { continue }
+            Draw.shape(2,p.x,p.y,p.z,w,0.36*w,1.54*w,side*0.41,6.28*f,k*sin(6.28*f),0xffe6bf,15)
+        }
+    }
+}
+
+fn comb_range(run: Race, p: V3) -> f64 {
+    let u = clamp(run.u(p),0.0,run.length+5.4)
+    let v = clamp(run.v(p),-3.02,10.66)
+    run.at(u,v).sub(p).len()
+}
+fn comb_spray(g: Game, time: f64) needs { Draw } {
+    let p = g.player.p
+    let first = comb_range(race(1),p)
+    let second = comb_range(race(2),p)
+    let clear = g.stage == 6
+    for i in 1..=2i64 {
+        let d = if i == 1 { first } else { second }
+        if d > 145.0 { continue }
+        let run = race(i)
+        let age = g.backwash.age(i)
+        let closest = if i == 1 { first <= second } else { second < first }
+        let tier: i64 = if closest && d < 16.0 { 2 } else if d < 64.0 { 1 } else { 0 }
+        comb_film(run,time,tier,age < 0.0 && !clear,clear)
+        if clear || age < 0.0 { continue }
+        let head = g.backwash.head(i)
+        if g.stage == 4 && tier == 2 && head >= -0.8 && head < run.length+8.4 &&
+            (run.u(p)-head).abs() < 23.0 && !g.backwash.powered(i) {
+            let eye = g.player.eye()
+            comb_scour(run,head,eye)
+            if head < 36.0 { comb_throw(run,head,eye) }
+        }
+        if head >= 0.0 && head < run.length+8.4 {
+            let range = run.at(head,3.82).sub(p).len()
+            let detail: i64 = if range > 58.0 { 0 } else if range > 29.0 { 1 } else { tier }
+            comb_bore(run,head,time,detail)
+        } else if tier > 0 {
+            let wait = if head < 0.0 { -head/run.speed } else { run.beat-head/run.speed }
+            if wait < run.delay { comb_prime(run,time,1.0-beat_in(wait,0.0,run.delay)) }
+        }
+    }
+}

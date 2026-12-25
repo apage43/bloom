@@ -1,0 +1,188 @@
+namespace bloom
+
+extern service Host {
+    fn open(playback: i64) = "bl_open"
+    fn poll(mut input: Input) = "bl_poll"
+    fn capture_mouse(grab: i64) = "bl_capture_mouse"
+    fn reset_input() = "bl_reset_input"
+    fn beat(id: i64) = "bl_beat"
+    fn present(snapshot: i64) = "bl_present"
+    fn close() = "bl_close"
+}
+fn simulate(mut g: Game, controls: Input) {
+    let dt = clamp(controls.elapsed,0.00001,0.066667)
+    let steps = (dt*100.0).ceil().to_i64()
+    let input = controls
+    g.guide = button(input.bits,4194304)
+    input.mx = input.mx/steps.to_f64()
+    input.my = input.my/steps.to_f64()
+    for i in 0..steps {
+        g.tick(input,dt/steps.to_f64())
+        // Space, dash, reload, switch and cast are edges. Movement and fire are held.
+        input.bits = input.bits & 98366
+    }
+}
+fn Game.volume_keys(mut g: Game, keys: i64, dt: f64) {
+    g.volume_time = decay(g.volume_time,dt)
+    if button(keys,524288) {
+        if g.volume == 0 { g.volume = g.unmute } else { g.unmute = g.volume; g.volume = 0 }
+        g.volume_time = 1.76
+    } else if button(keys,393216) {
+        g.volume = std.num.min(100,std.num.max(0,g.volume+if button(keys,131072) { -5 } else { 5 }))
+        g.volume_time = 1.76
+    }
+}
+fn log_run(g: Game, snap: i64) needs { std.sys.Stdio } {
+    let p = g.player.p
+    std.sys.Stdio.eprintln("t=${g.clock} stage=${g.stage} next=${g.next}/${g.branch}/${g.circuit} at ${p.x},${p.y},${p.z} hp=${g.player.health} kills=${g.kills} petals=${g.fx.petals} alive=${g.alive()} lock=${g.live_lock()} boss=${g.boss_hp} cast=${g.cast} view=$snap")
+}
+fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio } {
+    let playback = opts.playback
+    let takeover = playback == 6
+    Host.open(if takeover { 0 } else { playback })
+    let replay = playback != 0
+    let movie = playback == 2
+    let bench = playback == 4
+    let realtime = playback == 5
+    let driver = Pilot { lower:opts.lower, sun_first:opts.sun, scenic:opts.scenic }
+    let nav = navigator()
+    let start = opts.start
+    let end = opts.end
+    let g = new_game()
+    g.shells = opts.bonus
+    if playback != 3 {
+        Draw.begin()
+        Screen.begin()
+        build_level(g.land,opts.seed)
+    }
+    if !takeover { Sound.open(if realtime { 0 } else { playback }) }
+    let mode: i64 = 0
+    let time: f64 = 0.0
+    let hide = opts.hide
+    let frame: i64 = -1
+    let last: i64 = 0
+    let samples: i64 = 0
+    let idle: i64 = 0
+    let input = Input {}
+    while true {
+        frame = frame+1
+        if replay && end != 0 && frame >= end { break }
+        // Reach a difficult turn by playing real pilot inputs, not by
+        // restoring a synthetic world. From here only the device can steer.
+        if takeover && replay && frame >= start {
+            replay = false
+            if frame == 90 { mode = 1 }
+            Sound.open(playback)
+            Host.reset_input()
+            if opts.trace { log_run(g,-1) }
+        }
+        if takeover && replay { input = Input { elapsed:1.0/60.0 } }
+        else { Host.poll(mut input) }
+        let aspect = input.aspect
+        let width = input.width
+        let height = input.height
+        let keys = input.bits
+        if button(keys,1) || (button(keys,4096) && (mode != 1 || g.player.health == 0)) { break }
+        g.volume_keys(keys,input.elapsed)
+        if replay && frame >= 90 {
+            mode = 1
+            if opts.scene == "" { input = pilot(g,driver) }
+            else {
+                if frame == 90 { g.lab_begin(opts.scene) }
+                input = g.lab_input(opts.scene,frame-90)
+            }
+        } else if mode == 0 {
+            if button(keys,1024) { mode = 3 }
+            if button(keys,2080) { mode = 1; input.bits = 0 }
+        } else if mode == 3 {
+            if button(keys,1024) { mode = 0 }
+            if button(keys,2080) { mode = 1; input.bits = 0 }
+        } else if mode == 2 {
+            if button(keys,8388608) { g.rejoin(); mode = 1; input.bits = 0 }
+            if button(keys,3104) { mode = 1; input.bits = 0 }
+        } else if g.player.health <= 0 || (g.stage == 6 && g.victory > 3.0 && button(keys,2048)) {
+            if button(keys,2048) {
+                if g.stage == 6 {
+                    let volume = g.volume
+                    let level = g.unmute
+                    g = new_game()
+                    g.volume = volume
+                    g.unmute = level
+                    g.shells = opts.bonus
+                } else { g.retry() }
+                input.bits = 0
+            } else if button(keys,1024) { break }
+        } else if button(keys,17408) { mode = 2 }
+        if button(keys,8192) { hide = !hide }
+        if !replay { Host.capture_mouse(if mode == 1 && g.player.health > 0 { 1 } else { 0 }) }
+        if mode == 1 {
+            let prev = g.next
+            let before = g.stage
+            let lower = g.branch
+            let wheel = g.circuit
+            let action = g.cast
+            let last_hp = g.boss_hp
+            let kills = g.kills
+            simulate(mut g,input)
+            if !replay { g.wind(mut nav) }
+            time = g.clock
+            if !replay && opts.trace && frame%30 == 0 { log_run(g,0) }
+            if replay {
+                let progress = prev != g.next || before != g.stage || lower != g.branch || action != g.cast || wheel != g.circuit
+                if progress || last_hp != g.boss_hp || kills != g.kills { idle = 0 } else { idle = idle+1 }
+                if (progress && !takeover) || (opts.trace && frame%90 == 0) || idle == 1380 || g.player.health <= 0 { log_run(g,0) }
+                assert g.player.health > 0 && idle <= 1380 && g.clock < 2000.0
+            }
+        } else if mode == 0 || mode == 3 { time = time+input.elapsed.min(0.04) }
+        if !replay || frame >= start { g.mixdown(input.elapsed,mode) } else { g.sounds.clear() }
+        let snap: i64 = 0
+        if replay {
+            // The breach ends play. Stills, inspection runs and explicit
+            // ranges can continue on foot to photograph the whole garden.
+            if g.victory > 38.5 && !driver.scenic && end == 0 && (movie || realtime || playback == 3) {
+                assert g.cast == 3 && g.garden() == 1.0
+                log_run(g,30)
+                break
+            }
+            if g.stage == 6 && g.next == 0 && g.player.p.z > 7.4 && last == 36 {
+                assert g.cast == 3 && g.garden() == 1.0
+                log_run(g,36)
+                break
+            }
+            snap = if last == 0 { 1 } else if mode == 1 { capture_moment(g,last) } else { 0 }
+            if snap > 0 {
+                last = snap
+                if playback != 3 { log_run(g,snap) }
+                if bench { Host.beat(last); samples = 21 }
+            }
+            if frame < start || playback == 3 { continue }
+            if movie {
+                if (frame-start)%2 != 0 { continue }
+                snap = -1
+            } else if bench {
+                if samples == 0 { continue }
+                samples = samples-1
+                snap = 0
+            } else if snap == 0 && !realtime { continue }
+            if realtime { snap = 0 }
+        }
+        let after = g.victory
+        if g.failing() { g.stage = 5; g.victory = 0.0 }
+        scene(g,time,mode == 0 || mode == 3,aspect)
+        if after < 0.0 { g.stage = 6; g.victory = after }
+        hud(g,time,aspect,mode,hide)
+        Screen.finish()
+        Draw.finish(width,height,snap)
+        Host.present(snap)
+    }
+    Sound.close()
+    Host.close()
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, Sound.Live, std.sys.SystemEnv } {
+        let .Some(opts) = launch_options() else { return 1 }
+        play(opts)
+        0
+    }
+}

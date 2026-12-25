@@ -1,0 +1,514 @@
+namespace bloom
+
+// Elevations face local +Z. Only the top girts and the soffits take deep
+// castings: the rubbing strips, pins and eccentric covers are nearly flush.
+fn comb_scale(x: f64, y: f64, w: f64, drip: f64) needs { Draw } {
+    // A ledge of dirty evaporite, then the much whiter fresh growth below it.
+    Draw.shape(2,x,y,0.072,w,0.29*w,0.099,0.0,0.0,0.061*sin(x),0xb69c86,20)
+    for i in 0..7i64 {
+        let t = i.to_f64()-3.0
+        let q = t*3.76+x*11.31
+        let h = drip*(0.36+0.28*sin(q)+0.11*cos(x+t))
+        let u = x+w*(t*0.258+0.053*cos(q))
+        Draw.shape(2,u,y-h+0.08,0.132+0.012*cos(q),w*(0.21+0.08*cos(t*7.3)),h+0.13,0.048,0.0,0.0,0.063*cos(q),if i%3 == 1 { 0xbba796 } else { 0xffebcc },20)
+    }
+}
+
+fn comb_pin(x: f64, y: f64, r: f64) needs { Draw } {
+    Draw.rod(x,y,0.01,x,y,0.147,r,r*0.95,0x211f22,1)
+    Draw.rod(x,y,0.146,x,y,0.184,r*0.84,r*0.82,0xa55430,1)
+    Draw.rod(x,y,0.182,x,y,0.211,r*0.54,r*0.47,0x514541,1)
+    block(x,y,0.208,r*0.64,r*0.21,0.021,0xc18c52,2)
+    for k in 0..8i64 {
+        let a = k.to_f64()*0.78539816+0.3927
+        let u = x+0.691*r*sin(a)
+        let v = y+0.691*r*cos(a)
+        Draw.rod(u,v,0.18,u,v,0.212,r*0.091,r*0.076,0xd0a77a,2)
+    }
+}
+
+// The sacrificial edge follows the actual fall, not a series of level
+// panels. The joins give a scale to the drop even when the race is dry.
+fn comb_wear(run: Race, hand: f64) needs { Draw } {
+    let old = run.sign > 0.0
+    let n: i64 = if old { 13 } else { 16 }
+    let step = run.length/n.to_f64()
+    let u0 = 0.0
+    let y0 = run.origin.y+1.27
+    for i in 0..n {
+        let u = (i+1).to_f64()*step
+        let y = run.at(u,0.0).y+1.27
+        let a = hand*u0
+        let b = hand*u
+        let color = if old { 0x894732 } else { 0x414047 }
+        ashBeam(a,y0-0.68,b,y-0.68,0.02,1.67,0.073,color,1)
+        ashBeam(a,y0,b,y,0.065,0.32,0.089,0x241e20,1)
+        ashBeam(a,y0+0.11,b,y+0.11,0.105,0.092,0.067,0xcf9d65,2)
+        let p = mix(a,b,0.91)
+        let h = mix(y0,y,0.91)
+        block(p,h-0.53,0.089,0.36,1.44,0.129,0x604137,1)
+        for dy in [-1.04f64,0.02] {
+            Draw.rod(p,h+dy,0.144,p,h+dy,0.198,0.111,0.091,0xbb8051,2)
+        }
+        if (i%3 == 1 && hand < 0.0) || i == n-1 {
+            ashBeam(mix(a,b,0.18),mix(y0,y,0.18),mix(a,b,0.69),mix(y0,y,0.69),0.114,0.071,0.03,0xffa039,5)
+        } else if (old && i%2 == 0) || (!old && i%5 == 3) {
+            comb_scale(mix(a,b,0.41),mix(y0,y,0.41)+0.17,1.01,0.61)
+        }
+        u0 = u
+        y0 = y
+    }
+}
+
+// The first press hangs from the tall fin. Four keys per casting, with
+// the occasional sheared shank still in its shoe. The toe line is pitched.
+fn comb_teeth(run: Race) needs { Draw } {
+    for y in [42.13f64,43.91] {
+        block(17.64,y,0.18,74.83,0.64,0.49,0x302627,1)
+        block(17.64,y-0.23,0.47,74.83,0.13,0.19,0x975132,1)
+    }
+    for j in 0..6i64 {
+        let bay = 3.62+8.71*j.to_f64()
+        block(bay,42.77,0.111,8.47,1.93,0.33,if j == 3 { 0x382a2a } else { 0x78432e },23)
+        for s in [-1.0f64,1.0] {
+            let x = bay+4.09*s
+            block(x,42.97,0.337,0.41,2.56,0.74,0x67402d,1)
+            Draw.rod(x,42.84,0.703,x,42.84,0.84,0.29,0.243,0xb47b41,2)
+        }
+        for j0 in 0..4i64 {
+            let k = 4*j+j0
+            let q = k.to_f64()
+            let u = bay+(j0.to_f64()-1.5)*1.91
+            let torn = k == 5 || k == 14 || k == 15 || k == 21
+            let skew = if torn { 0.783*sin(q) } else { 0.092*sin(q*2.7) }
+            let x = u+skew
+            let toe = run.at(u,0.0).y+2.53+0.74*cos(q*0.847)+(if torn { 3.36+1.26*sin(q*4.58) } else { 0.0 })
+            let tone = if k%4 == 2 { 0x854334 } else { 0x4b3630 }
+            ashBeam(u,41.89,x,toe,0.041,1.39,0.133,0x272225,1)
+            ashBeam(u,41.88,x,toe+0.31,0.102,1.078,0.082,tone,1)
+            ashBeam(u-0.43,41.79,x-0.43,toe+0.26,0.145,0.114,0.064,0xc49260,2)
+            ashBeam(u+0.42,41.79,x+0.42,toe+0.24,0.142,0.148,0.082,0x91654d,1)
+            block(u,42.17,0.299,1.61,0.98,0.66,0x483734,1)
+            block(u,42.96,0.341,0.61,1.22,0.35,0xb37948,2)
+            Draw.rod(u,42.17,0.621,u,42.17,0.77,0.309,0.238,0xa16b47,1)
+            Draw.rod(u,42.17,0.769,u,42.17,0.808,0.123,0.103,0x2e2727,1)
+            block(x,toe+0.32,0.137,1.42,0.72,0.115,0x936044,1)
+            for s in [-1.0f64,1.0] {
+                Draw.rod(x+0.46*s,toe+0.46,0.184,x+0.46*s,toe+0.46,0.214,0.113,0.096,0xe4b478,2)
+            }
+            if torn {
+                for m in 0..4i64 {
+                    let v = x-0.45+0.29*m.to_f64()
+                    ashBeam(v,toe+0.11,v+skew*0.57,toe-0.79-0.45*sin(7.3*v),0.105,0.224,0.141,0x985238,1)
+                }
+            } else {
+                comb_scale(x,toe+0.13,0.84,1.47+0.64*sin(q))
+                let h = mix(toe,41.2,0.63)
+                block(mix(x,u,0.63),h,0.154,1.27,0.24,0.078,0x362722,1)
+            }
+        }
+    }
+    // The backs of the first guides are visible above the approach.
+    for x in [-12.9f64,-6.7,54.68] {
+        block(x,38.41,0.061,1.94,10.4,0.151,0x463434,1)
+        for s in [-1.0f64,1.0] { ashBeam(x,37.4,x+s*2.22,41.61,0.113,0.39,0.155,0x985235,1) }
+        comb_pin(x,37.34,1.32)
+        comb_scale(x,35.97,1.27,1.1)
+    }
+}
+
+// On the sun wall an eccentric pulls three rocker arms on a common rod.
+// The pin centres are off the pivots; the outer shoes describe only an arc.
+fn comb_rockers() needs { Draw } {
+    block(-43.8,40.04,0.058,84.9,0.91,0.163,0x52352e,1)
+    block(-43.8,39.74,0.136,84.9,0.127,0.124,0xc38650,2)
+    ashBeam(-0.12,37.43,-47.6,29.74,0.044,1.2,0.114,0x231f22,1)
+    ashBeam(-0.12,37.49,-47.6,29.8,0.096,0.49,0.072,0x956947,2)
+    for j in 0..3i64 {
+        let u = match j { 0 => 6.1, 1 => 22.74, _ => 40.33 }
+        let x = -u
+        let y = 37.42-u*0.162
+        let r = 2.71+0.95*j.to_f64()
+        let top = y+r*0.47
+        let foot = x+r*0.66
+        for side in [-1.0f64,1.0] {
+            let b = x+side*(r+0.83)
+            ashBeam(b,39.69,x,top,0.033,0.91,0.106,0x694332,1)
+            ashBeam(b,39.67,x,top,0.084,0.148,0.048,0xd4a369,2)
+            block(b,39.84,0.115,1.19,1.68,0.155,0x40302e,1)
+        }
+        for k in 0..17i64 {
+            let a = k.to_f64()*0.139-1.34
+            let p = x+r*sin(a)
+            let h = top-r*cos(a)
+            Draw.shape(0,p,h,0.052,r*0.148,0.693,0.134,0.0,0.0,a,0x4b3531,1)
+            Draw.shape(0,p,h,0.117,r*0.113,0.259,0.078,0.0,0.0,a,if k%5 == 0 { 0x332627 } else { 0xbb7744 },2)
+            if k%3 == 0 { Draw.rod(p,h,0.151,p,h,0.182,0.098,0.089,0xeac496,2) }
+        }
+        ashBeam(x,top,foot,top-r*0.748,0.098,1.14,0.142,0x2a2326,1)
+        ashBeam(x,top,foot,top-r*0.748,0.163,0.58,0.054,0x96502e,1)
+        comb_pin(x,top,1.22+0.29*j.to_f64())
+        comb_pin(foot,top-r*0.748,0.73)
+        comb_scale(x-0.81,top-r+0.11,r*0.61,1.08)
+        comb_scale(x+2.07,39.44,1.81,1.61+0.39*sin(x))
+    }
+    for i in 0..5i64 {
+        let x = -49.87-i.to_f64()*7.92
+        let y = 29.21+1.36*cos(x)
+        ashBeam(x-3.24,39.81,x,y,0.048,1.84,0.14,0x63534b,26)
+        ashBeam(x-2.49,39.72,x+0.76,y,0.119,0.29,0.118,0x4b3029,1)
+        block(x,y,0.074,2.42,0.64,0.181,0x644338,1)
+        comb_scale(x,y-0.12,1.61,1.86)
+    }
+    block(-65.11,25.18,0.041,42.71,0.71,0.143,0x453431,1)
+    block(-65.11,25.36,0.116,42.71,0.161,0.11,0xa9794d,2)
+}
+
+// Sector and rack on the crosswall. The arc stops abruptly at the broken
+// end. The horizontal reaction member runs all the way round the bend.
+fn comb_sector() needs { Draw } {
+    Draw.push(73.4,0.0,-564.5,3.14159265,0.0,0.0,1.0)
+    let x = 44.4
+    let y = 28.57
+    block(28.91,35.86,0.17,57.47,0.83,0.53,0x3a302f,1)
+    block(28.91,35.52,0.432,57.47,0.13,0.149,0xb7773e,2)
+    block(28.91,25.17,0.066,57.47,0.83,0.157,0x44302b,1)
+    block(28.91,25.39,0.142,57.47,0.119,0.076,0xba8755,2)
+    for i in 0..12i64 {
+        let p = 2.54+4.79*i.to_f64()
+        block(p,35.7,0.446,0.513,1.36,0.53,0x79472e,1)
+        Draw.rod(p,35.73,0.708,p,35.73,0.822,0.211,0.169,0xc39a68,2)
+        if i%3 != 0 { comb_scale(p,25.39,1.34+0.72*cos(p),1.18) }
+    }
+    for i in 0..33i64 {
+        let a = -1.47+i.to_f64()*0.097
+        let u = sin(a)
+        let v = cos(a)
+        Draw.shape(0,x+5.79*u,y+5.79*v,0.054,0.594,1.07,0.138,0.0,0.0,-a,0x302729,1)
+        Draw.shape(0,x+5.52*u,y+5.52*v,0.128,0.56,0.173,0.093,0.0,0.0,-a,0xad7242,2)
+        if i != 3 && i != 4 && i != 21 {
+            Draw.shape(0,x+6.48*u,y+6.48*v,0.081,0.352,0.78,0.158,0.0,0.0,-a,0x7c4f39,1)
+        }
+        if i%5 == 1 {
+            ashBeam(x,y,x+5.59*u,y+5.59*v,0.082,0.71,0.13,0x703521,1)
+            ashBeam(x,y,x+5.59*u,y+5.59*v,0.143,0.139,0.051,0xde9251,2)
+            let p = x+5.85*u
+            let h = y+5.85*v
+            Draw.rod(p,h,0.107,p,h,0.209,0.183,0.135,0xc79761,2)
+        }
+    }
+    for v in [-1.0f64,1.0] {
+        ashBeam(x,y,x+v*7.98,25.28,0.076,1.46,0.166,0x483432,1)
+        ashBeam(x,y,x+v*7.98,25.28,0.167,0.21,0.058,0xa67242,2)
+    }
+    ashBeam(x+5.87,y,6.23,30.84,0.085,1.92,0.157,0x31282a,1)
+    ashBeam(x+5.87,y,6.23,30.84,0.161,0.96,0.041,0xa25932,1)
+    comb_pin(x,y,2.29)
+    comb_pin(6.23,30.84,1.77)
+    for j in 0..6i64 {
+        let p = 10.83+j.to_f64()*4.51
+        let h = 30.84-(p-6.23)*0.0521
+        block(p,h,0.134,1.18,3.1,0.117,0x54403a,1)
+        for s in [-1.0f64,1.0] {
+            Draw.rod(p,h+s*1.17,0.172,p,h+s*1.17,0.216,0.183,0.141,0xd6a671,2)
+        }
+        if j != 3 { block(p-2.11,h+0.14,0.186,2.57,0.157,0.036,0xff8e30,5) }
+        if j%2 == 1 { comb_scale(p+0.42,h-1.21,1.76,1.93) }
+    }
+    Draw.pop()
+}
+
+// The newer chamber was pressed in paired cheeks under each roof bearing.
+// At the mouth the upstream cheek is absent: the fin ends just past the seat.
+fn comb_shoulders(run: Race, hand: f64) needs { Draw } {
+    let dry = hand < 0.0
+    for i in 0..4i64 {
+        let u = 1.0+15.0*i.to_f64()
+        let x = if i == 0 && !dry { 2.41 } else { u*hand }
+        let h = run.at(u,0.0).y+(if dry { 3.68 } else { 5.57 })
+        let top = if dry { 37.36 } else { 40.32 }
+        block(x,(h+top)*0.5,0.027,2.89,top-h,0.096,0x272529,1)
+        block(x,(h+top)*0.5,0.08,1.92,top-h,0.092,if dry { 0x475359 } else { 0x64443c },23)
+        block(x,34.74,0.219,3.48,1.25,0.57,0x342c2d,1)
+        block(x,34.19,0.351,3.97,0.33,0.75,0x835239,1)
+        for side in [-1.0f64,1.0] {
+            let s = side*hand
+            let a = x+0.87*s
+            block(a,(h+34.62)*0.5,0.121,0.227,34.62-h,0.114,0xb67b49,2)
+            if i == 0 && side < 0.0 && !dry { continue }
+            let b = x+s*(5.86+0.83*sin(4.36*u+hand))
+            ashBeam(a,h,b,34.79,0.036,1.71,0.127,0x2a292e,1)
+            ashBeam(a,h,b,34.79,0.099,1.12,0.095,0x60636a,1)
+            ashBeam(a-0.45*s,h,b-0.45*s,34.79,0.147,0.174,0.071,0xb48660,2)
+            block(b,34.79,0.193,1.67,2.47,0.54,0x4a3430,1)
+            for k in 0..4i64 {
+                let t = 0.27+0.217*k.to_f64()
+                let p = mix(a,b,t)
+                let y = mix(h,34.79,t)
+                Draw.rod(p,y,0.126,p,y,0.207,0.198,0.16,0x30282a,1)
+            }
+            Draw.rod(b,34.71,0.441,b,34.71,0.668,0.48,0.377,0xbd7242,2)
+            Draw.rod(b,34.71,0.66,b,34.71,0.759,0.23,0.188,0x2f2728,1)
+        }
+        comb_pin(x,h,1.59)
+        if i == 2 || dry { comb_scale(x,h-1.31,1.42,1.02) }
+        // Dished horizontal vents between the pin and the shoulder.
+        let count = ((33.76-h-2.28)/0.62).to_i64()
+        for j in 0..count {
+            let y = 33.46-j.to_f64()*0.62
+            block(x,y,0.142,1.47,0.327,0.114,if j%3 == 0 { 0x945d3f } else { 0x242125 },1)
+            if j == 1 && dry { block(x,y,0.197,1.12,0.104,0.029,0xff9c39,5) }
+        }
+        // Plates lap downstream. A missing plate exposes the graphite liner.
+        let n: i64 = if i == 3 { 3 } else { 6 }
+        for k in 0..n {
+            let t = u+2.81+k.to_f64()*1.78
+            let y = run.at(t,0.0).y+1.61
+            let p = t*hand
+            let w = if dry { 1.29 } else { 2.61+0.37*cos(p) }
+            ashBeam(p,y,p+1.13*hand,y+w,0.042,1.57,0.129,0x252326,1)
+            if (k+i)%7 == 4 { continue }
+            ashBeam(p,y,p+1.13*hand,y+w,0.103,1.19,0.088,if dry { 0x755142 } else { 0x536064 },1)
+            ashBeam(p-0.44*hand,y,p+0.69*hand,y+w,0.148,0.112,0.092,0xb18b6b,2)
+            Draw.rod(p+0.23*hand,y+w*0.2,0.141,p+0.23*hand,y+w*0.2,0.205,0.12,0.113,0xb9733e,2)
+        }
+    }
+}
+
+// Deep flange below the crossbeam and a ripped soffit with folded-back
+// tongues of sheet. The two ends of each tear remain on the original slab.
+fn comb_soffit(i: i64) needs { Draw } {
+    let z = -592.0-15.0*i.to_f64()
+    let tear = match i { 0 => 4.74, 1 => -6.23, 2 => 0.81, _ => 8.41 }
+    Draw.push(58.95,35.3,z,0.0,0.0,0.0,1.0)
+    for s in [-1.0f64,1.0] {
+        block(0.0,0.039,s*1.91,28.86,0.65,0.72,0x261f23,1)
+        block(0.0,-0.27,s*1.91,28.86,0.17,0.94,0x8c5337,1)
+        block(0.0,2.31,s*2.08,28.86,0.36,0.39,0x493334,1)
+        for j in 0..8i64 {
+            let x = -14.39+3.59*j.to_f64()
+            let a = if j%2 == 0 { 0.19 } else { 2.31 }
+            ashBeam(x,a,x+3.59,2.51-a,s*2.09,0.337,0.304,0x504347,1)
+            block(x+0.18,0.113,s*2.26,0.69,1.16,0.209,0x53342d,1)
+            Draw.rod(x+0.18,0.19,s*2.36,x+0.18,0.19,s*2.49,0.218,0.178,0xc07c39,2)
+        }
+    }
+    for j in 0..23i64 {
+        let x = (j.to_f64()-11.0)*1.24
+        let gap = (x-tear).abs()
+        if gap < 3.53 {
+            for s in [-1.0f64,1.0] {
+                let len = 0.52+0.226*gap+0.23*sin(x*2.34+s)
+                let bend = 0.269+0.161*cos(x+s)
+                Draw.shape(0,x,-0.114-0.5*len*sin(bend),s*(1.75-0.5*len*cos(bend)),1.17,0.139,len,0.0,-s*bend,0.044*sin(x),0x844735,1)
+            }
+        } else {
+            block(x,-0.05,0.0,1.204,0.169,3.29,if j%4 == 1 { 0x564239 } else { 0x343037 },23)
+            block(x+0.54,-0.114,0.0,0.118,0.216,3.39,0x785a43,1)
+        }
+    }
+    for x in [-11.57f64,-4.73,4.73,11.57] {
+        block(x,-0.289,0.0,0.881,0.361,3.94,0x261f24,1)
+        for s in [-1.0f64,1.0] {
+            Draw.rod(x,-0.447,s*1.13,x,-0.592,s*1.13,0.237,0.184,0x9c7048,2)
+        }
+    }
+    Draw.pop()
+}
+
+// Cast cutwaters on the turning faces, not free-standing bollards. The
+// wrapped strips step down to the lower chamber on the second nose.
+fn comb_cutwater(first: bool) needs { Draw } {
+    let y = if first { 24.0 } else { 16.0 }
+    let top = if first { 44.31 } else { 37.71 }
+    let tall = top-y
+    if first { Draw.push(42.55,0.0,-590.7,0.0,0.0,0.0,1.0) }
+    else { Draw.push(75.4,0.0,-646.1,3.14159265,0.0,0.0,1.0) }
+    block(0.0,y+tall*0.5,0.031,3.61,tall,0.112,0x30282a,1)
+    for s in [-1.0f64,1.0] {
+        block(s*1.68,y+tall*0.5,0.101,0.438,tall,0.166,0xa15c35,1)
+        block(s*1.47,y+tall*0.5,0.14,0.094,tall,0.083,0xcc9860,2)
+        for k in 0..9i64 {
+            let h = y+0.7+k.to_f64()*(tall-1.4)/8.0
+            Draw.rod(s*1.68,h,0.171,s*1.68,h,0.215,0.134,0.114,0xddb782,2)
+        }
+    }
+    for i in 0..7i64 {
+        let h = y+0.61+i.to_f64()*0.491
+        block(0.0,h,0.117,2.72,0.36,0.088,0x875137,1)
+        if i == 1 || i == 2 || i == 5 { block(0.0,h,0.17,2.11,0.125,0.045,0xff9637,5) }
+    }
+    comb_pin(0.0,y+5.26,1.36)
+    for k in 0..4i64 {
+        let h = y+7.53+k.to_f64()*3.17
+        ashBeam(-1.32,h,1.31,h+1.82,0.107,0.437,0.149,0x6e5142,1)
+        if k%2 == 0 { comb_scale(0.42,h+0.81,1.21,1.42) }
+    }
+    Draw.pop()
+}
+
+// A fan of progressively shorter scouring vanes under the real light
+// ports. Their hinge rail climbs out toward the crane, past the second fin.
+fn comb_fan() needs { Draw } {
+    Draw.push(0.0,0.0,-667.25,0.0,0.0,0.0,1.0)
+    for h in [29.47f64,37.29] {
+        block(58.7,h,0.164,28.73,0.64,0.54,0x362c30,1)
+        block(58.7,h-0.214,0.416,28.73,0.112,0.243,0xb26d3a,2)
+        for i in 0..10i64 {
+            let x = 45.61+i.to_f64()*2.91
+            block(x,h,0.431,0.53,0.88,0.386,0x79513b,1)
+            Draw.rod(x,h,0.609,x,h,0.752,0.172,0.127,0xd2a46f,2)
+        }
+    }
+    for i in 0..13i64 {
+        let q = i.to_f64()
+        let p = 46.01+q*2.12
+        let x = p+2.5+2.41*sin(q*0.206)
+        let h = 18.03+0.28*q
+        let y = 28.62-0.042*q*q
+        let knee = mix(h,y,0.35)
+        let r = 0.82+0.31*cos(q*0.38)
+        ashBeam(p,h,p+0.61,knee,0.048,1.83,0.127,0x292428,1)
+        ashBeam(p+0.61,knee,x,y,0.047,1.71,0.129,0x292428,1)
+        ashBeam(p,h,p+0.61,knee,0.106,1.26,0.086,0x663727,1)
+        ashBeam(p+0.61,knee,x,y,0.113,1.32,0.097,0x4f5658,1)
+        ashBeam(p+0.14,knee,x-0.45,y,0.164,0.211,0.056,0xd79958,2)
+        Draw.rod(p+0.61,knee,0.136,p+0.61,knee,0.206,0.292,0.236,0x9d613a,2)
+        block(p,h,0.097,1.93,0.621,0.17,0x4a3931,1)
+        if i%3 == 1 { comb_scale(p,h-0.12,1.61,1.21) }
+        if i%4 == 0 { comb_pin(x,y,r) }
+    }
+    ashBeam(44.92,17.74,89.26,23.64,0.044,0.944,0.121,0x32282b,1)
+    ashBeam(44.92,17.61,89.26,23.51,0.117,0.199,0.087,0xbb7745,2)
+    for j in 0..6i64 {
+        let x = 76.17+2.78*j.to_f64()
+        let y = 22.06+j.to_f64()*0.37
+        block(x,y,0.103,1.41,1.17,0.166,0x46332c,1)
+        block(x,y,0.181,1.19,0.193,0.053,0xff9c42,5)
+        ashBeam(x,y+0.47,x-1.29,36.33,0.043,0.607,0.123,0x6c4233,1)
+        if j%2 == 0 { comb_scale(x,y-0.44,1.44,1.38) }
+    }
+    for h in [36.29f64,39.94] {
+        block(83.11,h,0.191,20.91,0.853,0.571,0x403234,1)
+        block(83.11,h-0.29,0.464,20.91,0.166,0.253,0xad7249,2)
+    }
+    Draw.pop()
+}
+
+// The two straight ends of the long divider are out of water. The wear
+// plates wrap into a tight stack of wedges riveted to the return casting.
+fn comb_return(a: f64, b: f64, h: f64, n: i64) needs { Draw } {
+    let mid = (a+b)*0.5
+    let span = b-a
+    let w = span/n.to_f64()
+    block(mid,h+1.02,0.044,span,1.17,0.131,0x332729,1)
+    block(mid,h+1.39,0.119,span,0.142,0.077,0xb57340,2)
+    block(mid,h+7.54,0.036,span,0.747,0.134,0x392c2a,1)
+    for i in 0..n {
+        let k = i.to_f64()
+        let x = a+(k+0.5)*w
+        let u = x+0.327*w
+        let low = h+2.11+0.82*cos(1.24*k+a)
+        ashBeam(x-w*0.29,low,u,h+7.49,0.043,w*0.59,0.126,0x2d282b,1)
+        ashBeam(x-w*0.29,low,u,h+7.49,0.101,w*0.36,0.084,0x755147,1)
+        ashBeam(x-w*0.39,low,u-w*0.1,h+7.49,0.154,0.133,0.061,0xd59c61,2)
+        block(x,h+7.49,0.106,w*0.91,0.92,0.124,0x694336,1)
+        for s in [-1.0f64,1.0] {
+            let p = x+s*0.263*w
+            Draw.rod(p,h+7.49,0.166,p,h+7.49,0.216,0.179,0.134,0xcda471,2)
+        }
+        if i%2 == 0 { comb_scale(x,h+1.32,w*0.49,0.97) }
+        else { block(x,h+1.09,0.13,w*0.61,0.119,0.059,0xfd8d3b,5) }
+    }
+}
+
+// Seen broadside across the first turn: three overlapping seat plates,
+// with the lowest one split open to show the smaller vanes beneath it.
+fn comb_gills() needs { Draw } {
+    block(13.04,25.06,0.041,25.16,0.98,0.145,0x2f2527,1)
+    block(13.04,25.41,0.115,25.16,0.133,0.112,0xbc7741,2)
+    for i in 0..3i64 {
+        let j = i.to_f64()
+        let x = 5.16+7.49*j
+        let h = 28.06+1.53*j
+        let tip = x-3.69
+        let back = x+3.53
+        ashBeam(tip,h-1.73,back,h+0.19,0.036,1.92,0.131,0x242326,1)
+        ashBeam(back,h+0.19,back-2.86,36.71,0.034,2.47,0.142,0x3b4247,1)
+        for k in 0..9i64 {
+            let q = k.to_f64()
+            let y = h-1.27+q*0.584
+            let p = tip+0.38*q
+            let u = back-0.28*q
+            ashBeam(p,y,u,y+1.55-q*0.11,0.066,0.579,0.101,0x282326,1)
+            if i == 0 && (k == 3 || k == 4) {
+                for v in 0..7i64 {
+                    let t = (v.to_f64()+0.5)/7.0
+                    let a = mix(p,u,t)
+                    let b = y+t*(1.55-q*0.11)
+                    ashBeam(a-0.21,b-0.27,a+0.21,b+0.27,0.127,0.138,0.097,0xad7547,2)
+                }
+            } else {
+                ashBeam(p,y+0.119,u,y+1.67-q*0.11,0.118,0.329,0.087,if k%3 == 1 { 0x935332 } else { 0x627076 },1)
+                ashBeam(p,y+0.037,u,y+1.59-q*0.11,0.165,0.084,0.048,0xd19660,2)
+            }
+        }
+        ashBeam(tip,h-1.73,x-0.71,h+3.86,0.124,0.43,0.124,0x75442e,1)
+        comb_pin(back,h+0.21,0.973)
+        comb_scale(tip+1.21,h-1.71,1.33,1.36)
+    }
+    for p in [2.67f64,10.18,17.67,24.35] {
+        block(p,25.01,0.13,1.53,0.921,0.136,0x694432,1)
+        block(p,25.04,0.194,0.91,0.164,0.042,0xff8e31,5)
+    }
+}
+
+// Outboard ends of the second press bolts, visible along the crane climb.
+fn comb_tiebacks() needs { Draw } {
+    Draw.push(77.4,0.0,-591.0,1.570796327,0.0,0.0,1.0)
+    for h in [19.11f64,34.79] {
+        block(14.37,h,0.049,80.61,0.91,0.167,0x423334,1)
+        block(14.37,h+0.26,0.127,80.61,0.116,0.099,0x99674a,2)
+    }
+    for i in 0..4i64 {
+        let x = 1.0+15.0*i.to_f64()
+        let y = 27.67-2.19*i.to_f64()
+        for s in [-1.0f64,1.0] {
+            let p = x+5.81*s
+            ashBeam(p,34.78,x,y,0.05,1.32,0.157,0x493836,1)
+            ashBeam(p,34.78,x,y,0.131,0.23,0.099,0xba7547,1)
+            block(p,34.79,0.131,1.78,1.64,0.15,0x493031,1)
+            ashBeam(x,y,x+s*1.61,19.15,0.066,0.63,0.14,0x704536,1)
+        }
+        comb_pin(x,y,1.81)
+        comb_scale(x,y-1.63,1.91,2.01)
+    }
+    Draw.pop()
+}
+
+fn comb_casing() needs { Draw } {
+    let day = race(1)
+    let dark = race(2)
+    for hand in [-1.0f64,1.0] {
+        Draw.push(day.origin.x+hand*12.6,0.0,day.origin.z,-hand*1.570796327,0.0,0.0,1.0)
+        comb_wear(day,hand)
+        if hand > 0.0 {
+            comb_teeth(day)
+            comb_return(44.13,56.89,24.0,6)
+        } else { comb_rockers() }
+        Draw.pop()
+        let x = if hand < 0.0 { 73.4 } else { 44.5 }
+        Draw.push(x,0.0,dark.origin.z,hand*1.570796327,0.0,0.0,1.0)
+        comb_wear(dark,hand)
+        comb_shoulders(dark,hand)
+        if hand > 0.0 { comb_return(54.27,75.58,16.0,9) }
+        else { comb_gills() }
+        Draw.pop()
+    }
+    comb_sector()
+    for i in 0..4i64 { comb_soffit(i) }
+    comb_cutwater(true)
+    comb_cutwater(false)
+    comb_fan()
+    comb_tiebacks()
+}

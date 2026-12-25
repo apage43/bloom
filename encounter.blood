@@ -1,0 +1,556 @@
+namespace bloom
+
+fn Game.hurt(mut g: Game, origin: V3, damage: i64) {
+    if g.player.grace > 0.0 || g.player.health <= 0 || g.stage == 6 { return }
+    g.player.hurt = 1.0
+    g.player.last_hit = towards(origin.sub(g.player.p))
+    g.player.struck_at = g.clock
+    g.player.grace = 0.54
+    g.player.health = std.num.max(0,g.player.health-damage)
+    g.shake = g.shake.max(0.89)
+    g.cue(17,g.player.eye(),1.3)
+}
+fn contact_grade(land: Land, e: Mob) -> V3 {
+    for idx in land.cells[area_slot(e.p)].ids {
+        let s = land.slabs[idx]
+        if s.rise == 0.0 { continue }
+        let d = e.p.sub(s.p)
+        let f = s.axis.dot(d)
+        let u = s.side.dot(d)
+        if f.abs() > s.run || u.abs() > s.half || (e.p.y-s.height(f,u)).abs() > 0.07 { continue }
+        let v = s.grade(f,u)
+        return floor_at(v.dot(right(e.yaw)),v.dot(e.front()))
+    }
+    V3 {}
+}
+fn Game.grounded_step(g: Game, old: V3, step: V3, radius: f64) -> V3 {
+    let p = g.slide(old,old.add(step),radius)
+    let floor = floor_level(g.land,p)
+    if (floor-old.y).abs() >= 0.42 { return old }
+    p.y = floor
+    p
+}
+fn Mob.clearance(e: Mob) -> f64 {
+    e.size*(if e.kind == 2 { 1.31 } else if e.kind == 0 { 0.91 } else { 0.73 })
+}
+// Test both the wall and the deck under the detour. Remember the side
+// through the next few strides rather than alternating at a corner.
+fn Game.detour(g: Game, e: Mob) -> f64 {
+    // Probe the actual sidestep in pursuit, even midway through a pivot.
+    let dir = g.player.p.sub(e.p).flat().unit()
+    let side = floor_at(dir.z,-dir.x)
+    let prefer = if e.turn < 0.0 || (e.turn == 0.0 && e.temper.lane < 0.0) { -1.0 } else { 1.0 }
+    let probe = side.mul(prefer*0.87)
+    if g.grounded_step(e.p,probe,e.clearance()).sub(e.p).dot(probe) > 0.42 { return prefer }
+    if g.grounded_step(e.p,probe.mul(-1.0),e.clearance()).sub(e.p).dot(probe) < -0.42 { return -prefer }
+    0.0
+}
+fn Game.stride(g: Game, actor: Mob, step: V3, dt: f64) -> Mob {
+    let e = actor
+    let old = e.p
+    let motion = step
+    let r = e.clearance()
+    if e.lunge <= 0.0 {
+        let side = right(e.yaw)
+        for other in g.enemies {
+            if other.hp <= 0 || other.kind == 3 || other.birth > 0.0 || (other.p.y-old.y).abs() > 2.0 { continue }
+            let d = old.sub(other.p).flat()
+            let d2 = d.dot(d)
+            if d2 < 0.001 || d2 > 11.56 { continue }
+            let n = d2.sqrt()
+            let space = r+other.clearance()+0.46
+            motion = motion.add(d.mul(dt*3.7*(space-n).max(0.0)/n))
+            // A planted animal splits the runners behind it. Peel off on
+            // the nearest side instead of pushing against its back.
+            if e.turn == 0.0 && step.dot(d) < -dt*n && (other.wind > 0.0 || other.stagger > 0.0) {
+                let gap = side.dot(d)
+                let pass = if gap.abs() < 0.18 { e.temper.lane } else { gap }
+                motion = motion.add(side.mul(dt*sat(space+0.8-n)*(if pass < 0.0 { -3.4 } else { 3.4 })))
+            }
+        }
+    }
+    e.p = g.grounded_step(old,e.yield_space(g.player.p,motion),r)
+    let travel = old.distance(e.p)
+    if e.lunge <= 0.0 && step.dot(step) > dt*dt && e.p.sub(old).dot(step) < 0.19*step.dot(step) {
+        e.turn = g.detour(e)
+    }
+    e.stride = mix(e.stride,sat(travel/(dt*3.8)),sat(dt*10.0))
+    e.gait = e.gait+travel*(if e.kind == 0 { 2.4 } else if e.kind == 1 { 1.9 } else { 3.2 })/(e.size*e.temper.step)
+    e.travel = e.travel+travel
+    e.grade = contact_grade(g.land,e)
+    e
+}
+fn Game.pulse(mut g: Game, e: Mob) {
+    let origin = e.p.up(0.37)
+    let broken = e.torn_bank()
+    for i in -4i64..=4i64 {
+        if (i < -1 && button(broken,1)) || (i > 1 && button(broken,2)) { continue }
+        let angle = (e.yaw+i.to_f64()*0.108)
+        let dir = floor_at(sin(angle),cos(angle))
+        g.bolts.push(Bolt { p:origin, vel:dir.mul(17.8), size:0.235,
+            wave:true, start:origin, life:2.05 })
+    }
+    g.cue(FX_SURGE,e.p,0.5)
+}
+// Use the height of the actual strike, not the player's eye. The player
+// may duck behind a pier or low cover after the animal commits to a line.
+fn Game.strike_line(g: Game, e: Mob, target: V3) -> bool {
+    let height = if e.kind == 0 { 0.94 } else if e.kind == 1 { 0.37 } else { 0.68 }
+    let origin = e.p.up(height)
+    let ray = target.up(height).sub(origin)
+    let d = ray.len()
+    g.wall(origin,ray.mul(1.0/d.max(0.00001)),d) >= d-0.001
+}
+fn Game.strike_clear(g: Game, e: Mob) -> bool { g.strike_line(e,g.player.p) }
+// Sight over a parapet is not a runway. Sample the expected grade at
+// a change of level or before a call; motion still checks every step.
+fn Game.runway_clear(g: Game, e: Mob, target: V3) -> bool {
+    if !g.strike_line(e,target) { return false }
+    for t in [0.25f64,0.5,0.75] {
+        let p = between(e.p,target,t)
+        if p.y-support(g.land,p,p.y+0.64,0.0) > 1.41 { return false }
+    }
+    true
+}
+fn Game.sweep(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let trip = e.kind == 2
+    let distance = if trip { 18.2 } else { 24.6 }
+    let target = g.player.p
+    let offset = if trip { right(e.yaw).mul(2.13*e.temper.lane) } else { V3 {} }
+    let forward = e.front()
+    let drive = 0.43+0.85*e.lunge+0.22*e.temper.heft*(0.5-e.lunge)
+    let step = forward.mul(distance).add(offset).mul(dt*drive)
+    let old = e.p
+    e = g.stride(e,step,dt)
+    let diff = target.sub(e.p)
+    let across = diff.dot(right(e.yaw)).abs()
+    let ahead = diff.dot(forward)
+    if !e.connected && diff.y < (if trip { 0.99 } else { 2.1 }) && diff.y > -1.36 {
+        let touches = if trip { across < 2.69*e.size && ahead.abs() < 0.92 }
+            else { across <= 1.35*e.size && ahead > -0.94 && ahead < 1.98*e.size }
+        if touches && g.strike_clear(e) {
+            g.bitten(mut e,if trip { 17 } else { 15 })
+            e.connected = true
+        }
+    }
+    e.lunge = decay(e.lunge,dt/(if trip { 0.84 } else { 0.56 }))
+    if e.p.sub(old).dot(forward) < step.dot(forward)*0.42 { e.lunge = 0.0 }
+    if e.lunge <= 0.0 {
+        g.fx.sparks(e.p.up(0.21),16,0xeac391)
+        g.cue(6,e.p,1.0)
+        e.action = e.action+1
+        e.timer = (if trip { 1.55 } else { 1.16 })*e.temper.recovery
+    }
+    e
+}
+// Only the approach reads the runner's speed. The loaded shoulder cuts
+// the corner, the bellows walks its fan round the outside, and the pair
+// pays out to the side opposite the hauling half before sweeping back.
+fn Mob.close_in(e: Mob, dir: V3, range: f64, crossing: f64, rage: f64) -> V3 {
+    let t = e.temper
+    let run = e.pursuit(dir,range)
+    let hand = if t.lane < 0.0 { -1.0 } else { 1.0 }
+    let side = floor_at(dir.z,-dir.x)
+    let wheel = if e.action%2 == 0 { hand } else { -hand }
+    let recover = if e.action == 0 { 0.0 } else { beat_in(e.timer/t.recovery,0.39,1.05) }
+    let wish = run
+    if e.kind == 0 {
+        let cut = dir.mul(5.87).add(side.mul(3.31*crossing))
+        let bite = sat((range-3.1)/4.0)*(0.57*crossing.abs()+0.31*rage)
+        wish = between(run,cut.mul(t.pace),bite)
+        // Check after a hit; on a miss arc back round the exposed side.
+        let peel = side.mul(wheel*4.7).add(dir.mul(if e.connected { -2.2 } else { 1.3 }))
+        wish = between(wish,peel.mul(t.pace),0.76*recover)
+    } else if e.kind == 1 {
+        let near = sat((22.0-range)/9.0)
+        let retreat = clamp((range-14.7*t.reach)*0.57,-2.57,2.7)
+        let pace = side.mul(wheel*(2.04+0.72*recover)).add(dir.mul(retreat))
+        wish = between(run,pace.mul(t.pace),near*(0.46+0.39*recover))
+    } else {
+        let spread = sat((range-4.0)/7.0)
+        let pay = side.mul(-hand*3.61+1.62*crossing).add(dir.mul(3.87))
+        wish = between(run,pay.mul(t.pace),spread*(0.63+0.22*t.lane.abs()))
+        wish = between(wish,side.mul(4.23*wheel*t.pace),0.77*recover)
+    }
+    // Leave an escape chosen at a wall alone. A serious wound drives the
+    // next pursuit harder, not the lunge or the published time to dodge.
+    let pace = (1.0+0.23*rage)*(1.0-0.21*e.limp().abs())
+    between(wish,run,e.turn.abs()).mul(pace)
+}
+fn Mob.cutoff(e: Mob, range: f64, crossing: f64) -> f64 {
+    let read = if e.action%2 == 0 { e.temper.heft } else { -e.temper.heft }
+    let offset = if e.kind == 0 { crossing*(2.37-1.34*read) }
+        else if e.kind == 1 { crossing*(4.71+1.93*read) }
+        else { crossing*(3.34+1.24*read)-range*0.09*e.temper.lane }
+    clamp(offset,-range*0.226,range*0.226)
+}
+fn Game.hunt(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    if e.stagger > 0.0 { e.stride = decay(e.stride,dt*6.0); return e }
+    if e.lunge > 0.0 {
+        if e.kind != 1 { return g.sweep(e,dt) }
+        e.lunge = decay(e.lunge,dt*2.85/e.temper.tell)
+        if e.lunge == 0.0 { e.action = e.action+1; e.timer = 2.95*e.temper.recovery }
+        return e
+    }
+    if e.wind > 0.0 {
+        e.stride = decay(e.stride,dt*7.0)
+        e.wind = sat(e.wind+dt/e.tell_time())
+        if e.wind == 1.0 {
+            if e.kind == 1 {
+                if e.spit { g.cough(e) } else { g.pulse(e) }
+            }
+            e.wind = 0.0
+            e.lunge = 1.0
+            e.connected = false
+            if e.kind == 0 { g.kick_off(e) }
+        }
+        return e
+    }
+    if e.stance.brake > 0.56 {
+        e.stride = decay(e.stride,dt*8.0)
+        return e
+    }
+    if g.pour > POUR_TIME-STRIKE_TIME && in_draught(e.p,27.6) {
+        return g.follow_draught(e,dt)
+    }
+    let v = g.player.p.sub(e.p)
+    let range = v.flat().len()
+    let dir = v.flat().mul(1.0/range.max(0.00001))
+    let side = floor_at(dir.z,-dir.x)
+    let crossing = if g.player.dash > 0.0 { 0.0 } else { clamp(g.player.vel.dot(side)/9.35,-1.0,1.0) }
+    let rage = beat_in(e.growth,0.23,0.64)*(1.0-e.hurt)
+    let loft = e.kind == 1 && range > 3.2 && v.y.abs() > 2.24 &&
+        (v.y.abs() > 0.31*range || !g.runway_clear(e,g.player.p))
+    let reach = if loft { 33.2 } else if e.kind == 1 { 25.0-3.7*e.temper.lane.abs() }
+        else if e.kind == 2 { 11.6-1.8*(1.0-crossing.abs()) }
+        else { 10.3-1.94*crossing.abs()*(1.0-rage) }
+    let lead = e.cutoff(range,crossing)*sat((reach*e.temper.reach+5.0-range)/5.0)
+    let target = g.player.p.add(side.mul(lead))
+    let ready = range < reach*e.temper.reach && e.timer <= 0.0 && g.player.land < 0.34 &&
+        (loft || v.y.abs() < 3.15+range*0.32)
+    // A runner pushing into a wall still has wish velocity. Take the
+    // exposed line rather than forever leading into concrete or thin air.
+    if loft { target = g.lead_fan(e,range) }
+    else if ready && lead != 0.0 && !g.runway_clear(e,target) { target = g.player.p }
+    let aim = target.sub(e.p)
+    let bearing = aim.x.atan2(aim.z)
+    let err = sin(bearing-e.yaw).atan2(cos(bearing-e.yaw))
+    let pivot = dt*(4.0-0.74*e.temper.heft+0.61*rage)
+    let swing = clamp(err,-pivot,pivot)
+    e.yaw = e.yaw+swing
+    e.drag = mix(e.drag,clamp(-err,-1.0,1.0),sat(4.2*dt))
+    if ready && err.abs() < 0.12 {
+        if !g.opening(e) {
+            e.timer = 0.22+0.19*e.temper.lane.abs()
+        } else if (if loft { g.pressure_line(e,target) } else { g.runway_clear(e,g.player.p) }) {
+            e.spit = loft
+            e.wind = 0.001
+            e.target = target
+            e.yaw = bearing
+            e.turn = 0.0
+            e.grade = contact_grade(g.land,e)
+            g.cue(FX_RUSH+e.kind,e.p,1.0)
+            return e
+        } else {
+            e.timer = 0.31
+            if e.turn.abs() < 0.18 { e.turn = g.detour(e) }
+        }
+    }
+    let run = e.close_in(dir,range,crossing,rage)
+    let steer = decay(e.turn.abs(),dt*1.31)
+    e.turn = if e.turn < 0.0 { -steer } else { steer }
+    g.stride(e,run.mul(dt),dt)
+}
+fn Game.salvo(mut g: Game, e: Mob) {
+    let aim = e.target.up(1.15)
+    for sign in [-1.0f64,1.0] {
+        let mouth = e.p.add(xyz(sign*8.4,9.1,12.5))
+        for k in -3i64..=3i64 {
+            let dir = aim.add(floor_at(k.to_f64()*2.69,0.0)).sub(mouth).unit()
+            g.bolts.push(Bolt { p:mouth, vel:dir.mul(19.0), size:0.36, start:mouth })
+        }
+    }
+    g.cue(9,g.center,1.28)
+}
+fn Game.breach(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    e.rise = swale(sat(g.timer/1.95),0.0,1.0)
+    e.cast = g.cast
+    e.braces = g.braces
+    e.charm = g.spell
+    e.jolt = if g.spell_time > 0.0 { 2.35-g.spell_time } else { 9.0 }
+    if e.grip.live() {
+        e.timer = 0.32
+        return e
+    }
+    if e.lunge > 0.0 {
+        let before = e.lunge
+        e.lunge = decay(e.lunge,dt*1.58)
+        g.furnace(e,before)
+        if e.lunge == 0.0 {
+            e.action = e.action+1
+            e.timer = if g.cast == 3 { 0.7 } else { 1.42 }
+        }
+    } else if e.wind > 0.0 {
+        e.wind = sat(e.wind+dt/(if e.action%3 == 0 { 1.42 } else { 1.1 }))
+        if e.wind == 1.0 {
+            e.wind = 0.0
+            e.lunge = 1.0
+            g.shake = 0.75
+            if e.action%3 == 0 {
+                g.cue(FX_DAM_STEP,e.target,1.12)
+                g.fx.sparks(e.target,106,0xffab68)
+                g.hammer = 0.85
+                e.connected = false
+                if e.target.distance(g.player.p) < 5.7 { g.struck(e.target,28,FX_BLUNT) }
+            } else if e.action%3 == 1 {
+                g.wave_center = g.center
+                g.wave = 0.1
+                g.wave_hit = false
+                g.cue(FX_SURGE,g.center,1.25)
+            } else if g.cast != 3 { g.salvo(e) }
+        }
+    } else if e.timer <= 0.0 {
+        if button(g.cast,1) && e.action%3 == 0 { e.action = e.action+1 }
+        // Each cast takes one weapon away. With both gone the furnace is open.
+        if g.cast == 2 && e.action%3 == 2 { e.action = e.action+1 }
+        e.wind = 0.001
+        e.target = g.player.p
+        if e.action%3 == 0 { e.target.y = floor_level(g.land,e.target) }
+        let limb = g.center.add(floor_at(if e.target.x < e.p.x { -19.5 } else { 19.5 },0.0))
+        let last = g.cast == 3 && e.action%3 == 2
+        g.cue(if e.action%3 == 0 || last { FX_DAM_WIND } else if e.action%3 == 1 { 10 } else { 9 },
+            if last { e.organ() } else { limb },1.41)
+    }
+    e
+}
+fn Game.think(mut g: Game, dt: f64) {
+    let kept: u64 = 0
+    let threats: f64 = 0.0
+    let landed = false
+    // Passing a gallery on a long fall or riding a vent must not wake
+    // every floor. Finish lines already called, without retargeting.
+    let p = g.player
+    let transit = !p.grounded && (p.jet > 0.0 || p.vel.y < -9.3 || p.p.y-floor_level(g.land,p.p) > 2.3)
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        e.anim = g.clock
+        e.hurt = decay(e.hurt,dt*3.3)
+        e.birth = decay(e.birth,dt)
+        e.stagger = decay(e.stagger,dt)
+        e.drag = e.drag*(-dt*5.3).exp()
+        e.timer = decay(e.timer,dt)
+        let wounds = 1.0-e.hp.to_f64()/e.max_hp.to_f64()
+        e.growth = mix(e.growth,wounds,sat(dt*5.41))
+        if e.hp <= 0 {
+            let upright = e.death < ROOTED
+            e.death = e.death+dt*FALL_RATE
+            if upright && e.death >= ROOTED && e.toss == 0.0 { g.cue(FX_GROWTH,e.p,0.8) }
+            if e.toss != 0.0 {
+                e.death = e.death.min(0.209)
+                e = g.thrown(e,dt)
+            } else if e.death >= 1.0 { continue }
+            else if e.kind == HINGE && e.cling.fall < 1.0 { g.come_down(mut e,dt) }
+            else { e = g.carried(e,dt) }
+        } else if e.sling > 0.0 {
+            e.stride = 0.0
+        } else if e.kind == 3 {
+            e = g.breach(e,dt)
+            e.take_load(g.player.p,dt)
+            threats = 1.0
+        } else if e.toss != 0.0 {
+            e = g.thrown(e,dt)
+        } else if e.kind == HINGE && e.birth <= 0.0 && (e.cling.fall < 1.0 || e.shunt.dot(e.shunt) == 0.0) {
+            let range = e.p.sub(p.p).len()
+            if range > 88.0 { continue }
+            if range < 35.0 || (!e.cling.hung && e.cling.fall < 1.0) || e.wind > 0.0 || e.lunge > 0.0 {
+                e = g.fishing_turn(e,dt)
+                if range < 18.0 && !transit { threats = threats+0.61*sat((18.0-range)/9.0) }
+            }
+        } else if e.shunt.dot(e.shunt) > 0.0 {
+            e = g.slide_back(i,e,dt)
+        } else if e.birth <= 0.0 {
+            let range = e.p.sub(g.player.p).len()
+            if range > 88.0 { continue }
+            let height = (e.p.y-g.player.p.y).abs()
+            let split = height > 2.3
+            let near = !transit && range < 50.0 && (
+                (height < 3.15+0.36*range && (!split || g.runway_clear(e,p.p))) ||
+                (e.kind == 1 && split && range < 36.0 && height < 13.0 && g.pressure_line(e,p.p)))
+            if near || e.wind > 0.0 || e.lunge > 0.0 {
+                e = g.hunt(e,dt)
+                if range < 3.67*e.size { e.p = g.yield_pivot(e,dt) }
+                if near && (split || g.strike_clear(e)) {
+                    threats = threats+0.67*sat((46.0-range)/27.0)
+                }
+            } else { e.stride = decay(e.stride,dt*6.0) }
+            if g.stage == 2 && in_race(e.p) {
+                let flow = g.land.carry(e.p).mul(dt*(if e.lunge > 0.0 { 0.91 } else { 0.67 }))
+                if flow.dot(flow) > 0.0 {
+                    e.p = g.grounded_step(e.p,e.yield_space(g.player.p,flow),e.clearance())
+                    e.grade = contact_grade(g.land,e)
+                }
+            }
+        }
+        if e.hp > 0 && e.kind != 3 && e.toss == 0.0 { e = g.carried(e,dt) }
+        if e.kind == HINGE { e.palms(g.enemies[i].p,dt) }
+        else if e.toss == 0.0 {
+            if e.flight > 0.0 { landed = true }
+            else { settle_feet(mut e,g.enemies[i],dt) }
+            if e.kind != 3 && e.hp > 0 && e.birth <= 0.0 && e.sling <= 0.0 { ground_feet(mut e,g.enemies[i],g.land) }
+        }
+        if e.kind == 1 && (g.enemies[i].stance.phase < 0.5) != (e.stance.phase < 0.5) { g.cue(4,e.p,0.87) }
+        g.enemies[kept] = e
+        kept = kept+1
+    }
+    g.enemies.truncate(kept)
+    // Releasing the restraint can bring in defenders; append them only
+    // after the surviving pack is in place.
+    if g.engaged && g.player.dash > 0.0 && g.enemies[0].lunge == 1.0 && g.enemies[0].action%3 == 0 {
+        g.counter_hammer(g.enemies[0])
+    }
+    if landed {
+        for i in 0..kept {
+            if g.enemies[i].flight > 0.0 && g.enemies[i].toss == 0.0 { g.break_fall(i) }
+        }
+    }
+    g.pressure = sat(threats)
+}
+fn Game.fly(mut g: Game, dt: f64) {
+    let kept: u64 = 0
+    let p = g.player.p
+    for i in 0..g.bolts.len() {
+        let b = g.bolts[i]
+        let next = b.p.add(b.vel.mul(dt))
+        if b.spit {
+            next = next.up(-4.93*dt*dt)
+            b.vel.y = b.vel.y-9.86*dt
+        }
+        if b.wave {
+            let floor = floor_level(g.land,next)
+            if (floor-b.p.y).abs() > 0.94 { continue }
+            next.y = floor+0.37
+        }
+        let delta = next.sub(b.p)
+        let d = delta.len()
+        let dir = delta.unit()
+        let travel = g.wall(b.p,dir,d)
+        if travel < d-0.0001 {
+            if b.spit && g.wash_bolt(b,b.p.add(dir.mul(travel))) { continue }
+            if b.spit && g.stage == 0 { g.ring_bell(b.p.add(dir.mul(travel))) }
+            if b.wave && !b.sheet { g.knock_rack(b.p.add(dir.mul(travel))) }
+            g.fx.sparks(b.p,if b.wave { 3 } else { 12 },0xf5ae71)
+            continue
+        }
+        if g.stage == 4 && g.wash_bolt(b,next) { continue }
+        b.p = next
+        b.life = b.life-dt
+        if b.life <= 0.0 { continue }
+        let body = p.up(clamp(b.p.y-p.y,0.29,1.57))
+        if b.p.sub(body).len() < b.size+0.43 {
+            g.struck(b.start,if b.wave { 12 } else { 16 },FX_BURN)
+            continue
+        }
+        g.bolts[kept] = b
+        kept = kept+1
+    }
+    g.bolts.truncate(kept)
+    g.hear_crawl(dt)
+    if g.wave > 0.0 {
+        g.wave = g.wave+dt*19.0
+        g.wave_hit = g.ring(g.wave,g.wave_hit)
+        if g.wave > 87.0 { g.wave = 0.0 }
+    }
+    g.echo_ring(dt)
+}
+fn Game.gather(mut g: Game, amount: i64) {
+    let n = std.num.min(amount,8-g.player.ammo)
+    if n == 0 { return }
+    g.gathered = if g.harvest > 0.6 { g.gathered+n } else { n }
+    g.player.ammo = g.player.ammo+n
+    // A loose shell can be fired immediately, even during the pull. It
+    // mustn't cancel a requested full block just for walking over a bloom.
+    if g.player.ammo == 8 { g.player.interrupt_load() }
+    g.harvest = 0.81
+}
+fn Game.harvest_flowers(mut g: Game, dt: f64) {
+    let kept: u64 = 0
+    for i in 0..g.seeds.len() {
+        let s = g.seeds[i]
+        s.life = s.life-dt
+        if s.life <= 0.0 { continue }
+        if g.player.ammo < 8 && g.player.p.sub(s.p).len() <= 1.5 {
+            g.gather(1)
+            g.cue(13,s.p,1.2)
+            continue
+        }
+        g.seeds[kept] = s
+        kept = kept+1
+    }
+    g.seeds.truncate(kept)
+}
+fn Game.tick(mut g: Game, input: Input, dt: f64) {
+    g.clock = g.clock+dt
+    g.timer = g.timer+dt
+    g.shake = decay(g.shake,dt*3.84)
+    g.flash = decay(g.flash,dt*1.56)
+    g.critical = decay(g.critical,dt)
+    g.harvest = decay(g.harvest,dt)
+    g.feed_time = decay(g.feed_time,dt)
+    g.saved = decay(g.saved,dt)
+    if g.socket_age < 5.0 { g.socket_age = g.socket_age+dt }
+    g.fracture = decay(g.fracture,dt*0.66)
+    g.hammer = decay(g.hammer,dt)
+    g.spell_time = decay(g.spell_time,dt)
+    g.blocked = decay(g.blocked,dt)
+    if g.player.health > 0 {
+        if g.stage == 2 && !g.land.reeds.is_empty() { g.mats(dt) }
+        let before = g.player
+        g.walk(input,dt)
+        if g.stage == 0 { g.brush_hips() }
+        if g.pour > 0.0 { g.anneal(dt) }
+        g.wade(before,dt)
+        if g.stage == 1 || (g.rake.lit && !g.rake.spent) {
+            g.scoop_step(dt)
+            g.roll_rake(dt)
+        }
+        if g.stage == 4 { g.run_comb(dt) }
+        g.progress(dt)
+        if g.stage == 5 { g.powers(input.bits) }
+        else if g.stage < 5 { g.briar(input.bits,dt) }
+        if g.stage < 6 { g.trigger(input.bits,dt) }
+        if g.stage < 6 {
+            g.think(dt)
+            g.fly(dt)
+            g.harvest_flowers(dt)
+            if g.player.health > 0 { g.read_ground(dt) }
+        } else {
+            g.victory = g.victory+dt
+            if g.failing() {
+                g.player.cooldown = decay(g.player.cooldown,dt)
+                g.fall_apart(dt)
+                g.fx.tick(dt,g.land)
+                return
+            }
+            if g.victory-dt < 0.0 { g.daylight() }
+            if !g.enemies.is_empty() { g.enemies.clear(); g.seeds.clear() }
+            if g.land.bed.sheltered > 0 || g.land.bed.next < g.land.trees.len() {
+                g.land.sprout(1060.0*g.garden(),g.player.p,dt)
+            }
+            g.scatter(dt)
+            g.pressure = 0.0
+            if g.victory < 3.65 {
+                g.fx.trail = g.fx.trail+dt*27.0
+                while g.fx.trail > 1.0 {
+                    g.fx.trail = g.fx.trail-1.0
+                    let spot = g.center.add(facing(rand01(mut g.random)*6.28318).mul(17.8*g.victory))
+                    g.fx.spray(spot.up(2.8),14,1.33)
+                }
+            }
+        }
+    } else { g.dead_time = g.dead_time+dt }
+    if !g.hands.is_empty() { g.tumble(dt) }
+    g.fx.tick(dt,g.land)
+}

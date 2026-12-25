@@ -1,0 +1,227 @@
+namespace bloom
+
+// Local +Z is the outward surface normal. +Y is the projection of world up
+// onto the tangent plane. The flower heads rise against the animal's back
+// and drag on the underside of a swinging arm instead of facing the camera.
+fn rent_edge(a: f64, seed: f64, snap: f64, bow: f64) -> V3 {
+    let r = 0.927-0.069*bow+0.053*cos(7.0*a+seed)+0.046*sin(11.0*a)
+    let u = sin(a*4.0+seed)
+    let x = 1.223*r*cos(a)
+    xyz(x,0.808*r*sin(a)-0.202*x*x,-0.11-0.173*bow+0.133*u+snap*(0.21+0.23*u))
+}
+fn frayed_hide(seed: f64, age: f64, lod: i64, bow: f64) needs { Draw } {
+    if lod == 0 { return }
+    let snap = 1.0-beat_in(age,0.02,0.22)
+    let count: i64 = if lod == 3 { 17 } else { 9 }
+    let from = rent_edge(0.0,seed,snap,bow)
+    for i in 1..=count {
+        let a = 6.283185*i.to_f64()/count.to_f64()
+        let to = rent_edge(a,seed,snap,bow)
+        let slip = 0.5+0.5*cos(31.4*a+seed)
+        let m = between(from,to,0.48).mul(0.89+0.27*slip)
+        m.z = m.z+0.24*slip-0.053
+        let r = 0.041+0.082*slip
+        sinew(from,m,to,r,r*0.65,6,if i%4 == 0 { 0xf33728 } else { 0xb60819 },31)
+        if lod > 1 {
+            // One cut end curls back over the skin. The neighbouring end
+            // stays caught in the socket while the tendon pulls free.
+            let skin = from.mul(1.11+0.161*slip)
+            skin.z = skin.z+0.374*slip+snap*0.245
+            let tag = between(m,to,0.41)
+            tag.z = tag.z+0.061
+            web(from,to,skin,tag,0.116+0.072*snap,if i%3 == 1 { 0xf1c9a6 } else { 0xc98d74 },32)
+            let inside = xyz(m.x*0.53,m.y*0.53,-0.58)
+            let tail = xyz(-m.y,m.x,-0.018).mul(0.247*slip)
+            let bone = i%6 == 1
+            let color: i64 = if bone { 0xf6c398 } else if i%3 == 0 { 0xf24a42 } else { 0x33020a }
+            let thick = if bone { 0.073 } else { 0.115 }
+            sinew(from,between(m,inside,0.43).add(tail),inside,thick,thick*0.39,6,color,if bone { 32 } else { 31 })
+            if lod == 3 {
+                let fray = between(from,inside,0.7).add(tail)
+                fray.z = fray.z+(0.26+0.52*snap)*slip
+                sinew(from,m.add(tail),fray,0.039,0.007,6,if i%3 == 0 { 0xffc7a9 } else { 0xef1021 },31)
+            }
+        }
+        from = to
+    }
+}
+
+fn oxeye(t: f64, open: f64, lod: i64) needs { Draw } {
+    let rays: i64 = if lod >= 2 { 13 } else { 8 }
+    for i in 0..rays {
+        let a = 6.283185*i.to_f64()/rays.to_f64()
+        let l = 0.57+0.068*sin(19.61*a)
+        let f = 1.76*(1.0-open)+0.183*sin(a*3.0+t)
+        let r = l*cos(f)+0.184
+        Draw.shape(3,-sin(a)*r,cos(a)*r,l*sin(f),0.193,l,0.087,0.0,f,a,if i%2 == 0 { 0xfff1c9 } else { 0xfff9e9 },7)
+    }
+    orb(0.0,0.0,0.037,0.337,0.337,0.235,0xf9ab21,7)
+    if lod == 3 {
+        for i in 0..16 {
+            let a = i.to_f64()*2.39996
+            let r = i.to_f64().sqrt()*0.082
+            orb(cos(a)*r,sin(a)*r,0.236-1.5*r*r,0.053,0.056,0.081,0xffcc31,7)
+        }
+    }
+}
+fn cowslips(t: f64, open: f64, lod: i64) needs { Draw } {
+    let n: i64 = if lod > 1 { 5 } else { 3 }
+    for i in 0..n {
+        let a = i.to_f64()*2.39996
+        let width = 0.511+0.41*sin(a*1.52)
+        let stem = xyz(width*cos(a),0.18+0.13*cos(a+t),width*sin(a))
+        let end = stem.up(-0.377-0.241*open)
+        sinew(V3 {},stem.up(0.47),end,0.074,0.043,6,0x9aac32,6)
+        Draw.shape(8,end.x,end.y,end.z,0.218,0.417,0.191,-a,-0.2,-0.51*cos(a),0xfbce33,7)
+        if lod >= 2 {
+            for j in 0..5 {
+                let b = j.to_f64()*1.25664
+                let spread = 0.241*open
+                Draw.shape(3,end.x+spread*cos(b),end.y-0.279,end.z+spread*sin(b),0.184,0.24,0.126,
+                    1.571-b,-0.67*open,0.0,0xffde37,7)
+            }
+        }
+    }
+}
+fn shepherd_crook(seed: f64, open: f64, lod: i64) needs { Draw } {
+    // A fiddlehead unwraps lengthwise. Paired, staggered leaflets begin
+    // expanding at the base before the coil at its tip relaxes.
+    let heel = xyz(-0.27,-0.32,-0.371)
+    let last = heel
+    let count: i64 = if lod == 3 { 23 } else { 13 }
+    let end = open*count.to_f64()
+    for i in 1..=count {
+        let u = i.to_f64()/count.to_f64()
+        let curl = sat((u-0.416-0.26*open)*3.39)
+        let a = 0.183+curl*5.714+0.15*sin(seed)-1.43*(1.0-open)
+        let step = xyz(sin(a)*0.92,cos(a),0.33+0.19*(1.0-u)).mul(2.42/count.to_f64())
+        let next = last.add(step)
+        let r = 0.049-0.028*u
+        sinew(last,between(last,next,0.5),next,r,r*0.962,6,0x91b72a,6)
+        let frond = sat((end-i.to_f64())*0.66)*(0.9-0.71*u)
+        if frond > 0.031 {
+            let s = if i%2 == 0 { 1.0 } else { -1.0 }
+            let bend = 0.23*sin(seed+i.to_f64()*4.41)
+            Draw.shape(3,next.x+frond*s*0.197,next.y+frond*0.11,next.z,frond*0.095,frond*0.294,frond*0.059,
+                0.24*s,0.53+bend,-s*1.14-a,if i%3 == 0 { 0x859d0d } else { 0xa4c736 },6)
+        }
+        last = next
+        if i.to_f64() >= end { break }
+    }
+}
+fn colonize(phase: f64, time: f64, age: f64, lod: i64, up: f64) needs { Draw } {
+    let spread = beat_in(age,0.049,0.258)
+    if spread <= 0.0 { return }
+    let count: i64 = if lod == 3 { 21 } else if lod == 2 { 13 } else { 6 }
+    for i in 0..count {
+        let k = i.to_f64()
+        let a = k*2.39996+phase
+        let s = 0.5+0.5*sin(k*47.521+phase)
+        let length = beat_in(spread,0.38*s,0.587+0.413*s)
+        if length <= 0.001 { continue }
+        let r = (0.14+0.414*s)*length
+        let x = cos(a)*r-0.058
+        let y = sin(a)*r*0.71-0.17
+        let z = -0.63+0.41*s+0.14*length
+        let moss = (0.139+0.048*cos(a*3.56))*length
+        let green: i64 = if i%3 == 0 { 0x6b7921 } else if i%3 == 1 { 0x81992b } else { 0x476122 }
+        if i%2 == 0 { Draw.shape(9,x,y,z,moss*1.11,moss*0.87,moss*1.33,a,0.29,k,green,6) }
+        if lod > 0 {
+            Draw.shape(10,x,y,z-0.153,moss*1.54,length*(0.453+0.42*s),moss*1.37,a,0.83+0.47*sin(a),-a,green,6)
+            if lod >= 2 && i%3 != 2 {
+                let len = length*(0.653+0.69*s)
+                let unroll = beat_in(age,0.062+0.084*s,0.292+0.097*s)
+                let yaw = a+0.147*sin(time*5.81+k)
+                Draw.shape(10,x,y,z,len,len,len,yaw,(1.57-0.91*unroll)+0.304*cos(a),0.51*sin(a),green,33)
+            }
+        }
+    }
+    let curled = beat_in(age,0.079,0.405)
+    if curled > 0.02 && lod >= 2 { shepherd_crook(phase,curled,lod) }
+    let stems: i64 = if lod == 3 { 7 } else if lod == 2 { 5 } else if lod == 1 { 3 } else { 1 }
+    for i in 0..stems {
+        let k = i.to_f64()
+        let a = phase+2.39996*k
+        let delay = 0.083+0.019*k
+        let rise = beat_in(age,delay,delay+0.18)
+        if rise <= 0.017 { continue }
+        let open = beat_in(age,delay+0.091,delay+0.268)
+        let whip = sin(23.0*(age-delay))*(1.0-beat_in(age,delay+0.074,delay+0.46))
+        let radius = (if i == 0 { 0.47 } else { 0.598+0.22*sin(phase+k) })*rise
+        let foot = xyz(radius*cos(a)*0.35,radius*sin(a)*0.21,-0.514)
+        let lift = (if i == 0 { 1.236 } else if i == 1 { 1.04 } else { 0.406+0.52*sin(a*2.31) })*up
+        let sway = 0.18*whip+0.051*sin(time*4.1+a)
+        let head = xyz(radius*cos(a)+sway*rise,(lift+sway*0.331)*rise+radius*sin(a),-0.51+rise*(1.23+0.21*sin(phase+k*7.13)))
+        let neck = between(foot,head,0.61).add(xyz(-0.27*sin(a),0.24*up,-0.053).mul(rise))
+        sinew(foot,neck,head,0.033*rise,0.012*rise,6,if i%2 == 0 { 0x8b922a } else { 0x819427 },6)
+        let size = rise*(0.34+0.66*open)
+        let scale = size*(if i == 0 { 2.469 } else if i == 1 { 0.266 } else { 0.108+0.042*sin(a) })
+        Draw.push(head.x,head.y,head.z,0.46*cos(a)+sway,-0.21*up+0.23*sin(k),a*0.34,scale)
+        if i == 0 { pop_head(time,lod) }
+        else if i == 1 { cowslips(time,open,lod) }
+        else { oxeye(time+k,open,lod) }
+        Draw.pop()
+    }
+}
+fn wound_garden(h: Hide, f: Tissue, s: Scar) needs { Draw } {
+    let n = s.axis(f)
+    let p = s.mouth(f,n)
+    let age = h.time-s.born
+    let yaw = n.x.atan2(n.z)
+    let up = n.flat().len()
+    let r = s.radius*(1.0+0.144*(beat_in(age,0.0,0.051)-beat_in(age,0.051,0.193)))
+    let seed = s.normal.x*5.434+s.normal.y*16.173+3.471*s.side+s.u*4.293
+    let bow = sat(s.radius/s.span)
+    Draw.push(p.x,p.y,p.z,yaw,(-n.y).atan2(up),0.618*seed,r)
+    Draw.cavity(bow)
+    frayed_hide(seed,age,h.lod,bow)
+    Draw.pop()
+    let left = s.group == 2 || s.group == 12
+    let pressure = if left { h.binding[0] } else if s.group == 3 || s.group == 13 { h.binding[1] } else { -1 }
+    let side = if left { -1.0 } else { 1.0 }
+    let bend = if pressure >= 0 { beat_in(age,0.21,0.72) } else { 0.0 }
+    // In the wrist the first shoot leans away with the direction of
+    // water pressure. When the seal parts it falls toward the new root.
+    let scale = 1.0-bend*(if pressure == 0 { 0.34 } else { 0.22 })
+    let lean = if pressure == 0 { 1.41 } else { 0.54 }
+    Draw.push(p.x,p.y,p.z,yaw,(-n.y).atan2(up)+bend*lean,-side*bend*0.67,r*scale)
+    if h.open > 0.0 { colonize(seed,h.t,age,h.lod,up) }
+    else { settle_in(h,s,seed,age,up) }
+    Draw.pop()
+}
+// A living animal is losing blood, not wearing a wreath. An open wound gets
+// moss and a couple of thin shoots, late and low. Only the shot that killed
+// it takes root properly: it waits for the body to land, then opens well past
+// the size of the hole. Older wounds follow it at their own size.
+fn settle_in(h: Hide, s: Scar, seed: f64, age: f64, up: f64) needs { Draw } {
+    let since = h.fallen-TOUCHDOWN
+    if since <= 0.0 { shoots(seed,h.t,age-0.13,h.lod,up); return }
+    let fatal = s.born == h.scar.born
+    let grow = if fatal { 0.7+0.78*beat_in(since,0.0,0.42) } else { 0.7+0.16*beat_in(since,0.13,0.6) }
+    Draw.push(0.0,0.0,0.0,0.0,0.0,0.0,grow)
+    colonize(seed,h.t,since*(if fatal { 0.92 } else { 0.67 }),h.lod,up)
+    Draw.pop()
+}
+fn shoots(phase: f64, time: f64, age: f64, lod: i64, up: f64) needs { Draw } {
+    let spread = beat_in(age,0.0,0.5)
+    if spread <= 0.0 || lod == 0 { return }
+    let count: i64 = if lod == 3 { 9 } else { 5 }
+    for i in 0..count {
+        let k = i.to_f64()
+        let a = k*2.39996+phase
+        let r = (0.31+0.19*sin(k*7.1+phase))*spread
+        let size = (0.1+0.03*cos(a*3.56))*spread
+        Draw.shape(9,cos(a)*r,sin(a)*r*0.71-0.12,-0.5+0.09*spread,size,size*0.8,size*1.2,a,0.29,k,
+            if i%2 == 0 { 0x54631f } else { 0x3f5320 },6)
+    }
+    for i in 0..3i64 {
+        let k = i.to_f64()
+        let a = phase+2.09*k
+        let rise = beat_in(age,0.09*k,0.31+0.09*k)
+        if rise <= 0.01 { continue }
+        let foot = xyz(0.21*cos(a),0.16*sin(a),-0.45)
+        let tip = foot.add(xyz(0.27*cos(a)+0.04*sin(time*4.1+a),(0.41+0.1*sin(a))*up,0.52).mul(rise))
+        sinew(foot,between(foot,tip,0.6).add(xyz(0.0,0.0,0.13*rise)),tip,0.034*rise,0.011,5,0x76872a,6)
+        Draw.shape(8,tip.x,tip.y,tip.z,0.052*rise,0.094*rise,0.05*rise,a,-0.4,0.3,0x8f9c33,6)
+    }
+}

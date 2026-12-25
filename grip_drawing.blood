@@ -1,0 +1,185 @@
+namespace bloom
+
+fn woodway(s: f64, k: f64, growth: f64) -> V3 {
+    let p = cradle(s,growth)
+    let twine = 1.31*s+1.89*k
+    p.add(xyz(0.0,0.093*sin(twine)-0.48,k*0.731+0.149*cos(twine)))
+}
+fn flower_walk(g: Game, time: f64) needs { Draw } {
+    let growth = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
+    if growth <= 0.0 || g.player.p.distance(hand_seat()) > 126.0 { return }
+    // The high, walkable plait. Offset the splices along the two lips,
+    // not the crown, so there is no apparent gap at a change in grade.
+    for row in 0..8i64 {
+        let k = row.to_f64()-3.5
+        let tint: i64 = match row%4 { 0 => 0x937537, 1 => 0x676330, 2 => 0x764b2c, _ => 0x908040 }
+        let x = -15.12
+        let p = woodway(x,k,growth)
+        for n in 1..=14i64 {
+            let s = if n <= 5 { -15.12+2.344*n.to_f64() } else if n <= 9 { -3.4+1.7*(n-5).to_f64() }
+                else { 3.4+(n-9).to_f64()*2.344 }
+            let tip = woodway(s,k,growth)
+            let mid = woodway(0.5*(s+x),k,growth)
+            let knot = 0.13*cos(0.97*s+0.55*k)
+            let axis = between(p,tip,0.5)
+            sinew(p,mid,tip,0.51,0.52,8,tint,12)
+            let wet = mid.up(0.508+knot)
+            sinew(p.up(0.45),wet,tip.up(0.467),0.083,0.054,5,0x959145,6)
+            if (n+row)%3 == 1 && growth > 0.48 {
+                let a = s+4.8*k+0.19*sin(time*2.12+s)
+                let h = (0.36+knot)*growth
+                let start = axis.up(0.45)
+                let leaf = start.add(facing(a).mul(0.46)).up(h)
+                stem(start,leaf,0.061,0.02,0x6e992e,6)
+                Draw.shape(3,leaf.x,leaf.y,leaf.z,h*0.83,h*1.32,0.071,a,1.01,0.1,0x7fbc37,6)
+            }
+            p = tip
+            x = s
+        }
+    }
+    for side in [-1.0f64,1.0] {
+        let z = -783.28+side*2.57
+        for i in -9i64..=9i64 {
+            let n = i.to_f64()
+            let a = n*2.39+side
+            let q = cradle(1.44*n,growth).add(floor_at(0.0,side*2.56))
+            let base = floor_at(q.x+1.06*sin(a),z-0.57*side)
+            let branch = between(base,q,0.53).add(xyz(0.84*cos(a),0.12,side*0.41))
+            let radius = (0.87+0.18*sin(3.72*a))*growth
+            sinew(base.up(-0.56),branch,q.up(-0.53),radius,radius*0.8,7,0x643622,12)
+            let toe = base.add(xyz(1.38*cos(a),0.02,side*0.84))
+            let foot = toe.add(xyz(1.64*sin(5.76*a),0.0,0.23*side))
+            sinew(q.up(-0.42),toe,foot,0.49*radius,0.056,7,0x67391e,12)
+            let b = q.up(-0.36).add(floor_at(1.39,0.0))
+            let fork = branch.add(floor_at(-1.76,0.87*side))
+            sinew(b,fork,toe,0.23*radius,0.093,7,0x7d6b32,6)
+            // Keep the northern crown clear. A pale corolla at eye height
+            // here would cover the shot to the loaded teeth on the far side.
+            if (i%2 == 0 || i == 5) && (side > 0.0 || n.abs() > 4.3) {
+                let h = 0.28+0.15*cos(4.17*a)
+                let tip = q.add(xyz(0.56*cos(a),h,side*0.36).mul(growth))
+                let lean = q.add(xyz(-0.114,0.38,side*0.24))
+                sinew(q.up(-0.42),lean,tip,0.092*growth,0.035*growth,7,0x629233,6)
+                morning_glory(tip,1.63+a*0.08,(0.32+h*0.76)*growth,0.35*a+time*0.16)
+            }
+        }
+        let wrapped = hand_seat().add(xyz(side*4.26,1.42,0.92))
+        let pick = cradle(5.7+3.3*side,growth).add(floor_at(0.0,-2.41))
+        let apex = between(wrapped,pick,0.47).add(xyz(side*2.6,1.13,-0.16))
+        sinew(wrapped,apex,pick,0.61*growth,0.228*growth,8,0x557420,6)
+    }
+}
+
+// Cross striations make a tense, hot hinge, not a glowing target decal.
+// The strands tear in opposite directions. Pale flowers follow only the cut.
+fn bite_grip(a: DamStep, q: Grip, time: f64) needs { Draw } {
+    let side = q.side()
+    let tip = grip_nail(a.hand,side)
+    let open = if q.caught > 0.0 { beat_in(q.age-q.caught,0.02,0.41) } else { 0.0 }
+    let load = q.sectors()
+    let hot = q.kind == 2
+    let core: i64 = if hot { 0xf34d15 } else { 0xffbf8e }
+    if load+open <= 0.0 { return }
+    let end = tip.add(xyz(-0.9*side,0.21,1.14))
+    Draw.push(end.x,end.y,end.z,-0.716*side,0.0,0.37*side,0.14+0.93*(load+open).min(1.0))
+    Draw.shape(18,0.0,0.0,0.0,1.47,1.23,0.49,0.0,0.0,-0.18,0x521823,31)
+    if load > 0.05 { orb(0.0,-0.01,0.364,1.27,0.74+0.056*sin(time*13.17),0.173,core,19) }
+    for i in -6i64..=6i64 {
+        let u = i.to_f64()/6.0
+        let x = u*1.493
+        let h = 1.04-0.61*u*u
+        for sign in [-1.0f64,1.0] {
+            let foot = xyz(x+0.171*sign,sign*h,0.154)
+            let lip = xyz(x-0.061*sign,sign*h*(0.41+0.31*open),0.571)
+            let root = xyz(x+0.417*sign,1.86*sign*h,-0.923)
+            let cut = xyz(x,sign*(h*open-0.04),0.665-0.14*u*u)
+            ridge(root,foot,lip,0.196,0.127,if i%3 == 0 { 0x583339 } else { 0x9b4b39 },16)
+            stem(lip,cut,0.111,0.064,if open > 0.08 { 0xbd1930 } else { 0xffde9a },4)
+            if open > 0.0 && i%3 == 0 {
+                let flower = cut.add(xyz(-0.097*sign,0.21*sign,0.581).mul(open))
+                stem(lip,flower,0.075*open,0.023,0x709621,6)
+                morning_glory(flower,u,open*0.61,x+sign+0.21*time)
+            }
+        }
+    }
+    Draw.pop()
+}
+fn avulsion(a: DamStep, q: Grip, h: Hide) needs { Draw } {
+    let f = q.tear()
+    let pulse = 0.78+0.16*sin(5.3*h.t)
+    let centre = a.wrist.add(xyz(-0.67,-2.27*f,2.77*f))
+    let flesh = 1.72*f
+    orb(centre.x,centre.y,centre.z,1.87*f,1.28*f,flesh*pulse,0xaa0615,31)
+    for i in 0..22i64 {
+        let k = i.to_f64()
+        let theta = k*2.41
+        let radial = xyz(2.92*cos(theta),1.67*sin(theta),1.14*sin(theta))
+        let bed = centre.add(radial)
+        let release = beat_in(f,0.06+0.13*cos(1.4*k),0.21+0.16*(1.0+sin(0.81*k)))
+        let length = 3.86+1.09*sin(5.13*k)
+        let flap = bed.add(xyz(0.77*sin(3.7*k+h.t*1.33),-length,1.17*cos(theta*3.0)))
+        let tie = a.hand.add(radial.mul(0.64)).up(1.074)
+        let tip = between(tie,flap,release)
+        let mid = between(bed,tip,0.5).add(radial.mul(0.351)).up(0.57-pulse*1.83)
+        let r = (0.26+0.154*cos(2.73*k))*f
+        let tint: i64 = match i%3 { 0 => 0x911824, 1 => 0xc39469, _ => 0x78121d }
+        sinew(bed,mid,tip,r,0.084*f,6,tint,16)
+        if release > 0.41 {
+            let green = beat_in(q.age-q.caught,0.37,1.216)
+            let sprout = xyz(1.86*sin(theta),2.3+0.57*sin(5.1*k),2.69*cos(theta))
+            let crown = bed.add(sprout.mul(green))
+            sinew(bed,mid,crown,green*0.186,0.06,6,0x5a862d,6)
+            if i%2 == 0 && green > 0.0 { morning_glory(crown,theta,1.72*green,k+h.t*0.21) }
+        }
+    }
+}
+fn cross_load(q: Grip, time: f64) needs { Draw } {
+    if q.kind == 0 || !q.live() { return }
+    let s = q.side()
+    let t = q.age
+    let p = q.palm()
+    let end = q.eye()
+    let x = brace_organ(3-q.kind)
+    let hue: i64 = if q.kind == 1 { 0xfaa348 } else { 0xff3514 }
+    let pull = q.sectors()
+    if q.caught == 0.0 && t > 0.36 {
+        let mid = between(p,x,0.5).up(1.67*pull+0.67*sin(t*9.3)).add(floor_at(2.57*s,0.0))
+        for j in -1i64..=1i64 {
+            let off = j.to_f64()*0.51
+            let a = p.add(xyz(0.0,1.3+off,-1.1))
+            let u = mid.up(off+sin(time*9.0+off*5.1)*0.13)
+            sinew(a,u,x.up(off+1.01),0.21,0.17,9,0x813b25,16)
+            if pull > 0.0 { sinew(a,u.up(0.174),x.up(off+1.044),0.063*pull,0.042*pull,7,hue,19) }
+        }
+        light(end.add(xyz(-1.08*s,0.0,0.67)),hue,9.31,6.47*pull)
+        // A fault propagates across the salt before the palm touches it.
+        // Track the locked stroke in space, not the player's view.
+        for i in 0..59i64 {
+            let v = i.to_f64()/58.0
+            let k = 2.48+1.89*v
+            let strike = q.sweep(k)
+            let left = k-t
+            if left > 1.63 || left < -0.58 { continue }
+            let a = 8.51*v+2.21*i.to_f64()
+            let f = beat_in(left,-0.58,0.02)*(1.0-beat_in(left,0.87,1.63))
+            let h = f*(0.12+0.19*cos(4.4*a))+3.7*sat(-left)*(2.32+cos(11.8*a))
+            let u = strike.flat().add(xyz(0.23*sin(3.47*a),h,1.54*cos(a)))
+            let d = 0.11*f
+            Draw.shape(10,u.x,u.y,u.z,d*1.74,d*2.1,d,a,t*12.06,a,0xffe3c2,20)
+            if strike.y < 5.43 && i%3 == 1 { light(u.up(0.39),0xff7d3a,4.86,1.32*f) }
+        }
+    } else if q.caught > 0.0 {
+        let ripple = beat_in(t-q.caught,0.0,0.47)
+        let y = between(end,x,ripple)
+        light(y,if q.kind == 1 { 0xa7ff77 } else { 0xff8521 },11.27,(1.0-beat_in(t-q.caught,0.38,0.91))*6.3)
+        for j in 0..18 {
+            let a = j.to_f64()*2.41
+            let f = sat((t-q.caught-0.13*sin(a))*2.1)
+            let b = between(end,x,f)
+            let radial = facing(a).up(0.54*sin(4.42*a))
+            let at = b.add(radial.mul(2.36))
+            let wet = b.add(radial.mul(4.54))
+            if f < 1.0 { stem(at,wet,(1.0-f)*0.135,0.037,0xff8c1f,19) }
+        }
+    }
+}

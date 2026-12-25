@@ -1,0 +1,105 @@
+namespace bloom
+
+fn shovel_art(g: Game, eye: V3, time: f64) needs { Draw } {
+    let q = shovel_heel()
+    let away = eye.distance(q)
+    if away > 101.0 { return }
+    let deck = g.land.slabs[g.land.shovel]
+    let angle = deck.rise.atan2(1.0)
+    let s = g.scoop.lift
+    let day = g.stage == 6
+    let loaded = !day && g.scoop.left <= 0.0
+    let throwing = !day && s >= 0.61
+    let stroke = if day { 1.0 } else { beat_in(s,0.0,0.72) }
+    // Gather the side plungers to the real upper contact, including the
+    // changing stroke between the upper and lower bronze journals.
+    for side in [-1.0f64,1.0] {
+        let dx = 2.71*side
+        let tip = q.add(xyz(dx,12.5*sin(angle)-0.38,12.5*cos(angle)))
+        let shoe = q.add(xyz(dx,2.64,7.41))
+        let collar = between(shoe,tip,0.48-0.21*s)
+        stem(shoe,tip,0.23,0.22,0xa99268,1)
+        stem(shoe,collar,0.418,0.39,0x442e28,1)
+        stem(collar,between(collar,tip,0.12),0.44,0.44,0xb58c54,2)
+        if away < 53.0 {
+            for h in 0..5i64 {
+                let t = 0.076+h.to_f64()*0.181
+                stem(between(shoe,collar,t),between(shoe,collar,t+0.05),0.434,0.434,0x977359,1)
+            }
+        }
+    }
+    Draw.push(q.x,q.y,q.z,0.0,-angle,0.0,1.0)
+    // The knuckle is centred on the actual hinge, not up the moving plate.
+    Draw.rod(-3.096,0.0,0.0,3.096,0.0,0.0,0.089,0.089,0x392b28,1)
+    block(0.0,-0.263,6.8135,6.19,0.51,13.627,0x332d29,1)
+    block(0.0,-0.032,2.24,5.51,0.107,4.171,0x963a1f,23)
+    block(0.0,-0.051,8.93,5.37,0.132,8.951,0x917664,23)
+    for side in [-1.0f64,1.0] {
+        let x = 2.924*side
+        block(x,-0.19,6.89,0.33,0.55,13.51,0x855434,1)
+        block(x,0.093,9.43,0.095,0.037,8.31,0xb5884c,2)
+        for k in 0..7i64 {
+            let z = 0.34+2.11*k.to_f64()
+            block(x,0.059,z,0.29,0.16,0.29,0xab8461,1)
+            block(x,0.13,z,0.116,0.083,0.16,0x42332d,1)
+        }
+        Draw.rod(2.27*side,0.0,0.0,3.11*side,0.0,0.0,0.163,0.163,0x936949,2)
+        Draw.rod(2.54*side,0.0,0.0,2.82*side,0.0,0.0,0.184,0.184,0x48322a,1)
+        // A sliding shoe carries the stroke from the heel to the launch lip.
+        let lane = 2.27*side
+        let pos = 4.92+6.913*s
+        block(lane,0.018,8.374,0.562,0.041,7.978,0x2c2220,1)
+        block(lane,0.043,8.374,0.212,0.028,7.978,0xb99f7e,2)
+        block(lane,0.068,pos,0.439,0.082,0.971,0x955127,1)
+        block(lane,0.108,pos+0.351,0.44,0.038,0.195,if throwing { 0xfab23d } else { 0xd0a45d },if throwing { 5 } else { 2 })
+    }
+    for i in 0..10i64 {
+        let x = -2.39+0.531*i.to_f64()
+        block(x,0.018,12.93,0.44,0.112,1.15,0x8c5e3d,1)
+        let lit = throwing && x.abs() > 1.5
+        block(x,0.066,13.33,0.29,0.047,0.141,if lit { 0xffc14a } else { 0xb88a57 },if lit { 5 } else { 2 })
+    }
+    Draw.push(0.0,0.022,2.62,0.0,-1.570796,0.0,1.673)
+    trip_iris(time,loaded,stroke,0.214,away < 60.0)
+    Draw.pop()
+    if away < 60.0 {
+        for side in [-1.0f64,1.0] {
+            // The flanking dishes are rivets in the heel straps, not more trips.
+            block(side*2.019,0.026,2.228,1.364,0.042,4.178,0x583629,1)
+            for u in [1.706f64,2.359] {
+                let x = side*u
+                Draw.rod(x,0.038,2.62,x,0.078,2.62,0.316,0.293,0x241e18,1)
+                Draw.rod(x,0.074,2.62,x,0.114,2.62,0.224,0.209,0xa17248,2)
+                block(x,0.107,2.62,0.213,0.036,0.071,0x4f3127,1)
+                block(x,0.049,1.21,0.19,0.034,1.914,0x96633c,2)
+            }
+        }
+    }
+    Draw.pop()
+    if day { return }
+    if loaded { light(q.add(xyz(0.0,1.94,2.29)),0xff8923,4.43,1.82) }
+    let t = 2.96-g.scoop.left
+    if t > 0.06 && t < 1.47 {
+        let k = t-0.06
+        let rng: u64 = 374991
+        for i in 0..19i64 {
+            let x = 5.75*(rand01(mut rng)-0.5)
+            let size = 0.074+0.127*rand01(mut rng)
+            let v = 7.31+5.82*rand01(mut rng)
+            let z = -66.4+9.72*k+2.35*rand01(mut rng)
+            let y = 43.91+k*(v-10.2*k)
+            if y < kiln_height(z) { continue }
+            let point = xyz(q.x+x*(1.0+k*0.92),y,z)
+            Draw.shape(2,point.x,y,z,size,0.73*size,1.36*size,5.2*k+x,6.8*k,v,
+                if i%3 == 1 { 0xff9731 } else { 0x4e3630 },if i%3 == 1 { 5 } else { 1 })
+        }
+    }
+}
+fn western_motion(g: Game, p: V3, time: f64) needs { Draw } {
+    if p.x < -214.0 && p.z > -308.0 {
+        let day = g.stage == 6
+        rake_machine(g.rake,p,time,day)
+        conehouse_live(p,time,day)
+        shovel_art(g,p,time)
+    }
+}

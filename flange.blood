@@ -1,0 +1,101 @@
+namespace bloom
+
+// Recessed iron below the walking surface, a rolled top high enough to
+// catch a sidestep but low enough to vault. Draw and slide use the same run.
+struct Flange { a: V3, b: V3 }
+fn shoe(y: f64, x: f64, z: f64, u: f64, v: f64) -> Flange {
+    Flange { a:xyz(x,y,z),b:xyz(u,y,v) }
+}
+fn kiln_shoes() -> [Flange;12] {
+    [Flange { a:xyz(-354.33,38.0,-78.0),b:xyz(-354.33,61.0,-23.0) },
+     Flange { a:xyz(-373.67,38.0,-78.0),b:xyz(-373.67,61.0,-23.0) },
+     shoe(61.0,-354.33,-23.0,-354.33,0.73),
+     shoe(61.0,-354.33,0.73,-432.11,0.73),
+     shoe(61.0,-432.11,0.73,-432.11,-23.94),
+     shoe(61.0,-373.67,-22.88,-407.85,-22.88),
+     shoe(61.0,-407.85,-22.88,-407.85,-24.0),
+     shoe(38.0,-373.67,-78.0,-373.67,-100.7),
+     shoe(38.0,-373.67,-100.7,-353.0,-100.7),
+     Flange { a:xyz(-353.0,38.0,-100.7),b:xyz(-326.0,26.0,-100.7) },
+     Flange { a:xyz(-353.0,38.0,-79.3),b:xyz(-326.0,26.0,-79.3) },
+     shoe(38.0,-353.0,-79.3,-354.33,-78.0)]
+}
+fn forebay_shoes() -> [Flange;5] {
+    [shoe(48.0,-10.68,-49.76,-37.1,-49.76),
+     shoe(48.0,-37.1,-49.76,-37.1,-53.92),
+     shoe(48.0,-48.2,-53.92,-48.2,-49.72),
+     shoe(43.5,-47.57,-59.11,-47.57,-65.08),
+     shoe(43.5,-49.19,-72.8,-66.79,-72.8)]
+}
+fn jump_nosings() needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        let start = side < 0.0
+        let q = if start { xyz(-42.67,47.975,-54.15) } else { xyz(-53.17,43.475,-58.94) }
+        Draw.push(q.x,q.y,q.z,0.0,0.0,0.0,1.0)
+        block(0.0,-0.19,0.0,11.52,0.496,0.39,0x472b20,1)
+        block(0.0,0.038,0.0,11.38,0.081,0.21,0xca8d43,2)
+        for i in -6i64..=6i64 {
+            let x = 0.84*i.to_f64()
+            let worn = (x-side*2.63).abs() < 2.12
+            block(x,0.051,-0.39*side,0.79,0.09,0.39,if worn { 0xcd9954 } else { 0x826348 },1)
+            if worn {
+                block(x,0.098,-0.32*side,0.66,0.021,0.088,0xffb43e,5)
+                for peg in [-0.28f64,0.28] {
+                    Draw.rod(x+peg,0.091,-0.5*side,x+peg,0.113,-0.5*side,0.051,0.045,0x513424,1)
+                }
+            }
+        }
+        Draw.pop()
+    }
+}
+fn buffer_edges() -> [Flange;5] {
+    [shoe(26.0,-407.65,-130.14,-390.26,-141.44),
+     shoe(26.0,-390.26,-141.44,-364.93,-141.44),
+     shoe(26.0,-364.93,-141.44,-334.02,-129.03),
+     shoe(26.0,-431.42,-160.51,-361.3,-160.51),
+     shoe(26.0,-361.3,-160.51,-329.43,-147.48)]
+}
+fn Land.keeper(mut land: Land, edge: Flange) {
+    let d = edge.b.sub(edge.a)
+    let n = d.flat().unit()
+    let span = d.flat().len()
+    land.add(Slab { p:between(edge.a,edge.b,0.5).up(0.811),axis:n,side:floor_at(n.z,-n.x),
+        half:0.218,run:0.5*span+0.041,rise:d.y/span,depth:1.16,mat:1,color:0x49302a,visible:false })
+}
+fn Land.buffers(mut land: Land) {
+    let rim = buffer_edges()
+    let v = rim[0].b.sub(rim[0].a).unit()
+    let overlap = floor_at(v.z,-v.x).mul(5.6).up(-0.034)
+    land.road(rim[0].a.add(overlap),rim[0].b.add(overlap),12.24)
+    for edge in rim { land.keeper(edge) }
+    // The last six metres of grade have flattened out by the time a player
+    // can cross under the winch. Return the elbow into that same landing.
+    land.road(xyz(-373.82,60.977,-21.06),xyz(-407.79,60.977,-21.06),4.24)
+    for edge in kiln_shoes() { land.keeper(edge) }
+}
+fn Flange.paint(edge: Flange) needs { Draw } {
+    let v = edge.b.sub(edge.a)
+    let len = v.flat().len()
+    let grade = v.y/len
+    let normal = len/v.len()
+    let count = 1+(len/3.57).to_i64()
+    let pitch = len/count.to_f64()
+    Draw.push(edge.a.x,edge.a.y,edge.a.z,(-v.z).atan2(v.x),0.0,0.0,1.0)
+    ashBeam(0.0,0.184,len,0.184+v.y,0.0,1.067*normal,0.322,0x503126,1)
+    ashBeam(0.0,0.748,len,0.748+v.y,0.0,0.126*normal,0.435,0x93603d,1)
+    ashBeam(0.0,0.193,len,0.193+v.y,0.0,0.143*normal,0.409,0x352e2b,1)
+    for j in 0..count {
+        let x = pitch*(j.to_f64()+0.5)
+        let y = x*grade
+        block(x,y+0.357,0.0,0.292,0.852,0.457,0x623925,1)
+        for k in [-1.0f64,1.0] {
+            Draw.rod(x,y+0.518,k*0.221,x,y+0.518,k*0.252,0.069,0.065,0x906c50,2)
+        }
+        ashBeam(x-0.235,y+0.817-grade*0.235,x+0.235,y+0.817+grade*0.235,0.0,0.049,0.437,0xad773c,2)
+        if j%3 == 1 {
+            ashBeam(x+0.26,y+0.492+grade*0.26,x+1.08,y+0.492+grade*1.08,0.0,0.195,0.354,0x35231e,1)
+            ashBeam(x+0.34,y+0.492+grade*0.34,x+1.0,y+0.492+grade,0.0,0.072,0.367,0xf9a03a,5)
+        }
+    }
+    Draw.pop()
+}

@@ -1,0 +1,168 @@
+namespace bloom
+
+test "a dash reverses the live charge, but passing an empty flank spends no hit" {
+    for press in [false,true] {
+        let g = new_game()
+        g.summon(0,xyz(0.0,48.0,7.32),0.0)
+        g.enemies[0].lunge = 0.89
+        g.enemies[0].timer = 0.0
+        g.enemies[0].hp = 120
+        g.enemies[0].max_hp = 120
+        g.player.health = 49
+        let bits: i64 = if press { 130 } else { 144 }
+        for i in 0..31 {
+            g.walk(Input { bits:if i == 0 { bits } else { 0 } },0.01)
+            g.think(0.01)
+        }
+        let e = g.enemies[0]
+        if press {
+            assert e.hp == 47 && e.lunge == 0.0 && e.p.z < 5.85
+            assert g.player.p.distance(e.p) > 1.1 && g.player.p.z < 9.0
+            assert e.stagger > 0.0 && g.player.health == 49
+        } else { assert e.hp == 120 && g.player.p.x > 3.3 }
+    }
+}
+
+test "a pump dash cannot enter either cheek and can slide free along the backplate" {
+    for side in [-1.0f64,1.0] {
+        let g = at_scour(floor_at(-19.0+side*1.29,-725.2))
+        g.player.yaw = 3.14159265
+        for i in 0..74 {
+            g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01)
+            g.scour_drive(0.01)
+            assert g.player.p.z < -723.5
+        }
+        assert g.live_lock() == 8
+        let strafe: i64 = if side < 0.0 { 16 } else { 8 }
+        for i in 0..122 { g.walk(Input { bits:strafe },0.01) }
+        assert side*(g.player.p.x+19.0) > 8.0
+    }
+}
+
+test "the falling shoulder cannot carry a stationary player through the drain or block a dash away" {
+    let start = floor_at(-19.0,-724.65)
+    let g = at_scour(start)
+    g.summon(0,floor_at(-19.0,-729.51),0.0)
+    g.enemies[0].size = 2.08
+    g.enemies[0].hp = 320
+    g.enemies[0].max_hp = 320
+    g.enemies[0].lunge = 1.0
+    for i in 0..55 { g.walk(Input {},0.01); g.think(0.01) }
+    assert g.player.p.distance(start) < 0.01 && g.player.health < 100
+    assert g.enemies[0].p.distance(start) > 2.62
+    for i in 0..54 {
+        g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01)
+        g.think(0.01)
+        assert g.player.p.z < -724.63
+        let e = g.enemies[0]
+        assert g.player.p.distance(e.core(g.player.p)) >= e.shell()-0.0001
+    }
+    assert g.player.p.z < -727.0 && g.enemies[0].p.z < -729.8 && g.enemies[0].hp < 320
+}
+
+test "only close player kills draw health; a distant jet cannot heal the balcony" {
+    let g = at_scour(runnel())
+    g.player.health = 58
+    g.scour.angle = towards(floor_at(-1.0,0.0))
+    let shot = g.cutter(0.0)
+    g.summon(0,shot.a.add(shot.axis.mul(5.3)).flat(),0.0)
+    g.scour_drive(0.01)
+    assert g.kills == 1 && g.player.health == 58
+    g.summon(1,runnel().add(floor_at(3.1,0.0)),0.0)
+    let e = g.enemies[1]
+    g.strike(1,e.hp,e.chest(),false,0)
+    assert g.player.health > 58 && g.player.health < 75
+    let health = g.player.health
+    g.summon(0,runnel().add(floor_at(-19.0,0.0)),0.0)
+    g.strike(2,267,g.enemies[2].chest(),false,0)
+    assert g.kills == 3 && g.player.health == health
+}
+
+test "both pump cheeks and service piers pass shallow corner grazes at walking speed and in a dash" {
+    let g = at_scour(runnel())
+    for side in [-1.0f64,1.0] {
+        for edge in 0..2 {
+            let pump = edge == 0
+            let corner = if pump { -19.0+side*5.685 } else if side < 0.0 { -0.535 } else { -51.67 }
+            let z = if pump { -725.93 } else { -723.43 }
+            let end = if pump { -718.73 } else { -730.74 }
+            for i in 0..=40i64 {
+                let offset = 0.161+0.008*i.to_f64()
+                let start = floor_at(corner+side*offset,z)
+                let finish = floor_at(corner+side*0.61,end)
+                g.player = Player { p:start }
+                for j in 0..100 {
+                    g.player.yaw = towards(finish.sub(g.player.p))
+                    let before = g.player.p
+                    // Contact can spend part of this step moving in a
+                    // direction which is absent from the outgoing speed.
+                    let dash = i%2 == 1 && j == 14
+                    let limit = if dash { 29.0 } else { g.player.vel.flat().len().max(9.35) }
+                    g.walk(Input { bits:if dash { 130 } else { 2 } },0.01)
+                    assert before.distance(g.player.p) <= limit*0.01+0.00001
+                    assert g.player.vel.flat().len() <= limit+0.00001
+                    assert side*(g.player.p.x-corner) >= 0.16
+                    if g.player.p.distance(finish) < 0.45 { break }
+                }
+                assert g.player.p.distance(finish) < 0.45 && g.player.grounded
+            }
+        }
+    }
+}
+
+test "a dash into the wound gets a local kill and the return survives movement writeback" {
+    let g = new_game()
+    g.player.health = 42
+    g.summon(0,xyz(0.0,48.0,7.1),0.0)
+    g.enemies[0].hp = 45
+    for i in 0..18 {
+        g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01)
+    }
+    assert g.kills == 1 && g.player.health > 52
+    assert g.player.p.z < 6.1 && g.player.hitmark > 0.0
+}
+
+test "landing on a loaded shoulder floors the beast, not the camera; the gap under a trip stays open" {
+    for pair in [false,true] {
+        let drop = tray().flat()
+        let g = at_scour(drop.up(18.7))
+        g.land.part_tray(1.0)
+        g.player.grounded = false
+        g.summon(if pair { 2 } else { 0 },drop,0.0)
+        g.enemies[0].size = if pair { 1.0 } else { 2.08 }
+        g.enemies[0].hp = 320
+        g.enemies[0].max_hp = 320
+        let first = g.enemies[0].back_height()
+        for i in 0..166 {
+            g.walk(Input {},0.01)
+            if g.player.grounded { break }
+        }
+        let p = g.player
+        assert p.grounded && p.jumps == 2 && p.p.distance(drop) < 0.01
+        if pair {
+            assert p.p.y == 0.0 && g.enemies[0].hp == 320
+        } else {
+            assert p.p.y == first && g.enemies[0].hp < 230
+            g.walk(Input { bits:66 },0.01)
+            assert !g.player.grounded && g.player.p.y > first && g.player.p.z < drop.z
+        }
+    }
+}
+
+test "a dry pump break blasts the pack off the runner, not a hunter behind the casing" {
+    let g = at_scour(floor_at(-19.0,-726.86))
+    g.player.yaw = 3.14159265
+    g.player.ammo = 0
+    g.summon(0,floor_at(-18.8,-729.34),0.0)
+    g.summon(1,floor_at(-19.0,-710.28),0.0)
+    for i in 0..63 {
+        g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01)
+        g.scour_drive(0.01)
+        g.think(0.01)
+    }
+    assert g.live_lock() == 8
+    let e = g.enemies[0]
+    assert e.p.z < -733.0 && e.hp < e.max_hp
+    assert g.enemies[1].hp == g.enemies[1].max_hp
+    assert g.player.p.z < -724.3 && g.player.health == 100
+}

@@ -1,0 +1,101 @@
+namespace bloom
+
+fn beneath_hatch(i: i64) -> Game {
+    let g = new_game()
+    let h = hatch(i)
+    g.player = Player { p:h.at(0.0,0.0,4.46),ammo:4 }
+    g.clinger(i)
+    g
+}
+fn fish_ticks(mut g: Game, n: i64) {
+    for i in 0..n {
+        g.clock = g.clock+0.01
+        g.think(0.01)
+        if !g.hands.is_empty() { g.tumble(0.01) }
+    }
+}
+test "the three high hands bear against real plate and let go onto the same deck" {
+    for i in 0..HATCHES {
+        let g = beneath_hatch(i)
+        let h = hatch(i)
+        let e = g.enemies[0]
+        let p = climber_pose(e)
+        for a in [p.upper,p.middle,p.lower] {
+            let center = e.body_point(a.palm)
+            let skin = g.wall(center,h.front().mul(-1.0),1.0)
+            assert (skin-0.106*e.size*a.scale).abs() < 0.002
+        }
+        let xy = e.body_point(p.upper.palm)
+        // Approach from above the outer knuckle to expose the base of the
+        // thumb, not the bulky elbow underneath it.
+        let origin = xy.add(h.front().mul(0.43)).up(1.14)
+        let aim = xy.sub(origin).unit()
+        let hit = trace(g,origin,aim)
+        assert hit.index == 0 && hit.part == 2 && hit.critical
+        g.strike(0,34,origin.add(aim.mul(hit.d)),hit.critical,hit.part)
+        assert g.enemies[0].cling.loose == 2 && g.hands.len() == 1
+        fish_ticks(mut g,53)
+        let dropped = g.enemies[0]
+        assert dropped.hp > 0 && !dropped.cling.hung && dropped.cling.fall == 1.0
+        assert (dropped.p.y-h.face.y).abs() < 0.07
+        assert dropped.p.sub(h.face).dot(h.front()) > 1.22
+        fish_ticks(mut g,171)
+        assert g.hands.is_empty() && !g.fx.ground.is_empty()
+    }
+}
+
+test "shoot the fishing palm during a call to get a stump, not a second damage volume" {
+    let g = beneath_hatch(1)
+    for frame in 0..177 { if g.enemies[0].wind > 0.62 { break }; fish_ticks(mut g,1) }
+    let e = g.enemies[0]
+    assert e.wind > 0.62
+    let aimed = e.business_end()
+    let hit = trace(g,g.player.eye(),aimed.sub(g.player.eye()).unit())
+    assert hit.index == 0 && hit.part == 5
+    fire_iron(mut g,aimed)
+    assert g.enemies[0].cling.loose == 5 && g.hands.len() == 1
+    fish_ticks(mut g,51)
+    assert g.player.health == 100 && g.enemies[0].hp > 0
+    let line = trace(g,g.player.eye(),aimed.sub(g.player.eye()).unit())
+    assert line.part != 5
+    g.retry()
+    assert g.hands.is_empty() && g.enemies.is_empty()
+}
+
+test "evading a locked reach makes the climber miss and come down; standing still takes the hit" {
+    for mode in 0..3i64 {
+        let g = beneath_hatch(0)
+        for frame in 0..207 { if g.enemies[0].wind > 0.87 { break }; fish_ticks(mut g,1) }
+        assert g.enemies[0].wind > 0.87 && g.player.health == 100
+        if mode == 1 { g.player.p = g.player.p.up(3.46) }
+        if mode == 2 { g.player.dash = 0.1 }
+        fish_ticks(mut g,87)
+        if mode == 0 { assert g.player.health == 86 && g.enemies[0].cling.hung }
+        else {
+            assert g.player.health == 100 && !g.enemies[0].cling.hung
+            if mode == 2 { assert g.enemies[0].cling.loose == 5 && g.player.ammo == 6 }
+        }
+    }
+}
+
+test "crossing the mountain or its salt bed cannot spend the later wall ambush" {
+    let g = new_game()
+    g.opened = 6
+    g.player = Player { p:turnout(6) }
+    g.haul_fights()
+    g.player.p = floor_at(-326.18,-75.0)
+    g.haul_fights()
+    g.enemies.clear()
+    for i in [0i64,1i64] {
+        let h = hatch(i)
+        g.player.p = h.at(-10.0*h.direction,0.0,4.36)
+        g.aqueduct_fights()
+        g.aqueduct_fights()
+        let perched: i64 = 0
+        for e in g.enemies {
+            if e.kind == HINGE && e.cling.hung && (e.p.y-h.face.y).abs() < 3.1 { perched = perched+1 }
+        }
+        assert perched == 1
+        g.enemies.clear()
+    }
+}

@@ -1,0 +1,156 @@
+namespace bloom
+
+// Settle the *mover* against the other body. When there is overlap from a
+// landing or a pivot, an outward step must always get through. Never move
+// the camera to the far side of the animal to resolve a coincident centre.
+fn rest_against(from: V3, to: V3, at: V3, r: f64) -> V3 {
+    let delta = to.sub(at).flat()
+    let d2 = delta.dot(delta)
+    if d2 >= r*r { return to }
+    let before = from.sub(at).flat()
+    let last = before.dot(before)
+    if d2 >= last { return to }
+    skim(from,to,at,last.min(r*r))
+}
+// Project the unspent step onto the tangent at first contact. The end
+// may have rounded the arc and reached the straight face in the same tick.
+fn skim(from: V3, to: V3, at: V3, shell: f64) -> V3 {
+    let before = from.sub(at).flat()
+    let delta = to.sub(at).flat()
+    let travel = delta.sub(before)
+    let d = -before.dot(travel)
+    if d <= 0.0 { return to }
+    let c = (before.dot(before)-shell).max(0.0)
+    let discriminant = d*d-c*travel.dot(travel)
+    if discriminant <= 0.0 { return to }
+    let t = c/(d+discriminant.sqrt())
+    if t >= 1.0 { return to }
+    let normal = before.add(travel.mul(t))
+    to.add(normal.mul((shell-delta.dot(normal))/shell))
+}
+fn Mob.back_height(e: Mob) -> f64 {
+    if e.kind == HINGE { return e.p.y+e.size*mix(2.95,1.85,e.cling.fall) }
+    e.p.y+e.size*(if e.kind == 2 { 1.18 } else if e.kind == 1 { 2.24 } else { 1.57 })
+}
+fn Mob.shell(e: Mob) -> f64 {
+    0.39+e.size*(if e.kind == 2 { 0.63 } else if e.kind == 0 { 1.089 } else { 0.834 })
+}
+fn Mob.core(e: Mob, near: V3) -> V3 {
+    if e.kind == HINGE { return e.p.add(e.front().mul(e.size*mix(1.26,0.24,e.cling.fall))) }
+    if e.kind == 2 {
+        let side = right(e.yaw)
+        return e.p.add(side.mul((if near.sub(e.p).dot(side) < 0.0 { -1.99 } else { 1.99 })*e.size))
+    }
+    e.p.add(e.front().mul(e.size*(if e.kind == 0 { 0.287 } else { 0.117 })))
+}
+fn Mob.keep_out(e: Mob, from: V3, to: V3) -> V3 {
+    if from.y >= e.back_height() || to.y >= e.back_height() || from.y+1.7 < e.p.y { return to }
+    let d = to.sub(e.p).flat()
+    if d.dot(d) > 10.6*e.size*e.size { return to }
+    // Leave the opening under the string. It is the two haunches, not
+    // a cylinder five metres across, that take the player's weight.
+    rest_against(from,to,e.core(to),e.shell())
+}
+fn Mob.yield_space(e: Mob, p: V3, step: V3) -> V3 {
+    // A charge has a damage interval, not permission to drive a stationary
+    // player through a wall. Solve in the relative frame of the attacker.
+    let gap = e.p.sub(p).flat()
+    if gap.dot(gap) > 22.09*e.size*e.size { return step }
+    let motion = step.flat()
+    p.sub(e.keep_out(p,p.sub(motion)))
+}
+// Rotation sweeps a shoulder even with its feet still planted. Turn
+// around the point of contact instead of rotating flesh through the eye.
+fn Game.yield_pivot(g: Game, e: Mob, dt: f64) -> V3 {
+    let p = g.player.p
+    if p.y >= e.back_height() || p.y+1.7 < e.p.y { return e.p }
+    let delta = e.core(p).sub(p).flat()
+    let r = e.shell()
+    let d2 = delta.dot(delta)
+    if d2 >= r*r { return e.p }
+    let n = d2.sqrt()
+    let out = if n > 0.001 { delta.mul(1.0/n) } else { e.front().mul(-1.0) }
+    g.grounded_step(e.p,out.mul((r-n).min(7.6*dt)),e.clearance())
+}
+fn Mob.contact_point(e: Mob, shoulder: V3) -> V3 {
+    if e.kind != 2 { return e.chest() }
+    let pair = trip_pose(e)
+    let half = shoulder.sub(e.p).dot(right(e.yaw))
+    e.body_point(if half < 0.0 { pair.left.hip } else { pair.right.hip })
+}
+fn Mob.buckle(mut e: Mob, dir: V3, counter: bool) {
+    if e.kind == HINGE { e.unhook() }
+    let impulse = (if counter { 36.6 } else { 31.2 })/e.size.sqrt()
+    e.shunt = dir.unit().mul(impulse)
+    e.stagger = STAGGER
+    e.wind = 0.0
+    e.lunge = 0.0
+    e.timer = (if counter { 0.94 } else { 0.74 })*e.temper.recovery
+    e.stance.brake = 0.89
+}
+// Coming down on a hunter, even at terminal speed, cannot put the eye
+// in its ribs. The victim takes the impulse; no automatic player bounce.
+fn Game.trample(mut g: Game, index: u64, player: Player) {
+    let e = g.enemies[index]
+    let crown = e.core(player.p)
+    let boot = player.p
+    let dir = e.contact_point(boot).sub(boot).unit()
+    let hit = anatomy_hit(boot,dir,e,index)
+    if hit.d > 1.97*e.size || g.wall(boot,dir,hit.d) < hit.d-0.01 { return }
+    let at = boot.add(dir.mul(hit.d))
+    let heavy = player.vel.y < -13.4
+    g.strike(index,if heavy { 138 } else { 46 },at,heavy,0)
+    g.cue(6,at,if heavy { 1.38 } else { 0.92 })
+    g.shake = g.shake.max(if heavy { 0.81 } else { 0.45 })
+    if g.enemies[index].hp <= 0 { return }
+    let push = crown.sub(boot).flat()
+    g.enemies[index].buckle(if push.dot(push) > 0.072 { push } else { facing(player.yaw) },heavy)
+}
+fn Game.barge(mut g: Game, index: u64, player: Player) {
+    let e = g.enemies[index]
+    if e.shunt.dot(e.shunt) > 0.0 || e.sling > 0.0 { return }
+    let front = player.vel.flat().unit()
+    let shoulder = player.p.up(1.14)
+    let toward = e.contact_point(shoulder).sub(shoulder)
+    let dir = toward.unit()
+    let hit = anatomy_hit(shoulder,dir,e,index)
+    if hit.d > 1.54*e.size || g.wall(shoulder,dir,hit.d) < hit.d-0.01 { return }
+    let point = shoulder.add(dir.mul(hit.d))
+    let counter = e.wind > 0.56 || e.lunge > 0.0
+    let stagger = if e.hp < e.max_hp { 48 } else { 21 }
+    let damage = if counter { 73 } else { stagger }
+    g.strike(index,damage,point,counter,0)
+    g.cue(6,point,1.21)
+    g.shake = g.shake.max(if counter { 0.81 } else { 0.56 })
+    if g.enemies[index].hp <= 0 { return }
+    let out = toward.flat().unit()
+    g.enemies[index].buckle(out.mul(0.51).add(front),counter)
+}
+fn Game.slide_back(mut g: Game, index: u64, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let step = e.shunt.mul(dt)
+    let next = g.grounded_step(e.p,step,e.clearance())
+    let lost = e.p.add(step).sub(next).flat()
+    let stopped = lost.dot(lost) > step.dot(step)*0.37
+    e.p = next
+    e.grade = contact_grade(g.land,e)
+    e.stride = decay(e.stride,dt*7.0)
+    let speed2 = e.shunt.dot(e.shunt)
+    if stopped && speed2 > 81.0 {
+        let h = e.p.up(0.89)
+        let dir = e.shunt.unit()
+        let reach = e.clearance()+0.63
+        let distance = g.wall(h,dir,reach)
+        if distance < reach {
+            let at = h.add(dir.mul(distance))
+            g.enemies[index] = e
+            g.strike(index,if speed2 > 289.0 { 47 } else { 22 },at,false,0)
+            e = g.enemies[index]
+            g.fx.sparks(at,19,0xffba80)
+            g.cue(11,at,0.76)
+        }
+    }
+    if speed2 < 2.56 || stopped { e.shunt = V3 {} }
+    else { e.shunt = e.shunt.mul((-dt*6.71).exp()) }
+    e
+}

@@ -1,0 +1,143 @@
+namespace bloom
+
+// The pier cap takes the bottom chord, not the pavement. Long legs have a
+// mineral tide mark at the same elevation as the wall and the plug.
+fn shore_trestle(p: V3, half: f64, massive: bool) needs { Draw } {
+    let h = p.y-3.92
+    let w = half.min(7.31)
+    let span = w*0.62
+    Draw.push(p.x,0.0,p.z,0.0,0.0,0.0,1.0)
+    block(0.0,h-0.5,0.0,2.0*w+0.37,1.52,3.74,0x584d46,26)
+    block(0.0,h+0.13,0.0,2.0*w+0.86,0.29,4.09,0x40312e,1)
+    block(0.0,h-1.27,0.0,2.0*w,0.28,3.98,0x342c2a,1)
+    for side in [-1.0f64,1.0] {
+        let x = side*span
+        let u = side*(span+1.15)
+        let wide: f64 = if massive { 4.07 } else { 2.69 }
+        block(u,0.58,0.0,wide+2.15,2.11,wide+2.42,0x685b51,26)
+        block(u,1.81,0.0,wide+1.27,0.51,wide+1.46,0x413c38,26)
+        if massive {
+            let step = (h/6.0).to_i64()+1
+            for j in 0..step {
+                let y = (j.to_f64()+0.5)*h/step.to_f64()
+                let t = y/h
+                let width = wide*(1.17-0.37*t)
+                let a = mix(u,x,t)
+                block(a,y,0.0,width,h/step.to_f64()-0.04,width+0.77,0x696055,26)
+                block(a,y-h*0.48/step.to_f64(),0.0,width+0.05,0.17,width+0.81,0x504844,26)
+            }
+            for k in [-1.0f64,1.0] {
+                Draw.rod(u,1.93,k*2.45,x,h-1.06,k*2.04,0.34,0.21,0x554337,1)
+                Draw.rod(u,1.93,k*2.45,u,3.31,k*2.45,0.48,0.41,0x352d2a,1)
+            }
+        } else {
+            for k in [-1.0f64,1.0] {
+                let z = k*1.17
+                ashBeam(u,1.74,x,h-1.21,z,0.61,0.73,0x433833,1)
+                ashBeam(u+side*0.31,1.74,x+side*0.31,h-1.21,z,0.16,0.97,0x7f5034,1)
+            }
+        }
+        let e = (h*0.19).min(5.5)
+        ashBeam(x,h-e-1.03,side*w,h-0.62,0.0,1.08,2.79,0x60574f,26)
+        block(x,h-1.61,0.0,wide+0.66,0.87,3.81,0x383333,1)
+        Draw.rod(x,0.0,0.0,x,h-1.13,0.0,0.77,0.65,0x584333,1)
+    }
+    let count = 1+(h/9.67).to_i64()
+    for i in 0..count {
+        let t = i.to_f64()/count.to_f64()
+        let t2 = (i+1).to_f64()/count.to_f64()
+        let y = mix(1.96,h-1.4,t)
+        let v = mix(1.96,h-1.4,t2)
+        let x = span+1.15*(1.0-t)
+        let u = span+1.15*(1.0-t2)
+        if !massive || i == count-1 {
+            for side in [-1.0f64,1.0] {
+                ashBeam(-side*x,y,side*u,v,side*1.34,0.43,0.51,0x603e31,1)
+                block(0.0,v,side*1.29,u*2.0+1.21,0.44,0.56,0x493932,1)
+                block(side*u,v,0.0,1.22,0.72,3.65,0x654332,1)
+            }
+        }
+    }
+    Draw.pop()
+}
+
+// Only the pieces that stand proud of the gate deck need a haunch. The
+// stationary jambs and moving doors themselves are part of the lock system.
+fn gate_bearing(s: Slab) needs { Draw } {
+    let h = s.p.y-s.depth
+    if h < 1.0 || s.gate == 1 { return }
+    let w = s.half.max(s.run)+0.23
+    let yaw = if s.half > s.run { 0.0 } else { 1.57079633 }
+    Draw.push(s.p.x,0.0,s.p.z,yaw,0.0,0.0,1.0)
+    block(0.0,h-1.32,0.0,2.0*w+3.73,1.22,3.33,0x58443a,22)
+    block(0.0,h-1.95,0.0,2.0*w+3.44,0.22,3.46,0x362c2b,1)
+    for side in [-1.0f64,1.0] {
+        let x = side*w
+        block(x,h-0.73,0.0,2.48,1.74,2.71,0x654937,1)
+        block(x,h+0.12,0.0,1.99,0.27,2.46,0x443833,1)
+        block(x,h*0.5-1.16,0.0,1.87,h+0.1,2.74,0x564f47,26)
+        block(x,0.89,0.0,3.45,2.29,4.76,0x6e6256,26)
+        Draw.rod(x,0.62,1.31,x,h-0.93,1.31,0.26,0.23,0x643923,1)
+        ashBeam(x,h*0.54,x*0.54,h-1.42,0.0,0.83,1.68,0x58463b,1)
+        for z in [-1.0f64,1.0] {
+            let d = z*1.39
+            block(x,h+8.88,d,1.99,1.71,0.37,0x46362a,1)
+            Draw.rod(x,h+8.88,d,x,h+8.88,z*1.74,0.52,0.49,0x806447,1)
+            Draw.rod(x,h+8.88,z*1.72,x,h+8.88,z*1.83,0.31,0.31,0x322b27,1)
+        }
+    }
+    Draw.pop()
+}
+
+// Twelve folded plates. The spine and the transverse bolt rows end on
+// the exact crease where the two collision planes exchange roles.
+fn apron_fold(s: Slab) needs { Draw } {
+    let a = s.p.sub(s.axis.mul(s.run)).sub(s.side.mul(s.half)).up(-s.run*s.rise)
+    let b = s.p.add(s.axis.mul(s.run)).add(s.side.mul(s.half)).up(s.run*s.rise)
+    for edge in [s.axis,s.side] {
+        let corner = a.add(edge.mul(2.0*s.run))
+        for j in 0..6 {
+            let u = j.to_f64()/6.0
+            let v = (j.to_f64()+1.0)/6.0
+            let seam = between(a,b,u)
+            let rim = between(corner,b,u)
+            web(seam,between(a,b,v),rim,between(corner,b,v.min(0.99994)),0.0,
+                if j%2 == 0 { s.color } else { 0x76675d },s.mat)
+            stem(seam,rim,0.038,0.038,0x3f3330,1)
+            for t in [0.09f64,0.89] {
+                let bolt = between(seam,rim,t)
+                stem(bolt,bolt.up(0.061),0.083,0.067,0x916c42,2)
+            }
+        }
+    }
+    stem(a,b,0.071,0.071,0x544434,1)
+}
+
+fn apron_foot(s: Slab) needs { Draw } {
+    if s.hip { return }
+    if s.p.y < 0.24 { return }
+    Draw.push(s.p.x,0.0,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
+    // Poured to the bed like the contact surface; a set of rectangular
+    // feet alone leaves daylight under the high end of each inclined bay.
+    let low = s.p.y-s.run*s.rise-0.29
+    let high = s.p.y+s.run*s.rise-0.29
+    let count = 1+(s.run*0.53).to_i64()
+    let pitch = 2.0*s.run/count.to_f64()
+    for side in [-1.0f64,1.0] {
+        let z = side*(s.half-0.036)
+        let a = xyz(-s.run,low,z)
+        let b = xyz(s.run,high,z)
+        web(a,b,a.flat().up(-0.31),b.flat().up(-0.31),0.0,0x51443f,22)
+        let u = side*s.run
+        let h = s.p.y+u*s.rise-0.31
+        if h > 0.0 { block(u-side*0.088,h*0.5-0.034,0.0,0.16,h+0.086,2.0*s.half-0.074,0x493c38,22) }
+        for i in 0..count {
+            let x = (i.to_f64()+0.51)*pitch-s.run
+            let top = s.p.y+x*s.rise-0.45
+            if top <= 0.0 { continue }
+            block(x,top*0.5-0.058,z,0.32,top+0.11,0.17,0x403332,1)
+            Draw.rod(x,top-0.22,z,x,top-0.22,z+side*0.14,0.098,0.081,0xc99251,2)
+        }
+    }
+    Draw.pop()
+}

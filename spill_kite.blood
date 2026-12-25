@@ -1,0 +1,376 @@
+namespace bloom
+
+// Two windlasses on opposite ends of the broken line. The bearings ride
+// extensions of the two pier caps, not legs planted in the course below.
+@derive(Copy)
+struct KiteStand { p: V3, side: f64 }
+fn kite_stand(side: f64) -> KiteStand {
+    KiteStand { p:xyz(93.0+9.96*side,49.0,-733.0+12.0*side),side }
+}
+fn KiteStand.at(k: KiteStand, u: f64, h: f64, z: f64) -> V3 {
+    k.p.add(xyz(-k.side*u,h,z))
+}
+fn KiteStand.yard(k: KiteStand) -> [V3;6] {
+    [k.at(-0.86,7.32,0.0),k.at(1.12,7.67,0.0),k.at(3.06,9.04,0.0),
+     k.at(5.49,9.98,0.0),k.at(7.81,10.13,0.0),k.at(9.62,9.57,0.0)]
+}
+fn kite_web_depth(i: u64) -> f64 { 0.69-0.087*i.to_f64() }
+fn Land.kite_spar(mut land: Land, a: V3, b: V3, h: f64, w: f64) {
+    let d = b.sub(a)
+    land.cast_beam(site_frame(between(a,b,0.5),0.0),0.0,0.0,0.0,d.len(),h,w,d.y.atan2(d.x))
+}
+fn Land.kite_frame(mut land: Land) {
+    for side in [-1.0f64,1.0] {
+        let k = kite_stand(side)
+        let p = k.p
+        // These two seats butt the outside faces at x=100 and x=86.
+        // Their ends stop short of both the net and the caged walk.
+        land.add(slab(p.x,49.0,p.z,5.92,0.82,6.2,0x65504a,1))
+        for dz in [-1.67f64,1.67] {
+            land.kite_spar(k.at(3.68,-4.36,dz),k.at(-1.92,-0.71,dz),0.59,0.51)
+        }
+        land.drum_hull(p,1.81,0.59)
+        land.drum_hull(p.up(0.59),1.67,5.94)
+        land.drum_hull(p.up(6.53),1.81,0.54)
+        land.drum_hull(p.up(7.07),1.04,0.63)
+        let yard = k.yard()
+        for j in 0..5u64 { land.kite_spar(yard[j],yard[j+1],kite_web_depth(j),0.74) }
+        // A much shorter fairlead on the opposite end of the cap. No
+        // continuous rail across the jump, even down at the catch level.
+        let q = k.at(18.24,0.0,0.0)
+        land.add(slab(q.x,49.0,q.z,2.56,0.82,3.52,0x614c43,1))
+        land.kite_spar(k.at(16.09,-4.23,0.0),k.at(19.02,-0.72,0.0),0.54,1.18)
+        land.drum_hull(q,1.06,0.38)
+        land.drum_hull(q.up(0.38),0.78,1.46)
+        land.drum_hull(q.up(1.84),0.99,0.32)
+    }
+}
+
+// A rolled section with a dark recessed web and a bright worn edge. The
+// plates are inset between the flanges; the pin heads face both approaches.
+fn kite_girder(a: V3, b: V3, h: f64, w: f64, paint: i64) needs { Draw } {
+    let d = b.sub(a)
+    let p = between(a,b,0.5)
+    let len = d.len()
+    Draw.push(p.x,p.y,p.z,0.0,0.0,d.y.atan2(d.x),1.0)
+    block(0.0,0.0,0.0,len,h*0.82,w*0.81,paint,1)
+    for side in [-1.0f64,1.0] {
+        block(0.0,side*h*0.419,0.0,len+0.051,h*0.162,w,0x322b2b,1)
+        let z = side*w*0.432
+        block(0.0,0.0,z,len,h*0.178,0.064,0xb47944,2)
+        for t in [-0.414f64,0.414] {
+            let x = t*len
+            block(x,0.0,z,0.189,h*0.77,0.089,0x4d3932,1)
+            Draw.rod(x,0.0,z,x,0.0,side*(w*0.5+0.043),0.073,0.061,0xb68a54,2)
+        }
+    }
+    Draw.pop()
+}
+fn kite_collar(p: V3, r: f64, h: f64, count: i64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
+    Draw.sweep(0.0,0.0,0.0,0.0,h*0.5,0.0,0.0,h,0.0,r,r,9,0x433231,1)
+    for f in [0.04f64,0.78] {
+        let y = h*f
+        Draw.sweep(0.0,y,0.0,0.0,y+h*0.089,0.0,0.0,y+h*0.178,0.0,r+0.021,r+0.021,9,0xa66c38,2)
+    }
+    for i in 0..count {
+        let a = i.to_f64()*6.283185307/count.to_f64()
+        Draw.push(0.0,0.0,0.0,a,0.0,0.0,1.0)
+        let y = h*0.5
+        block(0.0,y,r-0.039,0.169,h*0.77,0.153,0x624635,1)
+        Draw.rod(0.0,y,r,0.0,y,r+0.087,0.065,0.051,0xd39a54,2)
+        Draw.pop()
+    }
+    Draw.pop()
+}
+fn KiteStand.sill(k: KiteStand) needs { Draw } {
+    let p = k.p
+    for side in [-1.0f64,1.0] {
+        let dz = side*1.67
+        kite_girder(k.at(3.68,-4.36,dz),k.at(-1.92,-0.71,dz),0.59,0.51,0x683c2c)
+        let z = p.z+side*3.08
+        block(p.x,48.75,z,5.933,0.219,0.103,0x332c2c,1)
+        block(p.x,48.32,z,5.933,0.121,0.113,0x99643b,2)
+        for j in 0..5i64 {
+            let x = p.x+(j.to_f64()-2.0)*1.284
+            block(x,48.59,z,0.19,0.793,0.154,0x48352d,1)
+            Draw.rod(x,48.68,z,x,48.68,z+side*0.119,0.071,0.061,0xb3763d,2)
+        }
+        // Steel skid plates let a runner who clears the rail skirt the drum.
+        block(p.x,49.006,p.z+side*2.43,5.86,0.021,0.81,0x35494a,23)
+        for j in 0..8i64 {
+            let x = p.x+(j.to_f64()-3.5)*0.719
+            block(x,49.016,p.z+side*2.43,0.081,0.036,0.93,0x9b6941,1)
+        }
+    }
+    let q = k.at(18.24,0.0,0.0)
+    kite_girder(k.at(16.09,-4.23,0.0),k.at(19.02,-0.72,0.0),0.54,1.18,0x813d27)
+    kite_collar(q,1.06,0.38,10)
+    kite_collar(q.up(1.84),0.99,0.32,10)
+    Draw.push(q.x,q.y,q.z,0.0,0.0,0.0,1.0)
+    Draw.sweep(0.0,0.37,0.0,0.0,1.12,0.0,0.0,1.85,0.0,0.764,0.764,10,0x232125,1)
+    for j in 0..12i64 {
+        Draw.push(0.0,0.0,0.0,j.to_f64()*0.523598776,0.0,0.0,1.0)
+        block(0.0,1.11,0.742,0.21,1.47,0.092,0x855234,1)
+        block(0.0,1.36,0.792,0.073,0.74,0.033,0xf59746,5)
+        Draw.pop()
+    }
+    Draw.rod(0.0,2.15,0.0,0.0,2.168,0.0,0.68,0.65,0x231d21,1)
+    for j in -3i64..=3i64 {
+        let x = j.to_f64()*0.166
+        block(x,2.172,0.0,0.068,0.037,2.0*(0.456-x*x).sqrt(),0x815336,2)
+    }
+    Draw.pop()
+}
+fn KiteStand.iron(k: KiteStand) needs { Draw } {
+    let p = k.p
+    k.sill()
+    kite_collar(p,1.81,0.59,18)
+    kite_collar(p.up(6.53),1.81,0.54,18)
+    // A solid, tarred core stays behind the leather even at a distance.
+    Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
+    Draw.sweep(0.0,0.57,0.0,0.0,3.56,0.0,0.0,6.55,0.0,1.54,1.54,10,0x793224,4)
+    Draw.sweep(0.0,7.06,0.0,0.0,7.37,0.0,0.0,7.7,0.0,1.04,1.04,9,0x654432,1)
+    for i in 0..12i64 {
+        Draw.push(0.0,0.0,0.0,i.to_f64()*0.523598776,0.0,0.0,1.0)
+        block(0.0,7.11,1.27,0.211,0.141,0.55,0x4d3830,1)
+        Draw.rod(0.0,7.12,1.42,0.0,7.24,1.42,0.097,0.086,0xc59254,2)
+        Draw.pop()
+    }
+    Draw.pop()
+    let yard = k.yard()
+    for j in 0..5u64 {
+        let a = yard[j]
+        let b = yard[j+1]
+        let h = kite_web_depth(j)
+        kite_girder(a,b,h,0.74,if j == 0 { 0x763322 } else { 0x426663 })
+        let r = h*0.56
+        Draw.rod(b.x,b.y,b.z-0.418,b.x,b.y,b.z+0.418,r,r,0x3d3031,1)
+        Draw.rod(b.x,b.y,b.z-0.469,b.x,b.y,b.z+0.469,r*0.62,r*0.62,0x9c6d45,2)
+        for f in [0.29f64,0.71] {
+            let q = between(a,b,f)
+            Draw.rod(q.x,q.y,q.z-0.43,q.x,q.y,q.z+0.43,0.073,0.073,0xc78a48,2)
+        }
+    }
+}
+
+// The wind-polished landing sole broadens towards the break. Inlays sit
+// above the expansion seams, inside the existing drains and hatch face.
+fn kite_sole(side: f64, hand: f64, i: i64) -> V3 {
+    let t = i.to_f64()*0.125
+    xyz(93.0+hand*(1.34+2.31*cos(1.52*t)),49.022,-733.0+side*(6.27+12.4*t))
+}
+fn kite_tread(side: f64) needs { Draw } {
+    for hand in [-1.0f64,1.0] {
+        let a = kite_sole(side,hand,0)
+        for i in 0..8i64 {
+            let b = kite_sole(side,hand,i+1)
+            let u = xyz(93.0,a.y,a.z+0.41*side)
+            let v = xyz(93.0,b.y,b.z+0.41*side)
+            let l = between(a,u,0.16)
+            let r = between(b,v,0.16)
+            web(a,l,b,r,0.0,0x2c2426,1)
+            web(l,u,r,v,0.0,if i%3 == 1 { 0x476962 } else { 0x385557 },1)
+            stem(a,b,0.031,0.031,0xc4965e,2)
+            stem(l,r,0.021,0.021,0x997142,2)
+            stem(a,u,0.021,0.021,0x241f22,1)
+            let dog = between(a,l,0.5)
+            let pin = between(dog,between(b,r,0.5),0.13)
+            stem(pin,pin.up(0.024),0.061,0.052,0xb7874e,2)
+            let bed = between(a,l,0.48)
+            let end = between(b,r,0.48)
+            stem(between(bed,end,0.28),between(bed,end,0.88),0.043,0.043,0x795438,1)
+            // The steel has been combed lengthwise by boots and grit.
+            for j in 0..3i64 {
+                let n = (i*3+j).to_f64()+hand*1.3
+                let t = 0.49+0.36*sin(4.7*n)
+                let c = between(between(l,u,t),between(r,v,t),0.49)
+                Draw.shape(2,c.x,c.y+0.002,c.z,0.023+0.016*cos(n),0.009,0.48+0.31*sin(n*1.37),
+                    -0.072*hand*side,0.0,0.0,if j == 1 { 0xbb9865 } else { 0x74877b },1)
+            }
+            a = b
+        }
+    }
+    // The old hazard paint and its hanging rebar remain on the last metre.
+    // Backlight the sheared face itself rather than drawing across the void.
+    let z = -733.0+side*4.838
+    block(93.0,48.732,z,13.91,0.438,0.038,0x37282b,1)
+    for j in 0..13i64 {
+        let x = 87.0+j.to_f64()
+        block(x,48.733,z-0.024*side,0.806,0.299,0.041,0x965534,1)
+        block(x,48.738,z-0.047*side,0.676,0.149,0.029,0x24191d,1)
+        block(x,48.763,z-0.064*side,0.594,0.052,0.019,0xee812a,5)
+        for s in [-1.0f64,1.0] {
+            let u = x+0.352*s
+            Draw.rod(u,48.643,z-0.033*side,u,48.643,z-0.072*side,0.037,0.034,0xbd8458,2)
+        }
+    }
+}
+fn spill_kite() needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        kite_stand(side).iron()
+        kite_tread(side)
+        // The two laced selvedges pass either side of the existing brass
+        // arrows and run right out onto the open eastern end of the net.
+        let z = -733.0+side*1.91
+        block(97.23,45.406,z,20.38,0.028,0.43,0x37494a,1)
+        for j in 0..17i64 {
+            let x = 87.63+j.to_f64()*1.2
+            block(x,45.421,z,1.08,0.021,0.113,0x9e6b3f,2)
+            block(x-0.49,45.431,z,0.124,0.021,0.42,0x312824,1)
+            Draw.rod(x-0.49,45.438,z,x-0.49,45.459,z,0.044,0.04,0xcd985b,2)
+        }
+    }
+}
+
+// Three starts of wound hide on the solid barrel. Each quarter-turn strip
+// shares its two edges with its neighbours, so neither the twists nor the
+// passing highlights can open up an apparent hole in the cylinder.
+fn kite_winding(p: V3, turn: f64, fade: f64, green: bool) needs { Draw } {
+    let r = mix(1.445,1.665,fade)
+    let delta = 0.523598776
+    let pitch = 0.394
+    let step = 5.94/4.0
+    Draw.push(p.x,p.y+0.59,p.z,turn,0.0,0.0,1.0)
+    for j in 0..12i64 {
+        let a = j.to_f64()*delta
+        let rib = j%4 == 0
+        let stripe = j%4 == 1
+        let dye: i64 = if green {
+            if rib { 0xf3b239 } else if stripe { 0xffe69f } else if j%4 == 2 { 0xc63222 } else { 0x548435 }
+        } else if rib { 0x622022 } else if stripe { 0xebc187 } else if j%4 == 2 { 0xb94221 } else { 0x3b2426 }
+        let mat: i64 = if green { 7 } else if stripe { 3 } else { 4 }
+        let u = xyz(r*cos(a),0.0,-r*sin(a))
+        let v = xyz(r*cos(a+delta),0.0,-r*sin(a+delta))
+        for i in 1..=4i64 {
+            let theta = a+i.to_f64()*pitch
+            let y = i.to_f64()*step
+            let b = xyz(r*cos(theta),y,-r*sin(theta))
+            let c = xyz(r*cos(theta+delta),y,-r*sin(theta+delta))
+            web(u,v,b,c,0.0,dye,mat)
+            if rib { stem(v,c,0.043,0.043,if green { 0xaccf46 } else { 0xc07a3f },if green { 6 } else { 2 }) }
+            u = b
+            v = c
+        }
+    }
+    Draw.pop()
+}
+
+// Each gore is seized along the bowed yard, free at the other end. Long
+// split tails lag a gust. Only the flexible cloth, well overhead, can move.
+// The upwind hatch kicks its sheet up; the other draws down in the lee.
+fn KiteStand.luff(k: KiteStand, p: V3, n: f64, t: f64, time: f64, wind: f64, fade: f64) -> V3 {
+    let phase = 4.81*time-5.27*t+0.74*n
+    let curl = t*fade
+    let reach = 5.96+1.37*cos(n*2.46)
+    let billow = 1.17*sin(3.14159*t)+t*(1.1+0.56*sin(phase))
+    p.add(xyz(-wind*(2.91+0.58*cos(phase))*curl,-k.side*billow*fade+0.49*curl*sin(phase*1.82),wind*reach*curl))
+}
+fn kite_sail(k: KiteStand, time: f64, fade: f64, green: bool) needs { Draw } {
+    let yard = k.yard()
+    let wind = if green { -1.0 } else { 1.0 }
+    for j in 1..5u64 {
+        let n = j.to_f64()
+        // Seize the inner corner to the outer pin, clear of the cap
+        // even when the return wind folds the cloth back on itself.
+        let p = if j == 1 { between(yard[1],yard[2],0.71) } else { yard[j] }
+        let q = yard[j+1]
+        let a = p
+        let b = q
+        for i in 1..=5i64 {
+            let t = i.to_f64()*0.2
+            let c = k.luff(p,n,t,time,wind,fade)
+            let d = k.luff(q,n+1.0,t,time,wind,fade)
+            let pale = i == 2 || (j == 4 && i == 1)
+            let dye: i64 = if green {
+                if pale { 0xffdb65 } else if j == 1 { 0x9eb334 } else if j == 4 { 0xff8757 } else { 0xf63124 }
+            } else if pale { 0xebc997 } else if j == 2 { 0xba351d } else if j == 4 { 0xda6e2c } else { 0x671e20 }
+            web(a,b,c,d,fade*(0.19+0.083*cos(n+t*7.31+time*3.6)),dye,if green { 7 } else if pale { 3 } else { 4 })
+            if j == 1 || j == 3 { stem(a,c,0.031*fade,0.029*fade,if green { 0xb0cf42 } else { 0x381e20 },if green { 6 } else { 4 }) }
+            a = c
+            b = d
+        }
+        let tail = a.add(xyz(-wind*1.34,0.71*sin(n+6.01*time),wind*(1.47+cos(n*1.7))).mul(fade))
+        web(a,between(a,b,0.32),tail,between(tail,b,0.059),0.089*fade,
+            if green { 0xff9438 } else { 0x9c3123 },if green { 7 } else { 4 })
+    }
+}
+
+// A pulse runs up one sole, carries flecks on the arc, and dies down the
+// other. When the player drops, the air under the lip flows to the walk.
+fn kite_wake(eye: V3, time: f64, fade: f64, green: bool) needs { Draw } {
+    let wind = if green { -1.0 } else { 1.0 }
+    let hot: i64 = if green { 0x91ffca } else { 0xffb03a }
+    let clock = time*0.62+0.032*sin(time*4.72)
+    for side in [-1.0f64,1.0] {
+        let phase = clock-side*wind*0.173
+        let wave = phase-phase.floor()
+        let shine = sat(1.0-4.1*(wave-0.49).abs())
+        let z = -733.0+side*4.838
+        for i in 0..8i64 {
+            let pulse = phase-0.044*side*wind*i.to_f64()
+            let glow = sat(1.0-5.2*(pulse-pulse.floor()-0.54).abs())*fade
+            if glow < 0.04 { continue }
+            for hand in [-1.0f64,1.0] {
+                let a = kite_sole(side,hand,i)
+                let b = kite_sole(side,hand,i+1)
+                let u = between(a,xyz(93.0,a.y,a.z+0.41*side),0.0768).up(0.036)
+                let v = between(b,xyz(93.0,b.y,b.z+0.41*side),0.0768).up(0.036)
+                stem(between(u,v,0.31),between(u,v,0.31+0.53*glow),0.023,0.019,hot,5)
+            }
+        }
+        if shine > 0.01 {
+            for hand in [-1.0f64,1.0] {
+                let x = 93.0+hand*2.91
+                light(xyz(x,49.36,z-0.25*side),hot,4.42,2.86*shine*fade)
+            }
+        }
+    }
+    let low = eye.y < 49.42 && eye.x > 85.0
+    let n: i64 = if low { 24 } else { 48 }
+    for i in 0..n {
+        let j = i.to_f64()
+        let pod = (i/4).to_f64()
+        let side = if (i/4)%2 == 0 { 1.0 } else { -1.0 }
+        let cycle = clock+pod*0.381966+0.039*cos(j*3.61)
+        let t = cycle-cycle.floor()
+        let arc = sin(t*3.141593)
+        let turn = 3.6*time+j*2.397
+        let v = sin(turn)
+        let p = if low {
+            xyz(87.3+20.76*t,45.57+arc*(0.59+0.31*v),-733.0+side*(1.94+0.19*cos(turn)))
+        } else {
+            xyz(93.0+side*(2.64+0.74*cos(3.97*pod)+0.28*v),49.12+arc*(2.06+0.69*cos(pod*2.34)+0.33*v),
+                -733.0+wind*(t-0.5)*17.4)
+        }
+        let size = fade*arc*sat(eye.distance(p)-0.69)
+        if size < 0.04 { continue }
+        if green {
+            Draw.shape(11,p.x,p.y,p.z,0.094*size,0.147*size,0.028*size,turn*2.17,turn,turn*0.69,
+                if i%3 == 0 { 0xffbc35 } else { 0xfd3a23 },7)
+        } else {
+            let yaw = if low { 1.570796327 } else { 0.067*v }
+            Draw.shape(5,p.x,p.y,p.z,0.021*size,0.016*size,(0.23+0.113*cos(j))*size,yaw,
+                -0.39*cos(t*3.141593),turn,if i%4 == 0 { 0xffad46 } else { 0xf8dcb6 },if i%4 == 0 { 5 } else { 27 })
+        }
+    }
+}
+fn kite_motion(g: Game, eye: V3, time: f64) needs { Draw } {
+    let distance = eye.distance(xyz(93.0,51.0,-733.0))
+    if distance >= 115.0 { return }
+    let green = g.stage == 6
+    let fade = sat((115.0-distance)/29.0)
+    let drive = if green { 0.57 } else { 1.0 }
+    for side in [-1.0f64,1.0] {
+        let k = kite_stand(side)
+        let t = time*drive+side*0.76
+        let turn = -1.41*t-0.23*sin(3.91*t)
+        kite_winding(k.p,turn,fade,green)
+        kite_sail(k,t,fade,green)
+        if distance < 63.0 {
+            let power = (2.9+1.24*cos(3.91*t))*sat((63.0-distance)/14.0)
+            light(k.at(2.18,1.82,-0.83*side),if green { 0xffd86b } else { 0xff6e27 },4.6,power)
+        }
+    }
+    if distance < 53.0 { kite_wake(eye,time,sat((53.0-distance)/14.0),green) }
+}

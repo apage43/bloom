@@ -1,0 +1,469 @@
+namespace bloom
+
+// Local elevation convention used by the masonry: X along a span, +Z out
+// from its face. Blocks are centred like Draw.shape; Land stores their tops.
+@derive(Copy)
+struct SiteFrame { p: V3, x: V3, z: V3 }
+fn span_frame(p: V3, x: V3) -> SiteFrame { SiteFrame { p,x,z:floor_at(-x.z,x.x) } }
+fn site_frame(p: V3, yaw: f64) -> SiteFrame { span_frame(p,right(yaw)) }
+fn SiteFrame.at(f: SiteFrame, x: f64, y: f64, z: f64) -> V3 {
+    f.p.add(f.x.mul(x)).add(f.z.mul(z)).up(y)
+}
+fn Land.soffit(mut land: Land, p: V3, axis: V3, length: f64, width: f64, depth: f64, rise: f64) {
+    land.add(Slab { p,axis,side:floor_at(axis.z,-axis.x),run:length*0.5,half:width*0.5,
+        depth,rise,mat:0,color:0,visible:false })
+}
+fn Land.cast_block(mut land: Land, f: SiteFrame, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64) {
+    land.soffit(f.at(x,y+h*0.5,z),f.z,d,w,h,0.0)
+}
+// A rolled beam projects to a run with vertical depth thickness/cos(roll).
+// Use the upright section instead where it would make a near-vertical ramp.
+fn Land.cast_beam(mut land: Land, f: SiteFrame, x: f64, y: f64, z: f64,
+    length: f64, thickness: f64, width: f64, roll: f64) {
+    let c = cos(roll)
+    let s = sin(roll)
+    if c.abs() < 0.3 {
+        land.cast_block(f,x,y,z,thickness*s.abs()+length*c.abs(),length*s.abs()+thickness*c.abs(),width)
+        return
+    }
+    let depth = thickness/c.abs()
+    land.soffit(f.at(x,y+depth*0.5,z),f.x,length*c.abs(),width,depth,s/c)
+}
+fn Land.barrel(mut land: Land, f: SiteFrame, x: f64, y: f64, z: f64, r: f64, length: f64) {
+    land.cast_block(f,x,y,z,2.0*r,r,length)
+    land.cast_block(f,x,y,z,1.52*r,1.64*r,length)
+    land.cast_block(f,x,y,z,0.82*r,2.0*r,length)
+}
+
+fn Land.wheel_hull(mut land: Land) {
+    let f = site_frame(wheel_origin(),wheel_yaw())
+    let k = wheel_scale()
+    land.barrel(f,0.0,0.0,0.0,k*2.37,k*3.46)
+    land.barrel(f,0.0,0.0,0.0,k*1.23,k*8.36)
+    for side in [-1.0f64,1.0] {
+        land.barrel(f,0.0,0.0,side*k*1.8,k*2.69,k*0.66)
+        land.barrel(f,0.0,0.0,side*k*3.945,k*1.45,k*0.47)
+        for j in 0..24 {
+            let a = (j.to_f64()+0.5)*wheel_pitch()
+            land.cast_beam(f,50.0*cos(a),50.0*sin(a),side*k*1.65,k*2.13,k*1.04,k*0.41,a+1.57079633)
+        }
+    }
+    // The scoop backs span the two cheeks. Do not turn the rotating spokes
+    // into permanent walls, or close the three missing buckets.
+    for i in 0..25i64 {
+        if !has_scoop(i) { continue }
+        let a = i.to_f64()*wheel_pitch()
+        let u = cos(a)*k
+        let v = sin(a)*k
+        land.cast_beam(f,15.22*u-0.87*v,15.22*v+0.87*u,0.0,k*2.12,k*0.18,k*3.33,a+1.57079633)
+        land.cast_beam(f,15.91*u,15.91*v,0.0,k*2.18,k*0.19,k*3.39,a+scoop_cant(i))
+    }
+    for side in [-1.0f64,1.0] {
+        for x in [-145.0f64,-94.0,-53.0] { land.physical(x,20.54,-426.0+side*9.53,0.91,20.54,0.91) }
+    }
+}
+fn Land.keeper_hut(mut land: Land, f: SiteFrame, k: f64) {
+    land.cast_block(f,0.0,0.23*k,0.0,8.8*k,0.68*k,6.4*k)
+    land.cast_block(f,0.0,2.57*k,0.0,7.95*k,4.29*k,5.59*k)
+    for side in [-1.0f64,1.0] {
+        let rise = -side*sin(0.4)/cos(0.4)
+        let depth = k*0.28/cos(0.4)
+        land.soffit(f.at(0.0,5.29*k+0.5*depth,side*1.63*k),f.z,k*3.74*cos(0.4),8.95*k,depth,rise)
+    }
+}
+fn Land.brine_hulls(mut land: Land) {
+    for site in brine_sites() {
+        let f = site_frame(floor_at(site.x,site.z),site.yaw)
+        land.keeper_hut(f,1.24)
+        if site.pair { land.keeper_hut(span_frame(f.at(-10.8,0.0,-4.3),f.x),1.09) }
+        land.cast_block(f,15.9,1.055,0.0,2.54,2.09,2.54)
+        land.cast_block(f,15.85,8.03,0.0,1.37,0.48,3.86)
+        land.cast_block(f,6.68,6.21,0.0,1.66,1.66,4.0)
+        for side in [-1.0f64,1.0] {
+            let z = side*1.6
+            for sign in [-1.0f64,1.0] {
+                land.cast_beam(f,10.4+sign*1.325,3.85,z,8.14,0.39,0.44,(-sign*7.7).atan2(2.65))
+            }
+            land.cast_beam(f,11.35,7.165,z,9.69,0.42,0.53,1.91f64.atan2(9.5))
+            let pipe = side*0.47
+            land.cast_block(f,(4.7+site.span)*0.5,1.84,pipe,site.span-4.7,0.56,0.56)
+            land.cast_beam(f,site.span+0.955,0.87,pipe,2.72,0.56,0.56,(-1.94f64).atan2(1.91))
+        }
+    }
+}
+
+fn Land.pier(mut land: Land, f: SiteFrame, x: f64, top: f64, d: f64) {
+    let w = abutment_width(top)
+    land.cast_block(f,x,top*0.5-1.22,0.0,w,top+0.89,d)
+    land.cast_block(f,x,0.44,0.0,w+1.26,1.65,d+1.46)
+}
+fn Land.vaults(mut land: Land, row: Arcade) {
+    let f = span_frame(row.a.flat(),row.axis)
+    for i in 0..row.count {
+        let b = row.vault(i)
+        if b.top > 4.0 && !row.failed { land.pier(f,b.x,b.top-row.grade.abs()*2.82,row.d) }
+        if b.lintel > 0.0 {
+            land.cast_block(f,b.x+b.lintel*0.5,b.top-1.56,0.0,b.lintel,1.4,row.d)
+            if !row.failed { continue }
+        }
+        if b.low < 4.0 {
+            let n = 1+(row.span/4.2).to_i64()
+            let width = row.span/n.to_f64()
+            for j in 0..n {
+                let dx = (j.to_f64()+0.5)*width
+                let h = b.top+dx*row.grade-0.91-row.grade.abs()*width*0.5
+                if h > 0.0 { land.cast_block(f,b.x+dx,h*0.5-0.32,0.0,width,h+0.46,row.d) }
+            }
+            continue
+        }
+        // Each lock stone and its masonry backing form a single section.
+        // The curve is sampled at the same joints as the visible spandrel.
+        let u = b.x
+        let y = b.spring
+        for j in 1..=12i64 {
+            let a = j.to_f64()*0.261799388
+            let v = b.x+row.span*(0.5-0.5*cos(a))
+            let h = b.spring+b.rise*sin(a)
+            if row.has_stone(j) {
+                let mid = (u+v)*0.5
+                let top = row.a.y+mid*row.grade-0.83-(v-u)*row.grade.abs()*0.5
+                let bottom = (y+h)*0.5-0.935
+                land.cast_block(f,mid,(top+bottom)*0.5,0.0,v-u+0.06,top-bottom,row.d)
+            }
+            u = v
+            y = h
+        }
+    }
+}
+fn Land.rim_hulls(mut land: Land) {
+    land.physical(0.0,47.1,2.0,30.0,53.0,29.0)
+    for i in 0..50i64 {
+        let q = rim_outcrop(i)
+        let near = i < 18
+        let lean = if !near { -0.08 } else if i < 9 { -0.3 } else { 0.3 }
+        let f = site_frame(q.flat(),if near { 0.18 } else { 0.4 })
+        let h = q.y*(if near { 0.83 } else { 0.76 })
+        let y = q.y*(if near { 0.19 } else { 0.27 })
+        let w: f64 = if near { 8.61 } else { 14.0 }
+        let d: f64 = if near { 7.86 } else { 20.9 }
+        for tier in 0..2 {
+            let k = if tier == 0 { 0.92 } else { 0.78 }
+            let offset = if tier == 0 { -0.05*h } else { 0.72*h }
+            let top = if tier == 0 { y+0.48*h } else { y+h*cos(lean) }
+            let base = if tier == 0 { -1.0 } else { y+0.48*h }
+            land.cast_block(f,-sin(lean)*offset,(top+base)*0.5,offset*(if near { 0.2 } else { 0.1 }),2.0*w*k,top-base,2.0*d*k)
+        }
+    }
+    let arch = site_frame(xyz(0.0,48.0,-29.0),0.0)
+    for side in [-1.0f64,1.0] {
+        land.cast_block(arch,side*6.63,-21.3,0.0,2.9,52.6,5.74)
+        for j in 0..10 {
+            if side > 0.0 && j >= 5 && j < 8 { continue }
+            let a = (j.to_f64()+0.5)*0.15707963
+            land.cast_beam(arch,side*6.63*cos(a),4.8+6.5*sin(a),0.0,1.24,2.4,5.8,side*(a-1.57079633))
+        }
+    }
+    land.physical(5.71,49.99,-46.43,1.17,7.38,1.31)
+    let spur = site_frame(floor_at(-97.0,-302.0),0.0)
+    land.pier(spur,0.0,10.2,8.0)
+    land.cast_beam(spur,-1.7,6.87,0.0,4.2,1.8,7.86,(-2.46f64).atan2(3.4))
+}
+fn Land.salt_hulls(mut land: Land) {
+    for bed in salt_terraces() {
+        let f = site_frame(floor_at(bed.x,bed.z),bed.yaw)
+        let rng = bed.seed
+        for j in 0..bed.n {
+            let fold = bed.fold(j,mut rng)
+            if fold.rise < 0.31 { continue }
+            let p = f.at(fold.u,0.0,fold.coast-fold.breadth*0.084)
+            let face = site_frame(p,bed.yaw+fold.rot)
+            // The pale, narrower crown sits on a fan of low broken stone.
+            let height = fold.rise*0.99
+            land.cast_block(face,0.0,height*0.5,0.0,fold.r*1.54,height,fold.breadth*1.32)
+            land.cast_block(face,0.0,height*0.17,0.0,fold.r*1.69,height*0.34,fold.breadth*2.16)
+        }
+    }
+}
+
+// The pump seat has two independent cradles and a high crosshead. The
+// moving seal, its spindle and the folding span are owned by pump_crossing.
+fn Land.seat_hulls(mut land: Land) {
+    for side in [-1.0f64,1.0] {
+        let x = drum_x(side)
+        let f = site_frame(xyz(x,17.0,-778.0),0.0)
+        land.barrel(f,0.0,0.0,-11.47,5.04,25.06)
+        land.barrel(f,0.0,0.0,1.82,1.16,1.64)
+        for k in [-1.0f64,1.0] {
+            land.cast_block(f,k*3.7,-10.51,-10.7,2.83,13.08,13.01)
+            land.cast_block(f,k*3.7,-5.01,-10.7,3.49,1.01,13.91)
+            land.cast_block(f,k*5.56,-4.43,-3.2,1.0,24.74,1.0)
+            land.cast_block(f,k*5.56,7.94,-12.315,0.96,0.96,18.23)
+        }
+        let u = seat_x(side)
+        land.physical(u,31.455,-779.9,3.21,32.19,5.7)
+        land.physical(u,23.04,-774.83,2.1,2.08,4.96)
+        land.physical(u,22.0,-772.39,2.02,13.86,2.02)
+        land.physical(u,9.1,-771.52,1.86,1.92,1.76)
+        land.cast_beam(f,(u-x)*0.5,1.0,-14.6,13.39,2.24,4.18,(side*10.0).atan2(8.9))
+    }
+    land.physical(seal_point().x,32.155,-779.8,19.16,3.29,6.28)
+}
+fn Land.tank_hull(mut land: Land, tank: FeedTank) {
+    let x = tank.x
+    let z = tank.z
+    let r = tank.r
+    let h = tank.height
+    // Narrower flanks leave the curved shoulder between adjacent tanks open.
+    land.physical(x,h,z,0.96*r,h+0.72,1.95*r)
+    for side in [-1.0f64,1.0] {
+        land.physical(x+side*0.72*r,h,z,0.49*r,h+0.72,1.38*r)
+        land.physical(x+side*r*0.37,h+1.0,z-r-0.45,0.64,h+0.29,0.64)
+    }
+    land.physical(x,h+1.8,z,1.44*r,1.8,1.44*r)
+    land.physical(x,h+3.6,z,r,1.8,r)
+    land.physical(x,62.9,z,0.51*r,62.9-h-3.54,0.51*r)
+    land.physical(x+r+0.65,h+0.9,z,1.02,h+0.9,1.02)
+}
+fn Land.gallery_hulls(mut land: Land) {
+    land.seat_hulls()
+    for tank in feed_tanks() { land.tank_hull(tank) }
+    for walk in wall_walks() {
+        land.cast_block(site_frame(walk.p,walk.yaw),0.0,-0.19,1.7,walk.length,0.39,3.68)
+    }
+    for row in bay_runs() {
+        let f = site_frame(row.p,row.yaw)
+        for i in 0..=row.bays {
+            let x = row.length*(i.to_f64()/row.bays.to_f64()-0.5)
+            land.cast_block(f,x,30.94,0.42,2.71,63.2,1.79)
+            land.cast_block(f,x,19.6,1.43,1.76,40.61,1.72)
+            land.cast_block(f,x,58.87,1.6,3.21,6.89,3.66)
+        }
+        land.cast_block(f,0.0,52.64,9.38,row.length,1.29,0.98)
+    }
+    for i in 0..12i64 {
+        let x = intake_flute(i)
+        if (x+174.0).abs() < 17.0 { continue }
+        land.physical(x,3.05,-663.73,6.71,3.92,12.08)
+        land.physical(x,61.19,-668.16,6.37,5.6,4.8)
+        // The battered face retreats almost seven metres over its height.
+        for j in 0..3 {
+            let y = 8.6+j.to_f64()*20.0
+            land.physical(x,y+10.0,-666.46-(y-28.6)*0.116,5.1,20.0,7.21)
+        }
+    }
+    for side in [-1.0f64,1.0] {
+        let x = -174.0+side*14.67
+        land.physical(x,60.32,-669.78,2.94,61.08,5.49)
+        land.physical(x,14.58,-666.83,1.94,14.82,1.88)
+    }
+    land.physical(-174.0,19.515,-668.91,32.68,4.35,6.82)
+    land.physical(-182.5,64.145,-669.12,238.3,4.065,4.6)
+}
+fn Land.gallery_supports(mut land: Land, s: Slab) {
+    if s.run == s.half || s.p.y < 0.5 { return }
+    let f = span_frame(s.p.flat(),s.axis)
+    if s.station < 33 {
+        let n = 1+(s.run*0.2).to_i64()
+        for i in 0..n {
+            let x = s.run*((2.0*i.to_f64()+1.0)/n.to_f64()-1.0)
+            let h = s.p.y+x*s.rise
+            if h < 1.8 { continue }
+            land.cast_block(f,x,h-0.94,0.0,0.85,0.76,2.0*s.half-0.22)
+            for side in [-1.0f64,1.0] {
+                let z = side*s.half*0.71
+                land.cast_block(f,x,0.5*h-0.38,z,0.91,h-0.52,1.03)
+                land.cast_block(f,x,0.34,z,1.64,0.88,1.97)
+                // Each knee crosses the gap diagonally in the transverse
+                // plane. Leave the middle of the bay open below the header.
+                let fall = h-1.51
+                let run = 0.6*z.abs()
+                let depth = 0.51*(1.0+fall*fall/(run*run)).sqrt()
+                land.soffit(f.at(x,0.59+0.5*(fall+depth),z*0.7),f.z.mul(-side),run,0.51,depth,fall/run)
+            }
+        }
+    } else if s.run >= 8.0 || s.rise != 0.0 {
+        land.cast_block(f,0.0,s.p.y-1.43,0.0,1.02,0.61,2.0*s.half+2.47)
+        land.cast_block(f,0.0,61.85,0.0,1.5,1.27,2.0*s.half+4.31)
+    }
+}
+
+fn Land.gate_hull(mut land: Land, s: Slab) {
+    let h = s.p.y-s.depth
+    let w = s.half.max(s.run)+0.23
+    let f = site_frame(s.p.flat(),if s.half > s.run { 0.0 } else { 1.57079633 })
+    land.cast_block(f,0.0,h+8.84,0.0,2.0*w+2.14,1.69,2.46)
+    for side in [-1.0f64,1.0] {
+        let x = side*w
+        land.cast_block(f,x,h+4.67,0.0,1.16,10.2,1.9)
+        if h < 1.0 || s.gate == 1 { continue }
+        land.cast_block(f,x,h*0.5-1.16,0.0,1.87,h+0.1,2.74)
+        land.cast_block(f,x,0.89,0.0,3.45,2.29,4.76)
+        land.cast_block(f,x,h-0.73,0.0,2.48,1.74,2.71)
+    }
+    if h > 1.0 && s.gate != 1 { land.cast_block(f,0.0,h-1.32,0.0,2.0*w+3.73,1.22,3.33) }
+}
+fn Land.trestle(mut land: Land, p: V3, half: f64, massive: bool, yaw: f64) {
+    let f = site_frame(p.flat(),yaw)
+    let h = p.y-3.92
+    let w = half.min(7.31)
+    land.cast_block(f,0.0,h-0.56,0.0,2.0*w+0.6,1.68,3.94)
+    for side in [-1.0f64,1.0] {
+        let x = side*w*0.62
+        let u = x+side*1.15
+        let wide: f64 = if massive { 4.07 } else { 2.69 }
+        land.cast_block(f,u,0.58,0.0,wide+2.15,2.11,wide+2.42)
+        land.cast_block(f,u,1.81,0.0,wide+1.27,0.51,wide+1.46)
+        land.cast_block(f,x,h-1.61,0.0,wide+0.66,0.87,3.81)
+        if massive {
+            let steps = 1+(h/6.0).to_i64()
+            for j in 0..steps {
+                let t = (j.to_f64()+0.5)/steps.to_f64()
+                let size = wide*(1.17-0.37*t)
+                land.cast_block(f,mix(u,x,t),h*t,0.0,size,h/steps.to_f64(),size+0.77)
+            }
+        } else {
+            land.cast_block(f,x,(h-1.13)*0.5,0.0,1.42,h-1.13,1.42)
+            for k in [-1.0f64,1.0] {
+                land.cast_block(f,(x+u)*0.5,(h+0.53)*0.5,k*1.17,1.18,h-2.95,0.73)
+            }
+        }
+    }
+}
+fn Land.weir_hulls(mut land: Land) {
+    for line in weir_lines() {
+        for i in 1..=line.count {
+            let bay = line.bay(i)
+            let f = site_frame(bay.p,bay.yaw)
+            let size = bay.width+bay.overlap
+            land.cast_block(f,0.0,bay.h*0.5-2.0,-10.0,size,bay.h+4.0,20.0)
+            land.cast_block(f,0.0,bay.h-1.79,1.29,size,3.42,3.99)
+            if !bay.terminal {
+                land.cast_block(f,0.0,4.12,0.51,bay.width-8.79,8.93,1.16)
+                land.cast_block(f,0.0,8.67,1.38,bay.width-7.52,1.12,3.55)
+            }
+            for side in [-1.0f64,1.0] {
+                let w = bay.pier_width(side)
+                let x = side*(bay.width-w)*0.5
+                let trim = if bay.at_end(side) { 0.0 } else { 0.63 }
+                land.cast_block(f,x,1.74,8.78,w+trim*0.62,4.18,10.6)
+                land.cast_block(f,x,bay.h-5.68,1.13,w+trim,5.03,5.74)
+                // Back the battered buttress with its true sloping nose.
+                land.cast_block(f,x,29.0,2.22,w,58.0,4.44)
+                land.soffit(f.at(x,29.0,8.44),f.z,8.0,w,62.0,-7.25)
+            }
+            if bay.house > 0.0 { land.keeper_hut(span_frame(f.at(0.0,bay.h,-5.7),f.x),bay.house) }
+        }
+    }
+    let stair = site_frame(floor_at(232.0,-802.2),0.0)
+    for i in 0..8 {
+        let x: f64 = if i%2 == 0 { -3.57 } else { 3.57 }
+        let h = i.to_f64()*4.18
+        land.cast_block(stair,x,h,-2.41,2.65,0.31,7.16)
+        land.soffit(stair.at(0.0,h+2.293,0.0),stair.x,7.14,1.68,0.406,-2.09/x)
+    }
+    land.cast_block(stair,-3.57,33.45,-7.96,2.66,0.39,17.63)
+    land.physical(128.0,65.4061,-821.0,11.997,1.4964,11.997)
+    land.physical(128.0,117.8962,-821.0,7.9,45.48,7.9)
+    for i in 46..54i64 {
+        if i != 47 { land.trestle(waypoint(i),half_width(i),i%2 == 0,0.0) }
+    }
+    for p in extra_trestles() { land.trestle(p,6.73,false,0.0) }
+    for i in [0i64,2i64,3i64,4i64,5i64] { land.trestle(gantry_stop(i),8.95,false,0.0) }
+}
+fn Land.overhead_works(mut land: Land) {
+    for j in 0..2i64 {
+        let line = pump_return(j)
+        land.physical(line.x,line.y+1.13,line.z,214.0,2.26,2.26)
+        for side in [-1.0f64,1.0] {
+            let x = line.x+side*107.0
+            land.physical(x,line.y-1.0,line.z-3.14,2.26,line.y-1.0,2.26)
+            land.physical(x,line.y+0.9,line.z-1.42,2.26,2.8,3.4)
+        }
+    }
+    for i in 43..=45i64 {
+        let q = waypoint(i)
+        for side in [-1.0f64,1.0] {
+            for k in [-1.0f64,1.0] {
+                land.physical(q.x+k*5.25,q.y-0.42,q.z+side*6.2,0.77,q.y-63.48,0.76)
+            }
+        }
+    }
+    // The two spindle ports and their lower backing are in Land.outworks.
+    // Carry the housing up through its bolted cap and leave both faces clear.
+    let post = spindle(false).add(spindle(true)).mul(0.5)
+    land.physical(post.x,29.6,post.z,7.44,1.1,7.44)
+    land.physical(post.x,32.1,post.z,9.46,2.5,9.46)
+    land.physical(post.x,35.2,post.z,6.6,3.1,6.6)
+    land.physical(post.x,39.51,post.z,3.84,4.41,3.84)
+    for side in [-1.0f64,1.0] {
+        let x = post.x+side*7.33
+        land.physical(x,16.61,post.z,3.42,1.64,8.21)
+        land.physical(x,27.2,post.z,2.09,10.59,2.09)
+        let valve = winch(if side < 0.0 { 0 } else { 1 },false)
+        let f = site_frame(valve.flat(),if side < 0.0 { 0.0 } else { 3.14159265 })
+        land.barrel(f,0.0,22.6,-1.34,2.34,3.72)
+        for k in [-1.0f64,1.0] { land.cast_block(f,1.75*k,11.0,-1.56,0.57,22.61,2.32) }
+    }
+}
+
+fn Land.fault_hulls(mut land: Land) {
+    // Only the two foreground escarpments reach the salt. The high mesas
+    // behind them are skyline, not a second fence around the reservoir.
+    for fault in near_faults() {
+        let f = site_frame(fault.p,fault.yaw)
+        let step = fault.length/fault.count.to_f64()
+        let rng = fault.seed
+        let dip = (rand01(mut rng)-0.5)*0.19
+        let phase = rand01(mut rng)*6.28
+        for i in 0..fault.count {
+            let bed = fault_bed(mut rng,i.to_f64()+0.5,step,fault.count,fault.height,phase)
+            land.cast_block(f,bed.u,0.45*bed.h,bed.d-28.0,bed.w*1.8,bed.h*0.92,91.0)
+            for j in 0..5i64 {
+                let toe = bed.toe(mut rng,j,step,dip)
+                let nose = site_frame(f.at(toe.a,0.14*toe.crest,toe.fore+11.6),fault.yaw+0.29)
+                // Two planes meet at the break of slope on each tilted crag.
+                let c = cos(0.52)
+                let s = sin(0.52)
+                let corner = 18.0*c-toe.height*s
+                let high = 18.0*s+toe.height*c
+                let w = toe.r*3.15
+                land.soffit(nose.at(0.0,high-18.0*s,corner-18.0*c),nose.z,36.0*c,w,2.0*toe.height,s/c)
+                land.soffit(nose.at(0.0,high-toe.height*c,corner+toe.height*s),nose.z,2.0*toe.height*s,w,2.0*toe.height,-c/s)
+            }
+        }
+    }
+}
+
+fn Land.scenery(mut land: Land) {
+    // Append only after the route exists. Capture its extent before adding
+    // supports: no references into the growing slab vector survive an add.
+    let count = land.slabs.len()
+    for i in 0..count {
+        let s = land.slabs[i]
+        if s.gate != 0 { land.gate_hull(s); continue }
+        if !s.visible { continue }
+        if s.station >= 1 && s.station <= 15 {
+            if s.rise != 0.0 { land.vaults(ramp_arcade(s)) }
+            else if short_abutment(s) {
+                let f = span_frame(s.p.flat(),s.axis)
+                land.cast_block(f,0.0,s.p.y-1.84,0.0,s.run*2.0,1.95,s.half*1.62)
+                land.cast_block(f,0.0,s.p.y-2.92,0.0,s.run*2.0,0.32,s.half*1.73)
+                if s.run > 2.6 { land.pier(f,0.0,s.p.y-1.5,s.half*1.48) }
+            }
+        } else if s.station >= 28 && s.station <= 41 { land.gallery_supports(s) }
+        else if outer_deck(s) && s.rise != 0.0 && s.p.y > 7.0 { land.trestle(s.p,s.half*0.89,false,0.0) }
+        else if pump_trestle(s) { land.trestle(s.p,s.half*0.89,false,s.axis.x.atan2(s.axis.z)) }
+    }
+    for i in 1..20i64 {
+        let row = level_arcade(i)
+        if row.grade == 0.0 { land.vaults(row) }
+    }
+    land.rim_hulls()
+    land.wheel_hull()
+    land.brine_hulls()
+    land.salt_hulls()
+    land.gallery_hulls()
+    land.weir_hulls()
+    land.overhead_works()
+    land.fault_hulls()
+}

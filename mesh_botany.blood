@@ -1,0 +1,176 @@
+namespace bloom
+
+// A blade rolls across its vein and turns back at the lip. Keep both
+// shoulders even on the shadow mesh, where one blade stands for a shoot.
+fn Surface.sprig_blade(mut m: Surface, root: V3, axis: V3, side: V3, len: f64, width: f64, twist: f64, coarse: bool) {
+    let n = axis.cross(side)
+    let along = axis.mul(len)
+    let across = side.mul(width)
+    let left = n.add(side.mul(0.53)).unit()
+    let right = n.sub(side.mul(0.53)).unit()
+    let belly = root.add(n.mul(-0.34*width))
+    let rim = root.add(n.mul(0.15*width))
+    let k = m.points.len()
+    m.uv(root,n.add(axis.mul(0.29)).unit(),0.0,-1.0)
+    m.uv(belly.add(along.mul(0.38)).sub(across),left,-1.0,-0.24)
+    m.uv(belly.add(along.mul(0.43)).add(across.mul(0.94)),right,1.0,-0.14)
+    m.uv(rim.add(along.mul(0.79+twist)).sub(across.mul(0.76)).add(n.mul(twist*width*3.0)),left,-0.76,0.58)
+    m.uv(rim.add(along.mul(0.84-twist)).add(across.mul(0.69)).sub(n.mul(twist*width*3.0)),right,0.69,0.68)
+    m.tri(k,k+1,k+2); m.tri(k+1,k+3,k+2); m.tri(k+2,k+3,k+4)
+    if !coarse {
+        m.uv(root.add(along).add(across.mul(twist)).sub(n.mul(0.24*width)),n.add(axis.mul(0.46)).unit(),0.0,1.0)
+        m.tri(k+3,k+5,k+4)
+    }
+}
+fn Surface.sprig_mesh(mut m: Surface, coarse: bool) {
+    let count: u64 = if coarse { 7 } else { 11 }
+    for i in 0..count {
+        let f = i.to_f64()
+        let angle = f*2.399963
+        let y = 2.0*(f+0.5)/count.to_f64()-1.0
+        let ray = floor_at(cos(angle),sin(angle))
+        let direction = ray.mul((1.0-y*y).sqrt()).up(y)
+        let side = floor_at(-ray.z,ray.x)
+        let up = direction.cross(side)
+        if coarse {
+            let roll = 0.83*sin(3.91*f)
+            let across = side.mul(cos(roll)).add(up.mul(sin(roll)))
+            m.sprig_blade(direction.mul(0.12),direction,across,0.98+0.12*cos(f*2.1),0.263,0.13*sin(5.21*f),true)
+            continue
+        }
+        // Five unevenly opened blades share a node. The lower pair spread
+        // wide; the last blades still cup the growing end of the shoot.
+        let node = direction.mul(0.53+0.17*cos(4.27*f))
+        for j in 0..5u64 {
+            let k = j.to_f64()
+            let phase = 13.7*f+7.94*k
+            let a = angle+k*2.399963+0.19*sin(phase)
+            let radial = side.mul(cos(a)).add(up.mul(sin(a)))
+            let axis = radial.add(direction.mul(0.34+0.23*k+0.29*cos(phase))).unit()
+            let root = node.add(direction.mul(0.035*k-0.076))
+            let len = 0.414+0.072*sin(phase*1.39)
+            m.sprig_blade(root,axis,direction.cross(radial),len,len*(0.27+0.047*cos(phase)),0.099*sin(phase),false)
+        }
+    }
+}
+fn blade_point(u: f64, t: f64, flower: bool) -> V3 {
+    let w = (1.0-t*t).max(0.00001).sqrt()
+    let x = u*w*(if flower { 0.88+0.39*t } else { 1.0-0.22*t.abs() })
+    let curl = 0.48*u*u+0.32*t*t-0.27
+    if !flower { return xyz(x,t,curl) }
+    let frill = sin(21.0*u+4.0*t)+0.43*sin(47.0*u-6.0*t)
+    xyz(x,t+0.038*frill*(t+0.79)+0.17*w,curl+0.25*frill*(0.8+t)+0.53*u*t)
+}
+fn Surface.blade_mesh(mut m: Surface, flower: bool, coarse: bool) {
+    let cols: u64 = if flower { if coarse { 4 } else { 44 } } else if coarse { 2 } else { 4 }
+    let rows: u64 = if coarse { 3 } else if flower { 21 } else { 6 }
+    for j in 0..=rows {
+        let t = 2.0*j.to_f64()/rows.to_f64()-1.0
+        for i in 0..=cols {
+            let u = 2.0*i.to_f64()/cols.to_f64()-1.0
+            let normal = floor_at(0.0,1.0)
+            if j > 0 && j < rows {
+                let du = blade_point(u+0.004,t,flower).sub(blade_point(u-0.004,t,flower))
+                let dt = blade_point(u,t+0.004,flower).sub(blade_point(u,t-0.004,flower))
+                normal = du.cross(dt).unit()
+            }
+            m.uv(blade_point(u,t,flower),normal,u,t)
+            if i > 0 && j > 0 { m.grid(cols) }
+        }
+    }
+}
+fn Surface.sward_mesh(mut m: Surface, coarse: bool) {
+    let blades: u64 = if coarse { 7 } else { 20 }
+    for i in 0..blades {
+        let f = i.to_f64()
+        let a = f*2.399963
+        let height = 0.68+0.31*cos(f*9.06)
+        let dir = floor_at(cos(a),sin(a))
+        let side = floor_at(-dir.z,dir.x)
+        let root = dir.mul(0.33*((f+0.5)/blades.to_f64()).sqrt())
+        if coarse {
+            let n = dir.up(0.55).unit()
+            let k = m.points.len()
+            m.uv(root.sub(side.mul(0.052)),n,-1.0,0.0)
+            m.uv(root.add(side.mul(0.052)),n,1.0,0.0)
+            m.uv(root.mul(1.72).up(height),n,0.0,1.0)
+            m.tri(k,k+1,k+2)
+            continue
+        }
+        for j in 0..=2u64 {
+            let t = j.to_f64()*0.5
+            let mid = root.mul(1.0+0.72*t*t).up(t*height)
+            let n = dir.up(0.13+t*0.8).unit()
+            let sw = side.mul((0.016+0.005*cos(f*4.177))*(1.0-t*t))
+            let k = m.points.len()
+            m.uv(mid.sub(sw),n,-1.0,t)
+            m.uv(mid.add(sw),n,1.0,t)
+            if j > 0 { m.tri(k-2,k-1,k); if j < 2 { m.tri(k,k-1,k+1) } }
+        }
+    }
+}
+fn Surface.grass_mesh(mut m: Surface, coarse: bool) {
+    let count: u64 = if coarse { 4 } else { 7 }
+    for i in 0..count {
+        let f = i.to_f64()
+        let a = f*2.4
+        let wave = cos(f*4.27)
+        let h = 0.64+0.36*wave*wave
+        let dir = floor_at(cos(a),sin(a))
+        let side = floor_at(-dir.z,dir.x).mul(0.031+0.012*cos(f*1.76))
+        let base = dir.mul(f*0.044)
+        let tip = dir.mul(f*0.085).up(h)
+        let normal = dir.up(0.65).unit()
+        if coarse {
+            m.facet(base.sub(side.mul(1.6)),base.add(side.mul(1.6)),tip,normal)
+            continue
+        }
+        let middle = dir.mul(f*0.054).up(0.55*h)
+        let b = m.points.len()
+        m.vert(base.sub(side),normal); m.vert(base.add(side),normal)
+        m.vert(middle.sub(side.mul(0.55)),normal); m.vert(middle.add(side.mul(0.55)),normal)
+        m.vert(tip,normal)
+        m.tri(b,b+1,b+2); m.tri(b+2,b+1,b+3); m.tri(b+2,b+3,b+4)
+    }
+}
+fn rachis(t: f64) -> V3 { xyz(0.124*t*t+0.036*sin(3.41*t),0.94*t,0.047*t+0.48*t*t*t) }
+// Alternating pinnae on a single curved rachis. The axial fold catches
+// the backlight as individual leaves spring clear of the torn skin.
+fn Surface.frond_mesh(mut m: Surface, coarse: bool) {
+    let n: u64 = if coarse { 7 } else { 18 }
+    for i in 0..=n {
+        let t = i.to_f64()/n.to_f64()
+        let r = floor_at(0.015-0.012*t,0.0)
+        let p = rachis(t)
+        let up = xyz(0.0,-1.44*t*t,1.0).unit()
+        let k = m.points.len()
+        m.uv(p.sub(r),up,-1.0,t); m.uv(p.add(r),up,1.0,t)
+        if i > 0 { m.tri(k-2,k-1,k); m.tri(k,k-1,k+1) }
+    }
+    for j in 0..n {
+        let f = j.to_f64()
+        for side in [-1.0f64,1.0] {
+            let t = 0.121+0.84*(f+0.28+side*0.216)/n.to_f64()
+            let root = rachis(t)
+            let l = 0.178*(1.0-t).sqrt()*(0.89+0.15*sin(6.2*t)+0.09*sin(f*17.3+side))
+            let h = (if coarse { 0.323 } else { 0.199 })*l
+            let norm = xyz(0.23*side,-0.91*t*t-0.22,1.0).unit()
+            let dir = xyz(side,0.36+0.72*t,0.23+0.35*sin(f*1.87)).unit()
+            let across = norm.cross(dir).unit()
+            let steps: u64 = if coarse { 2 } else { 6 }
+            for i in 0..=steps {
+                let u = i.to_f64()/steps.to_f64()
+                let mid = root.add(dir.mul(l*u)).add(norm.mul(l*u*(0.37-0.413*u)))
+                let width = h*(1.0-(u*2.0-1.0)*(u*2.0-1.0)).max(0.005).sqrt()*(if i%2 == 1 { 0.93 } else { 1.11 })
+                let k = m.points.len()
+                m.uv(mid.sub(across.mul(width)),norm.sub(across.mul(0.56)).unit(),-1.0,u)
+                m.uv(mid.add(norm.mul(0.24*width)),norm,0.0,u)
+                m.uv(mid.add(across.mul(width)),norm.add(across.mul(0.56)).unit(),1.0,u)
+                if i > 0 {
+                    m.tri(k-3,k-2,k); m.tri(k-2,k+1,k)
+                    m.tri(k-2,k-1,k+1); m.tri(k-1,k+2,k+1)
+                }
+            }
+        }
+    }
+}

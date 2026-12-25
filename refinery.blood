@@ -1,0 +1,437 @@
+namespace bloom
+
+fn salt_datum(x: f64, z: f64) -> f64 { 0.019*x-0.04*z }
+fn salt_wave(x: f64, z: f64) -> f64 { 0.051*x+0.037*z }
+
+// A driving shoe set into the fault. Two cheeks follow the taper of the
+// pile, leaving a black wash down the middle. The cross-key bears on both.
+fn cut_shoe(bank: f64, side: f64, q: f64, height: f64, width: f64, strain: f64) needs { Draw } {
+    Draw.push(bank,-height*0.5,q,side*1.570796327,0.0,0.0,1.0)
+    Draw.shape(6,0.0,0.0,-0.17,width,height,0.49,0.0,0.0,0.0,0x30282a,1)
+    for cheek in [-1.0f64,1.0] {
+        let w = width*(0.33+cheek*0.077*strain)
+        Draw.shape(6,cheek*0.176*width,0.0,-0.06,w,height,0.36,0.0,0.0,
+            cheek*0.233*width/height,if cheek*strain > 0.0 { 0x995233 } else { 0x634539 },1)
+    }
+    let y = 1.74+0.53*strain-height*0.5
+    Draw.shape(0,0.0,y,0.042,width*0.97,0.49,0.251,0.0,0.0,0.087*strain,0x493331,1)
+    for cheek in [-1.0f64,1.0] {
+        let x = cheek*width*0.271
+        let bolt = y+0.087*strain*x
+        Draw.rod(x,bolt,0.124,x,bolt,0.211,0.138,0.116,0xb37c4f,2)
+    }
+    Draw.pop()
+}
+
+// Work from the spray side of the scarp, then from the river side of
+// each bend. Survey pins straddle the bend more reliably than world X.
+fn head_cut_normal(s: Slab, scarp: bool) -> V3 {
+    let side = s.side
+    if scarp { return if side.z > 0.0 { side } else { side.mul(-1.0) } }
+    let a = head_pin(0)
+    for i in 1..=12i64 {
+        let b = head_pin(i)
+        if b.z <= s.p.z {
+            let x = mix(a.x,b.x,sat((s.p.z-a.z)/(b.z-a.z)))
+            if (x-s.p.x)*side.x < 0.0 { return side.mul(-1.0) }
+            break
+        }
+        a = b
+    }
+    side
+}
+
+// A feather of hard stone between two flakes. Its width and rake change
+// at the lip and again where the fracture meets the soft bed.
+fn split_fan(a: [V3;4], b: [V3;4], left: i64, vein: i64, right: i64, rock: i64) needs { Draw } {
+    web(a[0],a[1],b[0],b[1],0.0,left,29)
+    web(a[1],a[2],b[1],b[2],0.0,vein,rock)
+    web(a[2],a[3],b[2],b[3],0.0,right,29)
+}
+
+// Replace the box, rather than hanging rocks in front of the collision
+// plane. All the arrises share straight rails (zero web camber). Only
+// the internal joints travel metres; the actual stone moves centimetres.
+fn head_cut(s: Slab, scarp: bool, seed: f64) needs { Draw } {
+    let normal = head_cut_normal(s,scarp)
+    Draw.push(s.p.x,s.p.y,s.p.z,normal.x.atan2(normal.z),0.0,0.0,1.0)
+    let x = s.run
+    let z = s.half
+    let k = sin(seed*2.71)
+    let slip = cos(seed*1.39)
+    let rake = sin(seed+z)
+    let left = xyz(-x+0.055,0.0,-z+0.077)
+    let right = xyz(x-0.032,0.0,-z+0.014)
+    let a = xyz(-x+0.064,-0.054-0.037*k,z-0.067)
+    let d = xyz(x-0.062,-0.055+0.044*k,z-0.046)
+    let foot_l = xyz(-x-0.037,-s.depth,z+0.071)
+    let foot_r = xyz(x+0.059,-s.depth,z-0.074)
+    let back_l = xyz(-x-0.069,-s.depth,-z+0.04)
+    let back_r = xyz(x+0.033,-s.depth,-z-0.068)
+    web(back_r,back_l,right,left,0.0,s.color,29)
+
+    // The opening dies away inland. Keep broad intact pans between
+    // spalls, with only the occasional seam weathered down to basalt.
+    let l = between(a,left,(1.94+1.26*rake).min(z*0.71)/(2.0*z))
+    let r = between(d,right,(2.52-1.69*slip).min(z*0.74)/(2.0*z))
+    web(l,r,left,right,0.0,s.color,29)
+    let joint = x*(0.39*slip+0.14*k)
+    let width = 0.39+0.26*rake
+    let b = xyz(joint-width,-0.112,z-0.091)
+    let c = xyz(joint+width,0.067+0.044*k,z+0.094)
+    let t = 0.5+0.23*slip-0.17*rake
+    let vein = if k < -0.24 { 0x553533 } else { 0xac7d60 }
+    let lip = [a,b,c,d]
+    split_fan(lip,[l,between(l,r,t),between(l,r,t+0.008),r],
+        s.color,vein,s.color,if slip > 0.18 { 0 } else { 29 })
+
+    // Follow one dipping stratum across the fall. Upstream the same
+    // break runs out just under the shallower shelf.
+    let bank = s.p.add(normal.mul(z))
+    let across = floor_at(normal.z,-normal.x)
+    let datum = salt_datum(bank.x,bank.z)
+    let bed = ((s.p.y-2.3-datum)/7.8).floor()
+    let fold = salt_wave(bank.x,bank.z)+bed*2.43
+    let dip = salt_datum(across.x,across.z)+1.16*cos(fold)*salt_wave(across.x,across.z)
+    let height = if scarp { (datum+bed*7.8+1.16*sin(fold)).max(s.p.y*0.36) } else { HEAD_BED-0.46 }
+    let y = height-s.p.y
+    let u = (x*dip).min(-y*0.42).max(y*0.42)
+    let e = between(a,foot_l,(a.y-y+u)/(a.y+s.depth))
+    let h = between(d,foot_r,(d.y-y-u)/(d.y+s.depth))
+    let fault = clamp(joint-0.62*y*k,-0.63*x,0.63*x)
+    let fan = 0.56+0.34*slip
+    let f = between(e,h,0.5+0.5*(fault-fan)/x)
+    let g = between(e,h,0.5+0.5*(fault+fan)/x)
+    if scarp {
+        f.z = z+0.132
+        g.z = z-0.113
+    }
+    let seam = [e,f,g,h]
+    split_fan(seam,lip,if rake > 0.0 { 0x87584a } else { s.color },
+        vein,if slip < 0.0 { 0x72453b } else { s.color },29)
+
+    // Pinch the ironstone between the splayed joints. Its nose is part of
+    // the face, not a horizontal step the player might try to stand on.
+    if scarp {
+        let thickness = (1.38+0.67*k).min(0.74*height)
+        let lobe = between(e,foot_l,0.18*thickness/(e.y+s.depth))
+        let end = between(h,foot_r,0.36*thickness/(h.y+s.depth))
+        let rear = (0.74+0.19*rake)*(-y)/s.depth
+        let west = between(left,back_l,rear)
+        let east = between(right,back_r,rear)
+        web(west,e,left,a,0.0,s.color,29)
+        web(h,east,d,right,0.0,s.color,29)
+        web(back_l,foot_l,west,e,0.0,0x6a423b,29)
+        web(foot_r,back_r,h,east,0.0,0x684139,29)
+        let p = xyz(f.x+0.32*fan,f.y-thickness,z-0.12)
+        let q = xyz(g.x-0.53*fan,g.y-thickness*(0.72+0.19*rake),z+0.071)
+        let base = [lobe,p,q,end]
+        split_fan(base,seam,0x603c34,0x904d33,0x724737,29)
+        let mid = 0.48-0.22*rake
+        split_fan([foot_l,between(foot_l,foot_r,mid),between(foot_l,foot_r,mid+0.035),foot_r],
+            base,s.color,0x563734,0x704b41,29)
+    } else {
+        web(back_l,foot_l,left,a,0.0,s.color,29)
+        web(foot_r,back_r,d,right,0.0,s.color,29)
+        web(foot_l,foot_r,e,h,0.0,s.color,29)
+    }
+    Draw.pop()
+}
+
+// The crown is flush with the contact face. Only little splinters break
+// its silhouette. Lower ledges in the cut are whole independent solids.
+fn exposed_cut(s: Slab) needs { Draw } {
+    let h = s.depth
+    let x = s.half
+    let z = s.run
+    let seed = s.p.x*0.257+s.p.z*0.149
+    if s.p.x > -82.0 && s.p.x < 54.0 && s.p.z < -121.0 && s.p.z > -250.0 {
+        let scarp = s.p.z > -145.0 && s.side.z.abs() > 0.72
+        if scarp || s.p.y > HEAD_BED { head_cut(s,scarp,seed); return }
+    }
+    Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+    block(0.0,-h*0.5,0.0,2.0*x,h,2.0*z,s.color,29)
+    for side in [-1.0f64,1.0] {
+        let bank = side*x
+        let px = s.p.x+s.side.x*bank
+        let pz = s.p.z+s.side.z*bank
+        // Trace an undulating bed in survey space, not a fresh set of
+        // horizontal stripes at each break in the height of the cliff.
+        let datum = salt_datum(px,pz)
+        let strike = 0.019*s.axis.x-0.04*s.axis.z
+        let wave = salt_wave(px,pz)
+        let drift = 0.051*s.axis.x+0.037*s.axis.z
+        let bed = (-datum/7.8).floor()
+        while datum+bed*7.8 < s.p.y+1.4 {
+            let phase = wave+bed*2.43
+            let y = datum+bed*7.8+1.16*sin(phase)-s.p.y
+            let pitch = -strike-1.16*drift*cos(phase)
+            if y > -s.p.y+0.39 && y < -1.04-z*pitch.abs() {
+                let shear = sin(phase*1.37+seed)
+                let q = z*0.21*shear
+                let span = z*(0.89-0.22*shear.abs())
+                // Broken ironstone shelves pinch out into the salt. Keep
+                // the exposed lip shallow even where the bed thickens.
+                let depth = 1.21+0.66*shear
+                Draw.shape(6,bank-side*0.31,y-q*pitch,q,0.94,depth,span*2.0,
+                    0.013*shear,pitch,side*0.095,if shear > 0.0 { 0x4e302c } else { 0x813f2c },29)
+                Draw.shape(2,bank-side*0.29,y-q*pitch+depth*0.34,q+span*0.24*shear,
+                    0.48,0.33+0.17*shear,span*0.78,0.018*shear,pitch,0.0,0xc39e7c,29)
+            }
+            bed = bed+1.0
+        }
+        // Fans of salt grow back from the lip into the walking surface.
+        // Their fracture lines continue down the bank as leaning splays.
+        let n = 2+(z*0.19+0.54*sin(seed+side)).to_i64()
+        let cell = 2.0*z/n.to_f64()
+        // Piles come in runs along the more steeply dipping beds. The
+        // lower shelf and the high cut have the same survey centre.
+        let driven = s.p.y > 4.6 && cos(wave+side*0.73) > 0.16
+        for j in 0..n {
+            let u = j.to_f64()+0.5
+            let k = sin(seed+u*15.1+side*2.47)
+            let split = cos(u*32.71-seed+side)
+            let q = cell*(u+0.09*split)-z
+            if driven && j == n/2 {
+                cut_shoe(bank,side,q,s.p.y,cell*(0.48+0.12*split),k)
+                continue
+            }
+            let deep = 0.59+0.24*k
+            let width = 0.98+0.39*split
+            let run = (cell*(0.66+0.14*k)).min(z-q.abs())
+            Draw.shape(2,bank-side*(width-0.23),-0.81*deep,q,width,deep,run,
+                0.064*k,0.018*split,side*0.07,if k < -0.19 { 0x967267 } else { 0xbe9981 },29)
+            if k > -0.24 && h > 3.8 {
+                let drop = (h-0.9)*(0.32+0.16*split)
+                let lean = 0.32*q/(drop+3.0)
+                Draw.shape(2,bank-side*0.39,-drop-0.37,q-drop*lean,0.58,drop,0.51*run,
+                    0.029*split,lean,0.0,if split < 0.0 { 0x54312f } else { 0xb58264 },29)
+            }
+            if split > 0.0 {
+                let reach = (1.23+1.63*split).min(x*0.58)
+                Draw.shape(2,bank-side*(reach+0.35),-0.127,q,reach,0.21,run*0.76,
+                    0.31*k,0.004,0.011*split,0xd2b29a,20)
+            }
+        }
+        // The end of a higher cut is visible above its lower neighbour.
+        Draw.shape(2,x*0.24*sin(seed+side),-0.36,side*(z-0.42),x*0.69,0.47,0.68,
+            0.11*sin(seed)/x,0.09*side,0.0,0x9f7765,29)
+    }
+    Draw.pop()
+}
+
+// Pressed staves flare towards the crown and the foundation, and gather
+// at the hoop. The outer fold covers only one cheek of the black iron.
+fn still_stave(face: f64, width: f64, root: f64, hoop: f64, hand: f64, tone: i64, torn: bool) needs { Draw } {
+    let span = (root-hoop).abs()
+    let end = span*0.5
+    let roll = if root > hoop { std.f64.PI } else { 0.0 }
+    Draw.push(0.0,(root+hoop)*0.5,face,0.0,0.0,roll,1.0)
+    Draw.shape(6,0.0,0.0,-0.14,width,span,0.304,0.0,0.0,0.0,0x332b2c,1)
+    if torn {
+        // The lap has peeled up at one corner. Keep the fold attached
+        // along the full length of the spine, even on the broken side.
+        let x = hand*width
+        web(xyz(-0.061*x,-end,0.009),xyz(0.451*x,-end,0.009),
+            xyz(-0.024*x,end,0.009),xyz(0.192*x,end*0.39,0.136),hand*0.047,tone,2)
+        Draw.shape(6,-0.117*x,-0.13*span,-0.071,0.109*width,span*0.74,0.247,
+            0.0,0.0,-0.155*x/span,0x9c4729,1)
+    } else {
+        Draw.shape(6,0.133*width*hand,0.0,-0.082,0.499*width,span,0.254,
+            0.0,0.0,0.177*width*hand/span,tone,1)
+    }
+    Draw.pop()
+}
+
+fn still_art(s: Slab) needs { Draw } {
+    let r = s.run/0.965926
+    let h = s.depth
+    let phase = s.p.x*0.175+s.p.z*0.47
+    let column = h > 7.0*r
+    let drum = h < 3.36*r
+    let waist = h*(if column { 0.68 } else if drum { 0.39 } else { 0.51+0.095*sin(phase) })
+    let coat = if column { 0x68473b } else if drum { 0x98492d } else { 0x804333 }
+    let limed = cos(phase) < -0.24
+    let jacket = if limed { 0xb58c64 } else if column { 0x914127 } else { 0x585154 }
+    let belt = if drum { 0.33 } else if column { 0.51 } else { 0.21 }
+    // Take the downhill bearing from the fold nearest the collector.
+    let bed = ((s.p.y-h+waist-salt_datum(s.p.x,s.p.z))/7.8+0.5).floor()
+    let fold = 1.16*cos(salt_wave(s.p.x,s.p.z)+bed*2.43)
+    let downhill = (-0.019-0.051*fold).atan2(0.04-0.037*fold)
+    // The straight, fine sweep has twelve faces. Register the flats with
+    // Land.still; rotate the service bays only in whole panel increments.
+    let turn = phase.floor()*0.523598776
+    Draw.push(s.p.x,s.p.y-h,s.p.z,turn-0.261799388,0.0,0.0,1.0)
+    still_shell(h,r,waist,coat,jacket,column,drum)
+    if drum {
+        // The broad kettles have a second rolled joint where the header
+        // bears down on the barrel. The return pipes run outside the bead.
+        let joint = mix(waist+belt,h-1.16,0.52+0.18*sin(phase))
+        still_course(joint-0.21,joint+0.029,r-0.045,r+0.063,0x423538,1)
+        still_course(joint+0.029,joint+0.11,r+0.063,r+0.012,0xac6a40,2)
+    }
+    Draw.push(0.0,0.0,0.0,0.261799388,0.0,0.0,1.0)
+    still_lid(h,r,column,drum)
+    let face = s.run
+    for k in 0..12i64 {
+        let angle = k.to_f64()*0.523598776
+        Draw.push(0.0,0.0,0.0,angle,0.0,0.0,1.0)
+        let wash = cos(turn+angle-downhill)
+        let hand = if sin(phase+angle) < 0.0 { -1.0 } else { 1.0 }
+        let bay = k%4
+        let vent = bay == 2 || (column && bay == 0)
+        let rise: f64 = if column { 1.63 } else { 1.07 }
+        let rim = h-0.56-(if vent { rise } else { 0.0 })
+        let iron = if wash > 0.42 { 0xc18d5c } else if limed { 0x78402c } else { 0x965837 }
+        if bay == 0 {
+            still_firebox(face,if drum { 1.24 } else { 1.59 },s.half.min(1.04))
+            still_stave(face,1.55*s.half,rim,waist+belt,hand,iron,wash > 0.52)
+            block(0.0,h-0.29,face+0.028,0.57,0.56,0.24,0x50403a,1)
+            Draw.rod(0.0,h-0.16,face-0.16,0.0,h+0.061,face-0.16,0.12,0.108,0xba8851,2)
+        } else if bay == 1 {
+            // Scale collects behind the downcomer and narrows to a wet
+            // tongue below the collector. Short pots share just one line.
+            let drop = (h-0.68)*(0.76+0.17*wash)
+            Draw.shape(6,0.0,h-0.64-drop*0.5,face-0.138,s.half*1.24,drop,0.283,
+                0.0,0.0,std.f64.PI,if wash > 0.0 { 0xd2b69a } else { 0x632e25 },29)
+            if !drum || wash > 0.5 { still_return(face,h,waist,column) }
+        } else {
+            let width = s.half*(1.21+0.32*wash)
+            still_stave(face,width,0.17,waist-belt,-hand,iron,wash > 0.58)
+            Draw.rod(0.0,0.43,face+0.006,0.0,0.43,face+0.157,0.128,0.109,0xb47745,2)
+            if vent {
+                still_stave(face,1.37*s.half,rim,waist+belt,hand,0x6f4132,false)
+            } else {
+                let length = rim-waist+belt
+                Draw.shape(0,0.0,rim-length*0.5,face-0.089,0.217,length,0.243,
+                    0.0,0.0,hand*0.64*s.half/length,0x453639,1)
+                block(0.0,waist,face-0.022,0.42,0.83,0.34,0x312d2d,1)
+                Draw.rod(0.0,waist,face+0.12,0.0,waist,face+0.21,0.122,0.115,0xb98859,2)
+            }
+        }
+        if vent {
+            still_louvres(face,h,rise,s.half)
+        }
+        Draw.pop()
+    }
+    Draw.pop()
+    Draw.pop()
+}
+// Surveyed on the open faces of the cuts, not out in the air above the
+// old spray marks. The two high west aprons catch the last, weaker outlet.
+@derive(Copy)
+struct RaceMouth { lip: V3, yaw: f64, width: f64, apron: f64 = 0.0 }
+fn race_mouths() -> [RaceMouth;5] {
+    [RaceMouth { lip:xyz(-286.989,24.76,-195.668),yaw:1.48364,width:10.82,apron:16.414 },
+     RaceMouth { lip:xyz(-106.729,16.28,-459.663),yaw:-0.06466,width:12.78 },
+     RaceMouth { lip:xyz(100.9,11.3,-499.741),yaw:1.61159,width:8.46 },
+     RaceMouth { lip:xyz(-95.859,6.77,-506.718),yaw:3.04332,width:9.6 },
+     RaceMouth { lip:xyz(-215.374,21.42,-606.181),yaw:1.36467,width:11.62,apron:14.153 }]
+}
+fn RaceMouth.slots(m: RaceMouth) -> i64 { 1+(m.width/2.15).to_i64() }
+fn headgate(m: RaceMouth) needs { Draw } {
+    let w = m.width
+    let n = m.slots()
+    Draw.push(m.lip.x,m.lip.y,m.lip.z,m.yaw,0.0,0.0,1.0)
+    block(0.0,0.31,-0.24,w+1.76,2.73,1.23,0x564843,26)
+    block(0.0,0.48,0.36,w+0.16,1.5,0.19,0x140f10,1)
+    block(0.0,1.36,0.37,w+1.39,0.38,0.56,0x784029,1)
+    Draw.rod(-w*0.5,-0.21,0.53,w*0.5,-0.21,0.53,0.23,0.23,0x95633f,2)
+    for i in 0..=n {
+        let x = w*(i.to_f64()/n.to_f64()-0.5)
+        let end = i == 0 || i == n
+        let r = if end { 0.53 } else { 0.15 }
+        block(x,0.48,0.52,r,if end { 2.57 } else { 1.53 },0.41,0x463633,1)
+        Draw.rod(x,1.36,0.61,x,1.36,0.82,0.15,0.119,0xbe8650,2)
+        if end {
+            Draw.rod(x,-0.27,0.29,x,-0.27,0.78,0.39,0.35,0x784729,1)
+            Draw.rod(x,-0.27,0.78,x,-0.27,0.89,0.17,0.15,0xb4845a,2)
+        }
+    }
+    Draw.pop()
+}
+// Mesh 15 displaces every fall toward world +Z, even on a rotated wall.
+// Instead use the flowing material on two bowed webs with a common knee,
+// and draw the thick, separating strand on the full ballistic curve.
+fn race_finger(a: V3, b: V3, w: f64, phase: f64, garden: bool) needs { Draw } {
+    let col = if garden { 0xa6dce9 } else { 0xba0c18 }
+    let mat = if garden { 24 } else { 30 }
+    let k = sin(phase)
+    let side = cos(phase*2.13)
+    let control = xyz(mix(a.x,b.x,0.51),a.y,mix(a.z,b.z,0.73))
+    let bend = a.mul(0.49).add(control.mul(0.42)).add(b.mul(0.09))
+    let rim = floor_at(w*0.49,0.0)
+    let curl = xyz(w*(0.42+0.052*k),0.14*side,0.11*k)
+    let tear = floor_at(w*(0.34+0.118*side),0.31*k)
+    web(a.add(rim),a.sub(rim),bend.add(curl),bend.sub(curl),0.24,col,mat)
+    web(bend.add(curl),bend.sub(curl),b.add(tear),b.sub(tear),0.4+0.19*k,col,mat)
+    Draw.sweep(a.x-0.28*w,a.y,a.z,control.x-0.48*w,control.y,control.z+0.18,
+        b.x-0.37*w,b.y,b.z+0.21*k,0.31+0.057*k,0.099+0.063*side,8,col,mat)
+    // The foot is opaque and churned. Only the rising veil is translucent;
+    // a shallow, widening fan of moving water continues along the salt.
+    let r = 0.84+0.18*k
+    Draw.push(b.x,b.y,b.z,0.29*side,0.0,0.0,r)
+    Draw.shape(2,0.0,0.13,0.19,1.19,0.47,1.46,0.15,0.07,0.1*k,col,if garden { 24 } else { 8 })
+    Draw.shape(5,0.16,0.33,0.57,0.77,0.24,1.21,0.32*k,0.21,0.19*side,if garden { 0xeaf8eb } else { 0xc15648 },27)
+    Draw.shape(2,0.0,0.71,0.53,1.33,1.04+0.39*side,1.53,0.0,0.27,0.0,if garden { 0xc9e4eb } else { 0xe18475 },27)
+    if b.y < 1.0 {
+        Draw.shape(2,0.0,0.01,1.94,1.73,0.052,4.31+0.86*side,0.0,0.0,0.0,col,21)
+        Draw.shape(5,0.74,0.073,1.63,0.21,0.081,1.36,0.19,0.0,0.0,col,mat)
+    }
+    Draw.pop()
+}
+fn tailrace(m: RaceMouth, garden: bool) needs { Draw } {
+    let n = m.slots()
+    let w = m.width/n.to_f64()
+    Draw.push(m.lip.x,0.0,m.lip.z,m.yaw,0.0,0.0,1.0)
+    for i in 0..n {
+        let x = (i.to_f64()+0.5)*w-m.width*0.5
+        let phase = x*2.09+m.lip.z*0.83
+        let a = xyz(x,m.lip.y+0.36+0.083*sin(phase),0.39)
+        let run = 2.38+0.38*m.lip.y.sqrt()+0.76*cos(phase)
+        let b = floor_at(x+0.39*sin(phase),run)
+        if i == n-1 && m.apron > 0.0 {
+            race_finger(a,xyz(x,m.apron,1.1),w,phase,garden)
+            race_finger(xyz(x,m.apron+0.17,1.32),b,w*0.81,phase+1.5,garden)
+        } else {
+            race_finger(a,b,w,phase,garden)
+        }
+    }
+    Draw.pop()
+}
+fn overflow_streams(garden: bool) needs { Draw } {
+    head_cascade(garden)
+    for mouth in race_mouths() { tailrace(mouth,garden) }
+}
+fn beacon(p: V3, r: f64, yaw: f64) needs { Draw } {
+    // Large amber Fresnel lenses on the pressure housings, not route icons.
+    Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,r)
+    Draw.rod(0.0,-0.12,0.0,0.0,0.28,0.0,1.31,1.24,0x47393a,1)
+    orb(0.0,0.66,0.0,1.0,0.83,1.0,0xff6b17,5)
+    for i in 0..8i64 {
+        let f = facing(i.to_f64()*0.785398)
+        Draw.sweep(f.x,0.18,f.z,f.x*1.16,1.22,f.z*1.16,0.16*f.x,1.51,0.16*f.z,0.051,0.043,8,0x2a2527,1)
+    }
+    for y in [0.33f64,0.56,0.62,0.93,1.12] {
+        let w = if y < 0.88 { 1.015 } else { 0.97 }
+        Draw.rod(0.0,y,0.0,0.0,y+0.036,0.0,w,w,0x542e20,1)
+    }
+    Draw.rod(0.0,1.46,0.0,0.0,1.66,0.0,0.36,0.28,0x493635,1)
+    Draw.rod(0.0,1.61,0.0,0.0,2.62,0.0,0.046,0.032,0x4a352b,1)
+    Draw.pop()
+}
+fn rim_lights() needs { Draw } {
+    // Iron stays in the permanent bake as the water changes over.
+    headgate(head_inlet())
+    head_water()
+    for mouth in race_mouths() { headgate(mouth) }
+    west_underworks()
+    beacon(xyz(-44.0,50.8,-62.3),0.98,0.0)
+    beacon(xyz(-138.5,47.8,-55.1),2.04,0.23)
+    beacon(xyz(-82.5,30.2,-319.9),2.62,0.34)
+    beacon(xyz(-17.2,32.7,-358.7),2.61,1.31)
+    for z in [-451.0f64,-415.0] { beacon(xyz(54.0,23.4,z),2.16,0.43) }
+    beacon(xyz(94.0,13.1,-556.35),1.83,0.7)
+    beacon(xyz(94.0,14.5,-521.9),1.83,0.7)
+    for side in [-1.0f64,1.0] { beacon(xyz(173.0+side*14.84,42.5,-721.0),2.33,0.0) }
+}

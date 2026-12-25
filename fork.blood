@@ -1,0 +1,77 @@
+namespace bloom
+
+// The wash trough is hung between the last two arches, not bolted to
+// the outer shore. You see the other route pass through its open sides.
+fn fork_head() -> V3 { xyz(-212.0,22.0,-310.0) }
+fn fork_toe() -> V3 { xyz(-188.0,12.0,-349.98) }
+fn Land.wash_trough(mut land: Land) {
+    land.runway(waypoint(13),fork_head(),4.42,71)
+    land.runway(fork_head(),fork_toe(),4.37,86)
+    // Splay the top at the elbow and leave the last two metres open
+    // over the landing. The heel projects into the abutment, not the road.
+    land.landing(fork_head().add(floor_at(0.0,4.08)),4.08,71)
+    land.landing(fork_toe().add(floor_at(0.0,-4.29)),4.29,71)
+    // The low turn frames the first clutch, not the distant shore.
+    land.sill(-179.2,0.0,-343.0,3.21,4.93,9.24)
+    land.sill(-179.2,4.93,-343.0,4.04,0.85,9.85)
+    land.cut(-215.0,-332.14,-198.25,-333.04,3.66,4.39,2.45)
+    land.cut(-211.2,-362.3,-198.4,-362.3,2.93,3.73,2.64)
+}
+fn on_trough(p: V3) -> bool {
+    if p.z >= -310.44 || p.z < -353.3 || p.y < 11.55 { return false }
+    let run = fork_toe().sub(fork_head())
+    let d = p.sub(fork_head())
+    let t = sat(d.dot(run.flat())/run.flat().dot(run))
+    d.sub(run.mul(t)).flat().len() < 5.2 && (d.y-t*run.y).abs() < 5.1
+}
+fn wheel_entry(p: V3) -> V3 {
+    if p.y < 3.5 {
+        return if p.x < -193.5 || p.x > -182.5 { floor_at(-188.0,-344.41) }
+            else { floor_at(-188.0,-387.0) }
+    }
+    if p.z > -307.7 { return fork_head() }
+    if p.z > -347.0 { return fork_toe() }
+    wheel_stop(1)
+}
+fn wash_trough() needs { Draw } {
+    let a = fork_head()
+    let b = fork_toe()
+    let v = b.sub(a)
+    let mid = between(a,b,0.5)
+    let len = v.len()
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    // The dark wet middle and its two copper lips keep the same vanishing
+    // point as the winch. The slats view the road below rather than a wall.
+    for side in [-1.0f64,1.0] {
+        block(2.96*side,0.03,0.0,0.32,0.1,len,0xbd7335,2)
+        block(3.26*side,0.033,0.0,0.08,0.08,len,0xffb63d,5)
+        for i in 0..11i64 {
+            let z = (i.to_f64()-5.0)*4.07
+            block(3.26*side,0.092,z,0.56,0.03,0.11,0x5d4337,1)
+            block(3.26*side,0.106,z,0.18,0.028,0.18,0xd69a64,2)
+        }
+    }
+    block(0.0,0.02,0.0,5.65,0.062,len,0x781512,21)
+    Draw.pop()
+    // Strip lighting, inset in the actual lower floor, bends under one
+    // bearing and disappears through the open mouth of the next one.
+    for sign in [-1.0f64,1.0] {
+        let r = 6.7+sign*2.41
+        let z = -351.1+r
+        let x = -194.7+r
+        block(-214.1,0.021,z,38.8,0.054,0.2,0x9b5328,2)
+        block(x,0.021,-366.1,0.2,0.054,30.0,0x9b5328,2)
+        let prev = floor_at(-194.7,z).up(0.048)
+        for i in 1..=8i64 {
+            let angle = i.to_f64()*0.19634954
+            let next = xyz(-194.7+sin(angle)*r,0.048,-351.1+cos(angle)*r)
+            stem(prev,next,0.087,0.087,if i%2 == 1 { 0xffa732 } else { 0xa76935 },if i%2 == 1 { 5 } else { 2 })
+            prev = next
+        }
+        for i in 0..6i64 {
+            let u = i.to_f64()*5.7
+            block(-197.9-u,0.056,z,1.92,0.02,0.074,0xffb44c,5)
+            block(x,0.056,-352.3-u,0.074,0.02,1.66,0xffb44c,5)
+        }
+    }
+}

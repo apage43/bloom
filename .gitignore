@@ -1,0 +1,17 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/bloom
+/captures/
+# Local agent settings, and media too big for history. They stay on disk.
+/.omp/
+/.third/
+/concepts/**/*.wav
+/concepts/**/*.zip
+/concepts/**/*.dat
+*.mp4

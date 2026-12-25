@@ -1,0 +1,91 @@
+namespace bloom
+
+// The terraces are the shorelines left by successive draw-downs. A dark
+// exposed core, lifted salt crust and fans of washed-out fragments share
+// one sinuous edge rather than an even scatter across the white ground.
+@derive(Copy)
+struct Terrace {
+    x: f64, z: f64, yaw: f64, length: f64, depth: f64, high: f64,
+    n: i64, freq: f64, tilt: f64, seed: u64
+}
+fn terrace(x: f64, z: f64, yaw: f64, length: f64, depth: f64, high: f64) -> Terrace {
+    // Bank shape is independent of the stream used to scatter small chips.
+    let seed = (x.abs()*1000.0+z.abs()).to_u64()
+    let freq = rand01(mut seed)*1.34+3.1
+    let tilt = (rand01(mut seed)-0.5)*0.092
+    Terrace { x,z,yaw,length,depth,high,n:3+(length/8.91).to_i64(),freq,tilt,seed }
+}
+@derive(Copy)
+struct SaltFold { u: f64, coast: f64, breadth: f64, rise: f64, r: f64, rot: f64 }
+fn Terrace.fold(bed: Terrace, j: i64, mut rng: u64) -> SaltFold {
+    let t = (j.to_f64()+0.5)/bed.n.to_f64()
+    let u = (t-0.5)*bed.length
+    let a = sin(t*3.14159265)
+    let coast = bed.depth*(0.39*sin(t*bed.freq)+0.17*sin(t*bed.freq*2.6))
+    let breadth = bed.depth*(0.27+a*0.73)
+    let rise = bed.high*a*(0.69+0.17*sin(t*bed.freq*3.8)+0.26*rand01(mut rng))
+    let r = bed.length/bed.n.to_f64()*(0.73+rand01(mut rng)*0.42)
+    let rot = 0.18*cos(t*bed.freq)+0.11*cos(t*bed.freq*2.6)
+    SaltFold { u,coast,breadth,rise,r,rot }
+}
+fn salt_terrace(mut seed: u64, bed: Terrace) needs { Draw } {
+    Draw.push(bed.x,0.0,bed.z,bed.yaw,0.0,0.0,1.0)
+    let step = bed.length/bed.n.to_f64()
+    let tilt = bed.tilt
+    let rng = bed.seed
+    for j in 0..bed.n {
+        let fold = bed.fold(j,mut rng)
+        let u = fold.u
+        let coast = fold.coast
+        let breadth = fold.breadth
+        let rise = fold.rise
+        let r = fold.r
+        let rot = fold.rot
+        let pale = if j%4 == 0 { 0xb3a495 } else { 0xc5b3a2 }
+        let salt = if j%3 == 0 { 0x998477 } else { 0x917f72 }
+        Draw.shape(2,u,-rise*0.23,coast-breadth*0.09,r,rise*1.13,breadth,rot,-0.09,tilt,0x625047,15)
+        Draw.shape(2,u,rise*0.36,coast-breadth*0.04,r*1.05,rise*0.56,breadth*0.92,rot,0.036,tilt,salt,15)
+        Draw.shape(2,u,rise*0.77,coast-breadth*0.084,r*0.98,rise*0.25,breadth*0.73,rot,0.024,tilt,pale,15)
+        for side in [-1.0f64,1.0] {
+            let az = coast+side*breadth*0.69
+            let y = rise*(0.19+rand01(mut seed)*0.16)
+            Draw.shape(2,u,y,az,r*0.97,rise*0.18,breadth*0.33,rot,side*0.091,tilt,0x66544b,15)
+            Draw.shape(2,u,y+rise*0.13,az,r*0.99,rise*0.098,breadth*0.37,rot,side*0.092,tilt,pale,15)
+            Draw.shape(2,u,-0.1*rise,az,r*1.04,rise*0.36,breadth*0.76,rot,0.0,0.034,0x9e8e81,15)
+            for i in 0..3 {
+                let dx = u+(rand01(mut seed)-0.5)*step
+                let dz = az+side*breadth*(0.3+rand01(mut seed)*0.48)
+                let chip = (0.14+rand01(mut seed)*0.31)*rise.min(3.31)
+                Draw.shape(2,dx,-0.02,dz,chip*1.94,chip*0.41,chip*0.98,rot+0.31*rand01(mut seed),side*0.16,tilt,pale,15)
+            }
+        }
+    }
+    Draw.pop()
+}
+
+fn salt_terraces() -> [Terrace; 17] {
+    // The long islands leave the wheel and both aqueducts legible in silhouette.
+    [terrace(-190.0,-177.0,-0.34,88.0,16.0,12.8),
+     terrace(-171.0,-244.0,0.39,69.0,10.0,6.4),
+     terrace(118.0,-152.0,0.72,119.0,15.4,11.6),
+     terrace(78.0,-284.0,-0.15,91.0,8.0,3.6),
+     terrace(208.0,-272.0,0.97,148.0,23.0,15.8),
+     // Low windrows between the bends.
+     terrace(-67.0,-463.0,0.15,92.0,7.3,3.8),
+     terrace(-18.0,-475.0,-0.09,83.0,5.2,2.63),
+     // Stop at the west jamb of the south cut, not across its low lane.
+     terrace(-215.0,-481.0,0.01,52.0,8.42,4.9),
+     terrace(229.0,-437.0,1.06,88.0,12.4,6.01),
+     terrace(159.0,-593.0,-0.27,103.0,8.34,5.38),
+     terrace(-92.0,-614.0,-0.41,43.0,6.2,2.4),
+     // Salt-capped headlands at the foot of the fault.
+     terrace(-354.0,-270.0,1.34,193.0,22.0,29.4),
+     terrace(-407.0,-491.0,1.79,253.0,36.0,35.0),
+     terrace(-421.0,-678.0,0.51,89.0,19.0,21.0),
+     terrace(394.0,-182.0,-1.41,192.0,37.0,26.8),
+     terrace(403.0,-476.0,1.34,270.0,28.0,23.89),
+     terrace(392.0,-697.0,-0.83,143.0,26.0,17.7)]
+}
+fn salt_banks(mut seed: u64) needs { Draw } {
+    for bed in salt_terraces() { salt_terrace(mut seed,bed) }
+}

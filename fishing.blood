@@ -1,0 +1,185 @@
+namespace bloom
+
+// All the motion that can hurt the player is tested at the actual palm (or
+// bite after losing the long hand), including the way back to the socket.
+fn Mob.business_end(e: Mob) -> V3 {
+    let pose = climber_pose(e)
+    e.body_point(if e.cling.loose == 5 { pose.palate } else { pose.reach.palm })
+}
+fn Mob.unhook(mut e: Mob) {
+    if !e.cling.hung { return }
+    e.cling.hung = false
+    e.cling.pace = 0.0
+    e.wind = 0.0
+    e.lunge = 0.0
+    e.connected = true
+    e.timer = e.timer.max(0.73*e.temper.recovery)
+}
+fn Game.come_down(mut g: Game, mut e: Mob, dt: f64) {
+    let last = e.cling.fall
+    let c = e.cling
+    c.fall = sat(last+dt*2.48/e.temper.step)
+    // Push off with the last remaining pads. The torso moves out to
+    // replace the lost depth of the curl; no jump backward into the wall.
+    let reach = beat_in(c.fall,0.0,0.79)-beat_in(last,0.0,0.79)
+    let shove = e.front().mul(reach*1.574*e.size)
+    let motion = if e.hp <= 0 { shove } else { e.yield_space(g.player.p,shove) }
+    let q = e.p.add(motion)
+    let up = c.lift*(1.0-c.fall*c.fall)+0.249*sin(3.141593*c.fall)
+    q.y = c.perch.y+up
+    e.p = g.slide(e.p,q,e.size*(0.198+0.55*beat_in(c.fall,0.15,0.78)))
+    if c.fall == 1.0 {
+        e.p.y = support(g.land,e.p,c.perch.y+0.375,0.21)
+        e.grade = contact_grade(g.land,e)
+        c.lift = 0.0
+        if e.hp > 0 { e.stagger = e.stagger.max(0.16) }
+        g.cue(6,e.p,0.73)
+        g.fx.sparks(e.p.up(0.11),7,0xcda588)
+    }
+    e.cling = c
+}
+fn Game.can_reach(g: Game, from: V3, to: V3) -> bool {
+    let delta = to.sub(from)
+    let length = delta.len()
+    g.wall(from,delta.mul(1.0/length.max(0.00001)),length) >= length-0.004
+}
+fn Game.close_hand(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let bite = e.cling.loose == 5
+    let old = e.business_end()
+    let prev = e.lunge
+    e.lunge = decay(prev,dt*(if bite { 2.09 } else { 1.634 })/e.temper.step)
+    let t = 1.0-e.lunge
+    if bite && t < 0.49 {
+        let step = e.front().mul(dt*11.14*e.temper.pace)
+        e = g.stride(e,step,dt)
+    }
+    let at = e.business_end()
+    if prev > 0.59 && e.lunge <= 0.59 { g.cue(6,at,0.96) }
+    if !e.connected && t > 0.08 && t < 0.71 {
+        let player = g.player.p
+        let path = at.sub(old)
+        let body = player.up(clamp(at.y-player.y,0.31,1.54))
+        let palm = old.add(path.mul(sat(body.sub(old).dot(path)/path.dot(path).max(0.00001))))
+        let radius = 0.36+e.size*(if bite { 0.345 } else { 0.51 })
+        if body.sub(palm).len() < radius && g.can_reach(e.chest(),body) {
+            e.connected = true
+            if g.player.dash <= 0.0 { g.bitten(mut e,if bite { 17 } else { 14 }) }
+            else if !bite && e.cling.loose == 0 {
+                g.take_hand(mut e,5)
+                g.shake = g.shake.max(0.47)
+                g.fx.jet(palm,body,e.size)
+                g.gather(2)
+                g.cue(3,palm,1.03)
+            }
+        }
+    }
+    if e.lunge == 0.0 {
+        e.action = e.action+1
+        e.timer = (if bite { 0.79 } else { 0.87+0.18*e.temper.heft })*e.temper.recovery
+        if e.cling.hung && !e.connected { e.unhook() }
+    }
+    e
+}
+fn Game.fish_line(g: Game, e: Mob) -> V3 {
+    let player = g.player
+    let distance = player.p.distance(e.p)
+    let lead = if player.dash > 0.0 { 0.0 } else { (0.317+0.11*e.temper.lane)*sat(distance*0.19) }
+    let aim = player.p.up(if e.action%2 == 0 { 1.03 } else { 0.64 })
+    let point = aim.add(player.vel.flat().mul(lead))
+    let shoulder = e.chest()
+    let extend = (if e.cling.hung { 5.96 } else { 4.46 })*e.size*e.temper.reach
+    for target in [point,aim] {
+        let delta = target.sub(shoulder)
+        let length = delta.len()
+        let axis = delta.mul(1.0/length.max(0.00001))
+        let r = length.min(extend)
+        let stop = g.wall(shoulder,axis,r)
+        if stop >= r-0.004 { return shoulder.add(axis.mul(r)) }
+        point = shoulder.add(axis.mul((stop-0.52*e.size).max(0.0)))
+    }
+    point
+}
+fn Game.creep(mut g: Game, mut e: Mob, dt: f64) {
+    let c = e.cling
+    let v = g.player.p.sub(c.perch)
+    let along = right(e.yaw)
+    let s = e.p.sub(c.perch).dot(along)
+    let rate = dt*e.temper.pace
+    let before = c.pace
+    let along_target = v.dot(along)+clamp(g.player.vel.dot(along)*0.26,-1.69,1.69)
+    let notice = 1.0-beat_in(v.flat().len(),14.5,20.5)
+    let aim = mix(s,clamp(along_target,-c.half,c.half),notice)
+    let rate_max = 4.83*e.temper.pace
+    let speed = clamp((aim-s)*4.31,-rate_max,rate_max)
+    c.pace = before+clamp(speed-before,-rate*23.1,rate*23.1)
+    if before.abs() <= 1.23 && c.pace.abs() > 1.23 { g.cue(4,e.p,0.91) }
+    let next = clamp(s+c.pace*dt,-c.half,c.half)
+    let press = sat(1.0-g.player.p.distance(e.p)/14.0)
+    let lift = 0.39+1.03*(1.0-press)+0.144*sin(e.phase+e.anim*2.13)+0.21*e.temper.lane
+    c.lift = c.lift+clamp(lift-c.lift,-rate*1.734,rate*0.917)
+    let target = c.perch.add(along.mul(next)).up(c.lift)
+    let delta = e.yield_space(g.player.p,target.sub(e.p))
+    e.p = c.perch.add(along.mul(clamp(s+delta.dot(along),-c.half,c.half))).up(c.lift)
+    e.stride = mix(e.stride,sat(c.pace.abs()*0.29),sat(dt*6.83))
+    e.gait = e.gait+(next-s).abs()*3.641/e.temper.step
+    e.cling = c
+}
+fn Game.fishing_turn(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let flare = if e.wind > 0.0 { beat_in(e.wind,0.0,0.68) } else if e.lunge > 0.0 { sat(e.lunge*2.3) } else { 0.0 }
+    e.cling.flare = mix(e.cling.flare,flare,sat(16.71*dt))
+    if !e.cling.hung && e.cling.fall < 1.0 { g.come_down(mut e,dt); return e }
+    if e.stagger > 0.0 { return e }
+    if e.lunge > 0.0 { return g.close_hand(e,dt) }
+    let v = g.player.p.sub(e.p)
+    let range = v.flat().len()
+    if e.wind > 0.0 {
+        e.wind = sat(e.wind+dt/e.tell_time())
+        if e.wind < 0.454 { e.target = g.fish_line(e) }
+        if e.wind >= 1.0 {
+            e.wind = 0.0
+            e.lunge = 1.0
+            e.connected = false
+            g.cue(8,e.business_end(),0.83)
+        }
+        return e
+    }
+    let bite = e.cling.loose == 5
+    let behind = v.dot(e.front()) < -0.13
+    let near = range < 8.87 && v.y.abs() < 2.03 && g.can_reach(e.chest(),g.player.eye())
+    if e.cling.hung {
+        let gap = v.dot(right(e.yaw))
+        // A missed swipe costs the wall. So does a player getting to
+        // the far end of it and past the animal without taking the bait.
+        if bite || (near && behind) || (near && gap.abs() > 5.74 && e.travel > 0.0 && gap*g.player.vel.dot(right(e.yaw)) > 0.0) {
+            e.unhook()
+            return e
+        }
+        if near { e.travel = 1.0 }
+        g.creep(mut e,dt)
+    } else {
+        let direction = v.flat().unit()
+        let cross = right(e.yaw)
+        let err = v.dot(cross).atan2(v.dot(e.front()))
+        let limit = dt*4.83*e.temper.pace
+        e.yaw = e.yaw+clamp(err,-limit,limit)
+        if range < 29.0 && v.y.abs() < 3.2+0.26*range {
+            let side = e.temper.lane*e.temper.pace*cos(e.gait*0.5)*1.97
+            let pace = e.temper.pace*(3.89+1.35*sin(e.gait*0.71))
+            let go = sat((range-1.637)*0.71)
+            let motion = direction.mul(go*pace).add(cross.mul(side*go))
+            e = g.stride(e,motion.mul(dt),dt)
+            if range < 3.56 { e.p = g.yield_pivot(e,dt) }
+        }
+    }
+    let reach = e.temper.reach*(if e.cling.hung { 7.78 } else if bite { 4.25 } else { 5.49 })
+    if near && range < reach && !behind && e.timer <= 0.0 && g.player.land < 0.44 &&
+        (e.cling.hung || v.dot(e.front()) > range*0.86) && g.opening(e) {
+        e.wind = 0.001
+        e.target = g.fish_line(e)
+        e.stride = 0.0
+        g.cue(FX_REACH,e.chest(),1.0)
+    }
+    e
+}

@@ -1,0 +1,420 @@
+namespace bloom
+
+// A plane clipped to an oriented rectangle. Rise is dy per horizontal metre.
+// Deck, ramp, wall and cover use the same bounds for feet, line of fire and drawing.
+@derive(Copy)
+struct Slab {
+    p: V3, axis: V3, side: V3, half: f64, run: f64, rise: f64, depth: f64,
+    mat: i64, color: i64, station: i64 = -1, gate: i64 = 0, visible: bool = true,
+    hip: bool = false
+}
+// A hipped corner joins two equal gradients at a diagonal crease. Both
+// edges start flush with the riverbed; there is no exposed riser at the join.
+fn Slab.height(s: Slab, f: f64, u: f64) -> f64 {
+    s.p.y+s.rise*clamp(if s.hip { f.min(u) } else { f },-s.run,s.run)
+}
+fn Slab.grade(s: Slab, f: f64, u: f64) -> V3 {
+    (if s.hip && u < f { s.side } else { s.axis }).mul(s.rise)
+}
+struct Cell { ids: Vec<u64> }
+struct Land {
+    slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0, filter_leaf: u64 = 0,
+    press_index: u64 = 0, cradle_slot: u64 = 0,
+    shovel: u64 = 0, sled: u64 = 0,
+    decks_end: u64 = 0, trees: Vec<TreeSite>, bed: Nursery = Nursery {}, reeds: Vec<Reed>
+}
+fn sector(n: f64) -> u64 { clamp((n/32.0).floor()+28.0,0.0,39.0).to_u64() }
+fn area_slot(p: V3) -> u64 { sector(p.x)+40*sector(p.z) }
+fn Land.add(mut land: Land, item: Slab) {
+    let r = item.half
+    let l = item.run
+    let dx = item.side.x.abs()*r+item.axis.x.abs()*l+1.7
+    let dz = item.side.z.abs()*r+item.axis.z.abs()*l+1.7
+    let n = land.slabs.len()
+    for iz in sector(item.p.z-dz)..=sector(item.p.z+dz) {
+        for ix in sector(item.p.x-dx)..=sector(item.p.x+dx) {
+            land.cells[iz*40+ix].ids.push(n)
+        }
+    }
+    land.slabs.push(item)
+}
+fn Land.drum_hull(mut land: Land, p: V3, r: f64, height: f64) {
+    let s = slab(p.x,p.y+height,p.z,2.0*r,height+0.06,2.0*r,0,0)
+    s.visible = false
+    s.station = -6
+    land.add(s)
+}
+fn slab(x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, color: i64, mat: i64) -> Slab {
+    Slab { p: xyz(x,y,z), axis: floor_at(0.0,1.0), side: floor_at(1.0,0.0),
+        half: w*0.5, run: d*0.5, rise: 0.0, depth: h, mat, color }
+}
+fn Land.wall(mut land: Land, x: f64, top: f64, z: f64, w: f64, h: f64, d: f64) {
+    land.add(slab(x,top,z,w,h,d,0x716a64,22))
+}
+fn Land.cover(mut land: Land, x: f64, base: f64, z: f64, w: f64, h: f64, d: f64) {
+    land.add(slab(x,base+h,z,w,h,d,0x695147,1))
+}
+fn Land.physical(mut land: Land, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64) {
+    let s = slab(x,y,z,w,h,d,0,0)
+    s.visible = false
+    land.add(s)
+}
+fn Land.runway(mut land: Land, a: V3, b: V3, half: f64, i: i64) {
+    let delta = b.sub(a)
+    let length = delta.flat().len()
+    let axis = delta.flat().unit()
+    let grade = delta.y/length
+    let metal = i >= 27
+    let depth = if metal { 0.52 } else { 0.93 }
+    let pad = if grade != 0.0 { 0.05 } else if i == 0 { 0.0 } else { 0.012 }
+    land.add(Slab { p: a.add(delta.mul(0.5)), axis, side: floor_at(axis.z,-axis.x),
+        half, run: length*0.5+pad, rise: grade, depth, mat: if metal { 23 } else { 14 },
+        color: if metal { 0x89756a } else { 0x927d72 }, station: i })
+}
+fn Land.deck(mut land: Land, a: V3, b: V3, half: f64, i: i64) {
+    if a.y == b.y { land.runway(a,b,half,i); return }
+    // Give each sloping run a horizontal apron at both ends. A higher corner
+    // must not project out over the slope as a full-height, impassable riser.
+    let v = b.sub(a).flat()
+    let dir = v.unit()
+    let lead = if i > 0 && a.sub(waypoint(i)).len() < 0.05 { half_width(i-1).max(half) } else { half }
+    let tail = if i < last_point()-1 && b.sub(waypoint(i+1)).len() < 0.05 { half_width(i+1).max(half) } else { half }
+    // Consecutive straight spans don't need a turning apron. Leave enough
+    // run for the decks under the intake to be a ramp, not a ladder.
+    let straight_in = i > 0 && i < last_point() && dir.dot(a.sub(waypoint(i-1)).flat().unit()) > 0.99
+    let straight_out = i < last_point()-1 && dir.dot(waypoint(i+2).sub(b).flat().unit()) > 0.99
+    let low = a.add(dir.mul((if straight_in { 1.3 } else { lead+0.65 }).min(v.len()*0.38)))
+    let high = b.sub(dir.mul((if straight_out { 1.3 } else { tail+0.65 }).min(v.len()*0.38)))
+    land.runway(a,low,half,i)
+    land.runway(low,high,half,i)
+    land.runway(high,b,half,i)
+}
+fn Land.landing(mut land: Land, point: V3, half: f64, i: i64) {
+    let metal = i >= 27
+    let piece = slab(point.x,point.y+0.018,point.z,2.0*half,if metal { 0.56 } else { 0.96 },2.0*half,
+        if metal { 0x8a7364 } else { 0x927d72 }, if metal { 23 } else { 14 })
+    piece.station = i
+    land.add(piece)
+}
+fn Land.door(mut land: Land, id: i64, x: f64, y: f64, z: f64, w: f64, d: f64) {
+    let s = slab(x,y+8.5,z,w,8.65,d,0x867168,1)
+    s.visible = false
+    s.gate = id
+    land.add(s)
+}
+fn Land.intake(mut land: Land) {
+    // The two slots are real skylights. The galleries cross at different elevations.
+    land.wall(-301.0,64.0,-737.0,2.0,65.0,134.0)
+    land.wall(-64.0,64.0,-737.0,2.0,65.0,134.0)
+    land.wall(-244.0,64.0,-671.0,114.0,65.0,2.0)
+    land.wall(-112.5,64.0,-671.0,97.0,65.0,2.0)
+    land.wall(-174.0,64.0,-671.0,26.0,49.0,2.0)
+    land.wall(-199.0,64.0,-803.0,204.0,65.0,2.0)
+    land.wall(-85.0,56.0,-803.0,24.0,57.0,2.0)
+    land.wall(-68.5,64.0,-803.0,9.0,65.0,2.0)
+    land.wall(-182.5,64.0,-690.0,237.0,1.8,38.0)
+    land.wall(-182.5,64.0,-745.0,237.0,1.8,36.0)
+    land.wall(-199.0,64.0,-792.0,204.0,1.8,22.0)
+    land.wall(-68.5,64.0,-792.0,9.0,1.8,22.0)
+    land.door(5,-174.0,0.0,-671.0,26.0,1.0)
+    land.door(7,-85.0,55.0,-777.0,15.0,1.1)
+    for side in [-1.0f64,1.0] {
+        land.cover(-174.0+side*7.9,0.0,-698.0,2.7,3.15,3.6)
+        land.cover(-174.0+side*6.9,4.0,-744.0,3.2,2.4,2.0)
+        land.cover(-276.0+side*6.75,4.0,-731.5,2.1,2.4,3.6)
+        land.cover(-155.0,42.0,-786.0+side*7.7,3.5,2.25,2.1)
+    }
+    // Screen the piston from stray pellets until the shooter rounds the crate.
+    land.cover(-196.6,4.0,-759.96,4.8,3.17,4.6)
+    land.cover(-257.0,4.0,-767.7,4.0,2.55,3.2)
+    // The first bay remains reachable from below; an extra side stair skirts the drop.
+    land.deck(xyz(-161.0,0.0,-701.0),xyz(-161.0,4.0,-745.0),3.2,28)
+    land.landing(xyz(-163.0,4.0,-745.0),4.6,29)
+}
+fn make_land() -> Land {
+    let land = Land { slabs: Vec.with_capacity<Slab>(3072), cells: Vec.with_capacity<Cell>(1600),
+        trees:Vec.new<TreeSite>(), reeds:Vec.new<Reed>() }
+    for i in 0..1600 { land.cells.push(Cell { ids: Vec.new<u64>() }) }
+    for i in 0..last_point() {
+        let a = waypoint(i)
+        let b = waypoint(i+1)
+        let width = half_width(i)
+        if (a.y == 0.0 && b.y == 0.0) || i == 51 || i == 52 { continue }
+        if i == 30 { land.pump_crossing() }
+        else if i == 48 { land.catwalk() }
+        else if i == 3 {
+            // Both routes meet on a flat bearing. A sloping main line here
+            // used to leave a step and a rail across the end of the stair.
+            let head = xyz(-58.0,45.34,-42.0)
+            let tail = xyz(-68.0,45.34,-42.0)
+            land.runway(a,head,width,i)
+            land.runway(head,tail,width,i)
+            land.runway(tail,b,width,i)
+        }
+        else if i == 11 {
+            // A narrow strip of concrete remains for a player without a dash.
+            let dir = b.sub(a).unit()
+            let mid = a.add(b).mul(0.5)
+            let shift = floor_at(-dir.z,dir.x).mul(width-1.05)
+            land.deck(a,mid.sub(dir.mul(2.04)),width,i)
+            land.deck(mid.add(dir.mul(2.04)),b,width,i)
+            land.deck(mid.sub(dir.mul(2.04)).add(shift),mid.add(dir.mul(2.04)).add(shift),1.05,i)
+        } else { land.deck(a,b,width,i) }
+        if i >= 2 && a.y > 0.0 {
+            let prev = a.sub(waypoint(i-1)).flat().unit()
+            if prev.dot(b.sub(a).flat().unit()) < 0.9 { land.landing(a,half_width(i-1).min(width),i) }
+        }
+    }
+    land.landing(xyz(0.0,48.0,12.0),2.16,0)
+    land.deck(xyz(0.0,48.0,10.0),xyz(0.0,48.0,14.0),12.0,0)
+    for i in 0..6i64 {
+        let a = culvert(i)
+        let b = culvert(i+1)
+        if a.y > 0.0 { land.deck(a,b,6.0,9+i) }
+    }
+    land.landing(culvert(1),6.0,10)
+    land.landing(waypoint(9),6.5,9)
+    land.catchway()
+    land.wash_trough()
+    land.physical(0.0,61.0,14.7,25.0,16.0,1.4)
+    for side in [-1.0f64,1.0] {
+        land.physical(12.75*side,61.0,2.0,1.5,16.0,24.0)
+        land.physical(side*8.5,61.0,-10.0,7.0,16.0,1.9)
+        for z in [6.0f64,-4.0] { land.physical(side*7.0,58.0,z,2.16,13.0,2.16) }
+        land.cover(-131.0,36.0,-42.0+side*7.2,3.4,2.6,2.7)
+        land.cover(-268.0+side*6.4,22.0,-230.0,2.9,2.1,4.4)
+        land.cover(-42.0,waypoint(44).y,-822.0+side*6.5,3.0,1.65,2.4)
+        land.cover(180.0+side*24.0,0.0,-762.0,4.6,3.8,5.3)
+        land.cover(180.0+side*9.5,0.0,-777.92,3.8,1.85,3.2)
+        land.deck(xyz(180.0+side*31.0,0.0,-741.0),xyz(180.0+side*31.0,3.8,-765.0),5.0,55)
+        land.return_heel(side)
+    }
+    land.door(1,0.0,48.0,-10.0,10.0,0.78)
+    land.door(2,-241.0,26.0,-90.0,0.83,22.0)
+    land.physical(131.0,3.25,-772.0,7.6,3.25,3.5)
+    land.intake()
+    land.ratchet()
+    land.outworks()
+    land.filter_bed()
+    land.basin()
+    land.scour()
+    land.comb()
+    land.furnace_yard()
+    land.cradle_bed()
+    land.hatches()
+    land.guyline()
+    land.decks_end = land.slabs.len()
+    land.scenery()
+    land.underflow()
+    land.bell_frame()
+    land.swallow_walk()
+    land.lantern_room()
+    land.wing_frame()
+    land.kite_frame()
+    land.kiln_tail()
+    land.rails()
+    let sites = meadow_plan(land)
+    sites.sort_by_key { tree => (tree.front*256.0).to_i64() }
+    land.trees = move sites
+    land
+}
+fn support(land: Land, p: V3, ceiling: f64, radius: f64) -> f64 {
+    let floor: f64 = 0.0
+    let sole = 0.0
+    let heel = 0.0
+    for idx in land.cells[area_slot(p)].ids {
+        let s = land.slabs[idx]
+        if s.gate != 0 { continue }
+        let d = p.sub(s.p)
+        let f = s.axis.dot(d)
+        if s.station == -6 {
+            let r = s.half+radius
+            if d.x*d.x+d.z*d.z <= r*r && s.p.y <= ceiling { floor = floor.max(s.p.y) }
+            continue
+        }
+        let along = (f.abs()-s.run).max(0.0)
+        let u = s.side.dot(d)
+        let across = (u.abs()-s.half).max(0.0)
+        if across*across+along*along > radius*radius { continue }
+        let top = s.height(f,u)
+        if top > ceiling { continue }
+        floor = floor.max(top)
+        if radius > 0.0 && across == 0.0 && along == 0.0 && top >= sole {
+            sole = top
+            heel = radius*s.rise.abs()
+        }
+    }
+    // Once the weight is on a ramp, the last fraction of a boot still
+    // touching the landing must not hold the runner up in the air. Keep
+    // the full footprint at exposed edges, on rails and at real drops.
+    if heel > 0.0 && floor-sole <= heel+0.00001 { floor = sole }
+    if floor < 0.297 && in_race(p) && !land.reeds.is_empty() {
+        let top = land.footing(p)
+        if top <= ceiling { floor = floor.max(top) }
+    }
+    floor
+}
+fn floor_level(land: Land, p: V3) -> f64 { support(land,p,p.y+0.405,0.0) }
+fn deck_height(land: Land, p: V3) -> f64 {
+    let y: f64 = 0.0
+    let delta = p.y.abs()
+    for idx in land.cells[area_slot(p)].ids {
+        let s = land.slabs[idx]
+        if s.station < 0 { continue }
+        let d = p.sub(s.p)
+        let u = d.dot(s.axis)
+        let v = d.dot(s.side)
+        if u.abs() > s.run || v.abs() > s.half { continue }
+        let h = s.height(u,v)
+        if (h-p.y).abs() < delta { y = h; delta = (h-p.y).abs() }
+    }
+    y
+}
+// The grille telescopes into its header. The pump intake has a full
+// storey above the lintel, so its bars (and all five stems) stay in view.
+fn Game.gate_travel(g: Game, id: i64) -> f64 {
+    if !button(g.opened,1i64<<id) { return 0.0 }
+    if g.door_id != id { return 7.448 }
+    let t = g.door_lift.max(0.0)
+    if t <= 0.8 { 9.31*t*t } else { 7.448-37.24*(1.0-t)*(1.0-t) }
+}
+fn Game.set_aperture(g: Game, mut s: Slab) {
+    let travel = g.gate_travel(s.gate)
+    let bottom = s.p.y-s.depth+travel+0.12
+    if s.gate == 5 { s.p.y = s.p.y+travel }
+    s.depth = s.p.y-bottom
+}
+fn Game.slide(g: Game, before: V3, goal: V3, r: f64) -> V3 {
+    let p = goal
+    // Resolve a round footprint in each slab's own frame. Revisit a corner
+    // if the first push carried the capsule into an adjacent face.
+    for pass in 0..2 {
+        let moved = false
+        for idx in g.land.cells[area_slot(p)].ids {
+            let s = g.land.slabs[idx]
+            let d = p.sub(s.p)
+            let f = d.dot(s.axis)
+            let u = d.dot(s.side)
+            if f.abs() >= s.run+r || u.abs() >= s.half+r { continue }
+            if s.gate != 0 { g.set_aperture(mut s) }
+            let y = s.height(f,u)
+            let bottom = if s.station == 55 { -1.0 } else { y-s.depth }
+            if y <= before.y+0.405 || bottom > p.y+1.73 { continue }
+            if s.station == -6 {
+                let w = s.half+r
+                if d.x*d.x+d.z*d.z < w*w { p = rest_against(before,p,s.p,w); moved = true }
+                continue
+            }
+            let a = u-clamp(u,-s.half,s.half)
+            let b = f-clamp(f,-s.run,s.run)
+            let dist2 = a*a+b*b
+            if dist2 >= r*r { continue }
+            if s.rise != 0.0 && s.station != 55 {
+                let last = before.sub(s.p)
+                let was = last.dot(s.axis)
+                let under = s.p.y-s.depth+was*s.rise
+                // Running along the underside of a grade meets a low
+                // ceiling, not the *outside* of the whole bridge. Keep the
+                // sideways step and stop only the travel into the slope.
+                if was.abs() <= s.run && last.dot(s.side).abs() <= s.half+r &&
+                    before.y+1.73 <= under+0.006 && under > bottom {
+                    let cut = (before.y.min(p.y)+1.735-bottom).max(0.0).min(under-bottom)
+                    p = p.add(s.axis.mul(cut/s.rise))
+                    if p.y > before.y { p.y = p.y.min(bottom+cut-1.735) }
+                    continue
+                }
+            }
+            if before.y+1.73 <= bottom+0.01 && p.y > before.y {
+                p.y = bottom-1.735
+                continue
+            }
+            let old = before.sub(s.p)
+            let across = old.dot(s.side)
+            let along = old.dot(s.axis)
+            if across.abs() > s.half && along.abs() > s.run {
+                let edge = s.p.add(s.side.mul(if across < 0.0 { -s.half } else { s.half }))
+                    .add(s.axis.mul(if along < 0.0 { -s.run } else { s.run }))
+                let tangent = skim(before,p,edge,r*r)
+                let end = tangent.sub(s.p)
+                let du = (end.dot(s.side).abs()-s.half).max(0.0)
+                let dv = (end.dot(s.axis).abs()-s.run).max(0.0)
+                if du*du+dv*dv >= r*r-0.00000001 {
+                    p = tangent
+                    moved = true
+                    continue
+                }
+            }
+            if dist2 > 0.00000001 {
+                p = p.add(s.side.mul(a).add(s.axis.mul(b)).mul(r/dist2.sqrt()-1.0))
+            } else {
+                let dx = s.half+r-u.abs()
+                let dz = s.run+r-f.abs()
+                if dx < dz { p = p.add(s.side.mul(dx*(if u < 0.0 { -1.0 } else { 1.0 }))) }
+                else { p = p.add(s.axis.mul(dz*(if f < 0.0 { -1.0 } else { 1.0 }))) }
+            }
+            moved = true
+        }
+        if !moved { break }
+    }
+    p.x = clamp(p.x,-496.0,496.0)
+    p.z = clamp(p.z,-835.0,59.0)
+    p
+}
+@derive(Copy)
+struct Interval { lo: f64, hi: f64 }
+fn clip_span(it: Interval, start: f64, speed: f64, half: f64) -> Interval {
+    if speed.abs() < 0.000001 {
+        if start.abs() > half { return Interval { lo: 1.0,hi: 0.0 } }
+        return it
+    }
+    let a = (-half-start)/speed
+    let b = (half-start)/speed
+    Interval { lo: it.lo.max(a.min(b)), hi: it.hi.min(a.max(b)) }
+}
+fn slab_distance(s: Slab, origin: V3, dir: V3, limit: f64) -> f64 {
+    let d = origin.sub(s.p)
+    if s.station == -6 { return cylinder_ray(s,d,dir,limit) }
+    let it = clip_span(Interval {lo:0.0,hi:limit},d.dot(s.side),dir.dot(s.side),s.half)
+    if it.lo > it.hi { return limit }
+    let f = d.dot(s.axis)
+    let speed = dir.dot(s.axis)
+    it = clip_span(it,f,speed,s.run)
+    if it.lo > it.hi { return limit }
+    // Unlike the suspended decks, apron granite is filled to the riverbed.
+    let depth = if s.station == 55 { s.p.y+s.run*s.rise.abs()+1.0 } else { s.depth }
+    it = clip_span(it,d.y-f*s.rise+0.5*depth,dir.y-speed*s.rise,depth*0.5)
+    if s.hip && it.lo <= it.hi {
+        it = clip_span(it,d.y-d.dot(s.side)*s.rise+0.5*depth,dir.y-dir.dot(s.side)*s.rise,0.5*depth)
+    }
+    if it.lo <= it.hi { it.lo } else { limit }
+}
+// Rifle sight, pellet, pressure wave and pilot all query these same surfaces.
+fn Game.wall(mutless: Game, origin: V3, dir: V3, limit: f64) -> f64 {
+    let best = if dir.y < -0.00001 { limit.min(-origin.y/dir.y) } else { limit }
+    let i = sector(origin.x)
+    let j = sector(origin.z)
+    let rightward = dir.x > 0.0
+    let northward = dir.z < 0.0
+    let dx = 32.0/dir.x.abs().max(0.0000001)
+    let dz = 32.0/dir.z.abs().max(0.0000001)
+    let tx = ((i.to_f64()-28.0+(if rightward { 1.0 } else { 0.0 }))*32.0-origin.x).abs()*dx/32.0
+    let tz = ((j.to_f64()-28.0+(if northward { 0.0 } else { 1.0 }))*32.0-origin.z).abs()*dz/32.0
+    while true {
+        for idx in mutless.land.cells[j*40+i].ids {
+            let s = mutless.land.slabs[idx]
+            if s.gate != 0 { mutless.set_aperture(mut s) }
+            best = slab_distance(s,origin,dir,best)
+        }
+        if best <= tx.min(tz) { break }
+        if tx < tz {
+            tx = tx+dx
+            if rightward { if i >= 39 { break }; i = i+1 }
+            else { if i == 0 { break }; i = i-1 }
+        } else {
+            tz = tz+dz
+            if northward { if j == 0 { break }; j = j-1 }
+            else { if j >= 39 { break }; j = j+1 }
+        }
+    }
+    best
+}

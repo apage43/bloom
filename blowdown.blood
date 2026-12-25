@@ -1,0 +1,295 @@
+namespace bloom
+
+fn cheek_iron(g: Game) needs { Draw } {
+    if g.scour.part >= 1.0 { return }
+    let impact = beat_in(g.scour.cut,0.18,1.14)-beat_in(g.scour.cut,1.16,1.79)
+    let glow: i64 = if impact > 0.0 { 0xff531e } else { 0xe69c36 }
+    for side in [-1.0f64,1.0] {
+        let s = cheek_leaf(side,g.scour.part)
+        let x = s.p.x-s.half*side
+        let r = s.half
+        let b = r.min(0.18)
+        Draw.push(0.0,0.0,s.p.z,0.0,0.0,0.0,1.0)
+        block(s.p.x,20.36,0.0,r*2.0,1.28,15.8,0x665046,23)
+        block(x+b*side,20.33,0.0,b*2.0,1.39,15.8,0x73422f,1)
+        block(x+side*b,21.042,0.0,b,0.035,15.73,glow,5)
+        for k in 0..9i64 {
+            let z = k.to_f64()*1.76-7.04
+            block(s.p.x,19.84,z,r*2.0,0.31,0.47,0x3b2c29,1)
+            if r < 0.39 { continue }
+            let o = side*(r*2.0-0.32)
+            block(x+o,21.017,z,0.49,0.05,0.91,0xb2713d,2)
+            if k%2 == 0 {
+                Draw.shape(0,x+side*r,21.027,z,r*1.45,0.061,0.21,0.39*side,0.0,0.0,0xb27d3b,2)
+            }
+        }
+        Draw.pop()
+    }
+    let q = tray()
+    if g.scour.part < 0.08 { ring(q.up(0.091),4.89,0.056+impact*0.082,glow,5,26) }
+    if impact > 0.0 { light(q.up(3.1),glow,9.1,8.2*impact) }
+}
+fn grip_strands(e: Mob, time: f64, cut: f64) needs { Draw } {
+    let pin = e.knot()
+    let tug = cos(time*2.81)
+    let r = 0.69+0.047*tug
+    let t = beat_in(cut,0.0,0.61)
+    let x = pin.x
+    let y = pin.y
+    let z = pin.z
+    if t < 1.0 {
+        // The core of this swelling is the one hittable part of the strap.
+        Draw.push(x,y,z,0.0,0.0,0.07,(1.0-t)*r)
+        orb(0.0,0.0,0.0,1.0,2.49,1.0,0x711a1d,16)
+        orb(0.03,0.13,0.41,0.68,1.86,0.74,0xb62822,19)
+        for i in 0..9i64 {
+            let a = 0.63*i.to_f64()+0.23
+            let width = 0.86+0.18*cos(a+time*1.93)
+            let u = xyz(0.22*sin(a),-2.63,0.41*cos(a))
+            let v = xyz(1.45*sin(a),0.41*tug,1.63*cos(a))
+            let w = xyz(-0.17*cos(a),2.69,0.23*sin(a))
+            sinew(u,v,w,0.17*width,0.052,9,if i%2 == 0 { 0x861624 } else { 0xd68765 },4)
+        }
+        for k in 0..6i64 {
+            let u = k.to_f64()*0.69-1.67
+            let h = 1.0-0.16*u*u
+            sinew(xyz(-h,u,-0.46),xyz(0.2,u-0.18*tug,2.21*h),xyz(h,u+0.23,-0.52),0.21,0.14,7,0xdb7a53,4)
+        }
+        Draw.pop()
+        light(pin.add(xyz(0.2,0.0,0.94)),0xff5128,5.16,2.96+1.17*tug)
+    }
+    let q = charge_pose(e)
+    let grip = e.body_point(q.low.root)
+    if cut < 0.61 {
+        sinew(grip,pin.add(xyz(3.2,-0.73,-1.61)),pin.up(-1.57),0.21,0.41,12,0x922821,16)
+        let s = e.body_point(q.high.root)
+        for j in 0..5i64 {
+            let a = j.to_f64()*1.256637
+            let v = facing(a)
+            sinew(s.add(v.mul(0.62)),pin.up(-1.36).add(v.mul(0.86)),pin.up(-0.13).add(v.mul(0.48)),0.17,0.096,6,0x973829,4)
+        }
+    }
+    // Separate the yoke at the load, not at the ceiling. Fibres whip up
+    // as the shoulder begins to fall. The stump still swings on the hook.
+    let root = tray().up(23.62)
+    for j in 0..6i64 {
+        let a = 1.04719755*j.to_f64()
+        let off = facing(a)
+        let b = root.add(xyz(1.36*cos(a),0.0,0.83*sin(a)))
+        let loose = root.add(xyz(sin(time*4.91+a)*1.91,-3.54+0.62*sin(a),1.8*cos(time*4.13+a)))
+        let c = between(pin.up(1.21).add(off.mul(0.36)),loose,t)
+        let mid = between(c,b,0.48).add(off.mul(0.7+0.92*t)).up(0.57*tug)
+        sinew(b,mid,c,0.19,0.107,9,if j%2 == 0 { 0x742526 } else { 0xb54f39 },16)
+        stem(b.up(0.11),b.up(-0.37),0.26,0.28,0x9b7041,2)
+    }
+    if cut > 1.27 { return }
+    let n: i64 = if cut > 0.0 { 89 } else { 27 }
+    for i in 0..n {
+        let k = i.to_f64()
+        let a = k*2.4
+        let u = time*(0.91+0.14*cos(a))+k*0.618
+        let t0 = u-u.floor()
+        let p = tray().up(0.15+9.7*(1.0-t0*t0)).add(facing(a).mul((1.41+0.63*sin(k))*(1.0+0.87*t0)))
+        let b = 0.027+0.014*sin(a*3.12)
+        stem(p,p.up(0.032+0.44*t0*t0),b,b*0.41,if i%4 == 0 { 0xf5dba7 } else { 0xf90c14 },if i%4 == 0 { 5 } else { 18 })
+    }
+}
+
+// Petals fall through the open jaws. Trace the two drops to their actual
+// landings, so the same stream is still visible underneath the press.
+fn fall_through(g: Game) needs { Draw } {
+    let f = sat(g.scour.part*2.1)
+    if f == 0.0 || button(g.opened,DRAINED) { return }
+    let time = g.clock
+    for side in [-1.0f64,1.0] {
+        let start = xyz(-19.0+side*3.3,33.09,-703.42)
+        for i in 0..28i64 {
+            let n = i.to_f64()
+            let cycle = time*(0.31+0.044*cos(n))+n*0.618034
+            let t = cycle-cycle.floor()
+            let p = start.add(xyz(sin(n+t*5.1)*0.53,0.2+sin(n)*0.18,-0.4*t))
+            if t < 0.29 {
+                let a = t/0.29
+                p = p.add(xyz(0.0,-5.2*a*a,-7.21*a))
+            } else if t < 0.49 {
+                p = p.add(xyz(-side*0.91*(t-0.29),-5.2,-7.21-32.0*(t-0.29)))
+            } else {
+                let a = (t-0.49)/0.51
+                p = p.add(xyz(-side*0.18,-5.2-27.8*a*a,-13.61-14.7*a))
+            }
+            let r = 0.094*f*sat(t*15.0)*sat((1.0-t)*8.0)
+            Draw.shape(3,p.x,p.y,p.z,r,1.56*r,r*0.42,n+17.0*t,7.0*t,4.2*t,if i%3 == 2 { 0xffefad } else { 0xff674e },7)
+        }
+        let ledge = chute_lip().add(floor_at(3.31*side,-5.42)).up(0.14)
+        light(ledge,0xff8b59,5.86,2.22*f)
+        let impact = tray().flat().add(floor_at(3.12*side,-0.38))
+        light(impact.up(2.21),0xff9c72,12.5,4.5*f)
+    }
+}
+fn clot_face(time: f64, gone: f64) needs { Draw } {
+    let shift = 0.5+0.5*sin(4.0*time+0.9*sin(4.0*time))
+    let p = scab()
+    let swell = (1.23+0.105*shift)*(1.0-gone)
+    for side in [-1.0f64,1.0] {
+        let a = p.add(xyz(side*3.76,0.61,-0.19))
+        let b = p.add(xyz((0.45+2.16*gone)*side,-0.25+0.31*gone,0.0))
+        for k in 0..4i64 {
+            let f = k.to_f64()*0.19
+            let elbow = a.add(xyz((-1.2+gone)*side,-2.1+f,-(1.37-f)*(1.0-gone)))
+            sinew(a.up(0.71-f),elbow,b.up(1.05-3.46*f),0.29,0.18,7,if k%2 == 0 { 0x822a1e } else { 0x481c22 },16)
+        }
+    }
+    if swell > 0.0 {
+        Draw.push(p.x,p.y,p.z,0.0,0.053*sin(time*4.1),0.11,swell)
+        orb(0.0,0.0,0.0,1.12,1.16,0.87,0x930513,16)
+        orb(-0.02,-0.08,-0.52,0.59,0.87,0.48,0xd02319,19)
+        for k in 0..11i64 {
+            let a = k.to_f64()*0.57119866+0.156*sin(k.to_f64()*4.71)
+            let b = xyz(sin(a),cos(a),0.0)
+            let u = b.mul(1.28)
+            let v = b.mul(0.76)
+            let end = b.mul(0.25+0.15*shift+0.16*sin(a*5.1))
+            let mid = v.add(xyz(0.14*sin(a+time),0.021,-1.58))
+            sinew(u.up(0.06),mid,end.add(xyz(-0.064,-0.05,-0.99)),0.233,0.041,8,if k%3 == 0 { 0xb05e56 } else { 0x70182a },4)
+            let tip = end.add(xyz(-0.064,-0.05,-0.99))
+            let knuckle = between(b.mul(0.96),tip,0.57)
+            let scale = 0.138+0.09*cos(5.0*a)
+            orb(knuckle.x,knuckle.y,-0.863,scale,1.4*scale,scale*1.2,0x961526,16)
+            stem(tip,tip.add(xyz(-0.13*b.x,-0.17*b.y,-0.17)),0.069,0.014,0xddb996,4)
+        }
+        Draw.pop()
+        light(p.add(floor_at(0.0,-2.2)),0xff481f,8.52,swell*(3.26+shift))
+    }
+    if gone > 0.0 {
+        Draw.push(p.x,p.y+0.31*gone,p.z-0.38,3.17,0.024,-0.17,1.87*gone)
+        corolla(time,gone)
+        Draw.pop()
+        for k in 0..5i64 {
+            let t = k.to_f64()+1.1
+            let q = p.add(xyz(2.76*sin(t),1.69*cos(t),-0.26))
+            sinew(p,q.up(0.66),q,0.084,0.044,6,0x558527,6)
+            Draw.push(q.x,q.y,q.z,3.18+0.59*cos(t),0.24*sin(t),0.71*t,gone*(0.84+0.24*cos(t)))
+            corolla(time,gone)
+            Draw.pop()
+        }
+        light(p.add(floor_at(0.0,-2.0)),0xffdfad,7.3,4.2*gone)
+    }
+}
+
+// A fan of compressed spray peels into a ring at the height of the sill.
+fn salt_flash(t: f64) needs { Draw } {
+    if t >= 0.61 { return }
+    let p = scab().add(xyz(0.0,-0.53,-0.57))
+    let front = 15.8*(1.0-(-t*6.6).exp())
+    let fade = 1.0-beat_in(t,0.12,0.61)
+    for i in 0..71 {
+        let n = i.to_f64()
+        let heading = -1.31+2.62*n/70.0
+        let a = 9.13*n
+        let r = (0.041+0.031*sin(a))*fade
+        let d = facing(heading)
+        let length = front*(0.91+0.069*sin(a*0.56))
+        let h = t*(3.16+5.6*cos(a*2.46))-11.1*t*t
+        let q = p.add(d.mul(length)).up(h)
+        if q.y < 0.12 { continue }
+        stem(q.sub(d.mul(fade*(0.57+0.41*sin(a)))).up(0.17*t),q,r,r*0.17,0xf3dcd2,24)
+        if i%2 == 0 {
+            Draw.shape(3,q.x,q.y,q.z,2.71*r,4.6*r,0.54*r,heading,a+13.0*t,a*0.35,0xff1512,7)
+        }
+    }
+}
+fn spray_lance(g: Game, time: f64, strength: f64) needs { Draw } {
+    let c = g.cutter(0.0)
+    let end = c.a.add(c.axis.mul(c.length*strength))
+    let base = c.a.sub(c.axis.mul(0.39))
+    stem(base,c.a,0.41,0.377,0x9e6135,2)
+    stem(c.a,c.a.add(c.axis.mul(0.1)),0.335,0.331,0x40292c,1)
+    if strength <= 0.0 { return }
+    // Brine scatters progressively; the leading glint and the wet contact
+    // patch meet behind cover when the jet hits a block.
+    stem(c.a,end,0.15,0.114,0xddeeea,24)
+    let side = floor_at(c.axis.z,-c.axis.x)
+    for j in 0..5i64 {
+        let a = 1.25664*j.to_f64()+time*7.0
+        let into = side.mul(cos(a)).up(sin(a))
+        let mid = between(c.a,end,0.64).add(into.mul(0.29))
+        let finish = end.add(side.mul(0.27*cos(a+0.94))).up(0.27*sin(a+0.94)-0.18)
+        sinew(c.a.add(into.mul(0.083)),mid,finish,0.068,0.123,7,0xa5d5d7,24)
+    }
+    let lead = g.cutter(0.46)
+    let toe = lead.a.add(lead.axis.mul(lead.length*strength))
+    stem(lead.a.up(-0.508),toe.up(-0.508),0.038,0.061,0xff7324,5)
+    stem(lead.a,lead.a.up(1.02),0.208,0.12,0xdc601c,5)
+    let n: i64 = if c.length > 10.0 { 86 } else { 32 }
+    for i in 0..n {
+        let k = i.to_f64()
+        let f = time*(2.17+0.32*sin(k))+k*0.618
+        let u = f-f.floor()
+        let v = cos(k*2.4)
+        let w = sin(k*2.4)
+        let r = 0.145+u*(0.54+0.171*sin(4.71*k))
+        let q = between(c.a,end,u).add(side.mul(r*v)).up(r*w-0.29*u)
+        let h = 0.028+0.061*(0.5+0.5*v)
+        if i%3 == 0 { Draw.shape(2,q.x,q.y,q.z,r*0.87,r*0.83,0.5+0.64*u,g.scour.angle,0.0,0.0,0xe6dad2,27) }
+        else { stem(q,q.sub(c.axis.mul(0.23+0.246*v)),h,h*0.18,0xffe9d7,24) }
+    }
+    for i in 0..26i64 {
+        let k = i.to_f64()
+        let u = time*2.53+k*0.731
+        let t = u-u.floor()
+        let p = end.sub(c.axis.mul(t*(0.29+0.36*sin(k)))).add(side.mul(sin(2.4*k)*t*2.33)).up((1.0-t)*t*(3.67+3.31*sin(k*4.0)))
+        let r = 0.25+0.31*t
+        Draw.shape(2,p.x,p.y,p.z,r,r*1.1,r,0.0,k,t,0xfff5df,27)
+    }
+    if g.player.p.y < 8.0 {
+        light(end.sub(c.axis.mul(0.64)).up(0.7),0xff8944,6.14,5.1)
+        light(between(c.a,end,0.49),0xffebcc,7.32,3.31)
+    }
+}
+fn scour_motion(g: Game) needs { Draw } {
+    let p = g.player.p
+    let time = g.clock
+    if p.distance(tray()) > 144.0 { return }
+    let drained = button(g.opened,DRAINED)
+    let gone = if !drained { 0.0 } else { 1.0-beat_in(g.scour.blow,0.42,1.0) }
+    cheek_iron(g)
+    fall_through(g)
+    sight_landing(g)
+    if p.distance(tray()) < 92.0 {
+        for e in g.enemies {
+            if e.sling > 0.0 { grip_strands(e,time,g.scour.cut); break }
+        }
+    }
+    if p.y > 11.5 {
+        if g.stage < 6 {
+            light(tray().up(8.15),0xff8c58,21.0,3.31)
+            light(xyz(-17.8,35.18,-740.1),0xffcf84,24.1,3.9)
+            light(xyz(-18.1,29.36,-749.7),0xffc294,15.61,6.14)
+            light(xyz(-41.81,34.71,-708.0),0xffab5a,16.1,3.24)
+            light(xyz(9.1,16.12,-666.42),0xfeb369,14.2,2.85)
+        }
+        if !drained && p.distance(waypoint(50)) < 67.0 {
+            for i in 0..14i64 {
+                let n = i.to_f64()
+                let x = 20.83+n*1.12
+                let a = xyz(x,41.7,-679.05)
+                let b = xyz(x+0.13*sin(n*4.87+time*6.7),33.13,-679.72)
+                stem(a,b,0.18,0.44,0xd4e5e8,24)
+                let t = time*0.84+n*0.618
+                let f = t-t.floor()
+                let d = between(a,b,f*f)
+                Draw.shape(2,d.x,d.y,d.z,0.28,1.25,0.31,0.0,n,time*0.1,0xf0dbd2,27)
+                Draw.shape(2,b.x,33.48,b.z,1.07,0.51+0.26*sin(t*19.0),1.4,0.0,n,t,0xf4d3c0,27)
+            }
+        }
+    }
+    if p.y < 29.9 && p.distance(sump()) < 72.0 {
+        spray_lance(g,time,1.0-gone)
+        clot_face(time,gone)
+        if g.scour.blow > 0.0 { salt_flash((1.0-g.scour.blow)/0.57) }
+        if g.stage < 6 {
+            light(xyz(-33.66,3.21,-727.6),0xffb270,14.81,3.24)
+            light(xyz(-8.04,7.36,-706.0),0x87c0e4,14.6,3.28)
+        }
+    }
+}

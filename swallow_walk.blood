@@ -1,0 +1,391 @@
+namespace bloom
+
+// The haulage rope goes over the head wheel to the little fairlead on the
+// cliff. The empty skips came back on the pale span; ash went down the red
+// chute. Both still have their floors. Neither has a leg on the riverbed.
+fn swallow_axle() -> V3 { xyz(-183.4,35.65,-17.65) }
+fn swallow_turn() -> V3 { xyz(-183.4,37.64,-46.38) }
+fn swallow_bed(a: V3, b: V3, half: f64, depth: f64, color: i64) -> Slab {
+    let d = b.sub(a)
+    let axis = d.flat().unit()
+    let len = d.flat().len()
+    Slab { p:between(a,b,0.5),axis,side:floor_at(axis.z,-axis.x),half,run:0.5*len,
+        rise:d.y/len,depth,color,mat:23 }
+}
+fn swallow_heel() -> Slab {
+    // Cross the oblique metre-high seam before pitching down into the
+    // wheel pit. The player coming back up needn't jump the ash lip.
+    swallow_bed(xyz(-176.52,31.62,-23.55),xyz(-180.1,30.6,-23.55),4.07,1.14,0x6c574a)
+}
+fn swallow_throat() -> Slab {
+    swallow_bed(xyz(-182.6,30.6,-27.7),xyz(-182.6,32.68,-40.0),7.98,2.21,0x776457)
+}
+fn swallow_back() -> Slab {
+    swallow_bed(xyz(-183.7,30.6,-8.4),xyz(-192.48,32.68,-8.4),3.32,2.21,0x746357)
+}
+fn swallow_span() -> Slab {
+    swallow_bed(xyz(-187.5,32.68,-45.0),xyz(-196.0,31.36,-79.85),3.74,1.39,0x96897a)
+}
+fn swallow_chute() -> Slab {
+    swallow_bed(xyz(-203.5,32.68,-46.0),xyz(-203.5,8.9,-72.0),3.65,0.97,0x673b2e)
+}
+fn swallow_edges() -> [Flange;13] {
+    let s = swallow_span()
+    let reach = s.axis.up(s.rise).mul(s.run)
+    let offset = s.side.mul(s.half-0.18)
+    let a = s.p.sub(reach)
+    let b = s.p.add(reach)
+    let left = b.add(offset)
+    let right = b.sub(offset)
+    let c = swallow_chute()
+    let fall = c.axis.up(c.rise).mul(c.run)
+    let rim = c.side.mul(c.half-0.18)
+    [Flange { a:a.add(offset).add(reach.mul(0.1)),b:left },
+     Flange { a:a.sub(offset),b:right },
+     Flange { a:left,b:xyz(-199.78,30.73,-83.81) },
+     Flange { a:right,b:xyz(-192.22,31.95,-83.81) },
+     Flange { a:c.p.sub(fall).add(rim),b:c.p.add(fall).add(rim) },
+     Flange { a:c.p.sub(fall).sub(rim),b:c.p.add(fall).sub(rim) },
+     shoe(32.68,-200.03,-45.84,-191.38,-45.84),
+     shoe(32.68,-183.36,-45.84,-176.08,-45.84),
+     shoe(32.68,-206.97,-46.0,-207.15,-35.8),
+     shoe(32.68,-207.15,-35.8,-205.16,-35.8),
+     shoe(32.59,-205.16,-35.8,-208.87,-11.12),
+     shoe(32.59,-208.87,-11.12,-209.32,-7.44),
+     shoe(32.59,-209.32,-7.44,-195.38,-5.12)]
+}
+
+// Bank the last three plates progressively to the grade of the road. The
+// crown clears both old rails. Four 32 cm risers go down on the *inside*
+// of the rail, so a walker can also discover the wheel coming the other way.
+fn swallow_tread(i: i64) -> Slab {
+    let pitch = 10.0/61.05
+    let road = 36.0-36.35*pitch
+    let seams = [-78.67f64,-80.76,-81.58,-82.4,-84.5,-85.15,-85.8,-86.45]
+    let a = seams[i.to_u64()]
+    let b = seams[i.to_u64()+1]
+    let bank = (i.to_f64()/3.0).min(1.0)
+    let h = 1.28-(i.to_f64()-3.0).max(0.0)*0.32
+    Slab { p:xyz(-196.0,road+h,(a+b)*0.5),axis:floor_at(1.0,0.0),side:floor_at(0.0,-1.0),
+        half:0.5*(a-b),run:4.0,rise:pitch*bank,depth:h+0.08,mat:23,color:0x8a7c6b }
+}
+fn swallow_hood_angle(i: i64) -> f64 { (i.to_f64()-5.0)*0.203-0.18 }
+fn swallow_ropes() -> [Flange;2] {
+    [Flange { a:swallow_axle().add(xyz(0.0,4.28,-0.17)),b:swallow_turn().add(xyz(0.0,1.14,-0.046)) },
+     Flange { a:swallow_turn().add(xyz(0.0,1.08,-0.39)),b:xyz(-191.35,32.28,-76.0) }]
+}
+fn Land.swallow_walk(mut land: Land) {
+    // Negative stations are plain visible slabs: no automatic piers or
+    // parapet across either end. Close the two mitres on the existing ash.
+    land.add(slab(-175.05,31.62,-23.55,2.94,1.14,8.14,0x6c574a,23))
+    land.add(swallow_heel())
+    land.add(swallow_throat())
+    land.add(swallow_back())
+    land.add(slab(-193.31,32.68,-8.4,1.66,0.68,6.64,0x746357,23))
+    land.add(slab(-191.22,32.68,-43.0,32.4,1.44,6.0,0x705c4a,23))
+    land.add(slab(-205.7,32.68,-37.8,3.44,1.44,4.4,0x705c4a,23))
+    land.add(swallow_span())
+    land.add(swallow_chute())
+    for i in 0..7i64 { land.add(swallow_tread(i)) }
+    for edge in swallow_edges() { land.keeper(edge) }
+
+    let f = site_frame(swallow_axle(),1.570796326795)
+    land.cast_block(f,0.0,-4.83,0.0,11.1,1.13,6.2)
+    land.barrel(f,0.0,0.0,0.0,4.41,2.86)
+    land.barrel(f,0.0,0.0,0.0,0.99,6.32)
+    for side in [-1.0f64,1.0] {
+        let z = side*2.28
+        for hand in [-1.0f64,1.0] {
+            land.cast_beam(f,hand*1.53,-2.24,z,5.37,0.84,0.96,(-hand*4.08).atan2(3.49))
+        }
+    }
+    for i in 0..11i64 {
+        let a = swallow_hood_angle(i)
+        land.cast_beam(f,4.64*sin(a),4.64*cos(a),0.0,0.96,0.28,3.61,-a)
+    }
+    // The output shaft clears both approaches, including the higher rim.
+    land.cast_block(f,0.0,0.0,-10.89,0.86,0.86,15.7)
+    land.physical(-202.25,36.74,-17.65,3.28,4.38,4.66)
+    land.physical(-183.4,37.94,-46.38,1.83,6.91,2.57)
+    land.barrel(site_frame(swallow_turn(),1.570796326795),0.0,0.0,0.0,1.23,2.01)
+    for line in swallow_ropes() {
+        let v = line.b.sub(line.a)
+        let length = v.flat().len()
+        land.soffit(between(line.a,line.b,0.5).up(0.105),v.flat().unit(),length,0.21,0.21,v.y/length)
+    }
+}
+
+// A solid dark web behind the moving cast ribs, with a fixed, partly
+// unpeeled weather jacket. Even looking into the sun the lip stays silver.
+fn swallow_winder() needs { Draw } {
+    let p = swallow_axle()
+    Draw.push(p.x,p.y,p.z,1.570796326795,0.0,0.0,1.0)
+    block(0.0,-4.83,0.0,11.1,1.13,6.2,0x4e4140,26)
+    block(0.0,-4.39,0.0,11.17,0.23,6.26,0x493027,1)
+    Draw.rod(0.0,0.0,-1.19,0.0,0.0,1.19,4.35,4.35,0x26242a,1)
+    Draw.rod(0.0,0.0,-1.32,0.0,0.0,1.32,3.83,3.83,0x342022,1)
+    Draw.rod(0.0,0.0,-3.05,0.0,0.0,3.05,0.98,0.98,0x483a35,1)
+    for side in [-1.0f64,1.0] {
+        ashRing(0.0,0.0,1.25*side,4.03,0.68,0.39,28,0x994b2d,1)
+        ashRing(0.0,0.0,1.46*side,4.24,0.106,0.07,28,0xe2b074,2)
+        let z = side*2.28
+        for hand in [-1.0f64,1.0] {
+            let foot = hand*3.275
+            let neck = -hand*0.215
+            ashBeam(foot,-4.28,neck,-0.2,z,0.84,0.96,0x543e34,1)
+            ashBeam(foot,-4.28,neck,-0.2,z+side*0.489,0.48,0.088,0x272632,1)
+            ashBeam(foot,-4.28,neck,-0.2,z+side*0.53,0.15,0.102,0xa2673f,1)
+            block(foot,-4.081,z,1.91,0.36,1.38,0x764332,1)
+            for u in [-0.71f64,0.71] {
+                Draw.rod(foot+u,-3.94,z,foot+u,-3.76,z,0.119,0.103,0xb7824b,2)
+            }
+        }
+        Draw.rod(0.0,0.0,side*3.05,0.0,0.0,side*3.15,0.83,0.76,0xa77041,2)
+        Draw.rod(0.0,0.0,side*3.15,0.0,0.0,side*3.19,0.54,0.53,0x312934,1)
+        for i in 0..8i64 {
+            let a = i.to_f64()*0.7853981634
+            let x = 0.66*sin(a)
+            let y = 0.66*cos(a)
+            Draw.rod(x,y,side*3.14,x,y,side*3.23,0.079,0.07,0x473330,1)
+        }
+    }
+    for i in 0..11i64 {
+        let a = swallow_hood_angle(i)
+        Draw.push(4.64*sin(a),4.64*cos(a),0.0,0.0,0.0,-a,1.0)
+        block(0.0,0.0,0.0,0.973,0.28,3.61,if i%4 == 0 { 0x475254 } else { 0x336365 },11)
+        block(0.44,0.14,0.0,0.09,0.12,3.69,0x332c30,1)
+        for side in [-1.0f64,1.0] {
+            let z = side*1.79
+            block(0.0,-0.14,z,0.974,0.4,0.101,0x282635,1)
+            block(0.0,0.093,z,0.993,0.121,0.137,0xddbb8a,2)
+            Draw.rod(0.33,-0.11,z,0.33,-0.11,z+side*0.13,0.081,0.075,0xc68b4e,2)
+        }
+        Draw.pop()
+    }
+    Draw.rod(0.0,0.0,-3.13,0.0,0.0,-18.85,0.43,0.43,0x403237,1)
+    for i in 0..6i64 {
+        let z = -3.98-2.55*i.to_f64()
+        Draw.rod(0.0,0.0,z,0.0,0.0,z-0.23,0.55,0.55,0x775744,1)
+        Draw.rod(0.0,0.0,z-0.21,0.0,0.0,z-0.27,0.523,0.523,0xc39565,2)
+    }
+    Draw.pop()
+}
+
+fn swallow_bearings() needs { Draw } {
+    Draw.push(-202.25,32.59,-17.65,0.0,0.0,0.0,1.0)
+    block(0.0,1.96,0.0,3.28,4.38,4.66,0x373237,1)
+    for side in [-1.0f64,1.0] {
+        block(0.0,1.99,side*2.31,2.98,3.86,0.18,0x366362,11)
+        for k in -2i64..=2i64 {
+            let y = 2.14+0.51*k.to_f64()
+            Draw.shape(0,0.0,y,side*2.42,2.51,0.451,0.14,0.0,-side*0.38,0.0,0x54453d,1)
+        }
+        let x = side*1.63
+        Draw.rod(x,3.06,0.0,x+0.19*side,3.06,0.0,1.01,0.93,0x815036,1)
+        Draw.rod(x+0.19*side,3.06,0.0,x+0.26*side,3.06,0.0,0.73,0.71,0x292633,1)
+    }
+    for y in [0.24f64,3.98] { block(0.0,y,0.0,3.46,0.31,4.82,0x99613c,1) }
+    Draw.pop()
+    let p = swallow_turn()
+    Draw.push(p.x,p.y,p.z,1.570796326795,0.0,0.0,1.0)
+    block(0.0,-3.155,0.0,2.57,6.91,1.83,0x52362f,1)
+    Draw.rod(0.0,0.0,-1.0,0.0,0.0,1.0,1.23,1.23,0x342c2f,1)
+    for side in [-1.0f64,1.0] {
+        let z = side*0.94
+        block(0.0,-2.69,z,1.65,4.22,0.11,0x306062,11)
+        for x in [-1.14f64,1.14] { block(x,-3.44,z,0.23,5.95,0.19,0xaf6637,1) }
+        ashRing(0.0,0.0,z+side*0.08,1.088,0.23,0.15,16,0xb8854a,2)
+        Draw.rod(0.0,0.0,z,0.0,0.0,z+side*0.22,0.42,0.31,0xac713e,2)
+        for i in 0..6i64 {
+            let a = i.to_f64()*1.04719755
+            ashBeam(0.0,0.0,cos(a),sin(a),z+side*0.093,0.12,0.11,0x794639,1)
+        }
+    }
+    Draw.pop()
+    for l in swallow_ropes() {
+        stem(l.a,l.b,0.105,0.105,0x28242c,1)
+        stem(l.a.up(0.077),l.b.up(0.077),0.039,0.039,0xb49976,2)
+    }
+}
+
+// In the running plane +X goes downhill. The return has ivory outside
+// stringers and narrow, polished tracks. The steep chute is a single bed
+// of firebrick, worn through in long fans between the transverse cleats.
+fn swallow_plane(s: Slab) needs { Draw } {
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,s.rise.atan2(1.0),1.0)
+}
+fn swallow_tracks(s: Slab, hot: bool) needs { Draw } {
+    let k = (1.0+s.rise*s.rise).sqrt()
+    let l = s.run*k
+    let h = s.depth/k
+    let n: i64 = if hot { 21 } else { 12 }
+    let pitch = 2.0*l/n.to_f64()
+    swallow_plane(s)
+    for side in [-1.0f64,1.0] {
+        let edge = (s.half-0.064)*side
+        block(0.0,-0.48*h,edge,2.0*l,h,0.19,0x37292c,1)
+        block(0.0,-0.54*h,edge+side*0.092,2.0*l,0.49*h,0.085,if hot { 0xa24f2b } else { 0xc3ab84 },1)
+        block(0.0,-0.93*h,edge,2.0*l,0.14*h,0.36,0x6e4635,1)
+        if hot {
+            let z = 1.5*side
+            web(xyz(-l,0.019,z-0.92),xyz(-l,0.019,z+0.89),xyz(l,0.019,z-0.47),xyz(l,0.019,z+0.77),0.0,0x9e482b,15)
+            for j in 0..5i64 {
+                let f = j.to_f64()
+                let t = -l+f*4.9
+                let u = z+0.52*sin(f*2.29)
+                let v = (t+13.9+4.5*cos(f*3.21)).min(l)
+                web(xyz(t,0.024,u-0.11),xyz(t,0.024,u+0.1),xyz(v,0.024,u+0.3),xyz(v,0.024,u+0.32),0.0,0xe08c50,15)
+            }
+        } else {
+            let z = side*1.36
+            block(0.0,0.012,z,2.0*l,0.073,0.36,0x463739,1)
+            block(0.0,0.065,z,2.0*l,0.067,0.179,0xc6af86,2)
+            block(0.0,0.019,side*2.85,2.0*l,0.052,0.74,0x456564,11)
+            block(0.0,0.048,side*2.59,2.0*l,0.024,0.104,0xd9c9a7,1)
+        }
+    }
+    for j in 0..n {
+        let x = (j.to_f64()+0.5)*pitch-l
+        if hot {
+            block(x,0.023,0.0,0.136,0.072,6.6,0x492925,1)
+            block(x-0.054,0.054,0.0,0.051,0.034,6.51,0xdd9850,2)
+        } else {
+            block(x,0.011,0.0,0.21,0.059,4.97,0x57423b,1)
+            for side in [-1.0f64,1.0] {
+                block(x,0.051,side*1.36,0.38,0.06,0.59,0x70503b,1)
+                Draw.rod(x,0.046,side*1.57,x,0.131,side*1.57,0.064,0.057,0xc09260,2)
+                block(x,-0.5*h,side*s.half,0.163,h,0.34,0x533736,1)
+            }
+        }
+    }
+    Draw.pop()
+}
+fn swallow_approach(s: Slab) needs { Draw } {
+    let len = 2.0*s.run*(1.0+s.rise*s.rise).sqrt()
+    swallow_plane(s)
+    for hand in [-1.0f64,1.0] {
+        let z = hand*1.36
+        block(0.0,0.009,z,len,0.042,0.44,0x423538,1)
+        block(0.0,0.028,z,len,0.038,0.159,0xa88661,2)
+        block(0.0,0.011,hand*(s.half-0.32),len,0.054,0.56,0x374345,1)
+        for j in 0..5i64 {
+            let x = len*(0.2*j.to_f64()-0.4)
+            block(x,0.021,hand*0.5*s.half,0.13,0.04,s.half-0.18,0x4a3933,1)
+            Draw.rod(x,0.03,hand*1.56,x,0.081,hand*1.56,0.064,0.064,0xbd905f,2)
+        }
+    }
+    Draw.pop()
+}
+fn swallow_brake_marks() needs { Draw } {
+    // Old paired rope grooves flare apart across the two ash shelves.
+    // Leave the stone itself exposed between the cut and the bearing.
+    for side in [-1.0f64,1.0] {
+        let z = -23.55+1.36*side
+        block(-175.05,31.637,z,2.94,0.052,0.44,0x423538,1)
+        block(-175.05,31.661,z,2.94,0.039,0.159,0xab8b66,2)
+        let first = xyz(-162.3,31.554,z-0.81)
+        let mid = xyz(-167.7,31.554,z-0.21)
+        let last = xyz(-173.58,31.554,z)
+        for line in [Flange { a:first,b:mid },Flange { a:mid,b:last }] {
+            let edge = floor_at(0.0,side)
+            web(line.a.sub(edge.mul(0.12)),line.a.add(edge.mul(0.41)),
+                line.b.sub(edge.mul(0.12)),line.b.add(edge.mul(0.41)),0.0,0x493632,15)
+            stem(line.a,line.b,0.045,0.045,0xa48765,2)
+        }
+        let y = 32.603
+        let a = xyz(-194.14,y,-8.4+side*1.36)
+        let b = xyz(-198.33+side*1.36,y,-13.19)
+        let c = xyz(-198.53+side*1.36,y,-24.02)
+        let d = xyz(-203.5+side*1.36,y,-39.99)
+        Draw.sweep(a.x,y,a.z,b.x,y,a.z,b.x,y,b.z,0.058,0.058,8,0x63514a,1)
+        stem(b,c,0.058,0.058,0x63514a,1)
+        Draw.sweep(c.x,y,c.z,c.x,y,-31.4,d.x,y,d.z,0.058,0.058,8,0x63514a,1)
+        for j in 0..5i64 {
+            let t = j.to_f64()
+            let x = -164.3-1.87*t
+            block(x,31.565,z-0.49+0.12*t,0.21,0.072,0.89,0x604740,1)
+            Draw.rod(x,31.586,z+0.12*t-0.49+side*0.34,x,31.657,z+0.12*t-0.49+side*0.34,0.073,0.064,0xa5764b,2)
+        }
+    }
+}
+fn swallow_irons() needs { Draw } {
+    swallow_winder()
+    swallow_bearings()
+    swallow_brake_marks()
+    swallow_approach(swallow_heel())
+    swallow_approach(swallow_throat())
+    swallow_approach(swallow_back())
+    swallow_tracks(swallow_span(),false)
+    swallow_tracks(swallow_chute(),true)
+    for edge in swallow_edges() { edge.paint() }
+    for i in 0..7i64 {
+        let s = swallow_tread(i)
+        swallow_plane(s)
+        block(0.0,0.011,-s.half+0.092,8.0,0.061,0.18,0x493936,1)
+        block(0.0,0.043,-s.half+0.064,7.98,0.019,0.067,0xd6b378,2)
+        Draw.pop()
+    }
+    // At the divide the two sections have different cut ends. The crown
+    // of the chute is visible before its steeply falling bed comes into view.
+    block(-203.5,32.692,-43.0,6.52,0.043,5.94,0x904328,1)
+    for j in 0..6i64 {
+        let z = -40.45-0.97*j.to_f64()
+        block(-203.5,32.73,z,6.51,0.079,0.21,0x452828,1)
+        block(-203.5,32.77,z+0.07,6.41,0.022,0.061,0xe6994e,2)
+    }
+    for side in [-1.0f64,1.0] {
+        let a = xyz(-182.6+side*1.36,32.728,-40.0)
+        let b = xyz(-187.5+side*1.32,32.718,-45.0-side*0.32)
+        Draw.sweep(a.x,a.y,a.z,b.x,32.71,-41.05,b.x,b.y,b.z,0.083,0.083,7,0xbc9c6a,2)
+    }
+}
+
+fn swallow_motion(g: Game, eye: V3, time: f64) needs { Draw } {
+    if g.stage != 0 && g.stage != 6 { return }
+    let p = swallow_axle()
+    let v = eye.sub(p)
+    if v.dot(v) > 12100.0 { return }
+    let day = g.stage == 6
+    let phase = if day { time*0.21 } else { time*0.77+0.067*sin(time*4.53) }
+    Draw.push(p.x,p.y,p.z,1.570796326795,0.0,phase,1.0)
+    for i in 0..10i64 {
+        let a = i.to_f64()*0.62831853
+        Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
+        for side in [-1.0f64,1.0] {
+            let z = side*1.426
+            ashBeam(-0.37,0.83,0.27,3.78,z,0.349,0.193,if i%3 == 0 { 0xe1b774 } else { 0xa36939 },2)
+            ashBeam(0.13,2.57,1.21,3.58,z,0.19,0.147,0x885a40,1)
+        }
+        Draw.pop()
+    }
+    Draw.pop()
+    if v.dot(v) > 4900.0 { return }
+    if !day {
+        let pulse = 0.5+0.5*cos(phase*10.0)
+        for side in [-1.0f64,1.0] {
+            Draw.light(p.x+side*2.12,35.9,-20.72,0xff722c,6.8,1.39+pulse)
+            for i in 0..8i64 {
+                let n = i.to_f64()
+                let a = time*(1.08+0.18*cos(n))+0.618*n
+                let u = a-a.floor()
+                let q = p.add(xyz(side*(1.52+0.35*u),-0.17-3.89*u*u,-4.14-1.7*u+0.28*sin(n*7.5)))
+                stem(q,q.add(xyz(0.0,0.047+0.35*u,0.071)),0.036*(1.0-u),0.004,0xffad41,5)
+            }
+        }
+    } else {
+        // In daylight the clutch runs cool. Forked tails bank in the lee
+        // of the cable instead of throwing hot scale off the brake shoes.
+        for j in 0..3i64 {
+            let k = j.to_f64()
+            let t = time*0.76+0.74*k
+            let flap = 0.29*sin(time*16.8+k*3.8)
+            Draw.push(-183.4+7.4*cos(t),40.3+1.6*sin(2.0*t+k),-31.5+11.5*sin(t),-t,0.0,0.29*cos(t),1.0)
+            orb(0.0,0.0,0.0,0.086,0.076,0.29,0x252939,1)
+            for side in [-1.0f64,1.0] {
+                web(xyz(0.0,0.0,-0.14),xyz(0.0,0.0,0.19),xyz(side*0.37,flap,-0.17),xyz(side*0.71,flap*1.43,-0.3),0.0,0x262637,1)
+                stem(xyz(0.0,0.0,-0.16),xyz(side*0.127,0.024,-0.48),0.057,0.005,0x342638,1)
+            }
+            Draw.pop()
+        }
+    }
+}

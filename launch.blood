@@ -1,0 +1,37 @@
+namespace bloom
+
+struct Launch {
+    playback: i64, start: i64 = 0, end: i64 = 0, seed: u64 = 177013,
+    lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool,
+    scene: str = ""
+}
+fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
+    let mode = std.sys.Env.var("BLOOM_REPLAY") ?? ""
+    let playback: i64 = if mode == "" { 0 } else if mode == "video" { 2 } else if mode == "sound" { 3 }
+        else if mode == "bench" { 4 } else if mode == "live" { 5 } else if mode == "takeover" { 6 } else { 1 }
+    let opts = Launch { playback,lower:(std.sys.Env.var("BLOOM_ROUTE") ?? "") == "lower",
+        scenic:std.sys.Env.var("BLOOM_SCENIC") is .Some(_),
+        sun:(std.sys.Env.var("BLOOM_CAST") ?? "") == "sunflower",bonus:(std.sys.Env.var("BLOOM_BONUS") ?? "") != "0",
+        hide:std.sys.Env.var("BLOOM_NOHUD") is .Some(_),trace:std.sys.Env.var("BLOOM_TRACE") is .Some(_) }
+    if playback != 0 { opts.scene = std.sys.Env.var("BLOOM_SCENE") ?? "" }
+    if playback != 3 && std.sys.Env.var("BLOOM_SEED") is .Some(text) {
+        let seed = std.num.parse_u64(text) ?? 0
+        if seed == 0 || seed >= 2147483647 {
+            std.sys.Stdio.eprintln("BLOOM_SEED must be an integer from 1 to 2147483646")
+            return .None
+        }
+        opts.seed = seed
+    }
+    if playback != 0 && std.sys.Env.var("BLOOM_RANGE") is .Some(text) {
+        let parts = text.split(":")
+        let start = if parts.len() == 2 { std.num.parse_f64(parts[0]) ?? -2.0 } else { -2.0 }
+        let until = if parts.len() == 2 { std.num.parse_f64(parts[1]) ?? -2.0 } else { -2.0 }
+        if !(start >= -1.5 && until > start && until < 3600.0) {
+            std.sys.Stdio.eprintln("BLOOM_RANGE must be START:END in seconds (-1.5 includes the title)")
+            return .None
+        }
+        opts.start = 90+(start*60.0).round().to_i64()
+        opts.end = 90+(until*60.0).round().to_i64()
+    }
+    .Some(move opts)
+}

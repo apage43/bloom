@@ -1,0 +1,137 @@
+namespace bloom
+
+@repr(C) @derive(Copy)
+struct Glyph { u: f32, v: f32, w: f32, h: f32, advance: f32 }
+@repr(C) @derive(Copy)
+struct UIVertex {
+    x: f32, y: f32, u: f32, v: f32,
+    r: f32, g: f32, b: f32, a: f32, fill: f32, phase: f32
+}
+extern service Letters {
+    fn glyphs(mut table: [Glyph]) = "bl_ui_glyphs"
+    fn upload(vertices: [UIVertex]) = "bl_ui_batch"
+}
+service Screen {
+    fn begin()
+    fn line(x: f64, y: f64, x2: f64, y2: f64, width: f64, color: i64, alpha: f64)
+    fn text(s: [u8], x: f64, y: f64, size: f64, tracking: f64, font: i64, align: i64, color: i64, alpha: f64)
+    fn flower(x: f64, y: f64, radius: f64, ratio: f64, phase: f64, color: i64, alpha: f64)
+    fn cut(dx: f64, dy: f64, radius: f64, width: f64, age: f64, alpha: f64)
+    fn finish()
+}
+
+// Negative fill values select damage (-4), strokes (-3), titles (-2)
+// and glyphs (-1); the poppy instead carries its fill fraction and phase.
+fn ui_ink(color: i64, alpha: f64, fill: f32, phase: f32) -> UIVertex {
+    UIVertex { x: 0.0, y: 0.0, u: 0.0, v: 0.0,
+        r: ((color >> 16) & 255).to_f32()/255.0, g: ((color >> 8) & 255).to_f32()/255.0,
+        b: (color & 255).to_f32()/255.0, a: alpha.to_f32(), fill, phase }
+}
+fn UIVertex.at(ink: UIVertex, x: f64, y: f64, u: f32, v: f32) -> UIVertex {
+    UIVertex { x: x.to_f32(), y: y.to_f32(), u, v, ..ink }
+}
+const UI_CAPACITY: u64 = 65536
+fn ui_quad(mut out: Vec<UIVertex>, a: UIVertex, b: UIVertex, c: UIVertex, d: UIVertex) {
+    assert out.len()+6 <= UI_CAPACITY
+    out.push(a)
+    out.push(b)
+    out.push(c)
+    out.push(a)
+    out.push(c)
+    out.push(d)
+}
+fn ui_rect(mut out: Vec<UIVertex>, ink: UIVertex, x: f64, y: f64, x2: f64, y2: f64,
+        u: f32, v: f32, u2: f32, v2: f32) {
+    ui_quad(mut out,ink.at(x,y,u,v),ink.at(x2,y,u2,v),ink.at(x2,y2,u2,v2),ink.at(x,y2,u,v2))
+}
+
+struct UIBatch { table: Vec<Glyph>, vertices: Vec<UIVertex> }
+fn UIBatch.typeset(mut batch: UIBatch, s: [u8], x: f64, y: f64, size: f64, tracking: f64,
+        font: i64, align: i64, color: i64, alpha: f64) {
+    // Metrics are in pixels at 64 em, with an eight-pixel shadow border.
+    let scale = size/64.0
+    let base = font.to_u64()*128
+    let pen = x
+    if align != 0 {
+        let width = -tracking
+        for byte in s {
+            width = width+(batch.table[base+(byte & 127).to_u64()].advance.to_f64()*scale+tracking)
+        }
+        pen = pen-width*align.to_f64()*0.5
+    }
+    let ink = ui_ink(color,alpha,if size > 80.0 { -2.0 } else { -1.0 },0.0)
+    for byte in s {
+        let g = batch.table[base+(byte & 127).to_u64()]
+        if byte != 32 {
+            let left = pen-8.0*scale
+            let half = g.h.to_f64()*scale*0.5
+            ui_rect(mut batch.vertices,ink,left,y-half,left+g.w.to_f64()*scale,y+half,
+                g.u/2048.0,g.v/2048.0,(g.u+g.w)/2048.0,(g.v+g.h)/2048.0)
+        }
+        pen = pen+(g.advance.to_f64()*scale+tracking)
+    }
+}
+
+// Layer bindings are shared borrows. Take one exclusive borrow per command,
+// not per glyph, and keep both buffers for the lifetime of the screen.
+fn new_ui_batch() -> std.sync.Mutex<UIBatch> {
+    std.sync.Mutex.new(UIBatch { table: Vec.new<Glyph>(), vertices: Vec.new<UIVertex>() })
+}
+fn drop_ui_batch(move batch: std.sync.Mutex<UIBatch>) {
+    let _ = std.sync.Mutex.into_inner(move batch)
+}
+layer Screen.Batch: Screen needs { Letters } {
+    let storage: std.sync.Mutex<UIBatch> = new_ui_batch()
+    defer drop_ui_batch(move storage)
+
+    fn begin() {
+        storage.with { mut batch =>
+            batch.table = Vec.filled(3*128,Glyph { u: 0.0, v: 0.0, w: 0.0, h: 0.0, advance: 0.0 })
+            Letters.glyphs(mut batch.table)
+            batch.vertices.reserve(UI_CAPACITY)
+        }
+    }
+    fn line(x: f64, y: f64, x2: f64, y2: f64, width: f64, color: i64, alpha: f64) {
+        if alpha <= 0.0 { return }
+        let dx = x2-x
+        let dy = y2-y
+        let len = dx.hypot(dy)
+        if len == 0.0 { return }
+        let a = -dy*0.5*width/len
+        let b = dx*0.5*width/len
+        let ink = ui_ink(color,alpha,-3.0,0.0)
+        storage.with { mut batch =>
+            ui_quad(mut batch.vertices,ink.at(x+a,y+b,0.0,0.0),ink.at(x-a,y-b,0.0,0.0),
+                ink.at(x2-a,y2-b,0.0,0.0),ink.at(x2+a,y2+b,0.0,0.0))
+        }
+    }
+    fn text(s: [u8], x: f64, y: f64, size: f64, tracking: f64, font: i64, align: i64, color: i64, alpha: f64) {
+        if alpha <= 0.0 || s.len() == 0 { return }
+        storage.with { mut batch => batch.typeset(s,x,y,size,tracking,font,align,color,alpha) }
+    }
+    fn flower(x: f64, y: f64, radius: f64, ratio: f64, phase: f64, color: i64, alpha: f64) {
+        let ink = ui_ink(color,alpha,ratio.to_f32(),phase.to_f32())
+        storage.with { mut batch =>
+            ui_rect(mut batch.vertices,ink,x-radius,y-radius,x+radius,y+radius,-1.0,-1.0,1.0,1.0)
+        }
+    }
+    fn cut(dx: f64, dy: f64, radius: f64, width: f64, age: f64, alpha: f64) {
+        let ink = ui_ink(0xff1424,alpha,-4.0,age.to_f32())
+        let x = dx*radius
+        let y = dy*radius
+        let a = -dy*width
+        let b = dx*width
+        let u = dx*width*0.46
+        let v = dy*width*0.46
+        storage.with { mut batch =>
+            ui_quad(mut batch.vertices,ink.at(x-a-u,y-b-v,-1.0,-1.0),ink.at(x+a-u,y+b-v,1.0,-1.0),
+                ink.at(x+a+u,y+b+v,1.0,1.0),ink.at(x-a+u,y-b+v,-1.0,1.0))
+        }
+    }
+    fn finish() {
+        storage.with { mut batch =>
+            Letters.upload(batch.vertices)
+            batch.vertices.clear()
+        }
+    }
+}

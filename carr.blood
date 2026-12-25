@@ -1,0 +1,306 @@
+namespace bloom
+
+// Six curved sectors share one sunken petiole. The two free edges stop
+// short of meeting behind it, leaving a slit all the way to the water.
+fn carr_rim(a: f64, phase: f64) -> V3 {
+    let r = 0.94+0.061*sin(3.0*a+phase)+0.037*cos(5.0*a-phase)
+    xyz(r*sin(a),0.033+0.021*sin(2.0*a+phase)+0.018*cos(5.0*a),0.09+r*cos(a))
+}
+fn carr_pad(p: V3, radius: f64, yaw: f64, mut rng: u64) needs { Draw } {
+    let tone = rand01(mut rng)
+    let wax: i64 = if tone < 0.11 { 0x965238 } else if tone < 0.41 { 0x3b7353 } else if tone < 0.78 { 0x50823e } else { 0x89983e }
+    Draw.push(p.x,0.041+0.009*rand01(mut rng),p.z,yaw,0.0,0.0,radius)
+    let hub = xyz(0.0,-0.012,-0.085)
+    let half = 2.84+0.19*rand01(mut rng)
+    let last = carr_rim(-half,yaw)
+    for j in 0..6i64 {
+        let a = half*((j.to_f64()+1.0)/3.0-1.0)
+        let tip = carr_rim(a-half/6.0,yaw)
+        let next = carr_rim(a,yaw)
+        web(hub,last,next,tip,0.032,wax,6)
+        if j%2 == 0 && radius > 0.19 {
+            stem(hub.up(0.006),between(hub,next,0.84).up(0.006),0.013,0.003,if tone < 0.11 { 0xd9834b } else { 0x96b063 },6)
+        }
+        last = next
+    }
+    Draw.pop()
+}
+
+// Increasingly upright, shorter whorls close around a ring of stamens.
+// The sepals and the low outer petals sit just clear of the meniscus.
+fn carr_lily(x: f64, z: f64, r: f64, rose: bool, mut rng: u64) needs { Draw } {
+    Draw.push(x,0.039,z,6.28*rand01(mut rng),0.0,0.0,r)
+    Draw.rod(-0.11,-0.21,0.023,0.0,0.23,0.0,0.066,0.091,0x664927,6)
+    Draw.push(0.0,0.19,0.0,0.0,0.21*rand01(mut rng),-0.15,1.0)
+    let opening = 0.21*rand01(mut rng)
+    for k in 0..3i64 {
+        let row = k.to_f64()
+        let count = 9-k*2
+        let tint: i64 = if k == 0 { if rose { 0xe74481 } else { 0xe693b2 } }
+            else if k == 1 { if rose { 0xff9cba } else { 0xffebe7 } } else { 0xfff9de }
+        for j in 0..count {
+            let a = std.f64.TAU*j.to_f64()/count.to_f64()+0.41*row+0.12*rand01(mut rng)
+            let length = (0.51-0.087*row)*(0.88+0.23*rand01(mut rng))
+            let pitch = 1.42-opening-row*0.39+0.14*rand01(mut rng)
+            let reach = 0.045+sin(pitch)*length
+            Draw.shape(3,reach*sin(a),cos(pitch)*length,reach*cos(a),0.222-row*0.041,length,0.092,a,pitch,0.13*sin(5.0*a),tint,7)
+        }
+    }
+    Draw.shape(5,0.0,0.26,0.0,0.19,0.147,0.19,0.0,0.0,0.0,0xff8c16,7)
+    for j in 0..10i64 {
+        let a = j.to_f64()*0.62832
+        Draw.shape(3,0.133*sin(a),0.39+0.037*sin(a*4.0),0.133*cos(a),0.04,0.127,0.022,a,0.36,0.0,0xffd748,7)
+    }
+    Draw.pop()
+    Draw.pop()
+}
+fn carr_raft(x: f64, z: f64, count: i64, bloom: f64, mut rng: u64) needs { Draw } {
+    let phase = 6.283*rand01(mut rng)
+    if bloom > 0.0 { carr_lily(x,z,bloom,phase < 2.57,mut rng) }
+    for j in 0..count {
+        let n = j.to_f64()
+        let a = phase+2.39996*n+0.48*rand01(mut rng)
+        let d = (n+0.68).sqrt()*(0.47+0.17*rand01(mut rng))
+        let p = floor_at(x+d*sin(a),z+0.76*d*cos(a)+0.21*sin(2.1*d+phase))
+        let r = (0.195+0.151*rand01(mut rng))*(1.0-0.38*n/count.to_f64())
+        // The channel turns away from the stairs. Check the water and the
+        // sightline independently; neither bank nor cover is a straight run.
+        if meadow_bank(p.x,p.z) > -r-0.23 || (p.x-180.0+0.1*(p.z+795.0)).abs() < 5.0+r { continue }
+        if (p.z+778.0).abs() < 1.89+r && ((p.x-180.0).abs()-9.5).abs() < 2.12+r { continue }
+        if (p.x-180.0).abs() > 12.03 && p.z < -784.0 && p.z > -790.0 { continue }
+        carr_pad(p,r,a+0.86*rand01(mut rng),mut rng)
+        if j == 2 && bloom > 0.16 {
+            Draw.push(p.x,0.04,p.z,a,0.0,-0.28,bloom)
+            Draw.rod(0.0,-0.19,0.0,0.0,0.66,0.0,0.049,0.037,0x764830,6)
+            Draw.shape(8,0.0,0.79,0.0,0.179,0.37,0.17,0.0,0.0,0.0,0xff8ea7,7)
+            for k in 0..3i64 {
+                let b = k.to_f64()*2.0944
+                Draw.shape(3,0.128*sin(b),0.686,0.128*cos(b),0.156,0.312,0.071,b,0.16,0.14,0x72823d,6)
+            }
+            Draw.pop()
+        }
+    }
+}
+
+// Water-side tussocks, inside the line where meadow_banks stops. The outer
+// leaves bow right over, while the seed spikes stand above the inner blades.
+fn carr_sedge(x: f64, z: f64, h: f64, mut rng: u64) needs { Draw } {
+    let yaw = 6.28*rand01(mut rng)
+    Draw.push(x,-0.017,z,yaw,0.0,0.0,h)
+    Draw.shape(10,0.0,0.0,0.0,1.13,0.84,0.81,0.0,0.0,0.0,0x457144,13)
+    Draw.shape(10,0.09,0.0,0.02,0.72,1.06,0.63,1.91,0.0,0.0,0x75883c,13)
+    for j in 0..9i64 {
+        let a = 2.39996*j.to_f64()+rand01(mut rng)*0.37
+        let reach = 0.31+0.62*rand01(mut rng)
+        let top = 1.28-0.43*reach+0.21*rand01(mut rng)
+        let drop = 0.07+0.84*(1.0-reach)*rand01(mut rng)
+        let green: i64 = if j%4 == 1 { 0xb2b859 } else if j%3 == 0 { 0x477441 } else { 0x779644 }
+        Draw.sweep(0.113*sin(a),0.0,0.113*cos(a),0.24*sin(a),top,0.24*cos(a),reach*sin(a),drop,reach*cos(a),0.019,0.001,6,green,6)
+    }
+    if rand01(mut rng) < 0.58 {
+        let y = 1.08+0.44*rand01(mut rng)
+        Draw.rod(0.0,0.0,0.0,0.139,y,0.0,0.014,0.007,0x9a9b54,6)
+        Draw.shape(5,0.139,y,0.0,0.032,0.167,0.033,0.0,0.0,-0.11,0x713721,6)
+        Draw.rod(0.152,y+0.12,0.0,0.169,y+0.281,0.0,0.008,0.003,0xe0b561,6)
+    }
+    Draw.pop()
+}
+fn carr_shoal(side: f64, z: f64, span: f64, count: i64, mut rng: u64) needs { Draw } {
+    for i in 0..count {
+        let t = (i.to_f64()+rand01(mut rng))/count.to_f64()
+        let along = z+span*t
+        let reach = 0.15+(0.41+1.08*sin(t*3.14159))*rand01(mut rng)
+        let x = channel_x(along)+side*(bank_width(along)-reach)
+        let h = 0.43+0.41*rand01(mut rng)+0.37*sin(3.14159*t)
+        carr_sedge(x,along,h,mut rng)
+    }
+}
+
+// One rooted climber runs up the joint and turns onto the lid. Branches
+// alternate sides of the stem, spilling in front of the iron louvres.
+fn carr_climber(x: f64, h: f64, z: f64, phase: f64) needs { Draw } {
+    let foot = floor_at(x,z)
+    let n = (h*5.2).to_i64()+3
+    for j in 1..=n {
+        let t = j.to_f64()/n.to_f64()
+        let a = phase+10.1*t
+        let bend = beat_in(t,0.79,1.0)
+        let joint = xyz(x+0.29*sin(a)+0.37*t*cos(phase),h*(t/0.82).min(1.0)+0.09*bend,z+0.057*cos(2.0*a)-0.72*bend)
+        stem(foot,joint,0.033-0.022*t,0.031-0.024*t,0x626b34,6)
+        let side = if j%2 == 0 { 1.0 } else { -1.0 }
+        let r = 0.12+0.07*(1.0+sin(3.14*a))
+        Draw.shape(3,joint.x+side*r*0.69,joint.y-r*0.41,joint.z+0.43*r,0.73*r,r,0.24*r,side*1.09,2.07,0.16*sin(a),if j%3 == 1 { 0x7c973b } else { 0x3b743f },6)
+        if j%3 == 2 { Draw.shape(9,joint.x,joint.y,joint.z,0.376,0.29,0.235,a,0.74,0.27,0x436633,6) }
+        foot = joint
+    }
+}
+fn carr_box(side: f64, tall: bool, mut rng: u64) needs { Draw } {
+    let x = 180.0+side*if tall { 24.0 } else { 9.5 }
+    let z = if tall { -762.0 } else { -778.0 }
+    let h = if tall { 3.8 } else { 1.85 }
+    let w = if tall { 2.3 } else { 1.9 }
+    let d = if tall { 2.65 } else { 1.6 }
+    Draw.push(x,0.0,z,0.0,0.0,0.0,1.0)
+    for face in 0..3i64 {
+        let yaw = if face == 0 { std.f64.PI } else if face == 1 { -side*1.5708 } else { 0.0 }
+        let width = if face == 1 { d } else { w }
+        let lip = if face == 1 { w } else { d }
+        let count: i64 = if face == 0 { 6 } else if face == 1 { 4 } else { 3 }
+        let phase = 6.283*rand01(mut rng)
+        // Each tall lid meets a walk at its outer edge. Set the plants
+        // back by a full spray radius, measured in the current face frame.
+        let inset = if !tall || face == 1 { 0.0 } else if face == 0 { 0.79*side } else { -0.79*side }
+        Draw.push(0.0,0.0,0.0,yaw,0.0,0.0,1.0)
+        if face != 2 { carr_climber(side*width*0.63,h,lip+0.21,phase) }
+        for j in 0..count {
+            let u = (j.to_f64()+rand01(mut rng))/count.to_f64()
+            let dx = inset+(width-inset.abs())*(1.91*u-0.96)
+            let lush = 0.5+0.5*cos(4.64*u+phase)
+            let len = (h*(0.18+0.59*lush)+0.24*rand01(mut rng)).min(h-0.26)
+            let r = 0.43+0.22*lush+0.14*rand01(mut rng)
+            meadow_drape(xyz(dx,h+0.06,lip+0.087),0.0,len,r,mut rng)
+            let dz = lip-0.21-0.41*rand01(mut rng)
+            Draw.shape(9,dx,h+0.116,dz,r*1.22,0.26,r,phase,0.15,0.21,0x436637,6)
+            Draw.shape(10,dx,h+0.038,dz,r*1.45,r*0.69,r,dx,0.0,0.0,0x7c9739,13)
+            Draw.shape(10,dx,h+0.074,lip-0.081,r,r,r,dx*0.26,1.09+0.64*lush,0.15,0x70994d,33)
+            if j%2 == 0 {
+                Draw.push(dx,h+0.051,dz,0.0,0.0,0.0,r+0.09)
+                if face == 0 && j != 2 { grovePoppy(0.0,0.0,1.0,phase,false,mut rng) }
+                else { groveBloom(0.0,0.0,1.0,if j == 2 { 0x8c58d6 } else { 0xffe5db },dx,j == 2) }
+                Draw.pop()
+            }
+        }
+        Draw.pop()
+    }
+    Draw.pop()
+}
+
+// Trace two unequal sweeps across the exposed face of the lintel. Keep the
+// hanging tips above the opening, even at its lowest, mossiest corner.
+fn carr_lintel(side: f64, mut rng: u64) needs { Draw } {
+    let count: i64 = if side < 0.0 { 17 } else { 10 }
+    let last = xyz(173.0+side*12.96,8.92,-729.78)
+    for j in 0..count {
+        let t = (j.to_f64()+0.37)/count.to_f64()
+        let a = 4.61*t+side
+        let x = 173.0+side*(12.83-0.85*t*count.to_f64())
+        let y = 9.43+6.45*t+0.81*sin(a)+0.24*rand01(mut rng)
+        let p = xyz(x,y,-729.95-0.21*cos(3.8*a))
+        stem(last,p,0.154-0.11*t,0.139-0.11*t,0x635635,12)
+        let w = 0.71+0.54*rand01(mut rng)
+        Draw.shape(9,p.x,p.y,p.z,w*1.52,w,w*0.68,a,0.19,0.52,0x346540,6)
+        let length = (0.86+rand01(mut rng)*3.84+1.32*sin(8.3*t)).min(y-9.2)
+        if length > 0.32 { meadow_drape(p,3.14159,length,w*0.87,mut rng) }
+        if j%3 == 0 { Draw.shape(9,p.x,p.y+0.26,p.z-0.57,0.73,0.41,0.42,a,0.43,0.12,if side < 0.0 { 0xc080dd } else { 0xffb2bd },7) }
+        last = p
+    }
+}
+fn wet_apron(mut rng: u64) needs { Draw } {
+    // Small colonies in the quiet water behind the two heels, then a long
+    // broken crescent curling away with the current on the west bank.
+    carr_raft(169.6,-797.1,12,0.175,mut rng)
+    carr_raft(173.1,-794.4,9,0.194,mut rng)
+    carr_raft(189.4,-796.2,15,0.0,mut rng)
+    carr_raft(186.66,-790.7,11,0.192,mut rng)
+    carr_raft(171.5,-788.4,8,0.0,mut rng)
+    carr_raft(187.37,-784.03,13,0.168,mut rng)
+    carr_raft(185.16,-780.46,15,0.216,mut rng)
+    carr_raft(169.63,-782.33,15,0.153,mut rng)
+    carr_raft(172.47,-781.21,12,0.225,mut rng)
+    carr_raft(184.66,-775.1,8,0.0,mut rng)
+    carr_raft(186.63,-771.81,13,0.192,mut rng)
+    carr_raft(166.17,-775.4,16,0.201,mut rng)
+    carr_raft(161.23,-770.76,10,0.0,mut rng)
+    carr_raft(164.39,-766.53,11,0.163,mut rng)
+    carr_raft(169.46,-762.04,14,0.19,mut rng)
+    carr_raft(165.21,-756.01,12,0.0,mut rng)
+    carr_shoal(-1.0,-800.3,6.4,10,mut rng)
+    carr_shoal(1.0,-796.1,5.3,8,mut rng)
+    carr_shoal(-1.0,-788.8,3.9,6,mut rng)
+    carr_shoal(1.0,-786.4,5.6,11,mut rng)
+    carr_shoal(-1.0,-783.4,3.1,7,mut rng)
+    carr_shoal(-1.0,-777.9,5.9,12,mut rng)
+    carr_shoal(1.0,-775.6,6.2,13,mut rng)
+    carr_shoal(1.0,-756.2,3.4,9,mut rng)
+    for side in [-1.0f64,1.0] {
+        carr_box(side,false,mut rng)
+        carr_box(side,true,mut rng)
+        carr_lintel(side,mut rng)
+    }
+}
+
+// Black-capped terns. The hand lags the elbow on the recovery stroke;
+// a dark trailing primary continues the line of each bent wrist.
+fn carr_tern(phase: f64, flap: f64, open: f64) needs { Draw } {
+    Draw.shape(8,0.0,0.0,0.0,0.054,0.143,0.055,0.0,-1.49,0.0,0xebece7,7)
+    Draw.shape(5,0.0,0.032,0.125,0.045,0.046,0.059,0.0,0.0,0.0,0xfff9ed,7)
+    Draw.shape(5,0.0,0.053,0.125,0.047,0.032,0.061,0.0,0.19,0.0,0x202332,7)
+    Draw.rod(0.0,0.037,0.163,0.0,0.021,0.237,0.014,0.001,0xe84d23,7)
+    let arm = 0.12+0.89*flap*sin(phase)
+    let wrist = -0.22+0.98*flap*sin(phase-0.83)
+    for side in [-1.0f64,1.0] {
+        Draw.shape(3,0.025*side,0.004,-0.151,0.026,0.094,0.012,side*2.91,1.53,0.0,0xc3d1dc,7)
+        Draw.push(side*0.024,0.019,0.044,side*1.49*(1.0-open),0.0,side*arm,0.51+0.49*open)
+        web(floor_at(0.0,0.013),floor_at(side*0.183,0.056),floor_at(0.0,-0.128),floor_at(side*0.183,-0.079),side*0.018,0xe2ebef,7)
+        Draw.push(side*0.183,0.0,0.0,0.0,0.0,side*(wrist-arm),1.0)
+        web(floor_at(0.0,0.056),floor_at(side*0.157,-0.025),floor_at(0.0,-0.079),floor_at(side*0.157,-0.105),side*0.012,0xb1bfce,7)
+        web(floor_at(side*0.157,-0.025),floor_at(side*0.29,-0.181),floor_at(side*0.157,-0.105),floor_at(side*0.286,-0.184),side*0.005,0x313a50,7)
+        Draw.pop()
+        Draw.pop()
+    }
+}
+// The terns take the low road out, in two starts on opposite sides of the
+// eye. Only once they have receded do the smaller swifts hunt here.
+fn crossbill(time: f64, victory: f64, eye: V3) needs { Draw } {
+    if victory <= 1.18 || eye.distance(floor_at(177.0,-766.0)) > 174.0 { return }
+    let arrived = beat_in(victory,1.18,1.47)
+    for j in 0..6i64 {
+        if victory > 26.0 { break }
+        let f = j.to_f64()
+        let side = if j%2 == 0 { 1.0 } else { -1.0 }
+        let late = j >= 3
+        let age = victory-(if late { 5.17 } else { 1.94 })-0.39*f-0.16*sin(4.2*f)
+        let t = age.max(0.0)
+        let fly = beat_in(age,-0.16,0.18)
+        let u = t*t/(t+0.49)
+        let start = if late { -783.0+1.47*(f-3.0) } else { -798.6+0.97*f }
+        let speed = 9.7+0.71*cos(2.43*f)
+        let z = start+speed*u
+        if z >= -617.0 { continue }
+        let turn = 1.17*u+2.76*f
+        let x = 179.72-0.098*(z+795.0).min(70.0)+side*(3.1+1.05*cos(2.54*f))+0.84*sin(turn)
+        let rise = t/(t+0.86)
+        let y = 0.117+0.018*sin(4.7*time+f)+rise*(4.61+0.91*sin(1.43*t+f)+0.76*cos(f*2.39))+0.37*(z+716.0).max(0.0)
+        let scale = arrived*(0.98+0.13*cos(1.86*f))*(1.0-beat_in(z,-644.0,-617.0))
+        let phase = (20.3+0.64*f)*t+9.2*rise+2.31*f
+        let flap = fly*(1.0-beat_in(t,0.91,1.64)*beat_in(sin(2.44*t+f),-0.48,0.27))
+        let yaw = (0.98*cos(turn)-if z < -725.0 { 0.098*speed } else { 0.0 }).atan2(speed)
+        Draw.push(x,y+0.027*flap*cos(phase),z,yaw,-0.36*fly*(1.0-rise)-0.31*beat_in(z,-720.0,-712.0),0.14*fly*sin(turn),scale)
+        carr_tern(phase,flap,fly)
+        Draw.pop()
+        if age > 0.0 && age < 0.58 {
+            for k in 0..7i64 {
+                let a = k.to_f64()*2.4
+                let s = age-0.029*k.to_f64()
+                let h = s*(1.58+0.31*sin(a)-4.9*s)
+                if h <= 0.0 { continue }
+                Draw.shape(5,x+s*sin(a),0.043+h,start+s*cos(a)+0.031*a,0.012,0.027,0.012,a,0.67,0.32,0xd6f5f3,7)
+            }
+        }
+    }
+    for j in 0..3i64 {
+        let f = j.to_f64()
+        let t = victory-13.43-0.62*f
+        if t <= 0.0 { continue }
+        let a = (0.41+0.021*f)*t+0.12*f
+        let rx = if j == 1 { -6.3 } else { 5.84+0.61*f }
+        let z = -766.7-31.1*cos(a)
+        let x = 179.8-0.1*(z+795.0)+rx*sin(a)+0.76*sin(2.93*f)
+        let y = 6.2+1.72*sin(2.0*a+f)+1.03*cos(f*2.39)+0.63*sin(1.64*t)
+        let yaw = (rx*cos(a)-3.11*sin(a)).atan2(31.1*sin(a))
+        let bank = rx*(0.021+0.082/(1.0+13.0*sin(a)*sin(a)))
+        Draw.push(x,y,z,yaw,-0.14*cos(2.0*a+f),bank,(0.37+0.041*f)*beat_in(t,0.0,0.52))
+        meadow_swift(time*(37.7+1.3*f)+4.11*f,beat_in(sin(t*3.1+f),-0.33,0.4))
+        Draw.pop()
+    }
+}

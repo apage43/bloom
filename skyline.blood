@@ -1,0 +1,167 @@
+namespace bloom
+
+// A broken cuesta seen from below. Each survey point sets the height and
+// setback of a change in slope; split the longer runs into joint faces.
+// Local +Z is into the basin. Both courses meet on the same dipping seam.
+priv fn skyline_beds(mut seed: u64, crest: [V3]) needs { Draw } {
+    let top = crest[0]
+    let lip = top.up(-6.0)
+    let foot = xyz(top.x,0.0,top.z+19.0)
+    for i in 1..crest.len() {
+        let a = crest[i-1]
+        let b = crest[i]
+        let cuts = 1+((b.x-a.x)/22.0).to_i64()
+        for j in 1..=cuts {
+            let t = j.to_f64()/cuts.to_f64()
+            let p = a.add(b.sub(a).mul(t))
+            if j != cuts {
+                p.x = p.x+7.0*(rand01(mut seed)-0.5)
+                p.y = p.y+17.0*(rand01(mut seed)-0.56)
+                p.z = p.z+19.0*(rand01(mut seed)-0.5)
+            }
+            let dip = 0.18+0.064*sin(p.x*0.029)+0.041*sin(p.x*0.067)
+            let shelf = xyz(p.x+4.0,p.y*(1.0-dip),p.z+4.0+10.0*rand01(mut seed))
+            let toe = xyz(p.x+24.0,0.0,p.z+23.0+11.0*rand01(mut seed))
+            let pale = rand01(mut seed) > 0.69
+            web(lip,shelf,foot,toe,-4.7,if pale { 0x65534f } else { 0x403a3e },29)
+            web(lip,shelf,top,p,2.2,if pale { 0x786052 } else { 0x564743 },29)
+            top = p
+            lip = shelf
+            foot = toe
+        }
+    }
+}
+
+// Shards still standing on the scarp, with a softer, undercut band and
+// a hard cap tilted across the cleavage. Width and depth are half spans.
+priv fn skyline_spur(x: f64, y: f64, z: f64, w: f64, rake: f64) needs { Draw } {
+    Draw.push(x,y,z,0.0,0.0,rake,1.0)
+    Draw.shape(2,0.0,-0.52*y,-9.0,w,0.51*y,22.0,0.17,-0.08,0.0,0x453b3b,15)
+    Draw.shape(2,0.0,-w*0.46,-4.0,1.18*w,w*0.59,21.0,-0.17,-0.19,-0.31,0x776050,15)
+    Draw.shape(2,w*0.67,-y*0.39,7.0,w*0.49,y*0.28,14.0,0.24,-0.14,0.063,0x625047,15)
+    Draw.pop()
+}
+
+// The old skip line runs along the west fault, not across the basin.
+// Battered legs straddle the two ropes; the high sheaves clear the roof.
+priv fn skip_head(x: f64, y: f64) needs { Draw } {
+    Draw.push(x,y,0.0,0.0,0.0,0.0,1.0)
+    block(0.0,-82.0,0.0,34.0,64.0,23.0,0x51433f,26)
+    for side in [-1.0f64,1.0] {
+        let z = side*5.0
+        for end in [-1.0f64,1.0] {
+            Draw.rod(end*14.5,-52.0,z*1.7,end*4.0,0.0,z,1.67,1.06,0x372e30,1)
+            Draw.rod(end*12.1,-40.0,z*1.54,-end*8.04,-20.0,z*1.27,0.78,0.78,0x493634,1)
+            Draw.rod(end*8.04,-20.0,z*1.27,-end*4.0,0.0,z,0.72,0.72,0x493634,1)
+        }
+        block(0.0,-20.0,z*1.27,19.0,1.9,1.84,0x403436,1)
+        Draw.rod(0.0,-3.3,z-1.16,0.0,-3.3,z+1.16,3.75,3.75,0x292629,1)
+        Draw.rod(0.0,-3.3,z-1.5,0.0,-3.3,z+1.5,1.47,1.47,0x996344,1)
+    }
+    block(0.0,-7.7,0.0,22.0,2.37,16.0,0x372c2c,1)
+    block(-5.0,-3.81,0.0,8.7,5.91,8.2,0x624b3c,1)
+    block(-5.0,-0.53,0.0,10.5,1.22,9.4,0x332e2c,1)
+    Draw.pop()
+}
+
+priv fn west_skip_line() needs { Draw } {
+    Draw.push(-617.0,0.0,0.0,1.57079633,0.0,0.0,1.0)
+    skip_head(85.0,188.0)
+    skip_head(362.0,157.0)
+    for z in [-5.0f64,5.0] {
+        Draw.sweep(85.0,188.0,z,223.5,131.5,z,362.0,157.0,z,0.76,0.76,10,0x31292b,1)
+        let t = if z > 0.0 { 0.29 } else { 0.78 }
+        let x = 85.0+277.0*t
+        let y = 188.0-31.0*t-82.0*t*(1.0-t)
+        for side in [-1.0f64,1.0] {
+            Draw.rod(x,y,z,x+side*4.6,y-7.3,z,0.71,0.62,0x302a27,1)
+        }
+        block(x,y-7.4,z,11.1,1.38,7.3,0x3d3333,1)
+        Draw.rod(x,y-7.4,z,x,y-13.7,z,5.4,2.8,0x734633,1)
+    }
+    Draw.pop()
+}
+
+// Black flues above the settling sheds. A few lit bays supply a scale
+// against the immense unlit stone, without local lights on the salt bed.
+priv fn settling_shed(x: f64, z: f64, roof: f64, width: f64, bays: i64) needs { Draw } {
+    block(x,roof*0.5,z,width,roof,21.0,0x453b39,26)
+    block(x,roof,z,width+4.0,2.54,24.0,0x28262a,1)
+    block(x,roof+2.9,z-1.9,width*0.63,4.12,13.0,0x3a3132,1)
+    block(x,roof-8.6,z+11.0,width+2.0,1.68,3.6,0x342e2b,1)
+    let pitch = width/bays.to_f64()
+    for i in 0..bays {
+        let u = x-width*0.5+pitch*(i.to_f64()+0.5)
+        let lit = i%5 != 1 && i%7 != 4
+        block(u,roof-4.75,z+10.64,pitch*0.62,2.52,0.75,if lit { 0xd3783a } else { 0x241e1e },if lit { 5 } else { 1 })
+    }
+}
+
+priv fn salt_flue(x: f64, y: f64, z: f64, r: f64) needs { Draw } {
+    Draw.rod(x,0.0,z,x,y,z,r*1.93,r,0x48332e,1)
+    Draw.rod(x,y-4.7,z,x,y,z,r*1.32,r*1.26,0x2c2829,1)
+    Draw.rod(x,y-14.8,z,x,y-12.1,z,r*1.66,r*1.66,0x312829,1)
+    Draw.rod(x,y-12.1,z,x,y-5.7,z,r*1.12,r*1.08,0x986748,22)
+}
+
+priv fn basin_skyline() needs { Draw } {
+    // North: a bifurcated summit, the low saddle behind the wheel, then
+    // open sky all the way past the staff and the two spillway jambs.
+    let seed: u64 = 68171
+    Draw.push(0.0,0.0,-1022.0,0.0,0.0,0.0,1.0)
+    skyline_beds(mut seed,[xyz(-760.0,154.0,1.0),xyz(-645.0,230.0,-7.0),xyz(-538.0,176.0,-21.0),
+        xyz(-464.0,192.0,19.0),xyz(-421.0,241.0,7.0),xyz(-387.0,249.0,-14.0),xyz(-370.0,220.0,9.0),
+        xyz(-355.0,233.0,5.0),xyz(-322.0,190.0,18.0),xyz(-249.0,162.0,31.0),xyz(-210.0,190.0,16.0),
+        xyz(-191.0,214.0,8.0),xyz(-165.0,201.0,18.0),xyz(-153.0,166.0,23.0),xyz(-135.0,158.0,9.0),
+        xyz(-114.0,101.0,-2.0),xyz(-79.0,77.0,-36.0),xyz(-40.0,83.0,-28.0),xyz(5.0,106.0,-21.0),
+        xyz(37.0,98.0,-34.0),xyz(49.0,70.0,-43.0)])
+    skyline_spur(-398.0,251.0,37.0,17.5,0.19)
+    skyline_spur(-362.0,231.0,41.0,9.4,0.23)
+    skyline_spur(-174.0,210.0,42.0,13.0,0.13)
+    skyline_spur(-144.0,171.0,47.0,7.4,0.17)
+    skyline_beds(mut seed,[xyz(325.0,81.0,-39.0),xyz(343.0,132.0,-28.0),xyz(364.0,144.0,-36.0),
+        xyz(390.0,124.0,-25.0),xyz(449.0,112.0,-37.0),xyz(491.0,95.0,-58.0),xyz(554.0,154.0,-5.0),
+        xyz(604.0,166.0,6.0),xyz(650.0,206.0,-25.0),xyz(686.0,193.0,-6.0),xyz(711.0,143.0,-19.0),
+        xyz(836.0,125.0,-7.0)])
+    skyline_spur(350.0,141.0,-2.0,10.0,-0.2)
+    skyline_spur(641.0,208.0,8.0,23.0,-0.24)
+    Draw.pop()
+
+    Draw.push(-655.0,0.0,0.0,1.57079633,0.0,0.0,1.0)
+    skyline_beds(mut seed,[xyz(-179.0,89.0,-5.0),xyz(-127.0,143.0,8.0),xyz(-103.0,149.0,6.0),
+        xyz(-87.0,181.0,-5.0),xyz(-42.0,168.0,4.0),xyz(50.0,139.0,10.0),xyz(144.0,147.0,6.0),
+        xyz(204.0,139.0,3.0),xyz(286.0,115.0,10.0),xyz(355.0,113.0,7.0),xyz(467.0,131.0,-23.0),
+        xyz(524.0,207.0,-34.0),xyz(560.0,225.0,-22.0),xyz(588.0,195.0,2.0),xyz(679.0,171.0,-47.0),
+        xyz(816.0,243.0,-52.0),xyz(891.0,205.0,-18.0),xyz(1004.0,145.0,-7.0)])
+    skyline_spur(-86.0,183.0,18.0,14.0,0.21)
+    skyline_spur(542.0,228.0,-2.0,21.0,0.28)
+    Draw.pop()
+    west_skip_line()
+
+    Draw.push(651.0,0.0,0.0,-1.57079633,0.0,0.0,1.0)
+    skyline_beds(mut seed,[xyz(-962.0,81.0,0.0),xyz(-801.0,151.0,-52.0),xyz(-678.0,179.0,-31.0),
+        xyz(-641.0,213.0,-14.0),xyz(-617.0,203.0,7.0),xyz(-604.0,178.0,9.0),xyz(-532.0,144.0,-6.0),
+        xyz(-478.0,114.0,-5.0),xyz(-388.0,121.0,10.0),xyz(-322.0,151.0,8.0),xyz(-305.0,176.0,-6.0),
+        xyz(-262.0,153.0,7.0),xyz(-213.0,149.0,8.0),xyz(-116.0,102.0,6.0),xyz(31.0,127.0,-17.0),
+        xyz(129.0,94.0,9.0),xyz(182.0,70.0,3.0)])
+    skyline_spur(-634.0,214.0,19.0,13.0,-0.19)
+    Draw.pop()
+
+    Draw.push(0.0,0.0,226.0,3.14159265,0.0,0.0,1.0)
+    skyline_beds(mut seed,[xyz(-613.0,72.0,0.0),xyz(-499.0,141.0,-11.0),xyz(-464.0,119.0,1.0),
+        xyz(-360.0,90.0,-7.0),xyz(-273.0,94.0,6.0),xyz(-190.0,149.0,-4.0),xyz(-136.0,133.0,15.0),
+        xyz(-92.0,108.0,6.0),xyz(47.0,119.0,-23.0),xyz(165.0,164.0,7.0),xyz(191.0,137.0,-14.0),
+        xyz(264.0,103.0,9.0),xyz(392.0,85.0,-6.0),xyz(489.0,123.0,9.0),xyz(617.0,81.0,6.0)])
+    Draw.pop()
+
+    settling_shed(-12.0,-943.0,83.0,66.0,11)
+    settling_shed(452.0,-941.0,99.0,83.0,14)
+    settling_shed(507.0,-950.0,81.0,41.0,6)
+    salt_flue(426.0,171.0,-947.0,5.6)
+    salt_flue(448.0,147.0,-953.0,4.4)
+    salt_flue(486.0,124.0,-947.0,6.4)
+    ashBeam(425.0,114.0,487.0,114.0,-941.0,2.2,6.2,0x372d2c,1)
+    for x in [430.0f64,452.0,480.0] {
+        ashBeam(x,113.0,x+8.0,99.0,-941.0,1.58,2.2,0x372d2c,1)
+    }
+}

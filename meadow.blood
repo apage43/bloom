@@ -1,0 +1,587 @@
+namespace bloom
+
+// A metre in the plan of a run stays a metre when projected onto its ramp.
+// This frame is shared by hanging vines, the baked verge and its fine flowers.
+@derive(Copy)
+struct MeadowRun { a: V3, along: V3, across: V3, length: f64, width: f64 }
+// Use the actual cut slabs on the high line: the jump lanes have no soil,
+// while the narrow strip to their side and both breach ramps have verges.
+fn meadow_flight(s: Slab) -> MeadowRun {
+    let along = s.axis.up(s.rise)
+    MeadowRun { a: s.p.sub(along.mul(s.run)), along, across: s.side, length: 2.0*s.run, width: s.half }
+}
+fn meadow_run(i: i64) -> MeadowRun {
+    let j = i-last_point()
+    let a = if j >= 0 { culvert(j) } else { waypoint(i) }
+    let b = if j >= 0 { culvert(j+1) } else { waypoint(i+1) }
+    let length = a.distance(b)
+    let along = b.sub(a).mul(1.0/length)
+    let width = if j >= 0 { 6.0 } else { half_width(i) }
+    MeadowRun { a, along, across: floor_at(along.z,-along.x), length, width }
+}
+fn MeadowRun.at(r: MeadowRun, u: f64, v: f64) -> V3 { r.a.add(r.along.mul(u)).add(r.across.mul(v)) }
+fn MeadowRun.project(r: MeadowRun, p: V3) -> f64 { clamp(p.sub(r.a).dot(r.along.flat()),0.0,r.length) }
+fn meadow_intake(x: f64, z: f64) -> bool { x > -301.0 && x < -64.0 && z < -671.0 && z > -803.0 }
+fn meadow_bank(x: f64, z: f64) -> f64 {
+    if z > 0.0 || z < -817.0 { return 1000.0 }
+    ((x-channel_x(z)).abs()-bank_width(z)).min(head_pool_bank(x,z))
+}
+
+// The survey owns the wood, including the girth at walking height. Drawing
+// one tree later, or with a new leaf seed, must not move a single obstacle.
+@derive(Copy)
+struct TreeSite {
+    p: V3, size: f64, kind: i64, detail: i64, radius: f64, height: f64, front: f64,
+    spread: f64 = 0.0, roots: f64 = 0.0
+}
+const RIVER_WILLOW: i64 = 4
+const WILD_CHERRY: i64 = 5
+const SILVER_PEAR: i64 = 6
+
+fn meadow_site(p: V3, size: f64, kind: i64, detail: i64, radius: f64, height: f64) -> TreeSite {
+    let front = p.distance(plug().add(floor_at(0.0,13.0)))+33.0+0.60*p.y
+    TreeSite { p,size,kind,detail,radius,height,front }
+}
+
+// Test the actual footprints, including invisible piers, cover, rails and
+// overhead walks. A crown growing up through a deck is as bad as a post on it.
+fn meadow_room(land: Land, p: V3, reach: f64) -> f64 {
+    let best = reach*reach
+    for z in sector(p.z-reach)..=sector(p.z+reach) {
+        for x in sector(p.x-reach)..=sector(p.x+reach) {
+            for id in land.cells[z*40+x].ids {
+                let s = land.slabs[id]
+                let d = p.sub(s.p)
+                let u = (d.dot(s.axis).abs()-s.run).max(0.0)
+                let v = (d.dot(s.side).abs()-s.half).max(0.0)
+                best = best.min(u*u+v*v)
+                if best == 0.0 { return 0.0 }
+            }
+        }
+    }
+    best.sqrt()
+}
+fn meadow_spaced(trees: [TreeSite], p: V3, radius: f64) -> bool {
+    for tree in trees {
+        let gap = tree.radius+radius+1.4
+        let d = tree.p.sub(p)
+        if d.dot(d) < gap*gap { return false }
+    }
+    true
+}
+
+// Keep both courses of the arcade, the low machinery bypasses, and the
+// entire flight from each updraft to its receiver clear. The flooded court
+// has its own surveyed trees instead of a scatter across the return lane.
+fn meadow_tree_site(land: Land, p: V3) -> bool {
+    if p.z < -809.0 || p.z > 83.0 || p.x.abs() > 549.0 { return false }
+    if meadow_intake(p.x,p.z) || inside_apron(p) { return false }
+    if p.z < 30.0 && (p.x-channel_x(p.z)).abs() < bank_width(p.z)+11.0 { return false }
+    if p.x > -195.0 && p.x < -22.0 && p.z > -429.0 && p.z < -356.0 { return false }
+    if p.x > 91.0 && p.x < 228.0 && p.z > -662.0 && p.z < -443.0 { return false }
+    let wheel = p.sub(floor_at(-52.0,-334.0))
+    if wheel.dot(right(-0.24)).abs() < 57.0 && wheel.dot(facing(-0.24)).abs() < 9.0 { return false }
+    for i in 0..(last_point()+6) {
+        let run = meadow_run(i)
+        let d = run.at(run.project(p),0.0).flat().sub(p)
+        let gap = run.width+4.0
+        if d.dot(d) < gap*gap { return false }
+    }
+    for i in 1..=vent_count() {
+        let jet = relief_jet(i)
+        let run = jet.to.sub(jet.base).flat()
+        let offset = p.sub(jet.base)
+        let d = offset.sub(run.mul(sat(offset.dot(run)/run.dot(run))))
+        if d.dot(d) < 81.0 { return false }
+    }
+    if meadow_room(land,p,3.0) < 3.0 { return false }
+    true
+}
+
+// Coppice stools, young hazels and bramble gather in the broken shade
+// under the standards. Each clump grows outwards from a common root.
+fn meadow_stool(x: f64, z: f64, h: f64, mut rng: u64) needs { Draw } {
+    let yaw = rand01(mut rng)*6.283
+    let green = rand01(mut rng)*0.31
+    Draw.push(x,-0.04,z,yaw,0.0,0.0,h)
+    Draw.shape(9,0.0,0.26,0.0,0.97,0.58,0.67,yaw,0.19,0.07,groveGreen(green),6)
+    for j in 0..3i64 {
+        let a = 2.4*j.to_f64()
+        let y = 0.49+rand01(mut rng)*0.54
+        let r = 1.1-y*0.55
+        let dx = r*sin(a)
+        let dz = r*cos(a)
+        Draw.rod(0.0,0.0,0.0,dx,y,dz,0.052,0.012,0x615038,12)
+        Draw.shape(9,dx,y,dz,r*0.97,0.53,r*0.88,a,0.63,0.26,groveGreen(green+y*0.31),6)
+        if j == 0 {
+            Draw.shape(9,dx*1.13,y+0.18,dz*1.13,0.35,0.28,0.4,a,0.24,0.25,groveGreen(green+0.46),6)
+        }
+    }
+    Draw.pop()
+}
+
+// Fork height, asymmetry and width vary independently. Several flatter,
+// smaller terminal sprays break the crown against the sky; the darker mass
+// is set back from that edge, never used as the outer silhouette.
+fn meadow_standard(tree: TreeSite, mut rng: u64) needs { Draw } {
+    let x = tree.p.x
+    let z = tree.p.z
+    let height = tree.size*10.0
+    let pale = tree.kind == 3
+    let p = groveColors(if rand01(mut rng) < 0.31 { 1 } else { 0 })
+    let spread = tree.spread
+    let bark = if pale { 0xa48f70 } else { p.bark }
+    let yaw = 6.283*rand01(mut rng)
+    let near = tree.detail > 0
+    let w = 0.19*spread+0.067
+    let bend = w*(0.28+0.55*rand01(mut rng))
+    let cant = 0.16+0.71*rand01(mut rng)
+    let fork = 1.3+rand01(mut rng)*2.08
+    let fan = (16.7/height).min(1.0)
+    Draw.push(x,tree.p.y-0.08,z,yaw,0.0,0.0,tree.size)
+    Draw.rod(0.0,-0.13,0.0,bend*0.29,0.74,0.0,w*2.09,w*1.31,bark,12)
+    Draw.rod(bend*0.25,0.54,0.0,bend,fork,0.04,w*1.41,w,bark,12)
+    Draw.rod(bend,fork-0.12,0.04,-0.08,7.86,0.0,w,0.048,bark,12)
+    let forks: i64 = if pale { 5 } else if near { 7 } else { 5 }
+    for j in 0..forks {
+        let u = j.to_f64()/forks.to_f64()
+        let a = 2.4*j.to_f64()+rand01(mut rng)*0.71
+        let reach = (1.91+rand01(mut rng)*1.97-u*1.72)*spread
+        let h = mix(fork+1.28,8.92,u)+0.84*rand01(mut rng)
+        let px = reach*sin(a)+cant*(1.0-u)
+        let pz = reach*cos(a)
+        let r = 1.47+0.51*rand01(mut rng)
+        let ax = bend*(1.0-u)
+        let ay = mix(fork,7.42,u)
+        let mx = mix(ax,px,0.54)+0.29*cos(a)
+        let my = mix(ay,h,0.38)
+        let mz = pz*0.54-0.26*sin(a)
+        let tint = if u < 0.23 { p.low } else if u < 0.69 { p.mid } else { p.high }
+        let base = if u < 0.48 { p.shade } else { p.low }
+        Draw.rod(ax,ay,0.0,mx,my,mz,w*0.74,w*0.43,bark,12)
+        Draw.rod(mx,my,mz,px,h,pz,w*0.47,0.026,bark,12)
+        Draw.shape(2,mix(ax,px,0.67),h,pz*0.69,spread*r*0.81,1.22,spread*r*1.04,a,0.42,0.15,base,6)
+        Draw.shape(9,px,h+0.16,pz,r*spread,1.19,1.36,a,0.22,-0.13,tint,6)
+        Draw.shape(9,mx,h+1.01,mz,r*spread,1.18,1.4*spread,a+1.31,0.36,0.41,tint,6)
+        if near {
+            let dy = 0.45+0.64*rand01(mut rng)
+            let dx = 1.21*spread*cos(a)
+            let dz = -1.21*spread*sin(a)
+            Draw.rod(mx,my,mz,px+dx,h+dy,pz+dz,w*0.33,0.018,bark,12)
+            Draw.shape(9,px+dx,h+dy,pz+dz,1.18*fan,0.93*fan,1.43*fan,a,0.14,0.26,tint,6)
+            Draw.shape(9,px-dx*0.73,h+0.74,pz-dz*0.73,1.09*fan,0.77*fan,1.35*fan,a,0.18,-0.42,if j%3 == 0 { p.high } else { p.mid },6)
+            Draw.shape(9,px+0.31*dx,h+1.19,pz+0.31*dz,0.86*fan,0.52*fan,1.07*fan,a,0.38,0.27,if u > 0.67 { p.tip } else { tint },6)
+        }
+    }
+    Draw.pop()
+    let count: i64 = if near { 1+(rand01(mut rng)*3.0).to_i64() } else { 1 }
+    for j in 0..count {
+        let a = yaw+j.to_f64()*2.4
+        let r = 0.83+rand01(mut rng)*height*0.18
+        meadow_stool(x+r*sin(a),z+r*cos(a),0.92+rand01(mut rng)*2.12,mut rng)
+    }
+}
+
+fn meadow_copse(land: Land, mut trees: Vec<TreeSite>, x: f64, z: f64, rx: f64, rz: f64, scale: f64, count: i64, mut rng: u64) {
+    let phase = 6.283*rand01(mut rng)
+    for j in 0..count {
+        let a = 2.39996*j.to_f64()+0.27*rand01(mut rng)
+        let r = rand01(mut rng).sqrt()*(0.94+0.18*sin(3.0*a+phase)+0.11*cos(5.0*a))
+        let px = x+rx*r*sin(a)
+        let pz = z+rz*r*cos(a)
+        let pocket = sin(px*0.086+phase)+cos(pz*0.144+0.6*sin(px*0.126))
+        let p = floor_at(px,pz)
+        if pocket < -1.08 || !meadow_tree_site(land,p) { continue }
+        let size = scale*0.1*(0.39+0.53*rand01(mut rng)+0.23*(1.0-r)+0.12*pocket)
+        let pale = rand01(mut rng) < 0.26
+        let spread = if pale { 0.39+0.26*rand01(mut rng) } else { 0.7+0.58*rand01(mut rng) }
+        let radius = (0.19*spread+0.067)*1.41*size
+        if !meadow_spaced(trees,p,radius) { continue }
+        let detail: i64 = if px > -449.0 && px < 317.0 && pz < 22.0 { 1 } else { 0 }
+        let tree = meadow_site(p,size,if pale { 3 } else { 0 },detail,radius,6.2*size)
+        tree.spread = spread
+        trees.push(tree)
+    }
+}
+
+fn meadow_specimen(land: Land, mut trees: Vec<TreeSite>, x: f64, z: f64, size: f64, kind: i64, detail: i64) {
+    let radius = size*if detail == 0 { 0.48 } else if kind >= 2 { 0.62 } else { 0.73 }
+    // Some of the old landmarks are now inside salt cuts. Find the nearest
+    // pocket on the same bank before filling in the smaller standards.
+    for j in 0..20i64 {
+        let f = j.to_f64()
+        let p = floor_at(x,z).add(facing(2.39996*f).mul(5.7*f.sqrt()))
+        if (p.x-channel_x(p.z))*(x-channel_x(z)) < 0.0 { continue }
+        if !meadow_tree_site(land,p) || !meadow_spaced(trees,p,radius) { continue }
+        trees.push(meadow_site(p,size,kind,detail,radius,5.42*size))
+        return
+    }
+}
+
+fn meadow_river_site(land: Land, mut trees: Vec<TreeSite>, p: V3, size: f64, kind: i64, detail: i64) {
+    let radius = size*0.49
+    let room = meadow_room(land,p,6.8)
+    if room < radius+0.82 || !meadow_spaced(trees,p,radius) { return }
+    let channel = mix(180.0,173.0,sat((p.z+795.0)/70.0))
+    let tree = meadow_site(p,size,kind,detail,radius,5.18*size)
+    // Limit the root fan, not the crown, at the edge of the mirror and at
+    // the nearest crate or heel ramp. Leave room for the moss on the toes.
+    tree.roots = (room.min((p.x-channel).abs()-5.2)-0.22)/size
+    trees.push(tree)
+}
+
+fn meadow_plan(land: Land) -> Vec<TreeSite> {
+    let trees = Vec.with_capacity<TreeSite>(768)
+    // The first two trees take the places of the wrists. Two unlike
+    // crowns lean over the pool beyond the boxes, then a broken second
+    // storey leads the eye back to the arch, not to a wall of foliage.
+    meadow_river_site(land,mut trees,brace_organ(1).flat(),2.54,SILVER_PEAR,2)
+    meadow_river_site(land,mut trees,brace_organ(2).flat(),2.86,RIVER_WILLOW,2)
+    meadow_river_site(land,mut trees,floor_at(169.4,-773.45),1.97,WILD_CHERRY,2)
+    meadow_river_site(land,mut trees,floor_at(191.0,-774.37),2.04,RIVER_WILLOW,2)
+    meadow_river_site(land,mut trees,floor_at(160.3,-753.4),2.37,RIVER_WILLOW,1)
+    meadow_river_site(land,mut trees,floor_at(192.8,-755.9),2.73,SILVER_PEAR,1)
+    meadow_river_site(land,mut trees,floor_at(158.6,-742.2),2.04,SILVER_PEAR,1)
+    meadow_river_site(land,mut trees,floor_at(193.2,-739.8),2.23,WILD_CHERRY,1)
+    meadow_river_site(land,mut trees,floor_at(161.38,-769.17),1.14,SILVER_PEAR,0)
+    meadow_river_site(land,mut trees,floor_at(198.14,-769.0),1.29,WILD_CHERRY,0)
+    meadow_river_site(land,mut trees,floor_at(187.64,-747.8),1.31,RIVER_WILLOW,0)
+    meadow_river_site(land,mut trees,floor_at(163.25,-760.25),0.96,WILD_CHERRY,0)
+
+    meadow_specimen(land,mut trees,-287.0,-177.0,1.91,0,0)
+    meadow_specimen(land,mut trees,-218.0,-281.0,1.49,3,0)
+    meadow_specimen(land,mut trees,-206.0,-376.0,1.52,1,1)
+    meadow_specimen(land,mut trees,-103.0,-322.0,2.01,0,2)
+    meadow_specimen(land,mut trees,72.0,-374.0,1.72,1,0)
+    meadow_specimen(land,mut trees,158.0,-494.0,1.61,3,1)
+    meadow_specimen(land,mut trees,-79.0,-573.0,1.69,0,0)
+    meadow_specimen(land,mut trees,-139.0,-629.0,1.42,2,1)
+    meadow_specimen(land,mut trees,-101.0,-655.0,1.97,0,0)
+    meadow_specimen(land,mut trees,119.0,-750.0,1.76,0,1)
+    meadow_specimen(land,mut trees,216.0,-716.0,1.68,1,1)
+    meadow_specimen(land,mut trees,202.0,-686.0,1.41,0,0)
+    meadow_specimen(land,mut trees,-53.0,-467.0,1.66,1,0)
+
+    let rng: u64 = 957831
+    // A broken canopy against the old waterline, never across the spill.
+    meadow_copse(land,mut trees,-403.0,-758.0,147.0,72.0,31.0,92,mut rng)
+    meadow_copse(land,mut trees,-66.0,-668.0,84.0,60.0,24.0,36,mut rng)
+    meadow_copse(land,mut trees,56.0,-779.0,90.0,47.0,27.0,54,mut rng)
+    meadow_copse(land,mut trees,287.0,-768.0,69.0,59.0,25.0,42,mut rng)
+    meadow_copse(land,mut trees,219.0,-690.0,49.0,88.0,19.0,38,mut rng)
+    meadow_copse(land,mut trees,134.0,-746.0,23.0,57.0,18.0,24,mut rng)
+    meadow_copse(land,mut trees,426.0,-777.0,119.0,69.0,32.0,64,mut rng)
+    // Counterweights to the high line; the middle of the bowl stays open.
+    meadow_copse(land,mut trees,-382.0,-547.0,114.0,165.0,30.0,79,mut rng)
+    meadow_copse(land,mut trees,-326.0,-247.0,51.0,148.0,26.0,66,mut rng)
+    meadow_copse(land,mut trees,-461.0,-68.0,28.0,114.0,28.0,33,mut rng)
+    meadow_copse(land,mut trees,-314.0,-24.0,42.0,41.0,25.0,28,mut rng)
+    meadow_copse(land,mut trees,-394.0,-134.0,46.0,27.0,22.0,23,mut rng)
+    meadow_copse(land,mut trees,-189.0,-201.0,37.0,89.0,17.0,26,mut rng)
+    meadow_copse(land,mut trees,-206.0,-442.0,58.0,69.0,20.0,24,mut rng)
+    meadow_copse(land,mut trees,-216.0,-630.0,48.0,34.0,23.0,21,mut rng)
+    meadow_copse(land,mut trees,-97.0,-469.0,49.0,29.0,16.0,16,mut rng)
+    meadow_copse(land,mut trees,25.0,-474.0,29.0,23.0,14.0,11,mut rng)
+    meadow_copse(land,mut trees,-134.0,-583.0,21.0,39.0,15.0,11,mut rng)
+    meadow_copse(land,mut trees,42.0,-591.0,51.0,27.0,19.0,17,mut rng)
+    meadow_copse(land,mut trees,43.0,-319.0,46.0,54.0,21.0,14,mut rng)
+    meadow_copse(land,mut trees,296.0,-580.0,94.0,112.0,30.0,57,mut rng)
+    meadow_copse(land,mut trees,249.0,-249.0,92.0,126.0,24.0,43,mut rng)
+    meadow_copse(land,mut trees,115.0,-81.0,83.0,69.0,34.0,54,mut rng)
+    meadow_copse(land,mut trees,-186.0,9.0,154.0,64.0,29.0,68,mut rng)
+    meadow_copse(land,mut trees,27.0,46.0,74.0,29.0,37.0,36,mut rng)
+    trees
+}
+
+fn river_colors(kind: i64) -> GroveColors {
+    if kind == WILD_CHERRY {
+        return GroveColors { bark:0x704d43,ridge:0x493632,shade:0x293f3b,low:0x466849,
+            mid:0xc45d7c,high:0xffabb7,tip:0xffe9df }
+    }
+    if kind == SILVER_PEAR {
+        return GroveColors { bark:0x968771,ridge:0x5d5146,shade:0x23403e,low:0x4e7559,
+            mid:0xb5b48f,high:0xffdfd1,tip:0xfff9ed }
+    }
+    GroveColors { bark:0x59483c,ridge:0x93775e,shade:0x163a39,low:0x27604e,
+        mid:0x48865e,high:0x79af70,tip:0xbdd492 }
+}
+
+// A fluted root collar runs down into submerged, branching toes. Between
+// them are low islands of fern, dogwood and moss, not a uniform green skirt.
+fn river_roots(tree: TreeSite, p: GroveColors, mut rng: u64) needs { Draw } {
+    let phase = rand01(mut rng)*6.283
+    let count = 5+tree.detail*2
+    for i in 0..count {
+        let a = phase+(i.to_f64()+0.4*rand01(mut rng))*6.283/count.to_f64()
+        let axis = facing(a)
+        let cross = right(a)
+        let reach = tree.roots.min(2.84)*(0.79+0.21*rand01(mut rng))
+        let w = 0.11+0.079*rand01(mut rng)
+        let root = axis.mul(0.29).up(0.91+0.94*rand01(mut rng))
+        let knee = axis.mul(0.54+0.09*rand01(mut rng)).up(0.19)
+        let toe = axis.mul(reach).up(-0.058)
+        let bend = between(knee,toe,0.41).add(cross.mul(0.21*sin(3.0*a))).up(0.042)
+        sinew(root,axis.mul(0.34).up(0.64),knee,w*0.38,w,9,p.bark,12)
+        sinew(knee,bend,toe,w,0.019,9,p.bark,12)
+        let fork = arch_point(knee,bend,toe,0.38)
+        sinew(fork,fork.add(cross.mul(0.23)),facing(a-0.36).mul(reach*0.92).up(-0.06),w*0.43,0.014,5,p.ridge,12)
+        Draw.shape(9,knee.x,0.2,knee.z,0.17,0.23,0.33,a,0.39,0.19,p.shade,6)
+        Draw.shape(22,fork.x,0.04,fork.z,0.89,0.52,0.68,a,0.54,0.61,0x5e9561,6)
+        if i%3 == 1 { continue }
+        let foot = axis.mul((reach-0.42).max(0.48))
+        let head = foot.up(0.42+0.63*rand01(mut rng)).add(cross.mul(0.16))
+        stem(foot,head,0.036,0.008,p.ridge,12)
+        Draw.shape(9,foot.x,0.21,foot.z,0.45,0.35,0.4,a,0.0,0.26,p.low,6)
+        Draw.shape(9,head.x,head.y*0.77,head.z,0.38,0.39,0.31,a,0.45,-0.21,0x518858,6)
+        Draw.shape(9,head.x,head.y,head.z,0.21,0.16,0.24,a,0.17,0.26,if i%2 == 0 { 0xffced5 } else { 0xae91e6 },7)
+    }
+}
+
+// Keep the dark wood and leaf mass inside the forks. Shorter, lighter
+// shoots occupy different planes at the rim, leaving slots of open sky.
+fn river_spray(a: V3, b: V3, yaw: f64, w: f64, p: GroveColors, bloom: bool, bright: bool, detail: i64) needs { Draw } {
+    let along = if a.distance(b) > 0.01 { b.sub(a).flat().unit() } else { facing(yaw) }
+    let turn = sin(2.57*yaw)
+    let side = floor_at(along.z,-along.x).mul(if turn < 0.0 { -w } else { w })
+    let elbow = between(a,b,0.54).sub(side.mul(0.34)).up(w*(0.24+0.31*turn))
+    let fork = arch_point(a,elbow,b,0.46+0.15*turn)
+    let wing = between(fork,b,0.68).add(side.mul(0.87)).up((0.25-0.34*turn)*w)
+    let rise = if bloom { 0.46+0.36*turn } else { 0.11+0.42*turn }
+    let tip = b.add(along.mul(0.68*w)).sub(side.mul(0.41)).up(rise*w)
+    sinew(a,elbow,b,0.079*w,0.019,5,p.bark,12)
+    stem(fork,wing,0.037*w,0.007,p.bark,12)
+    stem(b,tip,0.021,0.004,p.ridge,12)
+    let mat: i64 = if bloom { 7 } else { 6 }
+    Draw.shape(9,fork.x,fork.y-0.13*w,fork.z,w*0.97,w*0.64,w*1.06,yaw,0.25,-0.21,p.shade,6)
+    Draw.shape(9,b.x,b.y-0.24*w,b.z,w*1.13,w*0.77,w*0.94,yaw,-0.23,0.37,p.low,6)
+    Draw.shape(9,b.x,b.y+0.14*w,b.z,w*0.92,w*0.81,w*1.05,yaw+0.52,0.33,0.17,p.mid,mat)
+    Draw.shape(9,wing.x,wing.y,wing.z,w*0.84,w*0.51,w*0.86,yaw,0.27,turn,if bright { p.high } else { p.mid },mat)
+    Draw.shape(9,tip.x,tip.y,tip.z,w*0.68,w*0.49,w*0.79,yaw-0.72,rise,0.13,if bright { p.tip } else { p.high },mat)
+    if detail > 0 {
+        let spur = b.sub(side.mul(0.79)).up((0.53-0.29*turn)*w)
+        stem(arch_point(a,elbow,b,0.79),spur,0.022,0.004,p.ridge,12)
+        Draw.shape(9,spur.x,spur.y,spur.z,w*0.56,w*0.4,w*0.64,yaw,0.43,-0.32,p.high,mat)
+    }
+}
+
+// Only the willows trail long green switches. The flowering trees carry
+// short, tapering chains of blossom with individual folded petals at the tip.
+fn river_drop(tree: TreeSite, start: V3, yaw: f64, p: GroveColors, mut rng: u64) needs { Draw } {
+    let willow = tree.kind == RIVER_WILLOW
+    let q = tree.p.add(start.mul(tree.size))
+    let lane = mix(180.0,173.0,sat((q.z+795.0)/70.0))
+    let clear = if (q.x-lane).abs() < 6.1 { 8.9 }
+        else if (q.x-180.0).abs() > 24.0 || q.z < -779.0 { 7.3 } else { 2.68 }
+    let fall = if willow { 1.24+1.97*rand01(mut rng) } else { 0.59+0.94*rand01(mut rng) }
+    let h = fall.min((q.y-clear)/tree.size)
+    if h < 0.4 { return }
+    let bend = start.add(facing(yaw).mul(0.48)).up(-0.21*h)
+    let end = start.add(facing(yaw+0.61).mul(0.29)).up(-h)
+    sinew(start,bend,end,0.019,0.004,6,p.low,6)
+    let n: i64 = if willow { 8 } else { 5 }
+    for i in 0..n {
+        let u = (i.to_f64()+0.62)/n.to_f64()
+        let b = arch_point(start,bend,end,u)
+        let a = yaw+2.4*i.to_f64()
+        let w = (0.31-0.18*u)*(0.73+0.42*rand01(mut rng))
+        if willow {
+            let color = if i < 2 { p.low } else if u < 0.73 { p.mid } else { p.high }
+            Draw.shape(9,b.x,b.y,b.z,w*0.86,h*0.18,w*0.68,a,0.13,-0.21,color,6)
+            if i%4 == 0 { Draw.shape(22,b.x,b.y,b.z,0.59,h*0.23,0.43,a,0.12,2.86,p.low,6) }
+        } else {
+            let bud = b.add(facing(a).mul(w*0.91)).up(-w*0.47)
+            stem(b,bud,0.012,0.003,p.low,6)
+            if i == 3 {
+                groveFloret(bud,a,1.96,0.86,p)
+            } else {
+                Draw.shape(9,bud.x,bud.y,bud.z,w,w*0.81,w*0.87,a,0.27,0.46,
+                    if i == 0 { p.low } else if i == 1 { p.mid } else { p.high },if i == 0 { 6 } else { 7 })
+            }
+        }
+    }
+    if willow {
+        Draw.shape(3,end.x,end.y-0.061,end.z,0.044,0.123,0.018,yaw,0.46,0.37,p.tip,6)
+    } else {
+        groveFloret(end,yaw,2.41,1.09,p)
+    }
+}
+
+// Follow the taper and the actual normal plane of the bowed trunk. A few
+// long split ridges run up from the roots between shorter lenticels.
+fn river_skin(a: V3, b: V3, c: V3, t: f64, yaw: f64) -> V3 {
+    let tangent = between(b.sub(a),c.sub(b),t).unit()
+    let face = facing(yaw)
+    let outward = face.sub(tangent.mul(face.dot(tangent))).unit()
+    arch_point(a,b,c,t).add(outward.mul(0.622-0.29*t))
+}
+fn river_bark(tree: TreeSite, p: GroveColors, base: V3, hip: V3, crotch: V3, mut rng: u64) needs { Draw } {
+    for k in 0..(9+9*tree.detail) {
+        let u = 0.15+0.83*rand01(mut rng)
+        let a = k.to_f64()*2.39996
+        let w = 0.05+0.16*rand01(mut rng)
+        if k%3 == 0 {
+            let t = 0.41*u
+            let end = t+0.34+w
+            let foot = river_skin(base,hip,crotch,t,a)
+            let mid = river_skin(base,hip,crotch,(t+end)*0.5,a+0.12*sin(a))
+            let tip = river_skin(base,hip,crotch,end,a+0.27*sin(a))
+            ridge(foot,mid,tip,0.029+0.13*w,0.008,if k%2 == 0 { p.ridge } else { p.bark },12)
+        } else {
+            let scar = river_skin(base,hip,crotch,u,a)
+            let lip = river_skin(base,hip,crotch,u+0.016*sin(7.0*a),a+0.2+w)
+            stem(scar,lip,0.013+0.07*w,0.004,p.ridge,12)
+        }
+    }
+}
+
+fn river_tree(tree: TreeSite, mut rng: u64) needs { Draw } {
+    let p = river_colors(tree.kind)
+    let bloom = tree.kind != RIVER_WILLOW
+    let inward: f64 = if tree.p.x < 180.0 { 1.0 } else { -1.0 }
+    Draw.push(tree.p.x,tree.p.y,tree.p.z,0.0,0.0,0.0,tree.size)
+    let base = xyz(0.0,-0.17,0.0)
+    let hip = xyz(0.14*inward,1.04,-0.13)
+    let crotch = xyz(-0.11*inward,2.36,0.07)
+    let split = xyz(0.34*inward,4.46,0.15)
+    let crown = xyz(0.11*inward,6.91,-0.38)
+    let bow = xyz(-0.08*inward,3.64,0.41)
+    let crook = xyz(0.71*inward,5.67,-0.54)
+    sinew(base,hip,crotch,0.63,0.34,10,p.bark,12)
+    sinew(crotch,bow,split,0.36,0.239,10,p.bark,12)
+    sinew(split,crook,crown,0.25,0.069,10,p.bark,12)
+    river_roots(tree,p,mut rng)
+    river_bark(tree,p,base,hip,crotch,mut rng)
+
+    // One long, low scaffold reaches into the light above the water.
+    // Subsequent forks climb in a spiral with progressively shorter arms.
+    let phase = 1.37*rand01(mut rng)
+    let arms = 6+tree.detail*2
+    for i in 0..arms {
+        let u = i.to_f64()/arms.to_f64()
+        let a = if i == 0 { 0.16+0.37*phase }
+            else { 2.39996*i.to_f64()+phase+0.41*rand01(mut rng) }
+        let axis = floor_at(inward*cos(a),sin(a))
+        let side = floor_at(axis.z,-axis.x)
+        let start = if u < 0.57 { arch_point(crotch,bow,split,u/0.57) }
+            else { arch_point(split,crook,crown,(u-0.57)/0.43) }
+        let reach = if i == 0 { 5.36 } else { 3.83+1.15*rand01(mut rng)-2.47*u }
+        let rise = if i == 0 { 2.86 } else { 1.22+1.49*rand01(mut rng) }
+        let elbow = start.add(axis.mul(reach*0.46)).add(side.mul(0.47*sin(2.3*a))).up(rise*0.57)
+        let tip = start.add(axis.mul(reach)).up(rise)
+        let gesture = sin(3.13*a+phase)
+        let arch = if tree.kind == SILVER_PEAR { 0.56 } else if bloom { 0.18 } else { 0.34 }
+        let knuckle = between(start,elbow,0.39+0.16*gesture).add(side.mul(0.39*cos(2.37*a))).up(arch+0.49*gesture)
+        let wrist = between(elbow,tip,0.62).add(side.mul(-0.35)).up(-0.46)
+        let r = 0.254-0.152*u
+        let rings: i64 = if i < 4 && tree.detail > 0 { 9 } else { 6 }
+        sinew(start,knuckle,elbow,r,r*0.62,rings,p.bark,12)
+        sinew(elbow,wrist,tip,r*0.65,0.036,rings,p.bark,12)
+        if i < 4 && tree.detail > 0 {
+            let heel = start.up(-1.76*r)
+            let seat = arch_point(start,knuckle,elbow,0.39)
+            sinew(heel,start.add(axis.mul(0.65*r)),seat,r*0.89,r*0.52,6,p.bark,12)
+            let socket = arch_point(start,knuckle,elbow,0.65+0.19*gesture)
+            let lateral = side.mul(if i%2 == 0 { 1.0 } else { -1.0 })
+            groveSpur(socket,axis,lateral,0.37+0.57*gesture,p,bloom)
+        }
+        Draw.shape(5,elbow.x,elbow.y,elbow.z,r*0.71,r*0.65,r*0.69,a,0.38,0.31,p.bark,12)
+        let sprays = 2+tree.detail
+        for k in 0..sprays {
+            let v = (k.to_f64()+0.16)/sprays.to_f64()
+            let socket = arch_point(elbow,wrist,tip,v)
+            let s: f64 = if k%2 == 0 { 1.0 } else { -1.0 }
+            let aim = side.mul(s*(0.7+rand01(mut rng))).add(axis.mul(0.14+0.55*v))
+            let end = socket.add(aim).up(0.22+0.81*rand01(mut rng))
+            let w = 0.68+0.34*rand01(mut rng)
+            river_spray(socket,end,a+k.to_f64()*1.31,w,p,bloom,u > 0.46 || k == 1,tree.detail)
+            if k == 0 && i < 5 { river_drop(tree,end,a+1.64,p,mut rng) }
+        }
+        if i < 6 || i%3 == 1 { river_drop(tree,tip,a,p,mut rng) }
+        if i < 3 && tree.detail == 2 {
+            river_drop(tree,arch_point(elbow,wrist,tip,0.57),a-0.53,p,mut rng)
+        }
+    }
+    river_spray(crown,crown.up(0.98),phase,1.24,p,bloom,true,tree.detail)
+    Draw.pop()
+}
+
+fn meadow_trunk(tree: TreeSite, mut rng: u64) needs { Draw } {
+    if tree.spread > 0.0 { meadow_standard(tree,mut rng); return }
+    if tree.kind >= RIVER_WILLOW { river_tree(tree,mut rng); return }
+    let p = tree.p
+    groveTree(p.x,p.y,p.z,tree.size,tree.kind,tree.detail,mut rng)
+    Draw.push(p.x,p.y,p.z,rand01(mut rng)*6.283,0.0,0.0,1.0)
+    groveThicket(1.83*tree.size,-1.09*tree.size,0.72,mut rng)
+    groveFern(-1.34*tree.size,-1.24*tree.size,1.0,1.09,mut rng)
+    Draw.pop()
+}
+
+fn meadow_woods(land: Land, mut rng: u64) needs { Draw } {
+    for i in 0..land.trees.len() {
+        Draw.sapling(i+1)
+        meadow_trunk(land.trees[i],mut rng)
+    }
+    Draw.sapling(0)
+}
+
+// The flowered edge is a braided ribbon with pauses and oxbows. Sprigs
+// carry a whole spray of petals in one instance, readable from the crest.
+fn meadow_tuft(p: V3, h: f64, tone: f64, palette: i64, mut rng: u64) needs { Draw } {
+    let a = rand01(mut rng)*6.283
+    let w = 0.86+rand01(mut rng)*0.66
+    Draw.shape(10,p.x,p.y-0.026,p.z,w,h,w*0.77,a,0.0,0.0,groveGreen(tone),13)
+    if palette < 0 { return }
+    Draw.shape(9,p.x,p.y+h*0.51,p.z,0.32,h*0.48,0.25,a,0.0,0.0,groveGreen(tone-0.17),6)
+    let color = groveFlowerColor(palette,rand01(mut rng))
+    Draw.shape(9,p.x,p.y+h*0.88,p.z,0.23,h*0.16,0.18,a,0.24,-0.16,color,7)
+}
+fn meadow_banks(mut rng: u64) needs { Draw } {
+    for side in [-1.0f64,1.0f64] {
+        for j in 0..2480i64 {
+            let z = -(j.to_f64()+rand01(mut rng))*0.329
+            let pulse = sin(z*0.116+side*1.7)+0.62*cos(z*0.53)+0.29*sin(z*1.46)
+            let wet = rand01(mut rng)
+            let slope = channel_x(z+0.5)-channel_x(z-0.5)
+            let bank = (0.4+wet*wet*(3.12+pulse))*(1.0+slope*slope).sqrt()
+            let x = channel_x(z)+side*(bank_width(z)+bank)
+            let h = 0.41+0.39*rand01(mut rng)+0.094*pulse
+            let palette: i64 = if pulse+rand01(mut rng) > 0.37 && wet > 0.18 { 1 } else if j%9 == 1 { 3 } else { -1 }
+            meadow_tuft(floor_at(x,z),h,0.32+0.5*wet,palette,mut rng)
+            if wet < 0.17 && pulse > -0.34 {
+                Draw.rod(x,0.0,z,x+0.12,h+0.48,z,0.015,0.009,0x838941,6)
+                Draw.shape(5,x+0.12,h+0.43,z,0.024,0.126,0.024,0.0,0.0,-0.12,0x75472a,12)
+            }
+            if j%3 == 0 {
+                let reach = 2.64+rand01(mut rng)*4.19+1.66*sin(z*0.24)
+                meadow_tuft(floor_at(x+side*reach,z),h*0.82,0.68+0.21*cos(z*0.11),if pulse > 0.61 { 1 } else { -1 },mut rng)
+            }
+        }
+    }
+    // Broad flurries of standing hay, banking into the prevailing wind.
+    // A few woody islands stay visible beyond the fine blades' draw range.
+    for j in 0..1160i64 {
+        let x = -287.0+rand01(mut rng)*565.0
+        let z = -797.0+rand01(mut rng)*if j%3 == 0 { 736.0 } else { 478.0 }
+        let angle = 0.71*sin(z*0.032+x*0.021)+0.34*cos(x*0.084)
+        let reach = 5.0+rand01(mut rng)*12.0
+        let tone = 0.47+rand01(mut rng)*0.54
+        let palette: i64 = if j%5 == 0 { 1 } else if j%7 == 0 { 3 } else if j%9 == 0 { 0 } else { -1 }
+        for k in 0..21i64 {
+            let u = rand01(mut rng)*2.0-1.0
+            let v = (1.34+0.16*reach)*(rand01(mut rng)-0.5)*(1.47-u*u)+1.76*cos(4.0*u)
+            let px = x+reach*u*cos(angle)-v*sin(angle)
+            let pz = z+reach*u*sin(angle)+v*cos(angle)
+            if meadow_bank(px,pz) < 1.3 || meadow_intake(px,pz) { continue }
+            let h = 0.34+0.24*rand01(mut rng)+0.33*(1.0-u*u)
+            if k%3 == 0 && palette >= 0 {
+                meadow_tuft(floor_at(px,pz),h,tone+0.09*u,palette,mut rng)
+            } else {
+                let width = 1.16+0.93*rand01(mut rng)
+                Draw.shape(10,px,-0.02,pz,width,h,width*0.73,angle+u*0.91,0.0,0.0,groveGreen(tone+0.18*u),13)
+            }
+            if k%6 == 0 && j%3 == 1 {
+                Draw.shape(9,px,h*0.27,pz,1.11,h*0.62,0.73,angle+u*0.74,0.17,0.08,groveGreen(tone-0.26),6)
+            }
+        }
+    }
+}

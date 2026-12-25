@@ -1,0 +1,400 @@
+namespace bloom
+
+// The last three fields place the returning report on a wall in metres.
+@derive(Copy)
+struct District {
+    works: f32 = 0.0, wind: f32 = 0.0, right: f32 = 0.0, forward: f32 = 0.0, reflection: f32 = 0.0
+}
+fn audio_district(section: i64) -> District {
+    match section {
+        0 => District { works:0.11, wind:0.035, right:12.0, forward:10.0, reflection:0.24 },
+        1 => District { works:0.06, wind:0.135, right: -25.0, forward:21.0, reflection:0.25 },
+        2 => District { works:0.17, wind:0.080, right:32.0, forward:36.0, reflection:0.35 },
+        3 => District { works:0.26, right: -9.0, forward:7.0, reflection:0.31 },
+        4 => District { works:0.06, wind:0.155, right:41.0, forward:45.0, reflection:0.19 },
+        5 => District { works:0.21, wind:0.055, right: -18.0, forward:21.0, reflection:0.27 },
+        7 => District { works:0.10 },
+        _ => District {}
+    }
+}
+@repr(C) @derive(Copy)
+struct Bed { pos: i64 = 0, level: Pair = Pair {} }
+// ---- The score ----------------------------------------------------------
+// A Tune is a recording and its bar lines. A Slot is one stretch of the game
+// and the tune it asks for. To add a cue: put the files in audio/, append
+// their names in open_audio (sound.blood), describe them in score_tune and
+// point a slot at the tune. All positions are 48 kHz samples from the start
+// of the file, copied from the studio's cues.json.
+const EXITS: u64 = 64
+@repr(C) @derive(Copy)
+struct Tune {
+    // `low` is the calm version: same length, aligned to the sample. 0 = none.
+    full: u64 = 0, low: u64 = 0, gain: f32 = 0.0, soft: f32 = 1.0,
+    // Plays to loop_out, then loop_in is the very next sample. 0 = plays once,
+    // then again after `rest` samples if the player is still there.
+    loop_in: i64 = 0, loop_out: i64 = 0, rest: i64 = 0,
+    // Bar lines where the music may stop, or start again, in ascending order.
+    exits: [i64;64] = [0;64], count: u64 = 0
+}
+const NONE: u64 = 0
+const TUNE_BUD: u64 = 1
+const TUNE_TURN: u64 = 2
+const TUNES: u64 = 3
+fn Tune.bars(mut t: Tune, bars: i64, beats: f64, bpm: f64) {
+    for i in 1..bars+1 {
+        if t.count == EXITS { return }
+        t.exits[t.count] = (i.to_f64()*beats*60.0*RATE.to_f64()/bpm).round().to_i64()
+        t.count = t.count+1
+    }
+}
+fn score_tune(i: u64) -> Tune {
+    // PLACEHOLDER VALUES: measured from the direction-a-bud.mp3 audition.
+    // Replace them with cues.json when the bud-v2 files arrive.
+    if i == TUNE_BUD {
+        let t = Tune { full:BUD, low:BUD_LOW, gain:0.98, loop_in:365714, loop_out:3474286 }
+        t.bars(38,4.0,126.0)
+        return t
+    }
+    if i == TUNE_TURN { return Tune { full:BUD_TURN, gain:0.98, rest:50*RATE } }
+    Tune {}
+}
+@repr(C) @derive(Copy)
+struct Slot {
+    tune: u64 = 0,
+    // First entry only. A return picks up at a bar line instead.
+    start: i64 = 0, delay: i64 = 0,
+    // `hush` stops the music even if this slot continues the same tune, and
+    // holds the silence for `delay`. `cut` can't wait for a bar line.
+    hush: bool = false, cut: bool = false
+}
+const CUES: u64 = 11
+const OPENING: i64 = 0
+const GROWTH: i64 = 1
+const CROSSING: i64 = 5
+const DESCENT: i64 = 6
+const BREAKING: i64 = 7
+const ARRIVAL: i64 = 8
+const HOLE: i64 = 9
+const HOME: i64 = 10
+// One Bud carries the whole climb. Consecutive slots with the same tune play
+// straight through; give an area its own tune here to change the music there.
+// The silences are finite: anyone still there afterwards hears music return.
+fn score_slot(cue: i64) -> Slot {
+    match cue {
+        1 => Slot { tune:TUNE_BUD, delay:RATE*58/100 },       // first growth
+        2 => Slot { tune:TUNE_BUD },                          // court
+        3 => Slot { tune:TUNE_BUD },                          // aqueduct, salt works
+        4 => Slot { tune:TUNE_BUD },                          // pump galleries
+        5 => Slot { tune:TUNE_BUD, hush:true, delay:60*RATE },// wind crossing
+        6 => Slot { tune:TUNE_BUD, delay:RATE*4 },              // descent, scour, intake
+        7 => Slot { tune:TUNE_BUD },                          // spillway
+        // The wall wakes: silence for its breath and both footfalls, then Bud
+        // comes back in at full strength under the first blow.
+        8 => Slot { tune:TUNE_BUD, start:365714, hush:true, cut:true, delay:RATE*47/10 },
+        9 => Slot { tune:TUNE_BUD, start:365714, hush:true, cut:true, delay:25*RATE }, // after both casts
+        10 => Slot { tune:TUNE_TURN, hush:true, cut:true, delay:RATE*176/10 }, // failure, flood, then meadow
+        _ => Slot {}
+    }
+}
+
+@repr(C) @derive(Copy)
+struct Score {
+    tune: u64 = 0, slot: i64 = 0, pos: i64 = 0, wait: i64 = 0,
+    cut: i64 = 0, // bar line to stop at; 0 = carry on
+    env: f32 = 0.0, blend: f32 = 0.0
+}
+@repr(C) @derive(Copy)
+struct Director {
+    tunes: [Tune;3] = [Tune {};3], slots: [Slot;11] = [Slot {};11],
+    now: Score = Score {}, outgoing: Score = Score {},
+    cue: i64 = 0, next: i64 = 0, visited: u64 = 0,
+    last: u64 = 0, resume: i64 = 0, // where the most recent tune left off
+    hot: bool = false, calm: i64 = 0, duck: f32 = 1.0
+}
+fn Score.sounding(s: Score) -> bool { s.tune != NONE && s.wait <= 0 && s.env > 0.0 }
+fn Tune.bar_after(t: Tune, pos: i64) -> i64 {
+    for i in 0..t.count { if t.exits[i] >= pos && (t.loop_out == 0 || t.exits[i] < t.loop_out) { return t.exits[i] } }
+    if t.loop_out != 0 { t.loop_in } else { pos }
+}
+// The closest bar line worth waiting for, leaving room to land on it.
+const LANDING: i64 = 7200
+const PATIENCE: i64 = 120000
+fn Tune.exit_after(t: Tune, pos: i64) -> i64 {
+    let first = pos+LANDING
+    let last = pos+PATIENCE
+    for i in 0..t.count {
+        let e = t.exits[i]
+        if t.loop_out != 0 && e > t.loop_out { break }
+        if e >= first { return if e <= last { e } else { 0 } }
+    }
+    if t.loop_out >= first && t.loop_out <= last { t.loop_out } else { 0 }
+}
+// Check the table against the files that actually loaded, before the callback
+// starts. A missing or mismatched file costs that file, never the game.
+fn Tune.fit(mut t: Tune, bank: [AudioBank]) -> bool {
+    if t.full == 0 || bank[t.full].count == 0 { t = Tune {}; return true }
+    let good = true
+    let frames = bank[t.full].takes[0].frames
+    if t.low == 0 || bank[t.low].count == 0 || bank[t.low].takes[0].frames != frames {
+        if t.low != 0 && bank[t.low].count != 0 { good = false }
+        t.low = 0
+        t.soft = 0.6
+    }
+    if t.loop_out != 0 && (t.loop_out > frames || t.loop_in < 0 || t.loop_in >= t.loop_out) { t.loop_in = 0; t.loop_out = frames; good = false }
+    while t.count > 0 && t.exits[t.count-1] > frames { t.count = t.count-1; good = false }
+    good
+}
+fn Director.load(mut d: Director, bank: [AudioBank]) -> bool {
+    let good = true
+    for i in 0..TUNES {
+        d.tunes[i] = score_tune(i)
+        if !d.tunes[i].fit(bank) { good = false }
+    }
+    for i in 0..CUES {
+        let s = score_slot(i.to_i64())
+        // An area whose own cue is missing keeps Bud. The meadow stays quiet.
+        if s.tune > TUNE_TURN && d.tunes[s.tune].full == 0 { s.tune = TUNE_BUD; s.start = 0 }
+        let t = d.tunes[s.tune]
+        let end = if t.loop_out != 0 { t.loop_out } else { bank[t.full].takes[0].frames }
+        if t.full != 0 && s.start >= end { s.start = t.loop_in; good = false }
+        d.slots[i] = s
+    }
+    good
+}
+fn Director.begin(mut d: Director, cue: i64) {
+    let slot = d.slots[cue.to_u64()]
+    if d.now.tune != NONE && d.now.wait <= 0 { d.last = d.now.tune; d.resume = d.now.pos }
+    d.now = Score {}
+    if slot.tune == NONE { return }
+    let t = d.tunes[slot.tune]
+    if t.full == 0 { return }
+    let start = slot.start
+    let bit = 1u64 << cue.to_u64()
+    // Coming back never replays the introduction.
+    if d.visited & bit != 0 { start = if d.last == slot.tune { t.bar_after(d.resume) } else { t.loop_in } }
+    d.now = Score { tune:slot.tune, slot:cue, pos:start, wait:slot.delay, blend:if d.hot { 1.0 } else { 0.0 } }
+}
+// Changing plans during a landing keeps the level it had already reached.
+fn Score.carry_on(mut s: Score) {
+    if s.cut != 0 { s.env = s.env*((s.cut-s.pos).to_f32()/LANDING.to_f32()).clamp(0.0,1.0) }
+    s.cut = 0
+}
+fn Director.fade_out(mut d: Director) {
+    if d.now.sounding() { d.outgoing = d.now; d.outgoing.carry_on() }
+}
+fn Director.go(mut d: Director, cue: i64, urgent: bool) {
+    let slot = d.slots[cue.to_u64()]
+    d.cue = cue
+    if d.now.sounding() {
+        if slot.tune == d.now.tune && !slot.hush {
+            d.now.carry_on()
+            d.now.slot = cue
+            return
+        }
+        if !urgent && !slot.cut {
+            let bar = if d.now.cut != 0 { d.now.cut } else { d.tunes[d.now.tune].exit_after(d.now.pos) }
+            if bar != 0 { d.now.cut = bar; d.next = cue; return }
+        }
+        d.fade_out()
+    }
+    d.begin(cue)
+}
+// The game reports where it is. Within one life the score only moves on, so a
+// sidestep through a doorway changes nothing. The clock runs backwards only on
+// a retry or a new game, and then the score follows the checkpoint back.
+fn Director.listen(mut d: Director, before: Ear, ear: Ear) {
+    if before.stage == RESTORED && ear.stage != RESTORED {
+        d.fade_out()
+        d.now = Score {}
+        d.cue = 0
+        d.visited = 0
+        d.last = NONE
+        d.hot = false
+    } else if before.mode == DEAD && ear.mode != DEAD {
+        d.hot = false
+        if d.now.tune != NONE && d.now.env == 0.0 && d.now.wait <= 0 {
+            // Come back on a downbeat further into the same music.
+            if d.now.cut != 0 { d.begin(d.next) }
+            else { d.now.pos = d.tunes[d.now.tune].bar_after(d.now.pos); d.now.blend = 0.0 }
+        }
+    }
+    let rewound = ear.clock < before.clock
+    // Dying before the first checkpoint keeps the music that already started.
+    if ear.cue > d.cue || (rewound && ear.cue != OPENING && ear.cue != d.cue) { d.go(ear.cue,rewound) }
+}
+
+// Only room tones and an explicitly pinned track loop. Crossfade over the
+// source's own leading frames and resume just after them at the wrap.
+fn Bed.mix(mut b: Bed, bank: [AudioBank], id: u64, ear: Ear, gain: f32, side: f32, data: [f32], mut out: [f32], n: i64) {
+    if bank[id].count == 0 { return }
+    if gain == 0.0 && b.level.l == 0.0 && b.level.r == 0.0 { b.pos = 0; return }
+    let target = pan(gain,side)
+    let seconds: f32 = if gain != 0.0 { 0.25 } else if ear.stage == RESTORED { 0.004 } else if ear.space == OVERLOOK { 0.025 } else { 0.25 }
+    target.l = follow(b.level.l,target.l,n,seconds)
+    target.r = follow(b.level.r,target.r,n,seconds)
+    let dl = (target.l-b.level.l)/n.to_f32()
+    let dr = (target.r-b.level.r)/n.to_f32()
+    let s = bank[id].takes[0]
+    let overlap = std.num.min(s.frames/4,if id >= PRESS { 2*RATE } else { RATE })
+    let join = s.frames-overlap
+    for i in 0..n.to_u64() {
+        let a = s.read(data,b.pos)
+        if b.pos >= join {
+            let age = b.pos-join
+            let other = s.read(data,age)
+            let t = age.to_f32()/overlap.to_f32()
+            let l = (1.0-t).sqrt()
+            let r = t.sqrt()
+            a.l = l*a.l+r*other.l
+            a.r = l*a.r+r*other.r
+        }
+        b.pos = b.pos+1
+        if b.pos == s.frames { b.pos = overlap }
+        b.level.l = b.level.l+dl
+        b.level.r = b.level.r+dr
+        out[i*2] = out[i*2]+a.l*b.level.l
+        out[i*2+1] = out[i*2+1]+a.r*b.level.r
+    }
+    b.level = target
+}
+
+// Add up to n frames and return how many. Fewer than n means the score reached
+// its exit bar on exactly that sample, or a one-shot ended for good.
+fn Score.mix(mut s: Score, t: Tune, bank: [AudioBank], goal: f32, seconds: f32, hot: bool, running: bool,
+    gain: Pair, data: [f32], mut out: [f32], n: i64) -> i64 {
+    let full = bank[t.full].takes[0]
+    let has_low = t.low != 0
+    let low = if has_low { bank[t.low].takes[0] } else { full }
+    // The stems share one performance, so a straight crossfade holds its level.
+    let quiet = if has_low { 1.0 } else { t.soft }
+    let fade = 1.0/(seconds*RATE.to_f32())
+    let heat: f32 = if hot { 1.0/(0.35*RATE.to_f32()) } else { -1.0/(2.8*RATE.to_f32()) }
+    let i: i64 = 0
+    while i < n {
+        if s.wait > 0 {
+            if !running { return n }
+            let skip = std.num.min(s.wait,n-i)
+            s.wait = s.wait-skip
+            i = i+skip
+            continue
+        }
+        if s.env == 0.0 && goal == 0.0 { return n }
+        if s.cut != 0 && s.pos >= s.cut { return i }
+        if t.loop_out != 0 && s.pos == t.loop_out { s.pos = t.loop_in }
+        let stop = if s.cut != 0 { s.cut } else if t.loop_out != 0 { t.loop_out } else { full.frames }
+        if s.pos >= stop {
+            if t.rest == 0 { return i }
+            s.pos = 0
+            s.wait = t.rest
+            s.env = 0.0
+            continue
+        }
+        let landing = if s.cut != 0 { 1.0/LANDING.to_f32() } else if t.loop_out == 0 { 1.0/480.0 } else { 0.0 }
+        let count = std.num.min(n-i,stop-s.pos)
+        for j in i.to_u64()..(i+count).to_u64() {
+            s.env = if s.env < goal { (s.env+fade).min(goal) } else { (s.env-fade).max(goal) }
+            s.blend = (s.blend+heat).clamp(0.0,1.0)
+            let a = full.read(data,s.pos)
+            if s.blend < 1.0 {
+                let b = if has_low { low.read(data,s.pos) } else { a }
+                let k = (1.0-s.blend)
+                a.l = a.l+k*(b.l*quiet-a.l)
+                a.r = a.r+k*(b.r*quiet-a.r)
+            }
+            let g = t.gain*s.env*(gain.l+gain.r*(j+1).to_f32())
+            if landing != 0.0 { g = g*((stop-s.pos).to_f32()*landing).min(1.0) }
+            out[j*2] = out[j*2]+a.l*g
+            out[j*2+1] = out[j*2+1]+a.r*g
+            s.pos = s.pos+1
+        }
+        i = i+count
+    }
+    n
+}
+fn Director.mix(mut d: Director, bank: [AudioBank], ear: Ear, music: f32, pressure: f32, target: f32, data: [f32], mut out: [f32], n: i64) {
+    // Rise to the full arrangement at once. Stand down only after a sustained
+    // lull, so one demon stepping behind a pillar doesn't pull the band out.
+    if pressure > 0.60 { d.hot = true; d.calm = 0 }
+    else if pressure > 0.30 { d.calm = 0 }
+    else if d.hot { d.calm = d.calm+n; if d.calm > 3*RATE { d.hot = false } }
+    let step = (target-d.duck)/n.to_f32()
+    let gain = Pair { l:music*d.duck, r:music*step }
+    d.duck = target
+    if d.outgoing.tune != NONE {
+        let t = d.tunes[d.outgoing.tune]
+        d.outgoing.mix(t,bank,0.0,0.12,d.hot,true,gain,data,mut out,n)
+        if d.outgoing.env == 0.0 { d.outgoing = Score {} }
+    }
+    let dead = ear.mode == DEAD
+    let i: i64 = 0
+    while d.now.tune != NONE && i < n {
+        let t = d.tunes[d.now.tune]
+        let from = Pair { l:gain.l+gain.r*i.to_f32(), r:gain.r }
+        i = i+d.now.mix(t,bank,if dead { 0.0 } else { 1.0 },if dead { 0.45 } else { 0.002 },d.hot,ear.mode == PLAY,
+            from,data,mut out[i.to_u64()*2..],n-i)
+        if i < n {
+            if d.now.cut != 0 { d.begin(d.next) } else { d.now = Score {} }
+        }
+    }
+    if d.now.sounding() { d.visited = d.visited | (1u64 << d.now.slot.to_u64()) }
+}
+
+fn Mixer.atmosphere(mut m: Mixer, data: [f32], mut out: [f32], n: i64) {
+    let e = m.ear
+    let restored = e.stage == RESTORED
+    let menu = e.mode == 0 || e.mode == 3
+    let activity = if e.mode == PLAY && !restored && e.space != OVERLOOK { e.pressure } else { 0.0 }
+    m.pressure = follow(m.pressure,activity,n,if activity > m.pressure { 0.65 } else { 2.6 })
+    let section = if restored || e.space == OVERLOOK { RESTORED } else if menu { MENU } else { e.stage }
+    let room = audio_district(section)
+    let fx = m.effects
+    let shaft = e.space == SPIRAL || e.space == SCOURED
+    let works = if e.space == SPIRAL { 0.28 } else if e.space == SCOURED { 0.095 }
+        else if e.space == UNDER_DECK { room.works+0.075 } else { room.works }
+    let wind = if e.space == OVERLOOK { 0.74 } else if shaft || e.space == UNDER_DECK { room.wind*0.17 } else { room.wind }
+    m.works.mix(m.bank,WORKS,e,fx*works,0.0,data,mut out,n)
+    m.wind.mix(m.bank,WIND,e,fx*wind,0.0,data,mut out,n)
+
+    // Once scoured, the socket itself carries the rush. After the breach
+    // leave a hole around the detonation, then trade the spill for birds
+    // as the runner climbs away from the apron.
+    let water: f32 = 0.0
+    let side: f32 = 0.0
+    let field: f32 = 0.0
+    if e.space == SCOURED || restored {
+        let source = if restored { xyz(180.0,0.0,-795.0) } else { relief_jet(14).base }
+        let dx = source.x.to_f32()-e.x
+        let dy = source.y.to_f32()-e.y
+        let dz = source.z.to_f32()-e.z
+        let d = (dx*dx+dy*dy+dz*dz).sqrt()
+        side = 0.8*(dx*e.cosine-dz*e.sine)/d.max(12.0)
+        if restored {
+            water = 0.75*((e.victory-0.9)*0.55).clamp(0.0,1.0)/(1.0+d/89.0)
+            field = ((e.victory-1.6)*0.29).clamp(0.0,1.0)*(0.83+0.24*(d/120.0).min(1.0))
+        } else { water = 0.71/(1.0+d/37.0) }
+    }
+    m.water.mix(m.bank,WATER,e,fx*water,side,data,mut out,n)
+    m.meadow.mix(m.bank,MEADOW,e,fx*field,if m.bank[WATER].count != 0 { 0.0 } else { side*0.62 },data,mut out,n)
+}
+
+// The score mixes after the rooms, with its own duck. Gunfire dips the room
+// tones; only an attack warning may dip the music.
+fn Mixer.play_score(mut m: Mixer, warning: f32, data: [f32], mut out: [f32], n: i64) {
+    let e = m.ear
+    let target = follow(m.score.duck,warning,n,if warning < m.score.duck { if warning > 0.76 { 0.09 } else { 0.012 } } else { 0.75 })
+    if m.forced != 0 {
+        let menu = e.mode == 0 || e.mode == 3
+        let quiet = e.stage == RESTORED || e.space == OVERLOOK
+        let gain = if menu { 0.27 } else if e.mode == DEAD { 0.10 } else { 0.21+0.15*m.pressure }
+        m.pinned.mix(m.bank,m.forced,e,if quiet { 0.0 } else { m.music*gain*target },0.0,data,mut out,n)
+        m.score.duck = target
+    } else if m.music != 0.0 {
+        let hot = m.score.hot
+        m.score.mix(m.bank,e,m.music,m.pressure,target,data,mut out,n)
+        if !m.score.now.sounding() { return }
+        m.stats.scored = m.stats.scored+n.to_u64()
+        if m.score.hot { m.stats.full = m.stats.full+n.to_u64() }
+        if target < 0.891 { m.stats.ducked = m.stats.ducked+n.to_u64() }
+        if hot != m.score.hot { m.stats.shifts = m.stats.shifts+1 }
+    }
+}

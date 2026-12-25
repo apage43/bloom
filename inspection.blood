@@ -1,0 +1,119 @@
+namespace bloom
+
+// A run of blind boiler doors. The cold, unlit ones have finger tracks
+// across the enamel. All dimensions, including the climbing limits, refer
+// to the working face, not the nominal deck edge.
+const HATCHES: i64 = 5
+@derive(Copy)
+struct Hatch { face: V3, yaw: f64, half: f64, height: f64, direction: f64 }
+fn hatch(i: i64) -> Hatch {
+    match i {
+        0 => Hatch { face:xyz(-272.47,22.0,-263.46),yaw:1.570796327,half:7.85,height:6.19,direction:1.0 },
+        1 => Hatch { face:xyz(-236.73,9.0,-239.43),yaw:-1.570796327,half:8.44,height:6.72,direction:-1.0 },
+        2 => Hatch { face:xyz(-259.17,4.0,-757.39),yaw:3.14159265,half:8.48,height:7.5,direction:1.0 },
+        3 => Hatch { face:xyz(-173.17,42.0,-791.31),yaw:0.0,half:11.01,height:7.91,direction:1.0 },
+        _ => Hatch { face:xyz(88.62,49.0,-747.93),yaw:1.570796327,half:8.86,height:6.81,direction:-1.0 }
+    }
+}
+fn Hatch.front(h: Hatch) -> V3 { floor_at(sin(h.yaw),cos(h.yaw)) }
+fn Hatch.at(h: Hatch, along: f64, height: f64, projection: f64) -> V3 {
+    h.face.up(height).add(right(h.yaw).mul(along)).add(h.front().mul(projection))
+}
+fn Land.hatches(mut land: Land) {
+    for i in 0..HATCHES {
+        let h = hatch(i)
+        land.add(Slab { p:h.at(0.0,h.height,-0.659),axis:h.front(),side:right(h.yaw),
+            half:h.half,run:0.659,rise:0.0,depth:h.height+0.16,mat:1,color:0x414145,visible:false })
+    }
+}
+fn Game.clinger(mut g: Game, i: i64) {
+    let h = hatch(i)
+    let side = h.direction
+    let n = g.enemies.len()
+    g.summon(HINGE,h.face,0.0)
+    let e = g.enemies[n]
+    let span = h.half-2.19
+    let lift = (if i == 3 { 1.81 } else { 1.24 })+0.21*e.temper.lane
+    // Start at the far end. On approach the player sees a profile cross
+    // the cutouts first, then the head and fishing palm in the open lane.
+    e.yaw = h.yaw
+    e.timer = 0.43
+    e.p = h.at(0.69*span*side,lift,0.23*e.size)
+    e.cling = Cling { perch:h.at(0.0,0.0,0.23*e.size),half:span,hung:true,fall:0.0,lift }
+    e.palms(e.p,0.01)
+    g.enemies[n] = e
+}
+fn Game.inspection(mut g: Game, i: i64) {
+    let mask = 1i64<<i
+    if button(g.rooms.hatches,mask) { return }
+    let h = hatch(i)
+    if !g.near_room(h.face,34.47,4.1) || g.player.p.sub(h.face).dot(h.front()) < -0.9 { return }
+    g.rooms.hatches = g.rooms.hatches | mask
+    g.clinger(i)
+}
+fn rasp_print(x: f64, y: f64, w: f64, k: f64) needs { Draw } {
+    let z = 0.004+0.001*cos(k)
+    for i in 0..4i64 {
+        let d = i.to_f64()-1.53
+        let low = xyz(x+d*0.076,y+0.056*d,z)
+        let edge = low.add(floor_at(-w*(0.7+0.23*sin(k*0.81+d)),0.0)).up(0.21+0.11*sin(d+k))
+        let b = between(low,edge,0.45).up(-0.077)
+        let middle = between(b,edge,0.28)
+        sinew(low,b,edge,0.014,0.002,5,0x2a1516,1)
+        sinew(low.up(0.014),middle.up(0.021),edge.up(0.002),0.006,0.001,4,0xc9986f,1)
+    }
+}
+fn inspection_covers() needs { Draw } {
+    for i in 0..HATCHES {
+        let h = hatch(i)
+        let length = 2.0*h.half
+        let n: i64 = if i == 3 { 9 } else { 7 }
+        let d = length/n.to_f64()
+        let tone: i64 = match i { 0 => 0x4b3b39, 1 => 0x1f3235, 2 => 0x302c32, 3 => 0x524b44, _ => 0x573a2e }
+        Draw.push(h.face.x,h.face.y,h.face.z,h.yaw,0.0,0.0,1.0)
+        block(0.0,h.height*0.5-0.08,-0.699,length,h.height+0.16,1.238,0x393237,23)
+        for j in 0..n {
+            let x = d*(j.to_f64()+0.5)-h.half
+            let k = j.to_f64()*1.81+i.to_f64()*0.93
+            let line = h.height-0.873
+            block(x,line*0.5,-0.05,d-0.033,line,0.1,tone,1)
+            // A toe drain, scored jamb and recessed dog at each joint.
+            block(x,0.16,0.014,d-0.028,0.241,0.047,0x261e1a,23)
+            block(x,0.3,0.011,d-0.036,0.032,0.029,0x977150,1)
+            for row in 0..9i64 {
+                let u = x+d*(row.to_f64()-4.0)/10.36
+                block(u,0.142,0.043,0.124,0.067,0.012,0x130f13,1)
+            }
+            let post = x-d*0.5+0.042
+            block(post,line*0.5,0.012,0.088,line,0.046,0x3c2a29,1)
+            block(post+0.029,line*0.5,0.038,0.018,line,0.008,0x866757,1)
+            for row in 0..3i64 {
+                let y = 0.72+(line-1.32)*row.to_f64()*0.5
+                stem(xyz(post,y-0.193,0.029),xyz(post,y+0.173,0.029),0.058,0.058,0x74685d,1)
+                block(post+0.12,y,0.029,0.176,0.091,0.074,0x50463d,1)
+            }
+            block(x,line+0.38,-0.052,d-0.093,0.732,0.084,0x201d1d,1)
+            block(x,line+0.34,0.012,d*0.84,0.29,0.066,0x673a1f,1)
+            for cut in 0..6i64 {
+                let u = x+(cut.to_f64()-2.5)*0.131*d
+                let on = sin(2.14*k-0.1*cut.to_f64()) > 0.613
+                block(u,line+0.34,0.057,d*0.092,0.17,0.04,if on { 0xff8948 } else { 0x160d10 },if on { 5 } else { 1 })
+            }
+            for sign in [-1.0f64,1.0] {
+                let a = x+sign*(d*0.5-0.139)
+                for r in 0..4i64 {
+                    let y = 0.138+(line-0.26)*r.to_f64()/3.0
+                    stem(xyz(a,y,0.0),xyz(a,y,0.033),0.041,0.038,0x695853,1)
+                }
+            }
+            let mark = x+sin(k*2.63)*0.38
+            rasp_print(mark,2.67+0.842*sin(k),h.direction*(0.682+0.249*cos(k)),k)
+            if j%3 == 0 { rasp_print(mark-0.25,1.13+0.12*cos(k),h.direction*0.561,k+2.11) }
+        }
+        for sign in [-1.0f64,1.0] {
+            block(sign*(h.half-0.083),h.height*0.5,-0.635,0.166,h.height,1.279,0x634239,1)
+        }
+        block(0.0,h.height-0.067,-0.63,length,0.134,1.343,0x7b7267,1)
+        Draw.pop()
+    }
+}

@@ -1,0 +1,131 @@
+namespace bloom
+
+// The lip is corrugated by the comb. Amplitude dies under tension, then
+// grows as each filament goes into free fall. Share both ends of every panel.
+fn headwater(k: f64, u: f64, t: f64) -> V3 {
+    let wave = 13.6*u-9.31*t
+    let breadth = 0.372+u*u*0.043
+    let drag = 0.052*sin(k*1.79+wave)+0.023*sin(5.3*k-wave)
+    let h = 4.985+0.088*cos(k*3.643)+0.13*cos(0.73*k)
+    let lip = 0.39+u*(5.78-0.93*u)
+    let ripple = u*(drag+u*(0.42*cos(k*0.47)+0.14*sin(2.12*k)))
+    xyz(k*breadth+u*drag,h*(1.0-u*u)-0.16*u+drag,lip+ripple)
+}
+fn head_fan(t: f64) needs { Draw } {
+    let a = headwater(-17.0,0.0,t)
+    let b = headwater(-17.0,0.27,t)
+    let c = headwater(-17.0,0.62,t)
+    let d = headwater(-17.0,1.0,t)
+    for i in -16i64..=17 {
+        let k = i.to_f64()
+        let x = headwater(k,0.0,t)
+        let y = headwater(k,0.27,t)
+        let z = headwater(k,0.62,t)
+        let w = headwater(k,1.0,t)
+        let r = 0.053*sin(k*2.31)+0.037*sin(k*4.97-t*4.0)
+        web(x,a,y,b,r,0x9d1023,35)
+        web(y,b,z,c,-0.13+r,0x9d1023,35)
+        web(z,c,w,d,r,0x9d1023,35)
+        if i%5 == 0 {
+            let edge = z.up(0.18).add(floor_at(0.093,0.34))
+            sinew(y,edge,w,0.039,0.131,6,0xc71b2c,35)
+        }
+        a = x
+        b = y
+        c = z
+        d = w
+    }
+}
+fn sedge_bank(r: Reed, p: V3, t: f64) needs { Draw } {
+    let d = p.distance(r.p)
+    if d > 54.0 { return }
+    let base = r.p.add(floor_at(0.0,-0.78))
+    let vigor = beat_in(r.age,0.039,0.358)
+    if vigor < 0.004 { return }
+    let seed = meadow_seed((r.p.x*3.47).to_i64(),(r.p.z*3.47).to_i64(),4)
+    // Low colonies overlap, but the current remains visible between them.
+    // The near, bent side of a clump carries a deeper skirt of maidenhair.
+    let n = 185i64
+    for i in 0..n {
+        let fraction = i.to_f64()/n.to_f64()
+        let falloff = 1.0-fraction
+        let range = 13.92+43.48*falloff*falloff*falloff
+        if d > range { break }
+        let seedling = (seed*81457+641)%2147483647
+        let u = 2.3999*i.to_f64()+0.3*rand01(mut seed)
+        let radius = rand01(mut seed).sqrt()
+        let spread = 1.0+0.12*sin(5.7*u)+0.091*cos(2.64*u)
+        let x = 3.11*sin(u)*r.width*radius*spread
+        let z = 4.09*cos(u)*radius*spread
+        let q = base.add(floor_at(x,z))
+        let reach = sat((range-d)*0.31)
+        let bloom = beat_in(r.age,0.045+0.161*radius,0.35+0.219*radius)*reach
+        if bloom < 0.016 { continue }
+        let at = q.up((0.287-0.14*radius*radius)*vigor+0.021*rand01(mut seedling))
+        let size = (1.2+0.57*rand01(mut seedling))*bloom
+        let width = 0.94*size
+        let tint = 0.7*rand01(mut seedling)+0.18*sin(1.16*z+0.327*x)
+        let twig: i64 = if tint < 0.16 { 0x335d2c } else if tint < 0.34 { 0x437a30 } else if tint < 0.57 { 0x7e9935 } else { 0xb7bd55 }
+        let shoot = (0.36+0.41*rand01(mut seedling))*(1.0+0.27*cos(0.32*x+1.13*z))*bloom
+        let tilt = 0.12+0.063*sin(u-2.49*t)
+        if i%5 == 0 {
+            Draw.shape(9,at.x,at.y-0.053,at.z,size*0.55,0.36*shoot,size*0.48,u,0.0,0.0,twig,6)
+        } else {
+            Draw.shape(10,at.x,at.y-0.03,at.z,width,shoot,width,u,-tilt,0.21*sin(u),twig,13)
+            if i%9 == 2 && d < 12.0 {
+                Draw.shape(22,at.x,at.y,at.z,shoot,shoot*1.21,shoot,u,0.09,tilt,0xa7bd53,6)
+            }
+        }
+        if i%6 == 3 {
+            let m = Mark { p:at,size:1.0,yaw:u,color:twig,kind:2,born:t-r.age,seed:0.57+0.411*rand01(mut seedling),prev:0 }
+            wound_poppy(m,shoot*1.12,d*d,t)
+        }
+        if i%11 == 0 && d < 17.0 {
+            Draw.push(at.x,at.y,at.z,u,0.0,tilt,1.35*shoot)
+            meadow_oat(meadow_breeze(q,t),i%2 == 0,d < 7.8)
+            Draw.pop()
+        }
+    }
+}
+fn wet_runners(r: Reed, t: f64, close: bool) needs { Draw } {
+    let p = r.p
+    let amount = beat_in(r.age,0.065,0.39)
+    for i in 0..14i64 {
+        let f = i.to_f64()
+        let a = f*2.39+0.293*p.x
+        let start = p.up(0.234*amount)
+        let mid = p.add(xyz(1.94*r.width*sin(a),0.276+0.131*sin(f*3.0),2.79*cos(a)).mul(amount))
+        let end = p.add(xyz((2.83+0.61*cos(a*7.0))*r.width*sin(a),0.13,(3.77+0.93*sin(a))*cos(a)-0.77).mul(amount))
+        let width = (0.077+0.082*amount)*(1.0+0.13*cos(7.41*a))
+        sinew(start,mid,end,width,0.021,7,if i%2 == 0 { 0x4a4322 } else { 0x53642c },6)
+        if !close { continue }
+        let pace = 0.87*t+f*3.219
+        let u = pace-pace.floor()
+        let v = 1.0-u
+        let tip = start.mul(v*v).add(mid.mul(2.0*u*v)).add(end.mul(u*u)).up(width*0.81)
+        let radius = 0.049*u*v*4.0
+        orb(tip.x,tip.y,tip.z,radius*0.82,radius*0.43,radius,0xf7bb4b,7)
+    }
+    for side in [-1.0f64,1.0] {
+        let a = p.add(xyz(0.0,0.098,3.48*amount))
+        let b = p.add(xyz((5.31*side*r.width)*amount,0.162,1.5*amount))
+        let c = p.add(xyz((2.38+2.57*r.width*side)*amount,0.131,-12.1*amount))
+        for i in 0..26i64 {
+            let k = 1.0+i.to_f64()
+            let phase = 0.668*t+0.4843*k
+            let u = phase-phase.floor()
+            let v = 1.0-u
+            let scale = 4.0*u*v
+            let offset = xyz(0.339*cos(k*3.4),0.08+0.094*scale*sin(4.21*k),0.172*sin(k*1.94))
+            let pos = a.mul(v*v).add(b.mul(2.0*u*v)).add(c.mul(u*u)).add(offset)
+            let dir = b.sub(a).mul(v).add(c.sub(b).mul(u))
+            let yaw = towards(dir)
+            let w = scale*(0.027+0.119*sin(k*1.87)*sin(k*1.87))
+            if i%5 == 2 { Draw.shape(3,pos.x,pos.y,pos.z,w,1.71*w,w*0.39,yaw,1.43,0.41*cos(3.6*t),0xffbe33,7) }
+            else {
+                let size = 0.039+0.31*scale+0.17*cos(k*0.66)
+                Draw.shape(2,pos.x,pos.y,pos.z,w,0.033*scale,size.abs(),yaw,0.0,0.0,0xd79472,35)
+            }
+        }
+    }
+}

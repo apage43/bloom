@@ -1,0 +1,37 @@
+namespace bloom
+
+// Hold Tab and steer only for the next visible petals, not a scripted
+// sequence of turning points. Never move the player except by walking.
+fn follow_petals(mut g: Game, goal: V3, frames: i64) -> bool {
+    let nav = navigator()
+    g.guide = true
+    for i in 0..frames {
+        if g.player.p.sub(goal).len() < 2.22 { return true }
+        g.progress(0.01)
+        g.wind(mut nav)
+        if g.scent.count == 0 { continue }
+        let yaw = towards(g.scent.pins[0].sub(g.player.p))
+        g.walk(Input { bits:2,mx:(g.player.yaw-yaw)/0.0021 },0.01)
+    }
+    false
+}
+
+test "the petal trail walks around the pier to the working vent beneath the spillway" {
+    let g = new_game()
+    g.opened = 254|DRAINED
+    g.stage = 4
+    g.next = 49
+    g.player = Player { p:floor_at(95.83,-706.44) }
+    assert follow_petals(mut g,relief_jet(9).base,760)
+    assert g.jet_underfoot() == 9 && g.live_lock() == 8
+}
+
+test "from the locked grate the trail leads to a takeoff, not through the dam" {
+    let g = new_game()
+    g.opened = 254|DRAINED
+    g.stage = 4
+    g.next = 54
+    g.player = Player { p:floor_at(173.0,-723.0) }
+    assert follow_petals(mut g,relief_jet(12).base,930)
+    assert g.jet_underfoot() == 12 && !g.engaged && g.live_lock() == 8
+}

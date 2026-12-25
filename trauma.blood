@@ -1,0 +1,95 @@
+namespace bloom
+
+// Each bite is stored in the coordinates of the section that was actually hit.
+// A second shell into the same hole widens it. Opposite sides of a forearm,
+// or two points along a long tendon, must not evict one another as duplicates.
+fn Scar.same_site(a: Scar, b: Scar) -> bool {
+    a.group == b.group && a.id == b.id && (a.u-b.u).abs() < 0.185 && a.normal.dot(b.normal) > 0.699
+}
+fn Mob.tear(mut e: Mob, impact: Scar, amount: i64, critical: bool, time: f64) {
+    let cut = impact
+    let large = e.kind == 3
+    // Both the enamel stitches and the terminal fold are within arm's
+    // reach. Open real holes between the stitches, leaving enough of the
+    // restraint visible to aim the next shot into the same wound.
+    let span = if large && e.cast == 3 && cut.group == 1 { cut.span.min(2.13)*0.354 }
+        else if large && cut.group >= 12 { cut.span*0.387 }
+        else if large && (cut.group == 2 || cut.group == 3) { cut.span.min(2.34)*0.421 }
+        else if large { cut.span*0.87 } else { cut.span*1.16 }
+    let power = sat(amount.to_f64()/57.0)
+    let size = if large { 0.79+power*0.96 } else { 0.113+0.214*power.sqrt() }
+    cut.radius = (size*(if critical { 1.17 } else { 1.0 })).min(span).max(0.064)
+    cut.born = time
+    // Walk the short recency list once. Repeated blasts remove progressively
+    // more hide but stay centred on the original rent.
+    let keep = [Scar {},Scar {},Scar {}]
+    let n: u64 = 0
+    for i in 0..4u64 {
+        let old = if i == 0 { e.scar } else { e.previous[i-1] }
+        if old.group == 0 { break }
+        if old.same_site(cut) {
+            let r = (old.radius*old.radius+0.67*cut.radius*cut.radius).sqrt()
+            cut = old
+            cut.born = time
+            let age = time-old.born
+            cut.reopened = age >= 0.19 && age < 1.41
+            cut.radius = r.min(span*1.19).max(old.radius)
+        } else if n < 3 {
+            keep[n] = old
+            n = n+1
+        }
+    }
+    e.scar = cut
+    e.previous = keep
+}
+fn Scar.axis(s: Scar, f: Tissue) -> V3 {
+    if f.r > 0.0 { return f.section_at(s.u).direction(s.normal) }
+    let v = s.normal
+    tissue_roll(xyz(v.x/f.b.x,v.y/f.b.y,v.z/f.b.z),f.c.x).unit()
+}
+fn Scar.mouth(s: Scar, f: Tissue, n: V3) -> V3 {
+    f.anchor(s.u,if f.r == 0.0 { s.normal } else { n })
+}
+
+// A shell peels one large tongue of hide off the near edge. The core
+// continues downrange in smaller flecks, rather than all coming at the lens.
+fn Effects.shed_tissue(mut fx: Effects, s: Scar, p: V3, eye: V3, scale: f64, dam: bool) {
+    let axis = towards(p.sub(eye))
+    let side = if s.side < -0.15 { 1.0 } else if s.side > 0.15 { -1.0 } else if fx.rand() < 0.5 { 1.0 } else { -1.0 }
+    let power = if dam { 1.66 } else { 1.0 }
+    let count: i64 = if s.radius > 0.221 { 5 } else { 3 }
+    for j in 0..count {
+        let u = fx.rand()
+        let a = axis+side*(if j == 0 { 1.74+0.33*u } else if j == 1 { -1.04-0.73*u } else { 1.77*u-0.48 })
+        let size = s.radius*scale*(if j == 0 { 0.51 } else { 0.103+0.201*u })
+        let impulse = if j == 0 { 3.44+1.18*u } else { 3.41+5.81*fx.rand() }
+        let v = facing(a).mul(impulse).up(if j == 0 { 4.1+1.24*u } else { 1.55+5.27*fx.rand() }).mul(power)
+        fx.flying.push(Fleck { kind:3, color:s.tint, p, v, size, spin:a+6.28*fx.rand(),fertile:j == 0 })
+    }
+}
+fn torn_piece(f: Fleck) needs { Draw } {
+    let s = f.size
+    let t = f.age
+    let a = f.spin
+    let p = f.p
+    let tilt = t*(13.81+5.23*sin(a*3.72))
+    // Outside membrane, wet underside, a torn flap and a thread that snaps
+    // taut behind the moving fragment. Both faces are visible as it tumbles.
+    Draw.push(p.x,p.y,p.z,a+tilt,tilt*0.57,tilt*0.81+a,s)
+    Draw.shape(2,0.0,0.0,0.0,0.72,1.19,0.393,0.17,0.31,0.21,0xad0b17,31)
+    Draw.shape(8,-0.062,-0.09,0.253,0.64,1.01,0.24,0.03,0.365,0.216,f.color,16)
+    if s > 0.037 {
+        let tip = xyz(-0.372+0.377*sin(tilt),1.34,0.39*sin(tilt+0.73))
+        sinew(xyz(0.12,-0.45,-0.22),xyz(0.49,0.78,-0.584),tip,0.199,0.041,6,0xd30b1b,31)
+        sinew(xyz(-0.38,-0.74,0.15),xyz(-0.59,-0.18,-0.58),xyz(0.06,0.991,-0.233),0.06,0.023,6,0xf0b58f,32)
+        Draw.shape(8,0.51,-0.52,-0.091,0.208,0.61,0.157,0.33,-0.56,0.87,0x97051c,31)
+    }
+    Draw.pop()
+    if t < 0.293 && s > 0.051 {
+        let lag = t.min(0.137+0.039*sin(a))
+        let tail = p.sub(f.v.mul(lag)).up(-9.0*lag*lag)
+        let bend = between(tail,p,0.54).up(s*0.43*sin(tilt))
+        let rad = s*(1.0-beat_in(t,0.111,0.293))
+        sinew(p,bend,tail,0.263*rad,0.043*rad,6,0xe10417,18)
+    }
+}

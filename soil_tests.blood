@@ -1,0 +1,50 @@
+namespace bloom
+
+test "a spreading wound stops at a split tread above a lower floor" {
+    let land = make_land()
+    land.add(slab(300.0,102.74,-120.0,12.0,0.52,10.0,0x695147,1))
+    land.add(slab(298.0,103.0,-120.0,4.0,0.16,8.0,0x927d72,14))
+    land.add(slab(302.06,103.0,-120.0,4.0,0.16,8.0,0x927d72,14))
+    let heart = xyz(299.77,103.0,-120.0)
+    let fx = new_effects()
+    fx.plant(heart,1.9)
+    fx.tick(0.01,land)
+    let reached = false
+    for m in fx.ground {
+        assert m.p.x <= 300.0 && m.p.y == 103.0
+        if m.kind == 3 { continue }
+        if m.p.distance(heart) > 1.0 { reached = true }
+        // Each delayed shoot must connect back to an earlier, adjacent node.
+        let base = m.p.sub(facing(m.yaw).mul(m.run))
+        let connected = false
+        for prior in fx.ground {
+            if prior.born < m.born && prior.p.sub(base).len() < 0.0001 { connected = true; break }
+        }
+        assert connected
+    }
+    assert reached
+}
+
+test "low overhead plating cannot pull a spreading wound up through a ramp" {
+    let land = make_land()
+    let lower = slab(310.0,111.0,-90.0,8.0,0.52,8.0,0x89756a,23)
+    lower.rise = 0.25
+    let upper = lower
+    upper.p = lower.p.up(0.32)
+    upper.depth = 0.08
+    land.add(lower)
+    land.add(upper)
+    let fx = new_effects()
+    fx.plant(lower.p,1.7)
+    fx.tick(0.01,land)
+    let climbed = false
+    let descended = false
+    for m in fx.ground {
+        let rise = lower.rise*m.p.sub(lower.p).dot(lower.axis)
+        assert (m.p.y+m.lift-lower.p.y-rise).abs() < 0.0001
+        assert m.room > 0.23 && m.room < 0.25
+        if rise > 0.09 { climbed = true }
+        if rise < -0.09 { descended = true }
+    }
+    assert climbed && descended
+}

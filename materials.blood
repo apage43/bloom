@@ -1,0 +1,89 @@
+namespace bloom
+
+@overflow(wrap)
+fn mineral_hash(seed: u32) -> u32 {
+    let n = (seed ^ (seed >> 16))*0x7feb352du32
+    let m = (n ^ (n >> 15))*0x846ca68bu32
+    m ^ (m >> 16)
+}
+
+fn mineral_random(x: i32, y: i32, mask: i32) -> f32 {
+    let key = (x & mask).to_u32()+65537u32*(y & mask).to_u32()
+    (mineral_hash(key) >> 8).to_f32()/16777216.0
+}
+
+fn mineral_fade(x: f32) -> f32 { x*x*(3.0f32-2.0f32*x) }
+fn mineral_lerp(a: f32, b: f32, t: f32) -> f32 { a+(b-a)*t }
+
+fn mineral_grain(u: f32, v: f32, n: i32) -> f32 {
+    let x = u*n.to_f32()
+    let y = v*n.to_f32()
+    let a = x.to_i32()
+    let b = y.to_i32()
+    let s = mineral_fade(x-a.to_f32())
+    let t = mineral_fade(y-b.to_f32())
+    let mask = n-1
+    let top = mineral_lerp(mineral_random(a,b,mask),mineral_random(a+1,b,mask),s)
+    let bottom = mineral_lerp(mineral_random(a,b+1,mask),mineral_random(a+1,b+1,mask),s)
+    mineral_lerp(top,bottom,t)
+}
+
+struct MineralSite { x: f32, y: f32, tint: u8 }
+
+// The warped coordinates cover cells 0..=8. Include one neighbor on each
+// side, wrapping the random offsets but keeping each site's local position.
+fn mineral_sites() -> Vec<MineralSite> {
+    let sites = Vec.with_capacity<MineralSite>(121)
+    for j in 0..11i32 {
+        for i in 0..11i32 {
+            let x = i-1
+            let y = j-1
+            sites.push(MineralSite {
+                x: x.to_f32()+0.1+0.8f32*mineral_random(x,y,7),
+                y: y.to_f32()+0.1+0.8f32*mineral_random(y+3,x,7),
+                tint: (255.0f32*mineral_random(x+4,y+1,7)).to_u8()
+            })
+        }
+    }
+    sites
+}
+
+fn bake_materials() needs { Gpu } {
+    let sites = mineral_sites()
+    let stone = Vec.with_capacity<u8>(512*512*4)
+    for y in 0..512u32 {
+        let v = y.to_f32()/512.0
+        for x in 0..512u32 {
+            let u = x.to_f32()/512.0
+            let rough = mineral_grain(u,v,16)*0.4+mineral_grain(u,v,32)*0.26+mineral_grain(u,v,64)*0.17+mineral_grain(u,v,128)*0.1+mineral_grain(u,v,256)*0.07
+            let px = 8.0f32*u+0.4f32*rough+0.16f32*mineral_grain(u,v,8)
+            let py = 8.0f32*v+0.5f32*mineral_grain(v,u,16)+0.12f32*mineral_grain(v,u,64)
+            let start = py.to_u64()*11+px.to_u64()
+            let best = 9.0f32
+            let second = 9.0f32
+            let tint = 0u8
+            for j in 0..3u64 {
+                for i in 0..3u64 {
+                    let site = sites[start+j*11+i]
+                    let a = site.x-px
+                    let b = site.y-py
+                    let d = a*a+b*b
+                    if d < best {
+                        second = best
+                        best = d
+                        tint = site.tint
+                    } else if d < second { second = d }
+                }
+            }
+            let crack = ((second.sqrt()-best.sqrt())*2.3).min(1.0)
+            stone.push((255.0f32*rough).to_u8())
+            stone.push((255.0f32*crack).to_u8())
+            stone.push(tint)
+            stone.push((255.0f32*mineral_grain(u,v,4)).to_u8())
+        }
+    }
+    // The same four-channel bytes tile a 512² surface and a 64³ volume.
+    let noise = Vec.with_capacity<u8>(512*512*4)
+    for i in 0..1048576u32 { noise.push((mineral_hash(i) & 255).to_u8()) }
+    Gpu.materials(stone,noise)
+}

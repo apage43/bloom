@@ -1,0 +1,83 @@
+namespace bloom
+
+// Each remote shutter takes the same number of leather-covered pull rods as
+// its machine has breakable parts. Released rods recoil into a flowering cup.
+fn cable_cup(time: f64, spent: bool, live: bool, i: i64) needs { Draw } {
+    let color: i64 = if spent { 0x97f8a3 } else if live { 0xff770e } else { 0x552a25 }
+    let pulse = sin(4.6*time+i.to_f64()*1.51)
+    Draw.rod(0.0,0.0,-0.8,0.0,0.0,0.01,1.31,1.14,0x63392d,1)
+    ashRing(0.0,0.0,0.11,1.04,0.22,0.24,17,0xb77841,2)
+    ashRing(0.0,0.0,0.22,0.84,0.063,0.11,16,color,if spent || live { 5 } else { 1 })
+    orb(0.0,0.0,0.23,0.78,0.78,0.21,color,if live || spent { 5 } else { 1 })
+    if spent {
+        for j in 0..12i64 {
+            let a = j.to_f64()*2.39996
+            let x = 0.83*cos(a)
+            let y = 0.83*sin(a)
+            Draw.shape(3,x,y,0.42,0.19,0.42,0.071,0.0,0.41,a-1.570796,if j%2 == 0 { 0x56931d } else { 0x94cd35 },6)
+        }
+        orb(0.0,0.0,0.41,0.51,0.51,0.24,0x5b6325,12)
+    } else {
+        for sign in [-1.0f64,1.0] {
+            Draw.shape(0,sign*0.36,0.0,0.54,0.24,1.87,0.23,0.0,0.0,-0.33,0x381e1d,1)
+        }
+        if live { light(xyz(0.0,0.0,0.88),color,4.1,1.24+0.54*pulse) }
+    }
+}
+fn remote_hood(g: Game, id: i64, p: V3, yaw: f64, time: f64) needs { Draw } {
+    if g.player.p.sub(p).len() > 171.0 { return }
+    let live = g.live_lock() == id
+    let done = button(g.opened,1i64<<id)
+    let n = valve_count(id)
+    Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
+    let w = 4.01*n.to_f64()
+    block(0.0,0.0,-0.97,w+1.01,3.8,1.32,0x432f2d,1)
+    for sign in [-1.0f64,1.0] {
+        block(0.0,sign*1.65,-0.12,w+1.4,0.32,1.02,0xa05c31,2)
+        block(sign*(w*0.5+0.2),-0.41,-0.15,0.22,4.73,0.82,0x4c3634,1)
+    }
+    for i in 0..n {
+        let x = 4.0*(i.to_f64()-0.5*(n-1).to_f64())
+        let spent = done || (live && button(g.valves,1i64<<i))
+        let lift = if spent { 5.11 } else { 0.0 }
+        Draw.rod(x,1.36,0.0,x,4.74+lift,0.0,0.4,0.31,0x432a25,1)
+        Draw.rod(x,3.94+lift,0.0,x,5.03+lift,0.0,0.55,0.55,0xa67943,2)
+        Draw.push(x,0.0,-0.14,0.0,0.0,0.0,1.0)
+        cable_cup(time,spent,live,i)
+        Draw.pop()
+    }
+    Draw.pop()
+}
+fn shutdown_line(g: Game, slot: i64, a: V3, b: V3, drop: f64, time: f64) needs { Draw } {
+    let d = b.sub(a)
+    if g.player.p.distance(a) > 177.0 && g.player.p.distance(b) > 177.0 { return }
+    let spent = button(g.opened,256) || (g.live_lock() == 8 && button(g.valves,1i64<<slot))
+    let bow = drop+if spent { 3.54 } else { 0.0 }
+    let mid = a.add(b).mul(0.5).up(-bow)
+    Draw.sweep(a.x,a.y,a.z,mid.x,mid.y,mid.z,b.x,b.y,b.z,0.138,0.138,23,0x392326,1)
+    let cycle = time*0.53+slot.to_f64()*0.24
+    let lit = 1.0-(cycle-cycle.floor())
+    for k in 0..11i64 {
+        let t = (k.to_f64()+0.5)/11.0
+        let p = a.add(d.mul(t)).up(-2.0*t*(1.0-t)*bow)
+        let hot = (lit-t).abs() < 0.091 && g.live_lock() == 8
+        let c: i64 = if spent { 0x90ffb5 } else if hot { 0xffbd29 } else { 0x9e5e38 }
+        sphere(p,if hot { 0.42 } else { 0.23 },c,if hot || spent { 5 } else { 2 })
+    }
+}
+fn interlocks(g: Game, time: f64) needs { Draw } {
+    remote_hood(g,3,xyz(49.84,10.8,-433.0),-1.570796,time)
+    remote_hood(g,4,xyz(97.55,10.76,-539.5),1.570796,time)
+    remote_hood(g,8,xyz(173.0,11.0,-719.69),0.0,time)
+    if g.player.p.x < 0.0 || g.player.p.z > -436.0 { return }
+    for i in 0..3i64 {
+        let side = i.to_f64()-1.0
+        let a = xyz(173.0+side*4.0,16.0,-719.69)
+        let b = xyz(123.0+side*1.11,31.1,-651.0)
+        let c = xyz(138.0,27.14,-569.0+side*3.1)
+        shutdown_line(g,i,a,b,6.92,time)
+        shutdown_line(g,i,b,c,9.13,time+0.37)
+        stem(b,b.up(-0.77),0.37,0.24,0x8e4d36,2)
+        stem(c,c.up(-3.12),0.29,0.18,0x9a5731,2)
+    }
+}

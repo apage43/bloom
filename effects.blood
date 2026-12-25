@@ -1,0 +1,309 @@
+namespace bloom
+
+// Blood, silk, sparks, torn hide and a short-lived ballistic seed fan.
+@derive(Copy)
+struct Fleck {
+    p: V3, v: V3, size: f64, age: f64 = 0.0, spin: f64, kind: i64, color: i64,
+    probe: f64 = 0.0, fertile: bool = false, strand: u64 = 0
+}
+// A clot, a fallen petal, a length of flowering seam, or the heart of a kill.
+// The two lists per eight-metre bed let distant gardens skip all loose debris.
+@derive(Copy)
+struct Mark {
+    p: V3, size: f64, yaw: f64, color: i64, kind: i64, born: f64, seed: f64,
+    pitch: f64 = 0.0, roll: f64 = 0.0, prev: u64, afloat: bool = false,
+    run: f64 = 0.0, lift: f64 = 0.0, edge: f64 = 2.0, room: f64 = 2.0, metal: bool = false
+}
+@derive(Copy)
+struct WoundBed { p: V3, roots: u64 = 0, loose: u64 = 0 }
+struct WoundSave {
+    beds: Vec<WoundBed>, flying: Vec<Fleck>, count: u64 = 0, aligned: u64 = 0,
+    rng: u64 = 807742, time: f64 = 0.0, petals: i64 = 0, trail: f64 = 0.0
+}
+struct Effects {
+    flying: Vec<Fleck>, ground: Vec<Mark>, beds: Vec<WoundBed>, saved: WoundSave,
+    aligned: u64 = 0, rng: u64 = 807742, time: f64 = 0.0, petals: i64 = 0, trail: f64 = 0.0
+}
+fn new_effects() -> Effects {
+    Effects { flying: Vec.with_capacity<Fleck>(2048), ground: Vec.with_capacity<Mark>(4096),
+        beds: Vec.new<WoundBed>(), saved: WoundSave { beds: Vec.new<WoundBed>(), flying: Vec.new<Fleck>() } }
+}
+// Ground is append-only. Rewinding the list heads and the write frontier costs
+// one small record per occupied bed, not a copy of every flower in the basin.
+fn Effects.checkpoint(mut fx: Effects) {
+    fx.saved.count = fx.ground.len()
+    fx.saved.aligned = fx.aligned
+    fx.saved.beds.clear()
+    fx.saved.beds.append_copy(fx.beds)
+    fx.saved.flying.clear()
+    fx.saved.flying.append_copy(fx.flying)
+    fx.saved.rng = fx.rng
+    fx.saved.time = fx.time
+    fx.saved.petals = fx.petals
+    fx.saved.trail = fx.trail
+}
+fn Effects.restore(mut fx: Effects) {
+    fx.ground.truncate(fx.saved.count)
+    fx.aligned = fx.saved.aligned
+    fx.beds.clear()
+    fx.beds.append_copy(fx.saved.beds)
+    fx.flying.clear()
+    fx.flying.append_copy(fx.saved.flying)
+    fx.rng = fx.saved.rng
+    fx.time = fx.saved.time
+    fx.petals = fx.saved.petals
+    fx.trail = fx.saved.trail
+}
+fn petal_color(i: i64) -> i64 {
+    match i%7 { 0 => 0xffc233, 1 => 0xff5583, 2 => 0xffedf4, 3 => 0xe93274, 4 => 0xfe84a8, 5 => 0xff7641, _ => 0xc395ff }
+}
+fn Effects.rand(mut fx: Effects) -> f64 { rand01(mut fx.rng) }
+fn Effects.bed(mut fx: Effects, p: V3) -> u64 {
+    let center = xyz((p.x/8.0).floor()*8.0+4.0,(p.y/8.0).floor()*8.0+4.0,(p.z/8.0).floor()*8.0+4.0)
+    // Successive drops usually hit one of the most recently opened beds.
+    let i = fx.beds.len()
+    while i > 0 {
+        i = i-1
+        let b = fx.beds[i].p
+        if b.x == center.x && b.z == center.z && b.y == center.y { return i }
+    }
+    fx.beds.push(WoundBed { p: center })
+    fx.beds.len()-1
+}
+fn Effects.imprint(mut fx: Effects, p: V3, size: f64, color: i64, kind: i64, yaw: f64) {
+    let bed = fx.bed(p)
+    let prev = if kind >= 2 { fx.beds[bed].roots } else { fx.beds[bed].loose }
+    let seed = fx.rand()
+    let afloat = wound_afloat(p)
+    fx.ground.push(Mark { p, size, yaw, color, kind, born: fx.time, seed, prev, afloat })
+    if kind >= 2 { fx.beds[bed].roots = fx.ground.len() }
+    else { fx.beds[bed].loose = fx.ground.len() }
+    if kind == 1 { fx.petals = fx.petals+1 }
+}
+fn Effects.mark(mut fx: Effects, p: V3, size: f64, color: i64, kind: i64) {
+    let yaw = fx.rand()*6.28318
+    fx.imprint(p,size,color,kind,yaw)
+}
+fn wound_silk(t: f64) -> i64 {
+    if t < 0.22 { return 0xd6091e }
+    if t < 0.59 { return 0xff2116 }
+    if t < 0.87 { return 0xff4320 }
+    0xff6541
+}
+// A pressure pulse vents sideways past the body. The thickest filament
+// carries the seeds; the smaller returning fan breaks up into fine droplets.
+fn Effects.jet(mut fx: Effects, p: V3, from: V3, scale: f64) {
+    let shot = p.sub(from).unit()
+    let axis = towards(shot)
+    let side = if fx.rand() < 0.5 { -1.0 } else { 1.0 }
+    let angle = axis+side*(0.47+0.28*fx.rand())
+    for j in 0..3i64 {
+        let a = angle+side*(if j == 0 { 0.21 } else if j == 1 { 0.36 } else { 1.16 })
+        let peak = if j == 0 { 4.14 } else if j == 1 { 2.12 } else { 3.19 }
+        let base = fx.rng*16
+        for k in 0..12i64 {
+            let u = 1.0-k.to_f64()/11.0
+            let yaw = a+0.14*sin(u*6.31+a)+0.045*(fx.rand()-0.5)
+            let speed = (1.14+8.62*u)*(if j == 2 { 0.57 } else { 1.0 })
+            let lift = 0.61+peak*u+1.65*shot.y+0.39*fx.rand()+0.43*sin(u*7.8+a)
+            let v = facing(yaw).mul(speed).up(lift)
+            let size = (0.024+0.046*fx.rand())*(if j == 0 { 1.12 } else { 0.67 })
+            let color: i64 = if k%3 == 1 { 0xfc031f } else if k%3 == 2 { 0xac001a } else { 0xdc0312 }
+            fx.flying.push(Fleck { p,v,size:size*scale,age:-0.015*k.to_f64(),strand:base+1+k.to_u64(),
+                spin:yaw,kind:0,color,fertile:j == 0 && (k%3 == 0 || k == 11) })
+        }
+    }
+    for i in 0..68i64 {
+        let yaw = angle+(fx.rand()-0.5)*(if i < 44 { 0.68 } else { 5.8 })
+        let speed = 1.35+fx.rand()*9.4
+        let lift = 0.43*speed+fx.rand()*3.5-1.9+shot.y*2.0
+        let v = facing(yaw).mul(speed).up(lift)
+        let size = (0.004+0.019*fx.rand())*scale
+        let color: i64 = if i%4 == 0 { 0x96010e } else { 0xff0717 }
+        fx.flying.push(Fleck { p, v, size, spin: yaw, kind: 0, color })
+    }
+}
+fn Effects.spray(mut fx: Effects, p: V3, count: i64, power: f64) {
+    for i in 0..count {
+        let yaw = fx.rand()*6.28318
+        let speed = power*(1.4+fx.rand()*6.3)
+        let v = facing(yaw).mul(speed).up(power*(fx.rand()*7.0+0.75))
+        let size = 0.039+fx.rand()*0.064
+        let color = wound_silk(fx.rand())
+        fx.flying.push(Fleck { p, v, size, spin: yaw, kind: 1, color })
+    }
+}
+fn Effects.sparks(mut fx: Effects, p: V3, count: i64, color: i64) {
+    for i in 0..count {
+        let yaw = fx.rand()*6.28318
+        let v = facing(yaw).mul(1.1+fx.rand()*6.8).up(fx.rand()*7.0)
+        fx.flying.push(Fleck { p, v, size: 0.011+fx.rand()*0.025, spin: yaw, kind: 2, color })
+    }
+}
+fn Effects.plant(mut fx: Effects, pos: V3, size: f64) {
+    fx.mark(pos,size,0xc30b17,3)
+}
+fn Effects.tick(mut fx: Effects, dt: f64, land: Land) {
+    fx.time = fx.time+dt
+    let kept: u64 = 0
+    let drag = if fx.flying.is_empty() { 1.0 } else { (-dt*1.53).exp() }
+    for i in 0..fx.flying.len() {
+        let f = fx.flying[i]
+        let step = dt+f.age.min(0.0)
+        f.age = f.age+dt
+        if step <= 0.0 {
+            fx.flying[kept] = f
+            kept = kept+1
+            continue
+        }
+        if f.kind == SEED_FAN {
+            if f.age < FAN_LIFE { fx.flying[kept] = f; kept = kept+1 }
+            continue
+        }
+        if f.kind == 2 && f.age > 0.47 { continue }
+        let last = f.p
+        if f.kind == 1 {
+            f.v = f.v.mul(drag).up(-dt*4.85)
+            f.v.x = f.v.x + dt*(1.2+2.2*sin(f.spin+f.age*4.5))
+            f.v.z = f.v.z + dt*2.0*cos(f.spin-f.age*3.6)
+            f.p = f.p.add(f.v.mul(dt))
+        } else {
+            f.p = f.p.add(f.v.mul(step)).up(-9.0*step*step)
+            f.v.y = f.v.y-18.0*step
+        }
+        if f.v.y <= 0.0 && f.age >= f.probe {
+            // Query at the old height so even a fast drop can't skip a deck.
+            let floor = floor_level(land,xyz(f.p.x,last.y,f.p.z))
+            let gap = f.p.y-floor
+            if gap <= 0.0 {
+                if floor > -10.0 {
+                    let p = xyz(f.p.x,floor,f.p.z)
+                    if f.kind == 1 {
+                        fx.mark(p,f.size,f.color,1)
+                        if f.fertile { fx.imprint(p,0.39+1.3*f.size,0xdc1c21,2,f.spin) }
+                    }
+                    else if f.kind == 3 {
+                        fx.imprint(p,0.067+f.size*2.28,0xac0912,if f.fertile { 2 } else { 0 },f.spin)
+                    }
+                    else if f.fertile { fx.imprint(p,0.145+f.size*3.25,f.color,2,f.spin) }
+                    else if f.kind == 0 && f.size > 0.036 {
+                        fx.imprint(p,f.size*2.65,f.color,0,f.spin)
+                    }
+                }
+                continue
+            }
+            // Allow for a rising ramp as well as gravity between probes.
+            let closing = 2.0-f.v.y+f.v.x.abs()+f.v.z.abs()
+            f.probe = f.age+(gap/closing).min(0.085)
+        }
+        fx.flying[kept] = f
+        kept = kept+1
+    }
+    fx.flying.truncate(kept)
+    fx.align(land)
+}
+fn stem(a: V3, b: V3, r: f64, tip: f64, color: i64, mat: i64) needs { Draw } {
+    Draw.rod(a.x,a.y,a.z,b.x,b.y,b.z,r,tip,color,mat)
+}
+fn sphere(p: V3, r: f64, color: i64, mat: i64) needs { Draw } {
+    orb(p.x,p.y,p.z,r,r,r,color,mat)
+}
+fn light(p: V3, color: i64, radius: f64, energy: f64) needs { Draw } {
+    Draw.light(p.x,p.y,p.z,color,radius,energy)
+}
+fn ring(p: V3, r: f64, width: f64, color: i64, mat: i64, count: i64) needs { Draw } {
+    let prev = p.add(facing(0.0).mul(r))
+    for i in 1..=count {
+        let q = p.add(facing(6.283185*i.to_f64()/count.to_f64()).mul(r))
+        stem(prev,q,width,width,color,mat)
+        prev = q
+    }
+}
+fn render_effects(fx: Effects, hero: Player, garden: f64, aspect: f64) needs { Draw } {
+    let player = hero.p
+    let forward = direction(hero.yaw,hero.pitch)
+    let threshold = cone_limit(aspect)
+    let eye = hero.eye()
+    for i in 0..fx.flying.len() {
+        let f = fx.flying[i]
+        if f.age < 0.0 { continue }
+        let s = f.size
+        let p = f.p
+        if f.kind == 0 {
+            spurt(fx,i,eye)
+        } else if f.kind == 1 {
+            let a = f.spin + f.age*4.1
+            // Within arm's reach keep a single petal from blanking the sights.
+            let silk = s.min(p.sub(eye).len()*0.048)
+            Draw.shape(3,p.x,p.y,p.z,silk*0.68,silk,silk*0.19,a,sin(a*1.87)*1.4,a*1.33,f.color,7)
+        } else if f.kind == 3 {
+            torn_piece(f)
+        } else if f.kind == SEED_FAN {
+            seed_fan(f,eye)
+        } else {
+            stem(p,p.sub(f.v.mul(0.049)),s,0.0,f.color,5)
+        }
+    }
+    for bed in fx.beds {
+        let delta = bed.p.sub(player)
+        let d2 = delta.dot(delta)
+        if d2 > 34969.0 { continue }
+        if d2 > 361.0 && delta.dot(forward)+10.6 < threshold*d2.sqrt() { continue }
+        let head = bed.roots
+        while head != 0 {
+            let m = fx.ground[head-1]
+            let v = m.p.sub(player)
+            let dist = v.dot(v)
+            if dist < 25.0 || v.dot(forward)+3.6 > threshold*dist.sqrt() {
+                wound_ground(m,dist,fx.time,garden)
+            }
+            head = m.prev
+        }
+        if d2 > 3025.0 { continue }
+        head = bed.loose
+        while head != 0 {
+            let m = fx.ground[head-1]
+            let v = m.p.sub(player)
+            let dist = v.dot(v)
+            if dist < 16.0 || v.dot(forward)+2.6 > threshold*dist.sqrt() {
+                wound_ground(m,dist,fx.time,garden)
+            }
+            head = m.prev
+        }
+    }
+}
+
+// The bellows breaks the floor, it does not slide a light along it. Paving
+// tips up on a rolling front of hot blood: dark slabs behind, wet red in
+// front, and a torn lip no taller than the jump that clears it.
+fn ground_wave(b: Bolt, time: f64) needs { Draw } {
+    let v = b.vel.unit()
+    let across = floor_at(-v.z,v.x)
+    let run = b.p.distance(b.start)
+    let half = 0.38+run*0.059
+    let rise = beat_in(run,0.0,2.6)*sat(b.life*3.1)
+    let foot = b.p.up(-0.37)
+    let yaw = towards(v)
+    let seed = b.vel.x*3.71+b.vel.z*1.93
+    for k in 0..5i64 {
+        let n = k.to_f64()
+        let s = (n-2.0)*0.44
+        let grain = sin(seed+n*2.39996+(run*0.83).floor()*1.7)
+        let roll = sin(time*17.0+n*1.9+seed)
+        let h = rise*(0.47+0.16*grain)
+        let root = foot.add(across.mul(s*half)).sub(v.mul(0.18+0.13*grain))
+        // Slab: hinged at its far edge, thrown up by the pressure under it.
+        let slab = root.sub(v.mul(0.36)).up(0.13*rise+0.04*roll)
+        Draw.shape(0,slab.x,slab.y,slab.z,0.27*half,0.075,0.29,yaw,0.71*rise+0.13*roll,0.31*grain,0x2e2327,14)
+        let crest = root.add(v.mul(0.31+0.05*roll)).up(h)
+        sinew(root.sub(across.mul(0.13*half)),root.up(h*0.81),crest,0.19*rise,0.055*rise,6,0x8e0d18,35)
+        stem(crest.up(-0.03),crest.add(v.mul(0.17)).up(-0.21*h),0.052*rise,0.012,0xff5a22,5)
+        let drop = root.add(v.mul(0.42+0.2*roll)).up(h*(0.8+0.55*roll.abs()))
+        Draw.shape(10,drop.x,drop.y,drop.z,0.05,0.075,0.05,yaw,roll,grain,0xc21420,35)
+    }
+    // One continuous wet shoulder joins the teeth; the gaps stay dark.
+    let a = foot.sub(across.mul(half*1.04)).up(0.14*rise)
+    let c = foot.add(across.mul(half*1.04)).up(0.14*rise)
+    sinew(a,between(a,c,0.5).add(v.mul(0.11)).up(0.16*rise),c,0.15*rise,0.15*rise,7,0x6d0b16,35)
+    if (seed*7.0).floor().to_i64()%2 == 0 { light(foot.up(0.5),0xff3516,3.1,1.7*rise) }
+}

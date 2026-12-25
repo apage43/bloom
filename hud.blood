@@ -1,0 +1,397 @@
+namespace bloom
+
+// Centered on the sight, 900 units high. Leave the middle of the screen to the
+// weapon and the attack tells. The held guide expands the bearing into metres.
+fn bar(x: f64, y: f64, width: f64, height: f64, color: i64, alpha: f64) needs { Screen } {
+    Screen.line(x,y,x+width,y,height,color,alpha)
+}
+fn label(s: str, x: f64, y: f64, size: f64, align: i64, color: i64, alpha: f64) needs { Screen } {
+    Screen.text(s,x,y,size,0.2,0,align,color,alpha)
+}
+fn stroke(x: f64, y: f64, tx: f64, ty: f64, width: f64, color: i64, alpha: f64) needs { Screen } {
+    Screen.line(x,y,tx,ty,width+3.0,0x100b11,alpha*0.88)
+    Screen.line(x,y,tx,ty,width,color,alpha)
+}
+fn chevron(x: f64, y: f64, dx: f64, dy: f64, size: f64, color: i64, alpha: f64) needs { Screen } {
+    for side in [-1.0f64,1.0] {
+        stroke(x,y,x+size*(dy*side-dx*0.74),y-size*(dx*side+dy*0.74),size*0.29,color,alpha)
+    }
+}
+fn area_name(zone: i64) -> str {
+    match zone {
+        0 => "Broken overflow", 1 => "Aqueduct", 2 => "Salt works",
+        3 => "Pump galleries", 4 => "Spillway", _ => "Breach"
+    }
+}
+fn title_card(time: f64, edge: f64) needs { Screen } {
+    let x = -edge*0.45
+    let size = (edge*0.208).min(173.0)
+    let scale = (edge/430.0).min(1.0)
+    Screen.text("BLOOM",x,-76.0,size,size*0.045,1,1,0xfff8e8,1.0)
+    Screen.text("HIGH WATER",x,38.0,29.0*scale,6.8*scale,2,1,0xffcb88,1.0)
+    let pulse = 0.88+0.12*cos(time*2.6)
+    Screen.flower(x-132.0*scale,159.0,19.0*scale,1.0,time,0xff2921,pulse)
+    label("Click or press Enter",x+18.0*scale,159.0,24.0*scale,1,0xfff2df,pulse)
+    label("Esc   Controls",x,378.0,20.0*scale,1,0xffe6c8,0.92)
+}
+fn volume_meter(g: Game, x: f64, y: f64, w: f64, scale: f64, alpha: f64) needs { Screen } {
+    let value = if g.volume == 0 { "Muted" } else { "${g.volume}%" }
+    label("Volume",x,y,23.0*scale,0,0xfff2df,alpha)
+    label(value,x+w,y,23.0*scale,2,0xffd294,alpha)
+    let a = x+104.0*scale
+    let span = w-205.0*scale
+    let level = span*g.volume.to_f64()*0.01
+    bar(a,y,span,8.0,0x100b0e,alpha*0.82)
+    bar(a,y,span,2.0,0x8f7874,alpha)
+    bar(a,y,level,4.0,0xffbf69,alpha)
+    bar(a+level-2.0,y,4.0,15.0,0xffefc8,alpha)
+}
+fn binding(key: str, action: str, x: f64, y: f64, gap: f64, scale: f64) needs { Screen } {
+    label(key,x,y,22.0*scale,0,0xffcf88,1.0)
+    Screen.text(action,x+gap*scale,y,24.0*scale,0.15,1,0,0xfffaf2,1.0)
+}
+fn menu(g: Game, edge: f64, controls: bool, hide: bool) needs { Screen } {
+    let s = (edge/367.0).min(1.0)
+    let x = (-edge*0.83).min(-332.0*s).max(-828.0)
+    let right_col = x+337.0*s
+    let end = x+668.0*s
+    // Feather the scrim off the page so the macro poppy remains lit.
+    let density = if controls { 0.64 } else { 0.76 }
+    bar(-edge,0.0,end+edge,900.0,0x0c070b,density)
+    let w = (edge-end)/48.0
+    for i in 0..48i64 {
+        let u = (i.to_f64()+0.5)/48.0
+        bar(end+w*i.to_f64(),0.0,w,900.0,0x0c070b,0.08+(density-0.08)*(1.0-u)*(1.0-u))
+    }
+    Screen.text(if controls { "Controls" } else { "Paused" },x,-324.0,61.0*s,1.3,1,0,0xfff4df,1.0)
+    Screen.text(if controls { "HIGH WATER" } else { area_name(g.zone) },end,-310.0,25.0*s,2.6,2,2,0xffbb78,1.0)
+    binding("WASD","Move",x,-199.0,124.0,s)
+    binding("Space","Double jump",x,-141.0,124.0,s)
+    binding("Shift","Dash",x,-83.0,124.0,s)
+    binding("Hold Tab","Petal trail",x,-25.0,124.0,s)
+    binding("F1",if hide { "Show HUD" } else { "Hide HUD" },x,33.0,124.0,s)
+    binding("Left click","Fire",right_col,-199.0,170.0,s)
+    binding("R","Reload",right_col,-141.0,170.0,s)
+    binding("Right click / E","Pick / cast",right_col,-83.0,170.0,s)
+    binding("1 / 2","Select power",right_col,-25.0,170.0,s)
+    binding("F11","Fullscreen",right_col,33.0,170.0,s)
+    volume_meter(g,x,147.0,668.0*s,s,1.0)
+    binding("M",if g.volume == 0 { "Unmute" } else { "Mute" },x,203.0,43.0,s)
+    binding("Comma","Quieter",x+211.0*s,203.0,105.0,s)
+    binding("Period","Louder",x+461.0*s,203.0,96.0,s)
+    if controls {
+        binding("Enter","Begin",x,340.0,80.0,s)
+        binding("Esc","Back",x+247.0*s,340.0,60.0,s)
+    } else {
+        binding("Esc","Resume",x,340.0,60.0,s)
+        binding("Backspace",if g.stage == 6 { "Rejoin route" } else { "Retry checkpoint" },x+189.0*s,340.0,127.0,s)
+    }
+    binding("Q","Quit",x+572.0*s,340.0,38.0,s)
+}
+fn crosshair(g: Game) needs { Screen } {
+    let p = g.player
+    let gap = 8.0+9.0*p.kick
+    let weak = sat(g.critical*5.0)
+    let hit = if p.felled > 0.0 { weak } else { p.hitmark.max(weak) }
+    for i in 0..4i64 {
+        let a = i.to_f64()*1.570796
+        let x = cos(a)
+        let y = sin(a)
+        stroke(x*gap,y*gap,x*(gap+6.5),y*(gap+6.5),2.2,0xfff7e4,1.0)
+        if hit > 0.0 {
+            let dx = (x-y)*0.7071
+            let dy = (x+y)*0.7071
+            let r = 25.0+weak*10.0
+            let color: i64 = if weak > 0.0 { 0xffba3c } else { 0xfff5dc }
+            stroke(dx*16.0,dy*16.0,dx*r,dy*r,2.6+1.7*weak,color,hit)
+        }
+    }
+    if p.felled > 0.0 { felled_mark(p.felled) }
+    bar(-2.6,0.0,5.2,5.2,0x150a0a,0.82)
+    bar(-1.6,0.0,3.2,3.2,0xffffff,1.0)
+    if p.reload > 0.0 {
+        bar(-43.0,48.0,86.0,7.0,0x161011,0.89)
+        bar(-43.0,48.0,86.0*sat((1.15-p.reload)/0.84),3.6,0xffd79d,1.0)
+    }
+    blood_edge(g)
+}
+fn attack_tells(g: Game, aspect: f64, margin: f64) needs { Screen } {
+    let p = g.player
+    let forward = facing(p.yaw)
+    let across = right(p.yaw)
+    for e in g.enemies {
+        let charge = e.wind.max(e.lunge)
+        if e.hp <= 0 || e.birth > 0.0 || charge <= 0.08 { continue }
+        if e.lunge > 0.0 && (e.kind == 1 || (e.connected && e.kind != 3)) { continue }
+        let d = e.p.sub(p.p).flat().unit()
+        let x = d.dot(across)
+        let y = -d.dot(forward)
+        if y < 0.0 && x.abs() < -y*aspect*0.66 { continue }
+        // Warn only about a committed attack outside the view. Double strokes
+        // denote a ground attack that can be vaulted, not a second attacker.
+        let low = e.kind == 1 || e.kind == 2 || (e.kind == 3 && e.action%3 == 1)
+        let color: i64 = if low { 0xffcd68 } else { 0xff7144 }
+        let u = x*(margin*0.64).min(441.0)
+        let v = y*216.0
+        chevron(u,v,x,y,13.0+charge*9.0,color,sat(2.48*charge))
+        if low { chevron(u-x*18.0,v-y*18.0,x,y,13.0,color,sat(charge*1.8)) }
+    }
+    blindside(g,forward,across,aspect)
+}
+fn player_hud(g: Game, margin: f64) needs { Screen } {
+    let p = g.player
+    let x = -margin+43.0
+    let color: i64 = if p.health < 30 { 0xff6850 } else { 0xfff9ef }
+    let draw = g.feed_time/0.68
+    let beat = 1.0+0.026*cos(g.clock*6.6)+p.hurt*0.11+draw*0.17
+    Screen.flower(x,375.0,53.0*beat,p.health.to_f64()/100.0,g.clock,0xff1029,1.0)
+    if draw > 0.0 {
+        for j in 0..5i64 {
+            let a = 1.256637*j.to_f64()+0.74*draw
+            let r = 32.0+28.0*draw
+            stroke(x+sin(a)*r,375.0+cos(a)*r,x+sin(a)*(r+8.0),375.0+cos(a)*(r+8.0),3.15,0x91ffc2,draw)
+        }
+    }
+    label("${p.health}",x+55.0,363.0,46.0,0,if draw > 0.31 { 0xafffd2 } else { color },1.0)
+    for i in 0..2i64 {
+        let dx = x+57.0+i.to_f64()*46.0
+        let fuel = sat(p.fuel-i.to_f64())
+        bar(dx,397.0,40.0,9.0,0x08151a,0.9)
+        bar(dx,397.0,40.0*fuel,if fuel == 1.0 { 5.0 } else { 2.7 },0x77ffda,1.0)
+    }
+    let ammo_color: i64 = if p.ammo <= 2 { 0xff9757 } else { 0xfff4d9 }
+    label("${p.ammo}",margin,361.0,50.0,2,ammo_color,1.0)
+    for i in 0..8i64 {
+        let dx = margin-5.0-14.0*i.to_f64()
+        let loaded = i < p.ammo
+        let gain = if loaded && i >= p.ammo-g.gathered { sat(g.harvest*1.44) } else { 0.0 }
+        let c: i64 = if gain > 0.19 { 0xaaffc4 } else if loaded { 0xffb94d } else { 0x694940 }
+        stroke(dx,390.0-14.0*gain,dx-4.0,406.0,6.8+gain*1.7,c,1.0)
+        bar(dx-8.8,409.0,8.5,3.3,if loaded { 0xffefbf } else { 0x927361 },1.0)
+    }
+    if g.stage < 5 && g.sap > 0 {
+        let full = g.sap == 3
+        let c: i64 = if full { 0x85ffbd } else { 0xffda96 }
+        if full && g.briar_time <= 0.0 {
+            label(if g.guide || !g.familiar.cast { "E   Thorns" } else { "E" },x+139.0,299.0,21.0,0,c,1.0)
+        }
+        for i in 0..3i64 {
+            Screen.flower(x+59.0+28.0*i.to_f64(),299.0,if full { 17.0 } else { 13.1 },
+                if i < g.sap { 1.0 } else { 0.16 },g.clock+i.to_f64(),c,if i < g.sap { 1.0 } else { 0.45 })
+        }
+    }
+    crosshair(g)
+}
+
+// Project the actual waypoint, not just its azimuth: a plate above a gallery
+// and a path under it can be on the same bearing. Pin lost targets to the edge.
+fn route_marker(g: Game, margin: f64, color: i64) needs { Screen } {
+    let p = g.player
+    let bends = g.scent.count > 0 && g.scent.turn
+    let d = (if bends { g.scent.bearing } else { g.marker }).sub(p.eye())
+    let pitch = p.pitch+p.climb()
+    let depth = d.dot(direction(p.yaw,pitch))
+    let side = d.dot(right(p.yaw))
+    let high = d.dot(direction(p.yaw,pitch+1.570796))
+    let half = 0.5*(1.185+0.165*sat(p.dash/0.13))
+    let scale = 450.0*cos(half)/(sin(half)*depth.max(0.01))
+    let x = (side*cos(p.lean)+high*sin(p.lean))*scale
+    let y = (side*sin(p.lean)-high*cos(p.lean))*scale
+    let bound = (margin-47.0).max(65.0)
+    let meters = (if bends { g.scent.remaining } else { g.marker.sub(p.p).len() }).round().to_i64()
+    if depth <= 0.0 {
+        let turn = if side < 0.0 { -1.0 } else { 1.0 }
+        x = turn*bound*1.1
+        y = 0.0
+    }
+    let ratio = (x.abs()/bound).max(y.abs()/257.0)
+    // Step out of the sights once a pressure face is large enough to
+    // aim at directly. A Tab request must not cover a target at arm's reach.
+    if (g.locked || g.hint == 31 || g.hint == 5 || g.hint == 8) && depth > 0.0 && ratio < 1.0 &&
+        (meters <= 10 || x*x+y*y < 88.0*88.0) { return }
+    if depth > 0.0 && ratio < 1.0 {
+        let top = y-18.0+2.6*sin(g.clock*4.5)
+        chevron(x,top,0.0,1.0,13.0,color,1.0)
+        label("$meters m",x,top-32.0,22.0,1,color,1.0)
+    } else {
+        let len = (x*x+y*y).sqrt()
+        let dx = x/len
+        let dy = y/len
+        let u = x/ratio
+        let v = y/ratio
+        chevron(u,v,dx,dy,15.0,color,1.0)
+        label("$meters m",u-dx*64.0,v-dy*39.0,22.0,1,color,1.0)
+    }
+}
+fn work_name(id: i64) -> str {
+    match id {
+        1 => "the court latch", 2 => "the aqueduct", 3 => "the wheel clutches",
+        4 => "the brake", 5 => "the intake", 6 => "the pump gasket",
+        7 => "the crest shutters", 10 => "the scour pump", _ => "the crane"
+    }
+}
+fn route_action(g: Game) -> str {
+    // The trail supplies each bend. Only describe the job at its far end.
+    if g.jet_underfoot() != 0 { return "Space    Ride the vent" }
+    if g.hint == 17 { return "Dam shut    Vent to the crane" }
+    if g.hint == 19 { return "Dam shut    Release ${work_name(g.live_lock())}" }
+    if g.scent.count > 0 && g.scent.vent != 0 { return "Jump from the blue vent" }
+    if g.stage == 5 && g.spell_time > 1.66 { return "" }
+    match g.hint {
+        2 => if g.shards > 1 { "Shoot both brass plates" } else { "Shoot the brass plate" },
+        3 => "Shoot the gasket to lower the bridge",
+        5 => if behind_hock(g.player.p) { "Shoot the teeth in the heel" }
+            else if g.braces == 0 { "Shoot the teeth at either wrist" }
+            else if g.engaged && g.enemies[0].grip.bare() {
+                if g.cast == 1 { "Shoot the moving fist to pin it" } else { "Shoot the burnt tendon" }
+            } else if g.high_shot() { "Fire down on the other wrist" }
+            else if g.engaged && g.enemies[0].grip.seated() { "Shoot from the raised roots" }
+            else { "Break the other wrist" },
+        6 => if g.marker.distance(shrine(1)) < g.marker.distance(shrine(2)) {
+                if g.can_pluck(shrine(1)) { "E    Pull the bindweed" } else { "Pick the bindweed" }
+            } else if g.can_pluck(shrine(2)) { "E    Pull the sunflower" } else { "Pick the sunflower" },
+        7 => if g.selected == 1 { "E    Cast bindweed" } else { "E    Cast sunflower" },
+        8 => if g.spill.active() { "Dash into the jet for shells" }
+            else if g.player.eye().sub(g.marker).len() > (if g.high_shot() { 18.42 } else { 14.83 }) { "Close in on the split" }
+            else { "Fire into the split" },
+        9 => "Overlook",
+        10 => if g.under { "Follow the pipes under the wheel" } else { "Cross the wheelhouse" },
+        11 => "Shoot the clutch",
+        12 => "Jump and dash or take the lower walk",
+        14 => if beside_headrace(g.player.p) { "Shoot the pin" } else { "Shoot through the spindle" },
+        16 => "Kill near the intake    ${g.intake} / 5",
+        18 => if under_guyline(g.player.p) { "Shoot the pin" } else { "Shoot the crane locks    ${g.shards} left" },
+        22 | 24 | 26 | 34 => "Jump from the blue vent",
+        27 | 28 => "Shoot the stripes or dash over the pedal",
+        29 => "Shoot again to crush them",
+        31 => "Shoot the knot above the hanging one",
+        32 => "Behind the pump",
+        33 => "Shoot or dash into the clot",
+        37 => "A wound grows a foothold in the current",
+        38 | 41 => "Jump from the roots to the iron lip",
+        43 | 49 => "Jump with the surge for the high grate",
+        48 | 50 => "Dash into the surge to turn it",
+        51 | 52 | 55 => "Climb the kiln",
+        53 => "Shoot the brass heel to tip the shovel",
+        54 => "Jump from the shovel",
+        56 | 57 => "Ride the rake or take the side walk",
+        58 => "Shoot a pin or dash to cut loose",
+        59 | 60 | 61 | 62 => "Under the kiln",
+        63 => "High arches or lower spill",
+        _ => match g.live_lock() {
+            1 => "Court latch", 2 => "Aqueduct", 3 => "Wheelhouse",
+            4 => "Brake", 5 => "Intake", 6 => "Pump house",
+            7 => "Crest shutters", 10 => "Scour pump", 8 => "Crane", _ => "Dam"
+        }
+    }
+}
+fn route_hud(g: Game, margin: f64) needs { Screen } {
+    let b = g.bearings
+    let area = if g.guide { 1.0 } else if g.stage < 6 { sat(b.place*2.0) } else { 0.0 }
+    if area > 0.0 { Screen.text(area_name(g.zone),-margin,-391.0,28.0,0.5,0,0,0xfff4df,area) }
+    if g.saved > 0.0 && !g.guide && g.stage < 6 {
+        let fade = sat(g.saved*2.0)
+        let open = sat((1.9-g.saved)*1.48)
+        Screen.flower(-margin+16.0,-344.0,10.0+open*6.0,open,g.clock,0x9fffb3,fade)
+        if g.zone == 0 { label("Checkpoint",-margin+43.0,-344.0,20.0,0,0xffce83,fade) }
+    }
+    let y = if g.stage == 5 || margin < 584.0 { -341.0 } else { -390.0 }
+    let stall = g.bearings.stall.shown
+    let reminding = !g.guide && g.stage < 6 && stall > 0.0
+    if reminding {
+        label("Hold Tab to show the path",0.0,y,25.0,1,0xffdfae,sat(2.6*stall)*sat(2.6*(REMINDER_TIME-stall)))
+    }
+    if g.hint == 0 { return }
+    let color: i64 = if g.stage == 6 { 0xa5ffdc } else { 0xffd487 }
+    if g.seed_miss > 0.0 { label("Aim at flesh or ground",0.0,89.0,22.0,1,0xffdb97,sat(g.seed_miss*4.0)) }
+    if !g.guide && b.vent > 0.38 && b.vent < 3.23 && g.seed_miss <= 0.0 {
+        label("Space    Ride the vent",0.0,103.0,22.0,1,0x8bffce,sat((3.23-b.vent)*2.4))
+    }
+    if g.guide && g.hint != 7 && g.player.jet <= 0.0 && g.jet_underfoot() == 0 {
+        route_marker(g,margin,color)
+    }
+    if g.hint == 7 && (g.spell_time > 0.0 || g.owned == g.cast) { return }
+    if g.guide {
+        label(route_action(g),0.0,y,23.0,1,color,1.0)
+    } else if !reminding && g.stage < 6 && b.gust > 0.0 && g.player.grounded {
+        let fade = sat(3.25*b.gust)*sat(3.25*(3.25-b.gust))
+        if b.stopped || g.locked || g.hint == 16 || g.hint == 7 || (g.engaged && g.blocked > 0.0) {
+            label(route_action(g),0.0,y,22.0,1,color,fade)
+        } else if !g.engaged && !g.familiar.traced && b.vent == 0.0 {
+            label("Hold Tab to show the path",-margin,-349.0,21.0,0,0xffdfae,fade)
+        }
+    }
+}
+fn boss_hud(g: Game, margin: f64) needs { Screen } {
+    // The two ends correspond to the actual flanks of the dam. Brass stitches
+    // break into flowers, the selected cast opens, and spent ones go dark.
+    let span = (margin*0.29).min(181.0)
+    let live = span*sat(g.boss_hp.to_f64()/3000.0)
+    bar(-span,-398.0,2.0*span,11.0,0x15080c,0.90)
+    bar(-live,-398.0,2.0*live,6.0,0xf82e36,1.0)
+    bar(-live,-400.0,2.0*live,1.4,0xffbd76,0.93)
+    for i in 1..=2i64 {
+        let side = if i == 1 { -1.0 } else { 1.0 }
+        let x = side*(span+25.0)
+        let color: i64 = if i == 1 { 0x75ffbd } else { 0xffc42b }
+        if !button(g.braces,i) {
+            for dx in [-5.0f64,5.0] { stroke(x+dx-3.0,-385.0,x+dx+3.0,-411.0,4.8,0xffc478,1.0) }
+        } else if button(g.cast,i) {
+            stroke(x-10.0,-397.0,x-3.0,-390.0,3.3,color,1.0)
+            stroke(x-3.0,-390.0,x+11.0,-407.0,3.3,color,1.0)
+        } else {
+            let held = button(g.owned,i)
+            let size = if held && g.selected == i { 27.0+1.8*sin(g.clock*4.0) } else { 20.0 }
+            Screen.flower(x,-398.0,size,if held { 1.0 } else { 0.3 },g.clock,color,1.0)
+            if g.owned == 3 && g.cast == 0 { label("$i",x+side*36.0,-398.0,21.0,1,color,1.0) }
+            if held && g.selected == i && g.spell_time <= 0.0 && !g.guide {
+                label("E",x,-352.0,21.0,1,color,1.0)
+            }
+        }
+    }
+}
+fn hud(g: Game, time: f64, aspect: f64, mode: i64, hide: bool) needs { Screen } {
+    let edge = aspect*450.0
+    let margin = edge-39.0
+    if mode == 2 || mode == 3 { menu(g,edge,mode == 3,hide); return }
+    if mode == 0 { title_card(time,edge) }
+    else if g.player.health <= 0 {
+        bar(-edge,0.0,edge*2.0,900.0,0x0c0308,0.61)
+        Screen.flower(0.0,-111.0,48.0,0.11,time,0xff1725,1.0)
+        Screen.text("You died",0.0,-15.0,58.0,1.1,1,1,0xfff2e3,1.0)
+        label("Enter   Retry        Q   Quit",0.0,89.0,23.0,1,0xffd496,1.0)
+    } else if hide { return }
+    else if g.stage == 6 {
+        let fade = sat(g.victory-11.0)*sat(17.0-g.victory)
+        if fade > 0.0 && !g.guide {
+            label("${g.fx.petals} petals",0.0,326.0,33.0,1,0xfffbed,fade)
+            label("Enter   Play again",0.0,379.0,21.0,1,0xfff6df,fade)
+        }
+        if g.guide { route_hud(g,margin) }
+    } else {
+        player_hud(g,margin)
+        attack_tells(g,aspect,margin)
+        if g.stage == 5 { boss_hud(g,margin) }
+        route_hud(g,margin)
+        if g.fx.petals > 0 && g.volume_time <= 0.0 {
+            Screen.flower(margin-12.0,-391.0,21.0,1.0,time,0xff5160,1.0)
+            label("${g.fx.petals}",margin-42.0,-391.0,24.0,2,0xffe6da,1.0)
+        }
+    }
+    if g.volume_time > 0.0 {
+        volume_meter(g,margin-334.0,-390.0,334.0,1.0,sat(g.volume_time*3.5))
+    }
+}
+// A kill closes four heavy petals on the bead; a hit only ticks its corners.
+fn felled_mark(t: f64) needs { Screen } {
+    let age = 1.0-t
+    let r = 17.0+21.0*(1.0-beat_in(age,0.0,0.16))+9.0*beat_in(age,0.55,1.0)
+    let show = sat(t*2.6)
+    for i in 0..4i64 {
+        let a = i.to_f64()*1.570796+0.785398
+        let x = cos(a)
+        let y = sin(a)
+        stroke(x*r,y*r,x*(r+19.0),y*(r+19.0),8.4,0x23060a,0.8*show)
+        stroke(x*(r+1.0),y*(r+1.0),x*(r+17.0),y*(r+17.0),5.2,0xff2b35,show)
+    }
+}

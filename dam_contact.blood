@@ -1,0 +1,113 @@
+namespace bloom
+
+// Load centres, in the same frame as the hide. The two outer feet also
+// serve as hammers; the inner pair always carry the front of the wall.
+fn dam_pad_size(row: i64) -> f64 {
+    match row { 0 => 1.0, 1 => 0.992, 2 => 0.88, _ => 0.74 }
+}
+fn dam_seat(side: f64, row: i64) -> V3 {
+    let x = match row { 0 => 17.0, 1 => 36.0, 2 => 26.1, _ => 8.42 }
+    let z = match row { 0 => 9.4, 1 => 6.5, 2 => -4.96, _ => -10.19 }
+    xyz(side*x,3.16*dam_pad_size(row),z)
+}
+fn pad_contact(from: V3, to: V3, at: V3, side: f64, row: i64) -> V3 {
+    let k = dam_pad_size(row)
+    let d = to.sub(at)
+    if d.x*d.x+d.z*d.z > (if row == 0 { 73.0 } else { 59.0 }) || d.y > 5.16*k { return to }
+    let stop = rest_against(from,to,at,4.97*k+0.39)
+    if d.y < 1.29*k {
+        // The flattened thumb lies outside the oval of the wrist, and
+        // the knuckles extend further forward than the heel itself.
+        if row < 2 { stop = rest_against(from,stop,at.add(floor_at(-4.04*side*k,1.53*k)),1.66*k+0.39) }
+        for step in [-1.0f64,1.0] {
+            let toe = at.add(floor_at(3.48*step*k,(if row == 0 { 2.68 } else { 3.03 })*k))
+            stop = rest_against(from,stop,toe,1.59*k+0.41)
+        }
+        if row != 0 {
+            // The flat pad is scaled, but the transverse carpal fold sits
+            // a fixed distance ahead of it even on the short rear digits.
+            let fold = at.add(floor_at(0.652*side,1.162))
+            stop = rest_against(from,stop,fold,4.06*k+0.43)
+            stop = rest_against(from,stop,at.add(floor_at(0.0,3.42*k)),2.08*k+0.46)
+        }
+    }
+    if row == 0 {
+        // The ballast under the teeth carries their full weight. The
+        // runner meets its edge before a burst flower can engulf the eye.
+        let socket = at.add(floor_at(0.0,3.89))
+        stop = rest_against(from,stop,socket,4.49)
+    }
+    if row == 3 {
+        let nut = at.add(heel_axis(side).mul(2.76))
+        stop = rest_against(from,stop,nut,2.21)
+    }
+    stop
+}
+fn Mob.abutments(e: Mob, from: V3, to: V3) -> V3 {
+    if to.z > e.p.z+20.0 || to.y > 10.4 { return to }
+    let stop = to
+    for row in 0..4i64 {
+        for side in [-1.0f64,1.0] {
+            if row == 1 {
+                if e.grip.side() == side && (e.grip.live() || e.grip.pinned()) { continue }
+                if e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == (side < 0.0) { continue }
+            }
+            stop = pad_contact(from,stop,e.p.add(dam_seat(side,row)),side,row)
+        }
+    }
+    if to.y < 5.11+e.gape.y && to.y+1.73 > 1.18+e.gape.y {
+        stop = rest_against(from,stop,e.organ(),3.39)
+    }
+    if e.grip.seated() && to.y < 1.82 {
+        stop = rest_against(from,stop,hand_seat(),4.06)
+    }
+    stop
+}
+
+// Keep the eye below the palm AND the low, oblique bone behind it. At full
+// reach the latter extends twenty metres past the edge of the impact patch.
+// Maximise the required headroom along the projected capsule; a nearest
+// sample in XZ alone would miss the underside of a steeply inclined arm.
+fn DamStep.headroom(a: DamStep, eye: V3) -> f64 {
+    let d = eye.sub(a.hand)
+    let depth = (d.x*d.x+d.z*d.z)/41.6
+    let lift = if depth < 1.0 { d.y+4.48*(1.0-depth*depth).sqrt() } else { 0.0 }
+    let arm = a.elbow.sub(a.wrist)
+    let span = arm.flat()
+    let len2 = span.dot(span)
+    if len2 < 0.001 { return lift }
+    let offset = eye.sub(a.wrist)
+    let t = offset.dot(span)/len2
+    let across = offset.flat().sub(span.mul(t))
+    let r2 = 30.25-across.dot(across)
+    if r2 <= 0.0 { return lift }
+    let u = sat(t-arm.y*(r2/(len2*arm.dot(arm))).sqrt())
+    let under = r2-(t-u)*(t-u)*len2
+    if under <= 0.0 { return lift }
+    // Each metre yielded by the pad raises its elbow by 0.769 m.
+    lift.max((offset.y-u*arm.y+under.sqrt())/(1.0-0.231*u))
+}
+
+// Pressure is taken up in the arm, never in a lateral shove of the camera.
+// A runner under the returning wrist can back out after the stroke ends.
+fn Mob.take_load(mut e: Mob, foot: V3, dt: f64) {
+    let eye = foot.sub(e.p).up(2.14)
+    for i in 0..2u64 {
+        let left = i == 0
+        let grip = (e.grip.side() < 0.0) == left && e.grip.live()
+        let press = e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == left
+        let load = e.compression[i]
+        if grip || (e.grip.load > 0.0 && (e.grip.side() < 0.0) == left) {
+            load = load.max(e.grip.load)
+            e.grip.load = 0.0
+        }
+        if !grip && !press && load == 0.0 { continue }
+        e.compression[i] = 0.0
+        // The detached palm goes into the bed; the severed radius is
+        // pulled clear independently rather than lifted with the palm.
+        if e.grip.pinned() && e.grip.tear() > 0.0 && !left { continue }
+        let a = dam_step(e,breach_pose(e),2+i.to_i64())
+        load = decay(load,dt*17.5).max(a.headroom(eye))
+        if grip { e.grip.load = load } else { e.compression[i] = load }
+    }
+}

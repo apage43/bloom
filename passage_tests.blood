@@ -1,0 +1,451 @@
+namespace bloom
+
+test "double jumping off the lip lands in the basin instead of recalling a safe point" {
+    let g = new_game()
+    g.player.p = xyz(0.0,48.0,-46.2)
+    for i in 0..345 {
+        g.walk(Input { bits:if i == 0 || i == 37 { 66 } else { 2 } },0.01)
+    }
+    assert g.player.p.z < -70.0 && g.player.p.y < 0.2
+    assert g.player.grounded && g.player.health == 100 && g.player.jumps == 2
+    let here = g.player.p
+    for i in 0..30 { g.walk(Input {},0.01) }
+    assert g.player.p.distance(here) < 0.66 && g.player.p.y == here.y
+}
+
+test "fast falls land on thin iron, buffered jumps and late jumps work once" {
+    let g = new_game()
+    g.player = Player { p:xyz(95.0,45.52,-733.0),vel:xyz(0.0,-78.0,0.0),grounded:false,jumps:0 }
+    g.walk(Input { bits:64 },0.01)
+    assert g.player.grounded && (g.player.p.y-45.4).abs() < 0.03
+    g.walk(Input {},0.01)
+    assert !g.player.grounded && g.player.jumps == 1 && g.player.vel.y > 8.0
+    g.player = Player { p:xyz(0.0,48.0,-49.86),vel:floor_at(0.0,-9.0) }
+    for i in 0..9 { g.walk(Input { bits:2 },0.01) }
+    assert !g.player.grounded && g.player.edge_time > 0.0
+    g.walk(Input { bits:66 },0.01)
+    assert g.player.jumps == 1 && g.player.vel.y > 8.0
+    for i in 0..18 { g.walk(Input { bits:2 },0.01) }
+    g.walk(Input { bits:66 },0.01)
+    assert g.player.jumps == 0 && g.player.vel.y > 8.0
+}
+
+test "both ends of the caged walk meet the deck without a step, jump or fall" {
+    let g = new_game()
+    for i in [1i64,2i64] {
+        for dz in [-3.9f64,0.0,3.9] {
+            g.player = Player { p:cage(i).add(floor_at(0.0,dz)) }
+            for tick in 0..178 {
+                g.walk(Input { bits:8 },0.01)
+                assert g.player.grounded
+            }
+            assert g.player.p.x < 97.0 && (g.player.p.y-49.0).abs() < 0.04
+            for tick in 0..185 {
+                g.walk(Input { bits:16 },0.01)
+                assert g.player.p.y > 45.3
+            }
+            assert g.player.p.x > 107.0 && (g.player.p.y-45.4).abs() < 0.04
+        }
+    }
+}
+
+test "backpedalling beside either spillway ramp or the net catches real iron, not a shaft" {
+    let g = new_game()
+    for z in [-766.1f64,-749.0,-722.5,-702.91] {
+        g.player = Player { p:xyz(94.0,49.0,z) }
+        for i in 0..126 { g.walk(Input { bits:16 },0.01) }
+        assert g.player.grounded && g.player.p.y >= 48.98
+        assert g.player.p.x > 99.1 && g.player.p.x < 100.0
+    }
+    g.player = Player { p:xyz(93.0,45.4,-733.0) }
+    for i in 0..313 { g.walk(Input { bits:16 },0.01) }
+    assert g.player.p.x > 115.0 && g.player.p.x < 115.6 && (g.player.p.y-45.4).abs() < 0.04
+}
+
+test "the western balcony is a two-way walk between the clutch and the channel" {
+    let g = new_game()
+    g.player = Player { p:west_foot() }
+    for i in 0..430 {
+        g.walk(Input { bits:16 },0.01)
+        assert g.player.grounded
+    }
+    assert g.player.p.distance(wheel_stop(1)) < 1.8 && (g.player.p.y-12.0).abs() < 0.04
+    for i in 0..458 {
+        g.walk(Input { bits:8 },0.01)
+        assert g.player.grounded
+    }
+    assert g.player.p.x < west_foot().x && g.player.p.y < 0.05
+}
+
+test "missing a spillway stair points to the nearest way back up, not the top deck" {
+    let g = new_game()
+    g.opened = 254|DRAINED
+    g.stage = 4
+    g.next = 49
+    g.player = Player { p:floor_at(95.83,-706.44) }
+    g.progress(0.01)
+    assert g.marker.distance(relief_jet(9).base) < 0.1 && g.hint == 22
+    g.player.p = relief_jet(9).base
+    g.walk(Input { bits:64 },0.01)
+    for i in 0..239 { g.tick(Input {},0.01) }
+    assert g.player.p.y > 15.8 && g.player.grounded && g.next == 53
+}
+
+test "a thorn shot across a chasm roots at the lip and cannot grow a floating hedge" {
+    let g = new_game()
+    g.sap = 3
+    g.player = Player { p:xyz(98.0,49.0,-702.9),yaw:-1.5707963,pitch:0.067 }
+    g.briar(512,0.01)
+    assert g.sap == 0 && g.briar_origin.x <= 100.0 && g.briar_origin.x >= 98.0
+    assert (g.briar_origin.y-49.42).abs() < 0.03
+    for cane in g.canes { assert (floor_level(g.land,cane.end)-cane.end.y).abs() < 0.11 }
+    g.briar_time = 0.0
+    g.sap = 3
+    g.player = Player { p:xyz(-37.1,82.0,-7.1),pitch:1.35,grounded:false }
+    g.briar(512,0.01)
+    assert g.briar_time == 0.0 && g.sap == 3 && g.seed_miss > 0.0
+}
+
+test "falling past a grating leaves its brood asleep until the vent carries you back" {
+    let g = new_game()
+    g.opened = 2
+    g.rooms.visited[0] = 1
+    g.player = Player { p:xyz(-11.6,43.7,-78.4),vel:xyz(-5.0,-19.0,-4.0),grounded:false }
+    g.overflow_fights()
+    assert g.alive() == 0
+    g.player.p = relief_jet(1).base
+    g.overflow_fights()
+    let below = g.alive()
+    assert below > 0
+    g.player.p = relief_jet(1).to
+    g.player.grounded = true
+    g.think(0.01)
+    assert g.pressure == 0.0
+    g.overflow_fights()
+    assert g.alive() > below
+}
+
+test "pumps, rim piers, waterwheel, separated gallery levels and iron handrails are solid" {
+    let g = new_game()
+    let north = floor_at(0.0,-1.0)
+    let d = g.wall(xyz(-283.0,2.0,-710.0),north.mul(-1.0),22.0)
+    assert d > 12.6 && d < 13.6
+    for y in [15.41f64,39.01] {
+        let level = floor_level(g.land,xyz(-297.9,y+0.1,-731.0))
+        assert (level-y).abs() < 0.03
+    }
+    let pier = g.wall(xyz(6.63,50.0,-22.0),north,10.0)
+    assert pier > 3.8 && pier < 4.45
+    assert g.wall(xyz(0.0,50.0,-22.0),north,10.0) == 10.0
+    let p = wheel_origin().add(right(wheel_yaw()).mul(50.0)).add(facing(wheel_yaw()).mul(14.0)).up(2.0)
+    let wheel = g.wall(p,facing(wheel_yaw()).mul(-1.0),20.0)
+    assert wheel > 6.9 && wheel < 9.25
+    assert g.wall(xyz(-268.0,17.4,-279.0),north.mul(-1.0),35.0) > 34.9
+    assert g.wall(xyz(-241.0,1.45,-292.0),north,20.0) > 19.9
+    let eye = xyz(0.0,49.04,-24.0)
+    let side = floor_at(1.0,0.0)
+    assert g.wall(eye,side,6.0) < 5.1
+    assert g.wall(eye.up(0.58),side,6.0) > 5.3
+    g.player.p = eye.up(-1.04)
+    for i in 0..93 { g.walk(Input { bits:16 },0.01) }
+    assert g.player.p.x < 4.67 && g.player.p.x > 4.02
+}
+
+fn sight(mut g: Game, target: V3) {
+    let aim = target.sub(g.player.eye())
+    g.player.yaw = towards(aim)
+    g.player.pitch = aim.y.atan2(aim.flat().len())
+    g.shoot()
+}
+
+test "both stories can release the aqueduct after missing the whole high walk" {
+    for low in [false,true] {
+        let g = new_game()
+        g.opened = 2
+        g.player.p = xyz(-230.0,if low { 0.0 } else { 26.0 },-90.0)
+        sight(mut g,pressure_point(2,1,low))
+        assert g.live_lock() == 2 && g.valves == 2
+        sight(mut g,pressure_point(2,0,low))
+        assert g.live_lock() == 3
+        for i in 0..93 { g.progress(0.01) }
+        assert g.wall(g.player.eye(),floor_at(-1.0,0.0),15.0) > 14.9
+    }
+}
+
+test "either clutch lets the whole shaft go and each end is guided to its own way south" {
+    for low in [false,true] {
+        let g = new_game()
+        g.opened = 6
+        g.stage = 2
+        g.next = 17
+        g.player.p = floor_at(-34.0,-378.0)
+        sight(mut g,winch(1,true))
+        assert g.live_lock() == 5 && button(g.opened,16)
+        for i in 0..90 { g.progress(0.01) }
+        assert g.next > 17 && g.marker.x > -60.0
+        let west = new_game()
+        west.opened = 6
+        west.stage = 2
+        west.next = 17
+        west.player.p = xyz(-188.0,if low { 0.0 } else { 16.0 },-419.0)
+        let mouth = if low { xyz(-170.35,1.6,-450.0) } else { xyz(-180.4,17.6,-450.0) }
+        assert west.wall(mouth,floor_at(0.0,-1.0),12.0) < 5.6
+        sight(mut west,winch(0,low))
+        assert west.live_lock() == 5
+        for i in 0..90 { west.progress(0.01) }
+        assert west.next == 17 && west.marker.x < -168.0 && west.marker.z < -436.0
+        assert west.wall(mouth,floor_at(0.0,-1.0),12.0) > 11.9
+    }
+}
+
+test "an ordinary step leaves the press shut; a dash over either treadle releases both levels" {
+    for x in [22.0f64,-8.0] {
+        let g = new_game()
+        g.opened = 30
+        let origin = xyz(11.0,1.6,-531.5)
+        let dir = floor_at(-1.0,0.0)
+        assert (g.wall(origin,dir,8.0)-3.45).abs() < 0.05
+        g.player.p = floor_at(x,-531.5)
+        g.filter_update(0.01)
+        assert g.wall(origin,dir,8.0) < 3.5
+        g.player.dash = 0.12
+        for i in 0..90 { g.progress(0.01) }
+        assert g.live_lock() == 5 && button(g.opened,512)
+        assert g.wall(origin,dir,8.0) == 8.0
+        assert (floor_level(g.land,xyz(7.0,5.5,-542.0))-5.5).abs() < 0.01
+        g.retry()
+        assert g.wall(origin,dir,8.0) < 3.5
+    }
+}
+
+test "shooting the braced shield creates a continuous high line; throwing it back crushes a pursuer, not a rider" {
+    let g = new_game()
+    g.opened = 30
+    g.player = Player { p:xyz(27.0,5.5,-542.0) }
+    let start = g.player.eye()
+    let across = floor_at(-1.0,0.0)
+    assert g.wall(start,across,31.0) < 17.0
+    sight(mut g,rack_bar(1.0,true,0.0))
+    for i in 0..130 { g.filter_update(0.01) }
+    assert g.wash.stroke == 1.0 && g.wall(start,across,31.0) > 30.5
+    g.player.pitch = 0.0
+    g.player.yaw = towards(across)
+    for i in 0..220 {
+        g.walk(Input {bits:2},0.01)
+        assert g.player.grounded && (g.player.p.y-5.5).abs() < 0.04
+    }
+    assert g.player.p.x > 5.0 && g.player.p.x < 7.0
+    sight(mut g,rack_bar(-1.0,true,1.0))
+    assert button(g.opened,512)
+    g.player.p = xyz(-6.0,5.5,-542.0)
+    g.summon(0,floor_at(7.1,-532.3),0.0)
+    g.player.p = xyz(22.0,5.5,-542.0)
+    assert g.sight_rack() && g.hint == 29
+    g.player.p = xyz(8.8,5.5,-542.0)
+    assert !g.sight_rack()
+    g.player.p = xyz(-6.0,5.5,-542.0)
+    sight(mut g,rack_bar(-1.0,true,1.0))
+    for i in 0..14 { g.filter_update(0.01) }
+    assert g.wash.stroke < 0.9 && g.enemies[0].hp > 0
+    for i in 0..111 { g.filter_update(0.01) }
+    assert g.wash.stroke == 0.0 && g.enemies[0].hp == 0
+    assert g.player.health == 100 && g.live_lock() == 5
+}
+
+test "a low bellows fan trips the rack; late arrivals in the knife reverse the closing motion" {
+    let g = new_game()
+    g.opened = 30
+    g.player.p = floor_at(17.0,-531.5)
+    g.pulse(Mob { kind:1,p:floor_at(12.5,-531.5),hp:120,max_hp:120,size:1.0,phase:0.0,timer:0.0,yaw:-1.570796 })
+    for i in 0..155 { g.fly(0.01); g.filter_update(0.01) }
+    assert g.wash.stroke == 1.0
+    sight(mut g,rack_bar(1.0,false,1.0))
+    for i in 0..19 { g.filter_update(0.01) }
+    assert g.wash.stroke < 0.88
+    g.player.p = floor_at(6.75,-531.5)
+    for i in 0..120 { g.filter_update(0.01) }
+    assert g.wash.stroke == 1.0 && g.player.p.x == 6.75
+    g.player.p = floor_at(-24.0,-531.5)
+    g.filter_update(0.01)
+    sight(mut g,rack_bar(-1.0,false,1.0))
+    assert button(g.opened,512) && g.live_lock() == 5
+}
+
+test "the drip trough has walkable drains behind and in front of the blade" {
+    let g = new_game()
+    for x in [0.5f64,13.88] {
+        g.player = Player { p:xyz(x,3.07,-542.0),grounded:false,vel:xyz(0.0,-17.1,0.0) }
+        for i in 0..24 { g.walk(Input {},0.01) }
+        assert g.player.grounded && g.player.p.y == 0.0
+        for i in 0..114 { g.walk(Input { bits:4 },0.01) }
+        assert g.player.p.z > -533.0 && g.player.p.y == 0.0
+    }
+}
+
+test "backpedalling onto either shoulder of the press leaves a walkable step back to the bridge" {
+    let g = new_game()
+    for x in [22.65f64,17.3,-5.8] {
+        g.player = Player { p:xyz(x,5.5,-537.03) }
+        for i in 0..42 { g.walk(Input { bits:2 },0.01) }
+        assert g.player.grounded && g.player.p.z < -540.0 && g.player.p.y == 5.5
+    }
+}
+
+test "restoring the dam leaves an occupied root clear, then blocks both feet and rays when you step off" {
+    let g = new_game()
+    g.stage = 6
+    let root = floor_at(169.4,-773.45)
+    let edge = root.add(floor_at(3.72,0.0))
+    let dir = floor_at(-1.0,0.0)
+    assert g.wall(edge.up(1.4),dir,5.2) == 5.2
+    g.player = Player { p:root }
+    for i in 0..100 {
+        g.land.sprout(107.0,root,0.01)
+        g.walk(Input {},0.01)
+    }
+    assert g.player.p.distance(root) < 0.01 && g.wall(edge.up(1.4),dir,5.2) == 5.2
+    g.player.p = edge
+    for i in 0..90 {
+        g.land.sprout(212.0,g.player.p,0.01)
+        g.walk(Input {bits:8},0.01)
+    }
+    let entry = g.wall(edge.up(1.4),dir,5.2)
+    assert entry < 3.1 && entry > 1.9
+    assert (g.player.p.x-(edge.x-entry+0.39)).abs() < 0.03
+    assert g.wall(edge.up(1.4).add(floor_at(0.0,1.41)),dir,5.2) == 5.2
+    g.land.sprout(1060.0,g.player.p,0.01)
+    for root in [brace_organ(1),brace_organ(2)] {
+        assert g.wall(root.flat().up(1.4),dir,1.0) == 0.0
+    }
+}
+
+test "the intake feeds only on local deaths; five fill it, not fire on the door" {
+    let g = new_game()
+    g.opened = 30
+    g.next = 23
+    g.summon(0,xyz(1.0,48.0,1.1),0.0)
+    g.wound(0,442,g.enemies[0].chest(),false,0)
+    assert g.intake == 0
+    g.player.p = floor_at(-174.0,-645.0)
+    sight(mut g,valve_point(5,0))
+    assert g.live_lock() == 5 && g.intake == 0
+    for i in 0..5 {
+        g.enemies.clear()
+        g.summon(0,floor_at(-177.0,-651.0),0.0)
+        assert g.live_lock() == 5
+        g.wound(0,400,g.enemies[0].chest(),false,0)
+    }
+    assert g.intake == 5 && g.live_lock() == 6
+}
+
+test "a stored thorn burst interrupts a charge but respects a concrete wall" {
+    let g = new_game()
+    g.player.p = xyz(7.0,48.0,10.0)
+    g.sap = 3
+    g.summon(0,xyz(4.5,48.0,8.21),0.0)
+    g.summon(0,xyz(7.0,48.0,3.0),0.0)
+    g.enemies[0].wind = 0.97
+    g.briar(512,0.01)
+    assert g.enemies[0].hp < 128 && g.enemies[0].wind == 0.0 && g.sap == 0
+    for i in 0..131 { g.briar(0,0.01) }
+    assert g.enemies[0].hp == 0 && g.enemies[1].hp == 128
+}
+
+test "reaching the dam first shows what is shut and the grate stops a dash" {
+    for mask in [2i64,62i64,254i64,254i64|DRAINED] {
+        let g = new_game()
+        g.opened = mask
+        g.player = Player { p:floor_at(173.0,-722.0) }
+        g.walk(Input { bits:128 },0.01)
+        for i in 0..48 { g.tick(Input { bits:2 },0.01) }
+        assert g.player.p.z > -725.0 && !g.engaged
+        assert g.hint == (if button(mask,DRAINED) { 17 } else { 19 })
+        assert g.marker.distance(g.player.p) > 20.0
+        g.player.p = waypoint(55)
+        g.progress(0.01)
+        assert g.stage != 5 && !g.engaged && g.alive() == 0
+    }
+}
+
+test "the three crane shots open the real dam and any apron entry wakes one boss, including after retry" {
+    for x in [149.0f64,173.0,217.0] {
+        let g = new_game()
+        g.opened = 254|DRAINED
+        g.player.p = xyz(125.0,16.0,-569.0)
+        for slot in [2i64,0i64,1i64] { sight(mut g,valve_point(8,slot)) }
+        assert g.live_lock() == 0
+        g.player.p = floor_at(x,-741.0)
+        for i in 0..120 { g.progress(0.01) }
+        assert g.engaged && g.stage == 5 && g.alive() == 1 && g.enemies[0].kind == 3
+        g.retry()
+        assert g.stage == 5 && !g.engaged && g.player.p.z > -725.0
+        for i in 0..213 { g.tick(Input { bits:2 },0.01) }
+        assert g.engaged && g.alive() == 1 && g.player.p.z < -731.0
+    }
+}
+
+fn launch(i: i64) -> bool {
+    let g = new_game()
+    let jet = relief_jet(i)
+    g.opened = 510|DRAINED
+    g.seal = 1.0
+    g.land.set_bridge(1.0)
+    g.player.p = jet.base
+    g.walk(Input { bits:64 },0.01)
+    for j in 0..385 {
+        g.walk(Input {},0.01)
+        if g.player.grounded { break }
+    }
+    let p = g.player.p
+    g.player.grounded && (p.y-jet.to.y).abs() < 0.42 && p.distance(jet.to) < 2.1
+}
+test "pressure jets carry a missed landing to a second chance under ordinary gravity" {
+    assert launch(1)
+    assert launch(2)
+    assert launch(3)
+    assert launch(4)
+    assert launch(5)
+    assert launch(6)
+    assert launch(7)
+    assert launch(8)
+    assert launch(9)
+    assert launch(10)
+    assert launch(11)
+    assert launch(12)
+    assert launch(13)
+    assert launch(14)
+    assert launch(15)
+    assert launch(16)
+    assert launch(17)
+    assert launch(18)
+    assert launch(19)
+}
+
+test "even after opening the shutters a missed corner gives a route back to the crest" {
+    let g = new_game()
+    g.stage = 3
+    g.opened = 254
+    g.next = 42
+    g.player.p = floor_at(-85.0,-791.0)
+    assert follow_petals(mut g,relief_jet(13).base,920)
+    assert g.jet_underfoot() == 13
+    g.walk(Input { bits:64 },0.01)
+    for i in 0..332 { g.walk(Input {},0.01) }
+    assert g.player.grounded && g.player.p.y > 54.9 && g.player.p.distance(relief_jet(13).to) < 1.9
+}
+
+test "entering a vent off centre can carry a held movement key and a turn" {
+    for bits in [2i64,10i64,18i64,4i64] {
+        let g = new_game()
+        let jet = relief_jet(1)
+        g.player.p = jet.base.add(floor_at(-1.5,1.93))
+        g.player.vel = floor_at(-6.2,-6.2)
+        g.walk(Input { bits:64|bits },0.01)
+        for j in 0..335 {
+            g.walk(Input { bits,mx:-3.43 },0.01)
+            if g.player.grounded { break }
+        }
+        assert g.player.grounded && (g.player.p.y-jet.to.y).abs() < 0.02
+        assert g.player.p.distance(jet.to) < 1.21
+    }
+}

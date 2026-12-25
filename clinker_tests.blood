@@ -1,0 +1,48 @@
+namespace bloom
+
+test "a raised valve can fire off its own ledge without shooting through new cover or tracking a late sidestep" {
+    for mode in 0..3i64 {
+        let g = new_game()
+        g.land.physical(0.0,52.0,0.5,4.1,4.0,2.64)
+        g.summon(1,xyz(0.0,52.0,0.5),0.0)
+        g.enemies[0].timer = 0.0
+        g.think(0.01)
+        assert g.enemies[0].spit && g.enemies[0].wind > 0.0
+        for i in 0..155 {
+            if mode == 1 && i == 46 { g.land.physical(0.0,54.0,5.5,8.0,6.0,0.28) }
+            if mode == 2 && i >= 64 && i < 117 { g.walk(Input { bits:8 },0.01) }
+            g.clock = g.clock+0.01
+            g.think(0.01)
+            g.fly(0.01)
+        }
+        assert g.enemies[0].action == 1
+        if mode == 0 { assert g.player.health == 84 }
+        else { assert g.player.health == 100 }
+    }
+}
+
+test "tearing one pressure sac removes that side of both attacks, even after a subsequent leg hit" {
+    for side in [-1.0f64,1.0] {
+        let g = new_game()
+        g.summon(1,xyz(0.0,48.0,-1.7),0.0)
+        let start = g.enemies[0]
+        let pose = bellows_pose(start)
+        let hole = alveolus(pose,side).latitude(0.25,1.5*side)
+        g.strike(0,57,start.body_point(hole),false,0)
+        g.strike(0,26,start.body_point(pose.right.ankle),false,0)
+        let e = g.enemies[0]
+        e.target = g.player.p
+        for high in [false,true] {
+            if high { g.cough(e) } else { g.pulse(e) }
+            let output = right(e.yaw).mul(side)
+            let spared = false
+            for b in g.bolts {
+                let sweep = output.dot(b.vel)
+                assert sweep < (if high { 0.5 } else { 2.3 })
+                if sweep < -2.51 { spared = true }
+            }
+            assert spared
+            g.bolts.clear()
+        }
+    }
+}

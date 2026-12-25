@@ -1,0 +1,102 @@
+namespace bloom
+
+// What the player has already seen survives a retry. Time lost at a particular
+// obstacle doesn't: dying mustn't drop a hint on the new spawn point.
+@derive(Copy)
+struct Familiar {
+    places: i64 = 0, traced: bool = false, launched: bool = false, cast: bool = false
+}
+@derive(Copy)
+struct Bearings {
+    point: V3 = V3 {}, closest: f64 = 1.0e6, still: f64 = 0.0,
+    place: f64 = 0.0, vent: f64 = 0.0, previous: i64 = 0,
+    previous_hp: i64 = 3000,
+    stopped: bool = false, spent: bool = false, gust: f64 = 0.0,
+    stall: Stall = Stall {}
+}
+// The key reminder. Everything here only ever moves forward, so circling a
+// courtyard or crossing the same bend twice can't keep putting it off.
+const STALL_LIMIT: f64 = 60.0
+const REMINDER_TIME: f64 = 5.5
+@derive(Copy)
+struct Stall {
+    ready: bool = false, idle: f64 = 0.0, shown: f64 = 0.0, near: f64 = 1.0e6,
+    leg: i64 = 0, opened: i64 = 0, valves: i64 = 0, intake: i64 = 0, dam: i64 = 0, boss_hp: i64 = 0
+}
+fn Game.read_stall(mut g: Game, dt: f64) {
+    let s = g.bearings.stall
+    let leg = g.next*16+std.num.max(g.branch,g.circuit)
+    let dam = g.braces | (g.owned<<4) | (g.cast<<8)
+    let near = g.marker.sub(g.player.p).len()
+    // Opening a lock clears its valve bits for the next one.
+    let unlocked = (g.opened & ~s.opened) != 0
+    if unlocked { s.valves = 0 }
+    let gained = !s.ready || unlocked || leg > s.leg || (g.valves & ~s.valves) != 0 ||
+        g.intake > s.intake || (dam & ~s.dam) != 0 || g.boss_hp < s.boss_hp
+    if gained {
+        s = Stall { ready:true, near, leg:std.num.max(leg,s.leg), opened:s.opened | g.opened,
+            valves:s.valves | g.valves, intake:std.num.max(g.intake,s.intake), dam:s.dam | dam, boss_hp:g.boss_hp }
+    } else if near < s.near-8.0 {
+        // Real ground made on the same objective. Each metre counts once.
+        s.near = near
+        s.idle = 0.0
+    }
+    if g.guide { s.idle = 0.0; s.shown = 0.0 }
+    else if s.shown > 0.0 { s.shown = decay(s.shown,dt) }
+    else if g.engaged || g.pressure <= 0.44 {
+        // An ordinary fight holds the clock. The dam is an objective itself.
+        s.idle = s.idle+dt
+        if s.idle >= STALL_LIMIT { s.idle = 0.0; s.shown = REMINDER_TIME }
+    }
+    g.bearings.stall = s
+}
+fn Game.read_ground(mut g: Game, dt: f64) {
+    if g.stage == 6 { return }
+    g.read_stall(dt)
+    let b = g.bearings
+    let p = g.player
+    b.place = decay(b.place,dt)
+    let zone = 1i64<<g.zone
+    if !button(g.familiar.places,zone) {
+        b.place = 2.62
+        g.familiar.places = g.familiar.places | zone
+    }
+    if g.guide { g.familiar.traced = true }
+    if p.jet > 0.0 { g.familiar.launched = true }
+    if g.briar_time > 0.0 { g.familiar.cast = true }
+    b.vent = if !g.familiar.launched && g.jet_underfoot() != 0 { b.vent+dt } else { 0.0 }
+
+    // Turning to fight, orbiting a target, or walking back and forth across
+    // a single tread isn't route progress. Clearing the next few metres is.
+    let misplaced = g.hint == 17 || g.hint == 19
+    let distance = p.p.sub(g.marker).len()
+    let near = g.marker.sub(b.point)
+    let changed = b.previous != g.next || near.dot(near) > 25.0 || b.stopped != misplaced
+    let struck = g.engaged && g.boss_hp < b.previous_hp
+    b.previous_hp = g.boss_hp
+    if changed || struck || distance < b.closest-2.2 || g.socket_age < 0.08 || g.guide || p.jet > 0.0 {
+        b.previous = g.next
+        b.point = g.marker
+        b.closest = distance
+        b.stopped = misplaced
+        b.still = 0.0
+        b.gust = 0.0
+        b.spent = g.guide
+    } else if !b.spent && p.grounded {
+        let delay = if misplaced { 0.86 } else if g.engaged { 5.4 }
+            else if g.locked && distance < 24.0 { 5.7 } else { 11.5 }
+        if b.gust > 0.0 {
+            b.gust = decay(b.gust,dt)
+            if b.gust == 0.0 { b.spent = true }
+        } else if !g.engaged && !misplaced && (g.pressure > 0.44 || p.hitmark > 0.0) {
+            b.still = 0.0
+        } else {
+            b.still = b.still+dt
+            if b.still >= delay { b.gust = 3.25 }
+        }
+    }
+    g.bearings = b
+}
+fn Game.blown(g: Game) -> bool {
+    g.guide || (g.bearings.gust > 0.0 && g.stage < 5 && g.player.grounded)
+}

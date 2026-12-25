@@ -1,0 +1,119 @@
+namespace bloom
+
+// A neck is shared by the two moving drops either side of it. The raised
+// edge of the film pulls in first, leaving a much finer thread to snap.
+@derive(Copy)
+struct Neck { point: V3, r: f64 = 0.0, hold: f64 = 0.0, wing: V3 = V3 {} }
+fn neck(a: Fleck, b: Fleck, eye: V3) -> Neck {
+    let end = Neck { point:a.p }
+    if b.age < 0.0 || b.strand != a.strand+1 { return end }
+    let d = b.p.sub(a.p)
+    let d2 = d.dot(d)
+    if d2 < 0.000001 || d2 > 0.105 { return end }
+    let mid = between(a.p,b.p,0.5)
+    let dist = mid.sub(eye).len()
+    if dist < 0.28 || d2 > 0.64*dist*dist { return end }
+    let phase = (a.strand%997).to_f64()*2.47+a.spin
+    let oil = (a.strand/16%17).to_f64()/16.0
+    let pinch = 0.091+0.084*oil+0.052*cos(phase)
+    let hold = 1.0-beat_in(a.age,0.45*pinch,0.45*pinch+0.05)
+    if hold <= 0.018 { return end }
+    let width = (0.5*(a.size+b.size)).min(0.032*dist)
+    let stretch = (0.19/d2.sqrt()).min(1.34).sqrt()
+    let r = width*hold*stretch*(0.45+0.19*sin(phase))
+    let wing = V3 {}
+    if width > 0.003*dist && hold > 0.36 {
+        let across = right(a.spin)
+        let up = across.cross(a.v).unit()
+        let curl = sin(phase*0.61-13.0*a.age)
+        let side = if a.strand/16%2 == 0 { 1.0 } else { -1.0 }
+        let spread = width*beat_in(hold,0.36,1.0)*(1.38+0.74*curl)
+        wing = up.mul(side*spread).add(across.mul(spread*(0.37+0.58*cos(phase))))
+    }
+    Neck { point:mid,r,hold,wing }
+}
+
+// The pointed pole of mesh 8 is +Y, so aim its heavy end along the flight.
+fn blood_drop(p: V3, v: V3, dist: f64, size: f64, stretch: f64, tint: i64) needs { Draw } {
+    let r = size.min(0.035*dist)*beat_in(dist,0.16,0.43)
+    if r < 0.00074*dist || dist < 0.16 { return }
+    let length = (r*stretch).min(0.078*dist)
+    let mesh: i64 = if r < 0.0034*dist { 5 } else { 8 }
+    Draw.shape(mesh,p.x,p.y,p.z,r,length,0.91*r,towards(v),v.flat().len().atan2(-v.y),0.0,tint,17)
+}
+
+// Both the rake and open wounds feed this in material order. No triangles
+// join different jets, even when they overlap in the depth filter.
+fn blood_span(f: Fleck, front: Neck, back: Neck, eye: V3) needs { Draw } {
+    let p = f.p
+    let dist = p.sub(eye).len()
+    if dist < 0.2 || f.size < 0.00074*dist { return }
+    let s = f.size.min(0.033*dist)
+    let speed = f.v.len()
+    let velocity = f.v.mul(1.0/speed.max(0.0001))
+    let phase = (f.strand%997).to_f64()*3.83+f.spin*1.51
+    let pulse = sin(phase+f.age*24.0)
+    let bridge = front.hold.min(back.hold)
+    let held = front.hold.max(back.hold)
+    if held > 0.0 {
+        let a = if front.hold > 0.0 { front.point } else { p.add(velocity.mul(0.34*s)) }
+        let b = if back.hold > 0.0 { back.point } else { p.sub(velocity.mul(0.38*s)) }
+        let r = if front.hold > 0.0 { front.r } else { 0.47*s }
+        let tip = if back.hold > 0.0 { back.r } else { 0.51*s }
+        if r+tip > 0.0011*dist {
+            sinew(a,p,b,r,tip,6,0xe90417,17)
+            let left = front.wing
+            let right = back.wing
+            if left.dot(left)+right.dot(right) > 0.000025*dist*dist {
+                // Curl the two selvages differently. Shorten the film at a
+                // free end so the lip forks away from the trailing thread.
+                let c = a.add(left).add(right.mul(0.12*(1.0-front.hold)))
+                let d = b.add(right).add(left.mul(0.15*(1.0-back.hold)))
+                let bow = s*(0.34+0.14*pulse)*held
+                web(a,b,c,d,bow,0xc40413,17)
+                let crest = between(c,d,0.5).up(bow*pulse)
+                sinew(c,crest,d,0.41*r,0.37*tip,6,0xff0b1e,17)
+            }
+        }
+    }
+    let tension = sat(1.0-f.age*3.43)*(1.0-0.84*bridge)
+    let width = s*(0.85+0.14*pulse-0.31*bridge)
+    let stretch = 1.05+speed*(0.021+tension*(0.091+0.061*pulse))
+    blood_drop(p,velocity,dist,width,stretch,f.color)
+    if s < 0.0031*dist || f.age > 0.36 { return }
+    let slip = cos(phase)
+    if bridge < 0.48 && slip > -0.33 && f.age > 0.005 {
+        let lag = f.age.min(0.017+0.021*slip).min(0.13*dist/speed.max(0.01))
+        let tail = p.sub(f.v.mul(lag)).up(-9.0*lag*lag)
+        let mid = between(p,tail,0.5).up(4.5*lag*lag+s*0.53*pulse)
+        let r = width*sat(1.0-f.age*3.1)*(1.0-bridge)
+        if r > 0.0016*dist { sinew(p,mid,tail,r*0.71,r*0.058,6,f.color,17) }
+    }
+    // The lips shed much smaller beads. Give them a lateral velocity, not
+    // a fixed offset from the parent, so the fan opens as the jet tears.
+    let t = (f.age-0.019).max(0.0)
+    if t > 0.0 {
+        let lateral = right(f.spin).mul(1.16*sin(phase*1.73)).up(1.38*slip)
+        let drift = lateral.sub(velocity.mul(0.89+0.62*sin(phase)))
+        let q = p.add(drift.mul(t))
+        blood_drop(q,f.v.add(drift),q.sub(eye).len(),s*(0.21+0.11*slip)*sat(1.4-4.0*t),1.27+0.36*pulse,0xff0519)
+    }
+}
+
+fn spurt(fx: Effects, i: u64, eye: V3) needs { Draw } {
+    let f = fx.flying[i]
+    if f.strand == 0 {
+        let dist = f.p.sub(eye).len()
+        if f.size < 0.00074*dist { return }
+        let stretch = 1.02+f.v.len()*(0.047+0.093*sat(1.0-4.1*f.age))
+        blood_drop(f.p,f.v,dist,f.size,stretch,f.color)
+        return
+    }
+    let front = Neck { point:f.p }
+    let back = front
+    if f.age < 0.33 {
+        if i != 0 && f.strand%16 != 1 { front = neck(fx.flying[i-1],f,eye) }
+        if i+1 < fx.flying.len() { back = neck(f,fx.flying[i+1],eye) }
+    }
+    blood_span(f,front,back,eye)
+}

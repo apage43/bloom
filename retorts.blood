@@ -1,0 +1,113 @@
+namespace bloom
+
+// Rolled courses meet at their cut ends. Only the scarf plates lap the
+// shell; even the neck beneath the lid stays close to the survey diameter.
+fn still_course(bottom: f64, top: f64, base: f64, lip: f64, tone: i64, mat: i64) needs { Draw } {
+    Draw.sweep(0.0,bottom,0.0,0.0,(bottom+top)*0.5,0.0,0.0,top,0.0,base,lip,9,tone,mat)
+}
+
+fn still_shell(h: f64, r: f64, waist: f64, coat: i64, jacket: i64, column: bool, drum: bool) needs { Draw } {
+    let neck = if column { h-2.47 } else if drum { h-1.16 } else { h-1.88 }
+    let belt = if drum { 0.33 } else if column { 0.51 } else { 0.21 }
+    let foot = if drum { 0.51 } else { 0.93 }
+    let root = if drum { r-0.17 } else { r-0.072 }
+    still_course(0.0,0.24,r+0.104,r+0.079,0x30292a,1)
+    still_course(0.24,foot,r+0.052,root,0x604637,1)
+    still_course(foot,waist-belt,root,r-0.093,coat,1)
+    still_course(waist-belt,waist+belt,r+0.06,r+0.06,0x362e2e,1)
+    still_course(waist-belt+0.051,waist-belt+0.139,r+0.099,r+0.096,0xb87b43,2)
+    still_course(waist+belt,neck,r-0.094,if column { r-0.19 } else { r-0.033 },jacket,1)
+    still_course(neck,h-0.56,if drum { r+0.042 } else { r-0.064 },r-0.192,0x372f30,23)
+    still_course(h-0.56,h-0.38,r-0.15,r+0.092,0x915337,1)
+    still_course(h-0.38,h-0.12,r+0.092,r+0.092,0x332f32,1)
+    still_course(h-0.12,h,r+0.088,r-0.045,if drum { 0x89614b } else { 0x655044 },1)
+    if !drum {
+        // Lap splices divide the long boiler plates. The upper and
+        // lower runs terminate independently against the collector belt.
+        for upper in [false,true] {
+            let start = if upper { waist+belt } else { foot }
+            let end = if upper { neck } else { waist-belt }
+            let n = 1+((end-start)/6.7).to_i64()
+            for j in 1..n {
+                let y = mix(start,end,j.to_f64()/n.to_f64())
+                still_course(y-0.097,y+0.097,r+0.013,r+0.031,0x3d3536,1)
+            }
+        }
+    }
+}
+
+// A pair of dogged clean-outs on the broad receivers; a radial draft grille
+// on the taller pots. The middle of the grille is also the Fresnel seat.
+fn still_lid(h: f64, r: f64, column: bool, drum: bool) needs { Draw } {
+    if drum {
+        for side in [-1.0f64,1.0] {
+            let x = side*0.388*r
+            Draw.rod(x,h-0.052,0.0,x,h+0.026,0.0,0.37*r,0.36*r,0x382e2c,1)
+            Draw.rod(x,h+0.021,0.0,x,h+0.049,0.0,0.294*r,0.294*r,0x906248,23)
+            block(x,h+0.058,0.0,0.23,0.055,0.74*r,0x393438,1)
+            for end in [-1.0f64,1.0] {
+                Draw.rod(x,h+0.015,end*0.315*r,x,h+0.096,end*0.315*r,0.12,0.097,0xae7749,2)
+            }
+        }
+    } else {
+        let scale = if column { 0.76 } else { 0.58 }
+        Draw.rod(0.0,h-0.063,0.0,0.0,h+0.027,0.0,r*scale,r*scale,0x332f30,23)
+        let n = if column { 8i64 } else { 4i64 }
+        for i in 0..n {
+            let a = i.to_f64()*std.f64.TAU/n.to_f64()
+            Draw.push(0.0,h,0.0,a,0.0,0.0,1.0)
+            block(0.0,0.039,0.51*r,0.146,0.064,0.59*r,0x986443,1)
+            block(0.0,0.032,0.79*r,0.313,0.079,0.28,0x332e30,1)
+            Draw.pop()
+        }
+        Draw.rod(0.0,h+0.018,0.0,0.0,h+0.083,0.0,r*0.29,r*0.26,0x634738,1)
+    }
+}
+
+// At eye height, the fire shows through a slotted iron door.
+// Two broad dogs and a hinge bite into the outer casting.
+fn still_firebox(face: f64, y: f64, size: f64) needs { Draw } {
+    Draw.push(0.0,y,face,0.0,0.0,0.0,size)
+    Draw.rod(0.0,0.0,-0.31,0.0,0.0,0.054,0.93,0.81,0x342b2a,1)
+    Draw.rod(0.0,0.0,0.046,0.0,0.0,0.104,0.69,0.66,0xb27745,2)
+    Draw.rod(0.0,0.0,0.098,0.0,0.0,0.133,0.61,0.58,0x211d20,1)
+    for j in -1i64..=1i64 {
+        let v = j.to_f64()*0.202
+        let span = if j == 0 { 0.93 } else { 0.73 }
+        block(0.0,v,0.142,span,0.085,0.021,if j == 0 { 0xff8a28 } else { 0xd64713 },5)
+        Draw.shape(0,0.0,v+0.068,0.174,span+0.042,0.068,0.105,0.0,0.29,0.0,0x473933,1)
+    }
+    Draw.rod(-0.68,-0.32,0.105,-0.68,0.32,0.105,0.087,0.087,0x5b4940,1)
+    for side in [-1.0f64,1.0] {
+        block(0.58,side*0.28,0.109,0.34,0.139,0.146,0x4d3831,1)
+        Draw.rod(0.66,side*0.28,0.16,0.66,side*0.28,0.205,0.067,0.062,0xc2905b,2)
+    }
+    Draw.pop()
+}
+
+// The fat downcomer turns back into the shell rather than ending in mid-air.
+// Tall rectifiers carry a second, smaller copper equalising line beside it.
+fn still_return(face: f64, h: f64, waist: f64, column: bool) needs { Draw } {
+    let top = h-1.21
+    let x = if column { -0.193 } else { 0.0 }
+    let z = face+0.012
+    Draw.rod(x,1.01,z,x,top,z,0.156,0.156,0x674539,1)
+    Draw.sweep(x,1.01,z,x,0.59,z,x,0.59,z-0.44,0.156,0.156,6,0x71442c,1)
+    Draw.sweep(x,top,z,x,top+0.42,z,x,top+0.42,z-0.44,0.156,0.156,6,0x71442c,1)
+    if column { Draw.rod(0.174,0.38,face,0.174,h-0.28,face,0.093,0.093,0xad713e,2) }
+    for y in [1.14f64,waist,top-0.16] {
+        block(0.0,y,face-0.064,if column { 0.85 } else { 0.56 },0.19,0.35,0x3a3130,1)
+        Draw.rod(x,y-0.126,z,x,y+0.126,z,0.207,0.207,0x96623f,2)
+    }
+}
+
+fn still_louvres(face: f64, h: f64, rise: f64, half: f64) needs { Draw } {
+    let mid = h-0.56-0.5*rise
+    let span = half*1.39
+    block(0.0,mid,face-0.069,span,rise,0.275,0x221e21,1)
+    block(0.0,mid,face+0.069,span*0.73,rise*0.63,0.018,0xba3c10,5)
+    for i in -1i64..=1i64 {
+        let y = mid+i.to_f64()*rise*0.224
+        Draw.shape(0,0.0,y,face+0.113,span*0.93,rise*0.176,0.112,0.0,0.32,0.0,0x564338,1)
+    }
+}

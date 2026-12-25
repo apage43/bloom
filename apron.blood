@@ -1,0 +1,212 @@
+namespace bloom
+
+// Jaw clicks chase the moving waterline as the upper half peels off the wall.
+fn Game.apron(mut g: Game, dt: f64) {
+    g.arrival_weight(dt)
+    g.power_beats(dt)
+    if g.timer < 2.1 {
+        for i in 0..5i64 {
+            let t = 0.16+i.to_f64()*0.21
+            if g.timer >= t && g.timer-dt < t {
+                let jaw = plug().add(xyz(11.2*i.to_f64()-22.4,18.0+i.to_f64()*1.8,12.6))
+                g.cue(8,jaw,1.23)
+                g.shake = 0.34
+            }
+        }
+    }
+    g.charge = decay(g.charge,dt)
+    if g.spill.active() { g.discharging(dt) }
+    // Catching the hand can break a brace and call its defenders. Resolve
+    // it before the actor pass compacts the previous frame's survivors.
+    if g.enemies[0].grip.live() {
+        let arm = g.roll_grip(g.enemies[0],dt)
+        g.enemies[0] = arm
+    }
+}
+
+fn Mob.pulling(e: Mob) -> i64 { if e.target.x < e.p.x { 1 } else { 2 } }
+fn Game.counter_hammer(mut g: Game, e: Mob) {
+    let side = e.pulling()
+    if button(g.braces,side) || e.target.distance(g.player.p) >= 5.7 { return }
+    let bearing = brace_organ(side)
+    let line = bearing.sub(e.target).flat().unit()
+    if g.player.vel.dot(line) < 12.0 { return }
+    g.enemies[0].connected = true
+    g.wound(0,264,bearing.up(0.26).add(floor_at(0.0,1.84)),true,side)
+    g.fx.spray(g.player.p.up(0.41),38,1.08)
+    g.cue(6,g.player.p,1.29)
+    g.blocked = 0.0
+}
+fn Game.release(mut g: Game, kind: i64) {
+    let base = shrine(kind)
+    let organ = brace_organ(kind)
+    g.cue(12,organ,1.17)
+    g.cue(13,base.up(2.0),1.75)
+    g.fx.spray(organ,160,1.85)
+    g.fx.plant(base,2.45)
+    g.shake = 1.1
+    g.fracture = 1.0
+    g.charge = 1.16
+    g.last_brace = kind
+    let side = if kind == 1 { -1.0 } else { 1.0 }
+    // One hunts on the apron and one guards the upper return. Using the
+    // new power breaks the charge and flowers both immediately.
+    g.summon(if kind == 1 { 2 } else { 0 },xyz(180.0+side*24.2,0.0,-768.7),0.51)
+    g.summon(1,xyz(base.x,3.8,-766.1),0.81)
+    if g.braces == 3 { g.summon(0,xyz(180.0-side*12.53,0.0,-790.0),0.53) }
+}
+// Each landing is a folded sheet pouring down three banks. The first
+// approach, a dash across the toes and a run back out of the spill all
+// join it at bed height. The seams are solid from either direction.
+const BANK_RUN: f64 = 8.4
+const BANK_BACK: f64 = -791.6
+const BANK_FRONT: f64 = -771.2
+fn heel_height(x: f64, z: f64) -> f64 {
+    let edge = ((x-180.0).abs()-31.0).abs()-5.0
+    let rail = if edge <= 0.0 { BANK_RUN } else { (BANK_RUN-edge).min(BANK_FRONT-z) }
+    3.8*sat(rail.min(z-BANK_BACK)/BANK_RUN)
+}
+fn bank_point(side: f64, x: f64, z: f64) -> V3 {
+    let world = 180.0+side*x
+    xyz(world,heel_height(world,z),z)
+}
+fn heel_side(side: f64, f: f64) -> V3 { bank_point(side,mix(20.4,26.0,f),-789.95) }
+fn Land.return_heel(mut land: Land, side: f64) {
+    let x = 180.0+side*31.0
+    let heel = BANK_BACK+BANK_RUN
+    let throat = BANK_FRONT-BANK_RUN
+    land.runway(xyz(x,0.0,BANK_BACK),xyz(x,3.8,heel),5.0,55)
+    land.runway(xyz(x,3.8,heel),xyz(x,3.8,-765.0),5.0,55)
+    for edge in [-1.0f64,1.0] {
+        let axis = floor_at(-edge,0.0)
+        let crest = x+edge*5.0
+        let mid = 0.5*(heel+throat)
+        let r = 0.5*BANK_RUN
+        land.runway(xyz(crest+edge*BANK_RUN,0.0,mid),xyz(crest,3.8,mid),0.5*(throat-heel),55)
+        for end in [-1.0f64,1.0] {
+            let corner = xyz(crest+edge*r,1.9,if end < 0.0 { BANK_BACK+r } else { BANK_FRONT-r })
+            land.add(Slab { p:corner,axis,side:floor_at(0.0,-end),half:r,run:r,rise:3.8/BANK_RUN,
+                depth:0.52,mat:23,color:0x89756a,station:55,hip:true })
+        }
+    }
+}
+
+fn heel_ramp(kind: i64, t: f64) -> V3 {
+    let side = if kind == 1 { -1.0 } else { 1.0 }
+    bank_point(side,15.0+14.0*t,-787.0+8.0*t)
+}
+fn stolon(kind: i64, t: f64) -> V3 {
+    if t < 0.29 {
+        let u = sat(t/0.29)
+        let start = brace_organ(kind)
+        let foot = heel_ramp(kind,0.0)
+        let elbow = between(start,foot,0.5).up(-1.61)
+        return arch_point(start,elbow,foot,u)
+    }
+    if t < 0.8 { return heel_ramp(kind,sat((t-0.29)/0.51)) }
+    let u = sat((t-0.8)*5.0)
+    heel_ramp(kind,1.0).mul(1.0-u).add(shrine(kind).mul(u))
+}
+// A severed side leaks around the outside of the hand, crosses the low
+// landing and joins the same living seam as the forward approach.
+fn heel_sprout(kind: i64, t: f64) -> V3 {
+    let side = if kind == 1 { -1.0 } else { 1.0 }
+    if t < 0.24 {
+        let lip = brace_organ(kind).add(xyz(side*1.22,-1.68,1.74))
+        let ankle = lip.add(xyz(1.41*side,-1.33,0.69))
+        return arch_point(lip,ankle,heel_side(side,0.0),t/0.24)
+    }
+    if t < 0.43 { return heel_side(side,(t-0.24)/0.19) }
+    let toe = bank_point(side,31.0,-789.95)
+    if t < 0.59 { return between(heel_side(side,1.0),toe,(t-0.43)/0.16) }
+    let shoulder = bank_point(side,31.0,BANK_BACK+BANK_RUN)
+    if t < 0.83 { return between(toe,shoulder,(t-0.59)/0.24) }
+    between(shoulder,heel_ramp(kind,1.0),(t-0.83)/0.17)
+}
+fn back_root(kind: i64, reach: f64, tint: i64, time: f64, taken: bool) needs { Draw } {
+    let along = sat(reach*1.19)
+    let last = heel_sprout(kind,0.0)
+    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let t = 0.0
+    for i in 1..=52i64 {
+        if t >= along { break }
+        let u = i.to_f64()
+        t = along.min(u/52.0)
+        let bud = sat((along-t)*17.0)
+        let a = t*28.1+side
+        let q = heel_sprout(kind,t).up(0.126+0.057*sin(1.78*a)).add(facing(1.16*a).mul(0.17))
+        let r = 0.111+0.038*sin(2.31*a)
+        stem(last,q,r*0.88,r,0x405c22,6)
+        let k = time*0.83-t+2.3
+        let beat = sat(1.0-5.1*(k-k.floor()))
+        if !taken { stem(last.up(r),q.up(r),0.014+beat*0.043,0.022,tint,5) }
+        if bud > 0.0 && i%2 == 1 {
+            let tip = q.add(facing(a).mul(0.29*bud)).up((0.13+0.18*beat)*bud)
+            Draw.shape(3,tip.x,tip.y,tip.z,0.156*bud,0.49*bud,0.081*bud,a,1.14-0.36*beat,side*0.16,0x7a983a,6)
+            if i%8 == 3 { wildflower(tip.x,tip.y-0.19,tip.z,bud*0.63,tint,a) }
+        }
+        last = q
+    }
+    if along < 1.0 { light(last.up(0.57),tint,4.71,2.46) }
+}
+fn root_thread(g: Game, kind: i64, time: f64) needs { Draw } {
+    let seed = button(g.owned,kind)
+    let reach = if g.last_brace == kind { sat(1.0-g.charge/1.16) } else { 1.0 }
+    let tint: i64 = if kind == 1 { 0x91ff9a } else { 0xffcd29 }
+    back_root(kind,reach,tint,time,seed)
+    let last = brace_organ(kind)
+    let t = 0.0
+    for i in 0..64i64 {
+        if t >= reach { break }
+        t = reach.min((1.0+i.to_f64())/64.0)
+        let a = t*51.3
+        let q = stolon(kind,t).up(0.14+0.054*cos(a)).add(facing(a*0.43).mul(0.18))
+        let r = (0.147-0.07*t)*(0.89+0.09*sin(4.4*a))
+        stem(last,q,r,r*0.92,0x4a752d,6)
+        if !seed { stem(last.up(r),q.up(r),r*0.23,r*0.17,tint,5) }
+        let bud = sat(24.0*(reach-t))
+        if i%2 == 0 && bud > 0.0 {
+            let f = q.add(facing(a).mul(bud*0.38)).up(0.25*bud)
+            stem(q,f,0.038,0.015,0x548f31,6)
+            Draw.shape(3,f.x,f.y,f.z,0.16*bud,0.47*bud,0.051*bud,a,1.2+0.11*sin(2.8*time+a),0.24,0x7eac2f,6)
+            if i%6 == 0 { wildflower(f.x,f.y-0.12,f.z,bud*0.64,tint,a) }
+        }
+        last = q
+    }
+    if reach < 1.0 { light(last.up(0.4),tint,6.12,3.14) }
+}
+fn apron_pressure(g: Game, time: f64) needs { Draw } {
+    if g.timer > 4.27 && g.fracture <= 0.0 && g.hammer <= 0.0 { return }
+    if g.timer < 4.27 {
+        // Each lateral patch starts at the same stripe as the dam's old waterline.
+        let seed: u64 = 936321
+        for i in 0..371 {
+            let x = -35.3+70.6*rand01(mut seed)
+            let depth = 18.0+6.06*rand01(mut seed)-x.abs()*0.11
+            let spread = (rand01(mut seed)-0.5)*2.32
+            let r = 0.066+0.25*rand01(mut seed)
+            let release = 0.174+0.71*rand01(mut seed)+0.015*(x+35.3)
+            let age = g.timer-release
+            if age < 0.0 { continue }
+            let load = 1.0-0.63*beat_in(x.abs(),20.0,42.0)
+            let h = 27.0+spread+load*breach_lift(beat_in(release,0.0,1.95))
+            let y = h+1.6*age-8.9*age*age
+            if y < -0.3 { continue }
+            let q = plug().add(xyz(x,y,depth+1.74*age))
+            Draw.shape(10,q.x,q.y,q.z,r*1.61,r*2.07,r,age*3.41,x+age*6.13,x*2.93,0xffdbc3,20)
+        }
+    }
+    if g.fracture > 0.0 { light(brace_organ(g.last_brace),0xf2210e,8.0,g.fracture*3.6) }
+    if g.hammer > 0.0 {
+        for e in g.enemies {
+            if e.kind != 3 { continue }
+            if e.connected { hammer_return(e,(0.85-g.hammer)/0.85) }
+            for i in 0..58 {
+                let a = i.to_f64()*2.39996
+                let q = e.target.add(facing(a).mul((0.85-g.hammer)*(6.5+4.1*sin(a*2.61))))
+                let h = g.hammer*(0.85-g.hammer)*(10.5+9.5*sin(a*6.5))
+                Draw.shape(10,q.x,q.y+h,q.z,0.173,0.41,0.184,a,a-7.53*time,a,0xdbc3a2,20)
+            }
+        }
+    }
+}

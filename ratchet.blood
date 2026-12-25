@@ -1,0 +1,164 @@
+namespace bloom
+
+// Two release clutches on opposite faces of the wheel house, on one shaft.
+// Either lets the wheel go. Each can be broken from its handrail or by
+// shooting the corresponding foot below it.
+fn wheel_stop(i: i64) -> V3 {
+    match i {
+        0 => waypoint(16),
+        1 => xyz(-188.0,12.0,-356.0),
+        2 => xyz(-188.0,16.0,-426.0),
+        3 => xyz(-122.0,16.0,-426.0),
+        4 => xyz(-34.0,16.0,-426.0),
+        5 => xyz(-34.0,16.0,-373.0),
+        6 => xyz(35.0,0.0,-397.0),
+        _ => waypoint(19)
+    }
+}
+fn winch(slot: i64, low: bool) -> V3 {
+    let p = if slot == 0 { wheel_stop(2).add(floor_at(0.0,-5.8)) } else { wheel_stop(5).add(floor_at(0.0,5.8)) }
+    p.flat().up(if low { 2.24 } else { 18.14 })
+}
+fn west_foot() -> V3 { floor_at(-229.0,-356.0) }
+fn Land.ratchet(mut land: Land) {
+    for k in 0..6i64 {
+        let a = wheel_stop(k)
+        let b = wheel_stop(k+1)
+        let w = if k == 3 || k == 2 { 7.75 } else { 6.28 }
+        if k == 2 {
+            // No handrail across the head of the south cut.
+            let split = xyz(-172.0,16.0,-426.0)
+            land.runway(a,split,w,71)
+            land.runway(split,b,w,60)
+        } else { land.deck(a,b,w,60) }
+        if k > 0 { land.landing(a,if k == 3 { 10.86 } else { 6.02 },60) }
+    }
+    // The return used to lead off the back of a twelve-metre balcony.
+    // Continue its centreline into the culvert, without closing the low
+    // lane along the north face. It works as an early flank on the way in.
+    land.runway(wheel_stop(1).add(floor_at(-6.02,0.0)),west_foot(),5.42,76)
+    for slot in 0..2i64 {
+        let win = winch(slot,false)
+        land.physical(win.x,21.0,win.z+if slot == 0 { -1.1 } else { 1.1 },3.56,22.0,1.59)
+    }
+    for sign in [-1.0f64,1.0] {
+        land.cover(-160.0,16.0,-426.0+sign*5.6,3.6,1.9,3.1)
+        land.cover(-56.0,16.0,-426.0+sign*5.8,3.1,2.7,3.38)
+        land.cover(-186.0+sign*7.73,0.0,-397.0,4.25,3.8,5.62)
+        land.wall(-122.0+sign*7.88,16.0,-433.0,2.44,16.0,2.69)
+    }
+    land.cover(-104.0,16.0,-423.0,5.71,2.33,2.55)
+    land.cover(-83.0,16.0,-429.8,4.39,2.57,3.22)
+    land.cover(-147.0,0.0,-421.2,4.8,2.1,3.4)
+    land.cover(-76.0,0.0,-430.0,3.8,2.4,4.5)
+    land.cover(-45.0,0.0,-406.0,4.0,3.12,4.44)
+}
+fn wheel_body(land: Land) needs { Draw } {
+    for slot in 0..2i64 {
+        let end = slot == 1
+        let win = winch(slot,false)
+        let yaw = if end { 3.14159 } else { 0.0 }
+        Draw.push(win.x,0.0,win.z,yaw,0.0,0.0,1.0)
+        for sign in [-1.0f64,1.0] {
+            block(1.75*sign,11.0,-1.56,0.57,22.61,2.32,0x674b3c,1)
+            block(2.12*sign,9.5,-1.51,0.26,19.13,0.95,0x2e3031,1)
+            for k in 0..7 {
+                let y = k.to_f64()*3.21
+                block(sign*1.75,y,-1.49,0.94,0.34,2.49,0x835d40,2)
+                let x = sign*1.23
+                ashBeam(x,y,-x,y+3.21,-1.8,0.21,0.97,0x946742,1)
+            }
+        }
+        stem(xyz(0.0,0.0,-1.14),xyz(0.0,23.65,-1.14),1.37,1.23,0x443631,1)
+        for k in 0..15 {
+            let y = 1.18+k.to_f64()*1.45
+            Draw.rod(0.0,y,-1.14,0.0,y+0.29,-1.14,1.52,1.52,0x91633e,2)
+        }
+        for y in [2.24f64,18.14] {
+            ashRing(0.0,y,-0.18,1.54,0.17,0.65,28,0x614332,1)
+            for sign in [-1.0f64,1.0] {
+                block(sign*2.48,y-0.44,-1.43,0.28,2.55,0.46,0xde7335,2)
+                orb(sign*2.48,y+0.89,-1.43,0.17,0.4,0.16,0xffac62,5)
+            }
+        }
+        Draw.rod(0.0,22.6,-3.2,0.0,22.6,0.52,2.34,2.34,0x352b29,1)
+        for j in 0..14 {
+            let a = j.to_f64()*0.4488
+            ashBeam(0.0,22.6,2.21*sin(a),22.6+2.21*cos(a),0.57,0.26,0.47,0x694c39,1)
+        }
+        ashRing(0.0,22.6,0.58,2.24,0.23,0.42,27,0x976442,2)
+        Draw.pop()
+        for sign in [-1.0f64,1.0] {
+            let z = if end { -330.0 } else { -351.0 }
+            let b = if end { 20.0 } else { 32.0 }
+            Draw.sweep(win.x,24.0,win.z+sign*0.71,-110.0,0.41,z-18.0,-52.0,b,z+sign*0.71,0.136,0.13,22,0x453835,1)
+        }
+    }
+    // A fracture in the concrete trough expels compressed air across both lanes.
+    for side in [-1.0f64,1.0] {
+        let z = -426.0+side*9.53
+        for x in [-145.0f64,-94.0,-53.0] {
+            let h = floor_level(land,xyz(x,0.0,z))
+            block(x,h+8.46,z,0.84,18.69,0.84,0x79533c,22)
+            Draw.rod(x,1.12,z,x,20.54,z,0.47,0.42,0x513632,1)
+            for y in [1.2f64,17.2] {
+                Draw.rod(x,y,z,x,y,z-side*1.34,0.67,0.89,0x805235,2)
+                Draw.rod(x,y,z,x,y,z-side*1.39,0.52,0.71,0x160d0d,1)
+            }
+        }
+    }
+}
+fn Game.drum(mut g: Game, dt: f64) {
+    let p = g.player.p
+    if p.x < -198.0 || p.x > -25.0 || (p.z+426.0).abs() > 17.5 || button(g.opened,8) { return }
+    let old = g.rattle
+    g.rattle = g.rattle+dt
+    if old < 0.2 && g.rattle >= 0.2 {
+        let pos = xyz(-52.0,if p.y >= 10.0 { 17.1 } else { 1.1 },-426.0)
+        g.cue(10,pos,1.51)
+    }
+    if g.rattle < 1.28 { return }
+    g.rattle = -3.93
+    let source = xyz(-40.0,if p.y > 8.0 { 16.42 } else { 0.42 },-426.0)
+    g.cue(11,source,1.34)
+    g.shake = 0.41
+    for k in -7i64..=7i64 {
+        let pos = source.add(floor_at(0.0,k.to_f64()*0.99))
+        g.bolts.push(Bolt { p:pos, vel:floor_at(-26.53,0.0), size:0.29, life:5.38, wave:true,start:source, sheet:true })
+    }
+}
+fn Game.at_wheel(mut g: Game, dt: f64) {
+    let p = g.player.p
+    if g.circuit == 0 { g.circuit = 1 }
+    let opened = button(g.opened,8)
+    if p.y < 2.0 && (p.z < -370.0 || (p.x < -129.0 && p.z < -349.0)) { g.under = true }
+    if p.y > 9.3 { g.under = false }
+    if opened && p.x < -75.0 { g.open_cleft(); return }
+    if opened {
+        g.rattle = 0.0
+        if p.y < 2.0 || p.distance(wheel_stop(6)) < 6.3 {
+            g.arrive(if p.x < -55.0 { 18 } else { 19 })
+            return
+        }
+        // Breaking the east clutch leaves us on the other end of the long
+        // walk. The headrace is already running on that side of the wheel.
+        if p.x < -40.0 { g.circuit = 4 }
+        else if p.z < -379.0 && p.x < -28.0 { g.circuit = 5 }
+        else { g.circuit = 6 }
+    } else if g.under || p.x < -182.5 || p.z < -379.0 { g.circuit = 2 }
+    let point = g.bypass_goal()
+    g.marker = point.up(1.1)
+    g.hint = 10
+    if !opened {
+        let slot: i64 = if p.x > -75.0 { 1 } else { 0 }
+        let valve = winch(slot,g.under)
+        let ray = valve.sub(g.player.eye())
+        if ray.len() < 52.0 && g.wall(g.player.eye(),ray.unit(),ray.len()) >= ray.len()-valve_radius(3) {
+            g.shards = 1
+            g.marker = valve
+            g.locked = true
+            g.hint = 11
+        }
+    }
+    g.drum(dt)
+}

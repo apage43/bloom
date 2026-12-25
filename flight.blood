@@ -1,0 +1,78 @@
+namespace bloom
+
+// Rotate around the loaded chest, never the feet. The draw stack takes
+// yaw, pitch, roll in that order; the ray and the wound use its transpose.
+struct BodyFrame {
+    p: V3, x: V3, y: V3, z: V3, pitch: f64 = 0.0, roll: f64 = 0.0
+}
+fn BodyFrame.local(f: BodyFrame, v: V3) -> V3 { xyz(v.dot(f.x),v.dot(f.y),v.dot(f.z)) }
+fn Mob.frame(e: Mob) -> BodyFrame {
+    let (sy,cy) = e.yaw.sin_cos()
+    let x = floor_at(cy,-sy)
+    if e.toss == 0.0 { return BodyFrame { p:e.p,x,y:V3 { y:1.0 },z:floor_at(sy,cy) } }
+    let u = sat(e.flight/(1.31+0.123*e.temper.heft))
+    // The first quarter is the hard kick. The outboard limbs splay, slow
+    // the turn, and then fold in before the back comes round again.
+    let t = mix(u,u*u*(3.0-2.0*u),0.57)
+    let pitch = -6.28318530718*t
+    let roll = sin(3.141592654*u)*(0.842*e.handed()+0.328*sin(8.2*u+e.phase))
+    let (sp,cp) = pitch.sin_cos()
+    let (sr,cr) = roll.sin_cos()
+    let y = xyz(sy*sp,cp,cy*sp)
+    let up = y.mul(cr).sub(x.mul(sr))
+    let pivot = e.size*(if e.kind == 1 { 1.233 } else { 0.832 })
+    BodyFrame { p:e.p.up(pivot).sub(up.mul(pivot)),x:x.mul(cr).add(y.mul(sr)),y:up,z:xyz(sy*cp,-sp,cy*cp),pitch,roll }
+}
+fn Mob.relative(e: Mob, point: V3) -> V3 {
+    let f = e.frame()
+    f.local(point.sub(f.p)).mul(1.0/e.size)
+}
+fn Mob.tuck(mut e: Mob, dt: f64) {
+    let s = e.stance
+    let t = e.flight
+    let load = sat(dt*17.4)
+    let kick = sin(t*(8.1+e.temper.heft)+e.phase)
+    let k = beat_in(t,0.0,0.16)*(1.0-beat_in(t,1.04,1.49))
+    let forward = 0.344*kick*k
+    let pull = 0.42*k
+    // The two middle feet belong to opposite halves on a trip. Keeping
+    // the open pair wide makes that silhouette legible even upside down.
+    let wide = if e.kind == 2 { 0.168 } else { -0.178 }
+    s.a = between(s.a,xyz(wide*k,0.61*k+forward,-pull-forward),load)
+    s.b = between(s.b,xyz(-wide*k,1.07*k-forward,0.77*pull-forward),load)
+    s.c = between(s.c,xyz(-0.147*k,0.62*k-forward,0.76*pull),load)
+    s.d = between(s.d,xyz(0.174*k,0.73*k+forward,-0.47*pull+forward),load)
+    s.bank = mix(s.bank,0.71*k*kick,load)
+    s.lean = mix(s.lean,-0.82*k,load)
+    s.effort.weight = decay(s.effort.weight,dt*7.2)
+    s.brake = decay(s.brake,dt*4.79)
+    s.bed.ready = false
+    e.stance = s
+}
+
+// Death on the way up must not leave a hanging corpse or a pickup fifteen
+// metres behind the impact. Commit after enemy compaction: a second body
+// underneath this one can have an earlier or a later slot in that array.
+fn Game.break_fall(mut g: Game, index: u64) {
+    g.enemies[index].flight = 0.0
+    let e = g.enemies[index]
+    let p = e.p.up(0.53)
+    let dead = e.hp == 0
+    if dead { g.feed_ground(e) }
+    else { g.wound(index,83,e.contact_point(p),false,0) }
+    let reach: f64 = if dead { 6.17 } else { 3.87 }
+    g.cue(6,p,1.14)
+    g.fx.sparks(p,18,0xffb452)
+    g.fx.spray(p,if dead { 94 } else { 42 },if dead { 1.68 } else { 1.19 })
+    g.shake = g.shake.max(sat(1.0-p.distance(g.player.p)/19.1)*0.84)
+    for i in 0..g.enemies.len() {
+        let other = g.enemies[i]
+        if i == index || other.kind == 3 || other.hp <= 0 || other.birth > 0.0 || other.toss != 0.0 { continue }
+        let delta = other.p.sub(e.p)
+        if delta.dot(delta) > reach*reach { continue }
+        let at = other.contact_point(p)
+        if !g.can_reach(p,at) { continue }
+        g.wound(i,if dead { 137 } else { 67 },at,false,0)
+        if g.enemies[i].hp > 0 { g.enemies[i].buckle(delta.flat(),true) }
+    }
+}

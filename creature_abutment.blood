@@ -1,0 +1,113 @@
+namespace bloom
+
+// The torn edge of the dam stays put. The deep end of each sheet is
+// trapped in the pier nose; the other end rides up with the shoulder.
+fn dam_abutment(h: Hide, p: Breach, s: f64) needs { Draw } {
+    let left = s < 0.0
+    let travel = p.rise+s*p.bank
+    let drag = 0.52*travel-1.23*s
+    let sill = xyz(40.7*s,18.91+1.34*s,-2.06)
+    let cap = xyz(40.4*s,46.78-2.95*s,-4.85)
+    let low = xyz(30.15*s,20.7+drag,5.61)
+    let high = xyz(25.73*s,45.55+drag,7.31)
+    if left { web(sill,low,cap,high,3.16,0x59383e,25) }
+    else { web(low,sill,high,cap,2.49,0x59363b,25) }
+    let lock = xyz(37.87*s,31.95+0.23*travel,3.26)
+    welt(sill,lock,cap,2.61,0x422934,25)
+    // One shoulder is wedged high and long. The other is folded under
+    // itself, bearing down on the inside hand rather than the jamb.
+    let x = if left { -17.95 } else { 15.67 }
+    let y = if left { 40.84 } else { 37.65 }
+    let lean = if left { 0.967 } else { -0.56 }
+    let load = 0.52*p.crush-0.45*p.shock+0.23*s*p.bank
+    Draw.shape(18,x,y+travel,6.47,if left { 7.48 } else { 9.46 },if left { 16.77 } else { 13.84 },
+        6.31+load,0.097*s,-0.086,lean,if left { 0x59393e } else { 0x69484a },25)
+    let notch = xyz(3.24*s,31.64+travel,8.92)
+    let pit = xyz((if left { 14.99 } else { 17.57 })*s,32.17+travel+1.32*s,11.92+load)
+    let socket = xyz(31.75*s,40.22+drag,5.83)
+    welt(notch,pit,socket,1.61,0x44232f,25)
+    if h.lod == 0 { return }
+    // A torn, doubled return, not a matching fan of creases on each side.
+    let corner = between(lock,cap,if left { 0.27 } else { 0.61 })
+    let pull = between(corner,high,0.48).add(xyz(-s,0.09*travel,2.77))
+    welt(corner,pull,high,1.27,0x734d4c,25)
+    ridge(corner,pull.up(-0.83),between(high,low,0.11),0.63,0.074,0x321d29,25)
+}
+
+// The soft fold above the elbow is carried by the same two bones as the
+// striking arm. At full extension the pocket opens and the tendon draws taut.
+fn dam_bearing(h: Hide, a: DamStep, p: Breach, upper: Tissue, fore: Tissue) needs { Draw } {
+    let s = a.side
+    let inner = a.brace != 0
+    let hurt = if inner && h.scar.group == 1+a.brace { p.recoil } else { 0.0 }
+    let weight = sat(0.34+0.041*p.crouch-0.18*s*p.bank+0.48*p.shock+0.17*p.crush-0.41*hurt)
+    let seat = a.root.add(xyz(-s*(if inner { 3.91 } else { 5.84 }),5.54-1.36*s,4.06))
+    let tendon = upper.meridian(0.39,-0.56*s)
+    let hinge = a.elbow.add(xyz(2.84*s,-0.24,2.73))
+    let sag = (1.0-a.reach)*(1.19+weight)
+    let belly = tendon.add(xyz(0.63*s,-sag,0.97+0.31*s))
+    welt(seat,belly,hinge,2.38+0.71*sag,if inner { 0x664143 } else { 0x52333b },25)
+    if h.lod == 0 { return }
+    let armpit = upper.meridian(0.29,0.47*s)
+    let lip = upper.meridian(0.81,0.17*s)
+    if s < 0.0 { web(hinge,lip,belly,armpit,0.82+sag*0.34,0x5b353e,25) }
+    else { web(lip,hinge,armpit,belly,0.94+sag*0.47,0x5e373c,25) }
+    // Split the wrist into a broad heel and a tighter, opposing thumb.
+    // The pale bond lies between the two heads, never under either one.
+    let k = a.size
+    let grip = weight*(1.0-a.reach)
+    let thumb = a.hand.add(xyz(-s*(3.33+0.31*grip),0.11+0.45*s,1.67*k))
+    let heel = a.hand.add(xyz(3.32*s,-0.27,1.91*k))
+    let wrist = fore.meridian(0.69,0.74*s)
+    let fold = between(wrist,thumb,0.67).add(xyz(-s*0.39,-0.57*grip,0.73))
+    welt(fore.meridian(0.32,0.19*s),fold,thumb,1.33+0.45*grip,0x754949,25)
+    let skid = between(fore.meridian(0.48,-0.72*s),heel,0.71).add(xyz(s*0.68,0.0,0.94))
+    welt(hinge,skid,heel,1.24+0.31*grip,0x482d37,25)
+    if h.lod < 2 { return }
+    let leak = skid.add(xyz(0.19*s,-0.24,1.08+0.31*grip))
+    ridge(heel,leak,between(skid,hinge,0.34),0.37,0.092,0x1a131b,28)
+    if h.lod == 3 { oil_thread(leak,1.41+0.21*s,0.113,h.t,0.37*a.reach) }
+    if a.raised <= 0.0 { return }
+    // The gripping surface can only be seen from beneath a raised hand.
+    let curl = sat(a.raised*0.23)
+    Draw.push(a.hand.x,a.hand.y,a.hand.z,0.063*s,0.097*curl,0.066*s*a.reach,k)
+    Draw.shape(18,-0.32*s,-2.81,0.19,3.18,0.82,2.57,0.17*s,0.0,0.0,0x472932,16)
+    for i in 0..3i64 {
+        let u = i.to_f64()-1.0
+        let x = 1.94*u*s
+        let pad = xyz(x,-3.21,1.42+0.17*u)
+        let root = xyz(x*0.66,-2.84,-2.62+0.33*u)
+        let palm = xyz(x+0.39*s,-3.61-0.18*curl,-0.34+0.46*u)
+        welt(root,palm,pad,0.49+0.083*u,0x784849,16)
+        ridge(root,palm.add(xyz(0.33*s,0.02,0.02)),pad,0.147,0.033,0x271620,28)
+    }
+    Draw.pop()
+}
+
+// Thin pieces still buried in the old salt crust ride the first lift. A
+// second layer peels away towards the locked landing, arriving at impact.
+fn dam_chalk(e: Mob, p: Breach, h: Hide) needs { Draw } {
+    let target = e.target.sub(e.p)
+    let blow = p.hammer > 0.0 && p.effort.wind > 0.0
+    let span: i64 = if h.lod >= 2 { 28 } else { 13 }
+    for s in [-1.0f64,1.0] {
+        let strike = blow && (target.x < 0.0) == (s < 0.0)
+        let y = 27.0+9.18-p.crouch
+        welt(xyz(6.71*s,y-0.76,8.42),xyz(15.31*s,y,11.37),xyz(24.42*s,y+0.82,8.08),1.56,0x604044,25)
+        for j in 0..span {
+            let k = j.to_f64()+s*1.28
+            let x = 14.51+5.78*cos(k*2.419)
+            let z = 12.61-0.045*(x-15.77)*(x-15.77)+0.29*sin(k*5.71)
+            let crust = xyz(s*x,y+0.48*sin(k*4.91),z)
+            let r = 0.146+0.38*sat(cos(k*1.741))
+            Draw.shape(2,crust.x,crust.y,crust.z,1.63*r,0.77*r,0.87*r,0.39*sin(k),k,0.33*cos(k),0xe3d7bf,20)
+            if !strike { continue }
+            let start = 0.23+0.34*(0.5+0.5*sin(k*3.79))
+            let u = sat((p.effort.wind-start)/(1.0-start))
+            if u <= 0.0 { continue }
+            let at = between(crust,target,u*u).add(xyz(3.36*u*sin(k*5.14),2.72*u*(1.0-u),3.69*u*cos(3.73*k)))
+            let size = r*(0.72+0.27*sin(k))*beat_in(u,0.0,0.09)
+            Draw.shape(2,at.x,at.y,at.z,size,1.42*size,0.38*size,k,k+7.4*u,k*1.92,0xede1cf,20)
+        }
+    }
+}

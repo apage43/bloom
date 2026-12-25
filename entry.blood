@@ -1,0 +1,15 @@
+namespace bloom
+
+// How an animal gets into a fight. The level says which way each door opens;
+// arrivals.blood turns that into motion, sound and what is left behind.
+const WAY_FLOOR: i64 = 0    // breaks up through paving, salt or grating
+const WAY_WALL: i64 = 1     // breaks out through a wall or door panel
+const WAY_LEDGE: i64 = 2    // hauls itself over a parapet, lip or catwalk edge
+const WAY_PIPE: i64 = 3     // forced out of a pipe, drain or outfall
+const WAY_WATER: i64 = 4    // rises out of standing red water
+const WAY_FIXTURE: i64 = 5  // was already in view as part of the works
+
+// `out` is the direction the animal comes out, level or straight down;
+// `from` is where the opening is. The place it ends up is the summon point.
+@derive(Copy)
+struct Entry { way: i64 = 0, out: V3 = V3 {}, from: V3 = V3 {} }

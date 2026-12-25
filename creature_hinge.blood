@@ -1,0 +1,218 @@
+namespace bloom
+
+// The two lips are separate pieces of the target. They share their corners
+// but one peels away first; the lower one is still stuck to the teeth.
+fn hinge_lip(p: HingePose, throat: Tissue, row: f64) -> Tissue {
+    let top = row > 0.0
+    let peel = if top { beat_in(p.open,0.0,0.79) } else { beat_in(p.open,0.19,1.0) }
+    let edge = throat.b.x*1.047
+    let k = p.scale
+    let left = xyz(-edge,k*(-0.034-0.019*p.side*peel),0.018*k)
+    let right = xyz(edge,k*(-0.031+0.019*p.side*peel),0.009*k)
+    let y = if top { 0.054+0.065*peel+0.005*p.breath } else { -0.041-0.096*peel }
+    let mid = xyz(p.side*k*(0.008+0.021*row*peel),y*k,throat.b.z+k*(0.006-0.042*peel))
+    let bend = mid.mul(2.0).sub(left.add(right).mul(0.5))
+    let roll = throat.c.x
+    let r = k*(if top { 0.039-0.008*peel } else { 0.033+0.003*p.breath })
+    vital(bundle(throat.a.add(tissue_roll(left,roll)),throat.a.add(tissue_roll(bend,roll)),
+        throat.a.add(tissue_roll(right,roll)),r*(1.0-0.17*p.side),r*(1.0+0.17*p.side),
+        if top { 0x92534f } else { 0x784042 },4),1)
+}
+fn hinge_body(p: HingePose) -> [Tissue;11] {
+    let k = p.scale
+    let s = p.side
+    // Equal derivatives through the high point of the C. Keeping this in
+    // the rig's own frame also folds the abdomen down between grounded hands.
+    let tangent = p.ridge.sub(p.root).mul(0.406)
+    let depth = k*(0.422+0.028*p.breath)
+    let roll = p.lean+s*(0.158-0.086*p.open)+0.041*p.breath
+    let throat = mass(p.palate,xyz(0.191+0.039*p.open,0.088+0.079*p.open,0.163+0.019*p.open).mul(k),roll,0x40141f,4)
+    let bridge = p.neck.add(tissue_roll(xyz(-0.021*s,0.053,0.107).mul(k),roll))
+    let tip = p.palate.add(tissue_roll(xyz(0.0,0.042+0.053*p.open,-0.071).mul(k),roll))
+    let bend = between(bridge,tip,0.51).add(tissue_roll(xyz(0.058*s,0.082,0.157).mul(k),roll))
+    let jaw = p.chin.add(tissue_roll(xyz(-0.014*s,0.017-0.044*p.open,0.028+0.041*p.open).mul(k),roll))
+    let sling = between(jaw,p.neck,0.45).add(xyz(-0.029*s,-0.186,-0.065).mul(k))
+    [mass(p.ridge,xyz(0.428,0.37,0.398).mul(k),p.lean-0.18*s,0x896255,16),
+     mass(p.root,xyz(0.392,0.309,0.393).mul(k),p.lean+0.22*s,0x795045,16),
+     bundle(p.ridge,p.belly.add(tangent),p.belly,0.336*k,depth,0x75464a,16),
+     bundle(p.belly,p.belly.sub(tangent),p.root,depth,0.295*k,0x694044,16),
+     mass(p.neck,xyz(0.303,0.336,0.312).mul(k),roll-0.197*s,0x986d61,4),
+     bundle(bridge,bend,tip,0.237*k,0.151*k,0xae806e,4),
+     mass(jaw,xyz(0.182+0.012*p.open,0.127,0.179+0.036*p.open).mul(k),roll,0x80514c,4),
+     vital(throat,1),hinge_lip(p,throat,1.0),hinge_lip(p,throat,-1.0),
+     bundle(p.neck,sling,jaw,0.218*k,0.148*k,0x88584e,4)]
+}
+
+// Follow the outside of the bend even where its tangent points straight
+// out of the wall. A world-up meridian would flip over at the shoulder.
+fn hinge_flank(f: Tissue, across: V3, u: f64, a: f64) -> V3 {
+    let along = between(f.b.sub(f.a),f.c.sub(f.b),u).unit()
+    let out = along.cross(across).unit()
+    f.anchor(u,out.mul(cos(a)).add(out.cross(along).mul(sin(a))))
+}
+fn hinge_ribs(h: Hide, p: HingePose, high: Tissue, low: Tissue) needs { Draw } {
+    let across = xyz(cos(p.lean),sin(p.lean),0.0)
+    let k = p.scale
+    for s in [-1.0f64,1.0] {
+        let wide = s == p.side
+        let count: i64 = if h.lod == 1 { 2 } else if wide { 4 } else { 3 }
+        for j in 0..count {
+            // The long bands converge at the bottom. Short intercostals
+            // disappear below the next slip rather than ringing the trunk.
+            let phase = p.seed+s*1.41+2.216*j.to_f64()
+            let angle = match j { 0 => 1.452, 1 => 0.716, 2 => 1.046, _ => 1.889 }
+            let shift = 0.082*sin(phase)+0.044*p.breath
+            let a = s*(angle+shift)
+            let crown = hinge_flank(high,across,0.113+0.087*cos(phase),a-s*0.52)
+            let sweep = hinge_flank(high,across,0.51,a-s*(0.196+shift))
+            let waist = hinge_flank(high,across,1.0,a)
+            let reach = if j == 2 { 0.569 } else { 0.883+0.063*sin(phase) }
+            let fold = hinge_flank(low,across,0.467*reach,a+s*(0.115+shift))
+            let hip = hinge_flank(low,across,reach,a-s*(0.274+0.192*cos(phase)))
+            let w = k*(if j == 0 { 0.089 } else { 0.058+0.019*cos(phase) })
+            let color: i64 = match j { 0 => 0x906055, 1 => 0x774245, 2 => 0x64363a, _ => 0x84594e }
+            ridge(crown,sweep,waist,w*0.48,w,color,16)
+            ridge(waist,fold,hip,w,w*0.093,color,16)
+            if j > 1 { continue }
+            let d = s*w*2.39
+            let head = hinge_flank(high,across,0.251,a-s*0.385+d)
+            let pool = hinge_flank(high,across,0.586,a-s*0.126+d)
+            let split = hinge_flank(low,across,0.072,a+d+s*0.059)
+            let v = w*(0.206+0.061*sin(phase*2.7))
+            ridge(head,pool,split,v*0.42,v,0x150f17,28)
+            let end = hinge_flank(low,across,reach*0.87,a+d-s*0.093)
+            ridge(split,hinge_flank(low,across,reach*0.52,a+s*0.127+d),end,v,v*0.14,0x191620,28)
+            if h.lod < 2 { continue }
+            let branch = hinge_flank(high,across,0.817,a+d-s*0.246)
+            ridge(pool,hinge_flank(high,across,0.722,a+d-s*0.197),branch,v*0.77,0.001,0x141017,28)
+            if j == 0 && wide && end.y > 0.27 {
+                oil_thread(end,0.193*k,0.012*k,h.t,0.039*p.breath)
+            }
+            if h.lod < 3 { continue }
+            let tuck = hinge_flank(low,across,0.294,a+d+s*0.108)
+            welt(split,tuck,fold,0.019*k,0x663638,4)
+            let bead = hinge_flank(high,across,0.488,a+d-s*0.201)
+            ridge(head,bead,pool,v*0.21,v*0.47,0x150e19,28)
+        }
+    }
+}
+
+// Needles grow inwards, under the rolled edge. Leave interrupted stretches
+// of gum and the centre of the wet throat uncovered, even at full gape.
+fn hinge_needles(p: HingePose, lip: Tissue, throat: Tissue, row: f64, lod: i64) needs { Draw } {
+    let top = row > 0.0
+    if !top && p.open < 0.25 { return }
+    let n: i64 = if top { 11 } else { 8 }
+    for i in 0..n {
+        if (i == 3 && top) || (!top && i == 5) || (lod == 2 && i%2 == 1) { continue }
+        let seed = 3.79*i.to_f64()+p.seed+row
+        let u = (i.to_f64()+0.51+0.149*sin(seed))/n.to_f64()-0.5
+        if p.open < 0.19 && u.abs() > 0.259 { continue }
+        let t = 0.5+0.758*u
+        let k = p.scale
+        let r = (0.011+0.0027*cos(1.91*seed))*k
+        let bite = k*(0.036+0.014*sin(seed)+0.019*p.open)
+        let roll = throat.c.x
+        let anchor = lip.at(t)
+        let base = anchor.add(tissue_roll(xyz(0.0,-row*lip.thickness(t)*0.51,0.014*k),roll))
+        let tip = base.add(tissue_roll(xyz(k*(-0.021*u+0.006*sin(2.3*seed)),-row*bite,0.0),roll))
+        let q = throat.local(tip.sub(throat.a))
+        tip.z = throat.a.z+throat.b.z*(1.0-q.x*q.x-q.y*q.y).max(0.0).sqrt()+0.003*k
+        let bend = between(base,tip,0.57).add(xyz(0.004*cos(seed),0.0,0.014).mul(k))
+        sinew(base,bend,tip,r,r*(0.19+0.11*sin(seed)),5,if i%4 == 1 { 0xb39470 } else { 0xe1c59a },4)
+    }
+}
+fn hinge_seal(e: Mob, h: Hide, p: HingePose, throat: Tissue, upper: Tissue, lower: Tissue) needs { Draw } {
+    let k = p.scale
+    let s = p.side
+    let roll = throat.c.x
+    let show = beat_in(p.open,0.15,0.96)
+    if show > 0.037 {
+        // A soft second valve pushes up through the seal on the intake.
+        // No teeth grow on it; leave the red centre clear for a shot.
+        let lift = show*(0.017+0.009*sin(13.1*e.anim+p.seed))
+        Draw.push(throat.a.x,throat.a.y,throat.a.z,0.0,0.0,roll,k)
+        let z = throat.b.z/k
+        Draw.shape(8,-0.018*s,-0.017,z-0.031+lift,0.103*show,0.089*show,0.045,0.0,-0.143,-0.47*s,0xb32d34,31)
+        if h.lod >= 2 {
+            let high = xyz(0.027*s,0.067*show,z-0.018)
+            let low = xyz(-0.066*s,-0.087*show,z-0.026)
+            let mid = xyz(-0.029*s,-0.021,z+lift+0.014)
+            ridge(high,mid,low,0.006*show,0.019*show,0x49101c,4)
+            welt(high,mid.add(xyz(0.031*s,0.001,-0.005)),low,0.012*show,0xe06049,4)
+        }
+        Draw.pop()
+    }
+    if h.lod == 0 { return }
+    for row in [-1.0f64,1.0] {
+        let lip = if row > 0.0 { upper } else { lower }
+        let center = lip.at(0.5)
+        let rim = center.add(tissue_roll(xyz(0.0,-row*0.027,0.031).mul(k),roll))
+        ridge(lip.at(0.083),rim,lip.at(0.932),0.009*k,0.018*k,if row > 0.0 { 0x673238 } else { 0x984746 },4)
+        if h.lod < 2 { continue }
+        hinge_needles(p,lip,throat,row,h.lod)
+        if h.lod < 3 { continue }
+        for i in 0..6 {
+            let phase = i.to_f64()*2.479+row+p.seed
+            let u = 0.201+0.113*i.to_f64()+0.026*sin(phase)
+            let r = lip.thickness(u)
+            let mid = lip.at(u).add(xyz((u-0.5)*r*1.94,0.0,r))
+            let pull = tissue_roll(xyz(0.009*s,0.031*row,-0.017).mul(k),roll)
+            ridge(mid.sub(pull).add(xyz(0.0,0.0,-0.039*k)),mid,mid.add(pull),0.004*k,0.001*k,0x5e3038,4)
+        }
+    }
+    if h.lod >= 2 && p.open > 0.12 {
+        let t = 0.5+0.328*s
+        let a = upper.at(t).add(xyz(0.0,0.0,0.032*k))
+        let b = lower.at(t-0.033*s).add(xyz(0.0,0.0,0.033*k))
+        sinew(a,between(a,b,0.61).add(xyz(0.018*s,-0.007,0.019).mul(k)),b,0.005*k,0.002*k,5,0xcc9079,4)
+    }
+}
+fn hinge_trunk(e: Mob, h: Hide, p: HingePose) needs { Draw } {
+    let f = hinge_body(p)
+    h.skin(1,f)
+    hinge_seal(e,h,p,f[7],f[8],f[9])
+    if h.lod == 0 { return }
+    hinge_ribs(h,p,f[2],f[3])
+    let crown = f[4]
+    let nose = f[5]
+    let k = p.scale
+    let s = p.side
+    let across = xyz(cos(f[7].c.x),sin(f[7].c.x),0.0)
+    for side in [-1.0f64,1.0] {
+        let heavy = side == s
+        let temple = crown.latitude(0.349,1.37*side)
+        let cheek = hinge_flank(nose,across,0.53,side*1.17)
+        let corner = if side < 0.0 { f[8].a } else { f[8].c }
+        welt(temple,cheek,corner,if heavy { 0.072*k } else { 0.051*k },0x98695d,4)
+        let hinge = hinge_flank(f[10],across,0.61,side*1.397)
+        let hinge_tip = f[6].latitude(-0.23,side*1.03)
+        welt(temple,hinge,hinge_tip,0.061*k,if heavy { 0x966857 } else { 0x7b4e43 },4)
+        ridge(hinge,corner.add(xyz(0.043*side,-0.052,-0.061).mul(k)),hinge_tip,0.017*k,0.036*k,0x643737,16)
+        let brow = hinge_flank(nose,across,0.239,side*0.692)
+        let line = hinge_flank(nose,across,0.678,side*0.532)
+        let end = f[8].at(0.5+side*0.312)
+        ridge(brow,line,end,0.037*k,0.019*k,if heavy { 0xb58670 } else { 0x946259 },4)
+        if h.lod < 2 { continue }
+        let pinch = hinge_flank(nose,across,0.716,side*0.794)
+        welt(brow,pinch,corner,0.016*k,0x562f33,4)
+        let ear = crown.latitude(0.115,side*1.629)
+        let strap = if heavy { f[0].latitude(0.23,side*1.124) } else { f[1].latitude(-0.07,side*1.089) }
+        let join = if heavy { hinge_flank(f[2],across,0.59,side*1.413) } else { hinge_flank(f[3],across,0.46,side*1.37) }
+        welt(ear,join,strap,0.063*k,0x936456,16)
+        if h.lod == 3 {
+            for j in 0..3 {
+                let u = 0.191+0.038*j.to_f64()+0.033*side*p.breath
+                let a = hinge_flank(nose,across,u-0.084,side*0.604)
+                let b = hinge_flank(nose,across,u+0.073,side*1.113)
+                let c = crown.latitude(0.1-u,side*1.436)
+                ridge(a,b,c,0.012*k,0.002*k,if j == 1 { 0x673c38 } else { 0x9b6958 },4)
+            }
+        }
+    }
+    if h.lod >= 2 {
+        tar_spill(f[0],0.91,-0.359,s*1.137,0.581,p.seed,h)
+        let chin = f[6].latitude(-0.851,-0.93*s)
+        if chin.y > 0.24 { oil_thread(chin,0.118+0.071*p.open,0.006*k,h.t,0.023*p.breath) }
+    }
+}

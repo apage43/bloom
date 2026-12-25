@@ -1,0 +1,48 @@
+namespace bloom
+
+// The planting, not the camera or a render-detail setting, owns the trunks.
+// Advance a cursor over the bed once as the leading edge crosses the map.
+@derive(Copy)
+struct Nursery { next: u64 = 0, sheltered: u64 = 0, unfurl: f64 = 0.0 }
+fn TreeSite.underfoot(site: TreeSite, p: V3) -> bool {
+    let q = p.sub(site.p)
+    let reach = site.radius+0.52
+    q.x*q.x+q.z*q.z < reach*reach && q.y < site.height && q.y > -2.0
+}
+fn Land.bole(mut land: Land, site: TreeSite) {
+    land.drum_hull(site.p,site.radius,site.height)
+}
+fn Land.sprout(mut land: Land, front: f64, p: V3, dt: f64) {
+    if land.bed.sheltered > 0 {
+        let site = land.trees[land.bed.sheltered-1]
+        if land.bed.unfurl > 0.0 || !site.underfoot(p) {
+            if land.bed.unfurl == 0.0 { land.bole(site) }
+            land.bed.unfurl = sat(land.bed.unfurl+dt*1.95)
+            if land.bed.unfurl == 1.0 { land.bed.sheltered = 0 }
+        }
+    }
+    while land.bed.next < land.trees.len() {
+        let site = land.trees[land.bed.next]
+        // First wood clears the silt ahead of the crown, not when the
+        // last leaf has opened. The roots in reach are planted apart.
+        if site.front > front+18.0 && front < 1060.0 { break }
+        land.bed.next = land.bed.next+1
+        if site.underfoot(p) {
+            land.bed.sheltered = land.bed.next
+            land.bed.unfurl = 0.0
+        } else { land.bole(site) }
+    }
+}
+fn cylinder_ray(s: Slab, d: V3, dir: V3, limit: f64) -> f64 {
+    let a = dir.x*dir.x+dir.z*dir.z
+    let b = dir.x*d.x+dir.z*d.z
+    let c = d.x*d.x+d.z*d.z-s.half*s.half
+    let it = clip_span(Interval { lo:0.0,hi:limit },d.y+s.depth*0.5,dir.y,s.depth*0.5)
+    if it.lo > it.hi { return limit }
+    if a < 0.00000001 { return if c <= 0.0 { it.lo } else { limit } }
+    let disc = b*b-a*c
+    if disc < 0.0 { return limit }
+    let t = disc.sqrt()
+    let start = it.lo.max((-b-t)/a)
+    if start <= it.hi.min((-b+t)/a) { start } else { limit }
+}

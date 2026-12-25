@@ -1,0 +1,152 @@
+namespace bloom
+
+fn Rake.face(r: Rake, x: f64, width: f64, h: f64, a: f64, b: f64) -> Slab {
+    let s = slab(0.0,0.0,0.0,width,h,b-a,0,0)
+    s.p = r.at(x,h,(a+b)*0.5)
+    s.rise = RACK_DROP
+    s.visible = false
+    s
+}
+fn Land.set_sled(mut land: Land, r: Rake) {
+    let i = land.sled
+    land.slabs[i] = r.face(0.0,11.84,0.32,0.45,6.45)
+    land.slabs[i+1] = r.face(0.0,12.38,1.15-r.retract(),-0.72,0.45)
+    land.slabs[i+2] = r.face(-6.57,1.62,2.43,-0.92,3.92)
+    land.slabs[i+3] = r.face(6.57,1.62,2.43,-0.92,3.92)
+}
+fn Land.aboard(land: Land, p: V3) -> bool {
+    for i in land.sled..land.sled+4 {
+        let s = land.slabs[i]
+        let d = p.sub(s.p)
+        if d.z.abs() > s.run+0.31 || d.x.abs() > s.half+0.31 { continue }
+        if (d.y-s.rise*clamp(d.z,-s.run,s.run)).abs() < 0.045 { return true }
+    }
+    false
+}
+fn Rake.contact(r: Rake, p: V3, reach: f64) -> bool {
+    let u = track_u(p)
+    let v = track_v(p).abs()
+    let y = p.y-track_bed(u,0.0).y
+    let z = r.u-u
+    if y < -0.47 || y > 2.48 || v > 7.38+reach || z < -0.92-reach { return false }
+    if v > 5.76-reach && z < 3.92+reach { return true }
+    v < 6.19+reach && z < 0.45+reach && y < 1.19
+}
+fn Game.let_go(mut g: Game, pos: V3) {
+    if g.rake.lit || g.stage == 6 { return }
+    g.rake.lit = true
+    g.rake.speed = 1.88
+    g.rake.side = if track_v(pos) < 0.0 { -1.0 } else { 1.0 }
+    g.fx.sparks(pos,42,0xffce5c)
+    g.cue(18,pos,1.1)
+    g.cue(11,g.rake.at(0.0,1.21,0.0),1.23)
+    g.shake = g.shake.max(0.35)
+}
+fn Game.start_rake(mut g: Game) {
+    let p = g.player
+    if p.dash > 0.0 && (g.rake.contact(p.p,0.49) || (p.grounded && g.land.aboard(p.p))) {
+        g.let_go(g.rake.pin(if track_v(p.p) < 0.0 { -1.0 } else { 1.0 }))
+        return
+    }
+    for e in g.enemies {
+        if e.kind == 1 || e.hp <= 0 || e.lunge <= 0.0 { continue }
+        if g.rake.contact(e.p,e.clearance()+0.49) {
+            g.let_go(e.p.up(1.2))
+            return
+        }
+    }
+}
+fn Game.drag_rake(mut g: Game, old: Rake, dx: f64) {
+    let p = g.player.p
+    if !old.near(p) { return }
+    let travel = V3 {}
+    if g.player.grounded && g.land.aboard(p) {
+        // The slope is constant, so the translating contact plane is
+        // stationary in world height. Only planted shoes follow the iron.
+        travel = xyz(0.0,-RACK_DROP*dx,-dx)
+    } else {
+        let v = track_v(p).abs()
+        let on = p.y-track_bed(track_u(p),0.0).y
+        let cheek = v >= 5.76-0.39 && v < 7.38+0.39
+        if on < -0.59 || on >= (if cheek { 2.43 } else { 1.15 }) || v > 7.77 { return }
+        let z = old.u-track_u(p)
+        let stop = if cheek { -1.31 } else { -1.11 }
+        if z > stop+0.016 || z+dx < stop { return }
+        // A runner in front is surfed down the grade, never buried in a
+        // moving face. No sideways steering, no backwards correction.
+        let push = z+dx-stop
+        travel = xyz(0.0,if g.player.grounded { -RACK_DROP*push } else { 0.0 },-push)
+    }
+    g.player.p = g.slide(p,p.add(travel),0.39)
+}
+fn Game.rake_pack(mut g: Game, old: Rake, step: f64) {
+    let r = g.rake
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.birth > 0.0 || e.kind == 3 || !r.near(e.p) { continue }
+        let u = track_u(e.p)
+        let dx = track_v(e.p)
+        let y = e.p.y-track_bed(u,0.0).y
+        if y < -0.27 || y > 1.32 || u < old.u-0.73 || u > r.u+1.38+e.clearance() { continue }
+        if dx.abs() > 7.37+e.clearance() { continue }
+        let q = e.contact_point(r.at(dx,0.82,1.1))
+        g.rake.blow = 1.0
+        g.rake.snag = q
+        g.fx.sparks(q,15,0xff6e31)
+        g.cue(6,q,1.13)
+        g.wound(i,224,q,true,0)
+        g.enemies[i].milled = true
+        g.teeth.load(dx,g.clock)
+        g.shake = g.shake.max(sat(1.0-g.player.p.distance(q)/27.0)*0.24)
+    }
+    let v: u64 = 0
+    for i in 0..g.bolts.len() {
+        let b = g.bolts[i]
+        if r.contact(b.p,b.size+step) {
+            g.fx.sparks(b.p,8,0xffa733)
+            continue
+        }
+        if i != v { g.bolts[v] = b }
+        v = v+1
+    }
+    g.bolts.truncate(v)
+}
+fn Game.roll_rake(mut g: Game, dt: f64) {
+    let old = g.rake
+    if old.blow > 0.0 {
+        g.rake.blow = decay(old.blow,dt*2.43)
+        if old.spent { g.land.set_sled(g.rake) }
+    }
+    if old.spent || g.stage == 6 { return }
+    if !old.lit {
+        if g.player.p.x < -379.0 && g.player.p.z > -91.0 && g.player.p.y > 39.0 { g.start_rake() }
+        return
+    }
+    let speed = (old.speed+(if old.u < 35.0 { 11.81 } else { 6.17 })*dt).min(28.37)
+    speed = speed.min(3.7+((109.0-old.u)*31.2).sqrt())
+    let end = (old.u+dt*speed).min(109.0)
+    let step = end-old.u
+    g.rake.age = old.age+dt
+    g.rake.u = end
+    g.rake.speed = speed
+    if (end/7.41).floor() > (old.u/7.41).floor() {
+        let side = if (end/7.41).to_i64()%2 == 0 { -1.0 } else { 1.0 }
+        let at = g.rake.at(6.56*side,0.2,-0.37)
+        g.cue(5,at,0.71+0.022*speed)
+        g.fx.sparks(at,17,0xffc451)
+    }
+    g.drag_rake(old,step)
+    g.land.set_sled(g.rake)
+    g.rake_pack(old,step)
+    if end >= 109.0 {
+        g.rake.spent = true
+        g.rake.speed = 0.0
+        let hit = g.rake.at(0.0,0.7,-0.81)
+        g.rake.blow = 1.0
+        g.rake.snag = hit
+        g.cue(11,hit,1.52)
+        g.cue(6,hit,1.18)
+        for side in [-1.0f64,1.0] { g.fx.sparks(g.rake.at(6.51*side,0.12,-1.2),40,0xffbd42) }
+        g.shake = g.shake.max(0.91*sat(1.0-g.player.p.distance(hit)/42.0))
+    }
+}

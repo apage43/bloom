@@ -1,0 +1,228 @@
+namespace bloom
+
+// Charge rejected by the iron hide vents at the restraints. The seams
+// sweat even before the first shot; both handles work in either order.
+fn backpressure(g: Game, time: f64) needs { Draw } {
+    if g.braces == 3 { return }
+    for side in 1..=2i64 {
+        if button(g.braces,side) { continue }
+        let deep = behind_hock(g.player.p)
+        let wrist = if deep {
+            heel_tooth(side).add(heel_axis(if side == 1 { -1.0 } else { 1.0 }).mul(1.61))
+        } else { brace_organ(side).add(floor_at(0.0,2.26)) }
+        let age = 1.02-g.blocked
+        let pulse = beat_in(age,0.063,0.22)*(1.0-beat_in(age,0.52,0.98))
+        let beat = sat(sin(time*3.83+0.46*side.to_f64()))
+        let force = beat*beat*0.38+pulse*1.33
+        if force > 0.01 { light(wrist,0xff8419,6.61,force*3.51) }
+        if g.blocked <= 0.0 { continue }
+        let sign = if side == 1 { -1.0 } else { 1.0 }
+        // A short succession of percussion blisters starts where the shot
+        // actually stopped. No line persists after the pressure is spent.
+        let delta = wrist.sub(g.rebound)
+        if age < 0.48 && delta.dot(delta) > 4.0 {
+            let front = age*3.63
+            let last = g.rebound
+            let flow = false
+            for j in 0..14i64 {
+                let f = front-j.to_f64()*0.036
+                if f <= 0.0 || f >= 1.0 { continue }
+                let k = 4.0*f*(1.0-f)
+                // Break away from the curve of the heaving belly rather
+                // than following a chord hidden inside it. A clot outruns
+                // the returning vein; no beam remains at the end.
+                let q = g.rebound.add(delta.mul(f)).add(xyz(sign*(1.51+0.32*sin(21.0*f)),
+                    1.14+0.48*sin(f*13.03),(if deep { -3.34 } else { 5.09 })+0.49*sin(14.1*f)).mul(k))
+                let r = (0.41-0.023*j.to_f64())*(0.55+0.45*k)
+                if flow {
+                    stem(last,q,r*0.56,r*0.69,if j < 4 { 0xff672d } else { 0x9e1123 },if j < 4 { 5 } else { 35 })
+                }
+                if j == 0 { light(q,0xff6128,4.37,3.6) }
+                Draw.shape(10,q.x,q.y,q.z,r,r*1.13,r,sign*f,f,f*5.3,if j < 2 { 0xffc66a } else { 0xb51520 },if j < 2 { 5 } else { 31 })
+                last = q
+                flow = true
+            }
+        }
+        if pulse < 0.01 { continue }
+        for j in 0..12i64 {
+            let a = 2.39996*j.to_f64()
+            let t = sat((age-0.12-0.018*j.to_f64())*1.95)
+            if t <= 0.0 || t >= 1.0 { continue }
+            let x = sign*(0.48+cos(a)*1.78)
+            let lift = 2.66+sin(1.98*a)*1.18
+            let slip = if deep { -1.0 } else { 1.0 }
+            let y = 0.33*sign*x+t*(lift-t*6.13)
+            let q = wrist.add(xyz(x*(0.37+t),y,slip*(0.12+t*(1.52+cos(a)))))
+            let r = (0.031+0.061*sin(1.47*a).abs())*pulse
+            stem(q,q.add(xyz(x,lift-t*12.26,slip*(1.42+cos(a))).mul(0.091)),r*0.29,r,0xff932c,if j%3 == 1 { 5 } else { 19 })
+        }
+    }
+}
+
+// Salt and blood lift under the shadow of the hand. Individual beads go
+// up before the strike; the fingers come down through their own imprint.
+fn hammer_suction(e: Mob, time: f64) needs { Draw } {
+    let p = e.target
+    let wind = e.wind
+    let load = beat_in(wind,0.13,0.69)
+    let crush = beat_in(wind,0.71,1.0)
+    if load <= 0.0 { return }
+    light(p.up(0.91),0xff4217,8.3,load*(2.36+2.79*crush))
+    // The last pale scales stay at the edge of the *actual* strike.
+    // Further back, water drains inwards under the airborne arm, leaving
+    // two dark runs through which the runner can pass unharmed.
+    let bearing = brace_organ(e.pulling())
+    let along = bearing.sub(p).flat().unit()
+    let across = floor_at(-along.z,along.x)
+    let span = bearing.distance(p).min(21.0)
+    for side in [-1.0f64,1.0] {
+        for j in 0..13i64 {
+            let f = (j.to_f64()+0.3)*0.24
+            let u = along.mul(cos(f)).add(across.mul(side*sin(f)))
+            let at = p.add(u.mul(5.65+0.066*sin(3.2*j.to_f64()))).up(0.083)
+            let tooth = 0.16+0.053*sin(f*21.0+side)
+            let r = tooth*load
+            let tip = at.sub(u.mul(0.28+r)).up(r*(0.63+2.48*crush))
+            let brim = at.sub(u.mul(r*0.43)).up(0.18*r)
+            let cut = floor_at(-u.z,u.x).mul(r)
+            web(at.add(cut).up(-0.12),tip.add(cut.mul(0.21)),at.sub(cut).up(-0.09),
+                tip.sub(cut.mul(0.11)).up(-0.12*r),0.43*r,0xb28466,20)
+            stem(brim,tip,r*0.41,r*0.064,if crush > 0.18 { 0xff661b } else { 0xe5a879 },if crush > 0.18 { 5 } else { 20 })
+        }
+        if span <= 6.0 || button(e.braces,e.pulling()) { continue }
+        for j in 0..16 {
+            let k = j.to_f64()/16.0+0.86*wind
+            let f = 1.0-(k-k.floor())
+            let d = mix(5.7,span,f)
+            let h = 0.82-0.41*f
+            let a = p.add(along.mul(d)).add(across.mul(side*(1.88+h*sin(f*13.0+side))))
+            let s = load*4.0*f*(1.0-f)
+            let b = a.sub(along.mul(0.81*s)).up(0.13*s+0.08)
+            let flick = sin(2.83*j.to_f64()+side)
+            Draw.shape(2,b.x,b.y-0.034,b.z,0.21*s,0.097*s,1.13*s,towards(along),0.0,0.0,0x540415,8)
+            let crest = b.sub(along.mul(s)).up((0.28+0.14*flick)*s)
+            sinew(b,b.sub(along.mul(s*0.81)).up(0.14*s),crest,0.097*s,0.014*s,4,0xbd1017,8)
+            Draw.shape(5,crest.x,crest.y+0.18*s,crest.z,0.038*s,0.073*s,0.044*s,side,flick,0.0,0xff893a,5)
+        }
+    }
+    for i in 0..57i64 {
+        let k = i.to_f64()
+        let a = k*2.39996
+        let v = facing(a)
+        let grain = sin(7.7*k)
+        let r = (4.02+0.87*grain+0.32*sin(8.0*a))*(1.0-crush*0.41)
+        let start = p.add(v.mul(r))
+        let h = time*(1.37+0.27*cos(k))+a
+        let t = h-h.floor()
+        let pull = t*t
+        let q = start.sub(v.mul((0.32+1.33*crush)*pull)).up(0.079+pull*load*(1.72+1.23*grain))
+        let size = load*(0.045+0.072*(1.0-pull)+0.023*grain)
+        let salt = i%4 == 0
+        Draw.shape(10,q.x,q.y,q.z,size,size*(1.0+3.1*pull),size,a,0.21*grain,0.21,
+            if salt { 0xf3dbaa } else { 0xb70c13 },if salt { 20 } else { 35 })
+        if i%3 == 0 {
+            let n = load*(0.61+grain*0.14)
+            Draw.shape(2,start.x,start.y+0.022,start.z,n*0.57,n*0.13,n*0.92,a,0.06,0.0,0x700713,35)
+            let a = start.up(0.16)
+            let b = a.sub(v.mul(0.83*n)).up(0.42*n)
+            stem(a,b,0.065*n,0.029*n,0xff6a1c,5)
+        }
+    }
+}
+
+// The two runs that drew blood inward turn inside out. Connect every
+// tendril to its neighbours; the diverging leaf tips skim past the eye
+// instead of exposing the sawn end of a moving cylinder.
+fn counter_run(a: V3, b: V3, normal: V3, side: f64, f: f64) -> V3 {
+    let t = sat(f)
+    let h = 4.0*t*(1.0-t)
+    let fold = (1.0-t)*(1.84+0.39*sin(19.37*t+side))
+    between(a,b,t).add(normal.mul(side*fold)).up(0.12+h*(1.73+0.71*sin(13.6*t+side)))
+}
+fn hammer_return(e: Mob, age: f64) needs { Draw } {
+    let target = brace_organ(e.pulling()).up(0.23).add(floor_at(0.0,1.98))
+    let axis = target.sub(e.target).flat().unit()
+    let normal = floor_at(-axis.z,axis.x)
+    let yaw = towards(axis)
+    let front = age*1.44
+    let force = sat(4.0*(1.44-front))
+    if force <= 0.0 { return }
+    let run = counter_run(e.target,target,normal,0.0,front)
+    light(run.up(0.83),0xffcd6c,7.16,3.76*force)
+    for side in [-1.0f64,1.0] {
+        let tip = counter_run(e.target,target,normal,side,front)
+        let width = 0.015*force
+        for j in 1..=23i64 {
+            let k = j.to_f64()
+            let f = front-k*0.018
+            if f < -0.018 { break }
+            let base = counter_run(e.target,target,normal,side,f)
+            let here = 1.0-k*0.043
+            let size = here*sat(4.0*(1.07-f))
+            let a = 29.53*f+side+sin(8.17*f)
+            let green = if sin(a) > 0.0 { 0x3c7035 } else { 0x41582b }
+            let thick = (0.019+0.089*size)*force
+            if f < 1.0 {
+                let mid = between(base,tip,0.5).up(0.038*sin(a))
+                sinew(base,mid,tip,thick,width,4,green,6)
+                let s = size*(0.73+0.32*sin(3.61*k+side))*force
+                let leaf = base.sub(axis.mul(0.34*s)).add(normal.mul(0.32*side*s)).up(0.24*s)
+                Draw.shape(3,leaf.x,leaf.y,leaf.z,0.14*s,0.76*s,0.19*s,yaw+0.35*sin(a),
+                    1.19+0.52*cos(1.6*a),0.92*side*sin(3.81*k),if j%2 == 1 { 0x759228 } else { 0x426932 },6)
+                let fold = normal.mul(side*s*(0.28+1.43*sin(4.99*k)))
+                let petal = base.add(fold).up((0.31+1.7*sin(2.378*k+side))*s)
+                Draw.shape(3,petal.x,petal.y,petal.z,0.124*s,0.26*s,0.066*s,a,k+age*12.72,side*a,
+                    if j%3 == 0 { 0xf35926 } else { 0xffe9ba },7)
+                if j < 8 {
+                    let spark = base.add(fold.mul(-0.61)).up((0.64+0.37*sin(a))*s)
+                    let r = 0.041*s
+                    Draw.shape(5,spark.x,spark.y,spark.z,r,1.6*r,2.14*r,yaw,0.36,a,0xffba36,5)
+                }
+            }
+            tip = base
+            width = thick
+        }
+    }
+}
+
+@derive(Copy)
+struct Swell { back: V3, top: V3, fold: V3, nose: V3, dir: V3 }
+fn wave_cut(center: V3, r: f64, a: f64, h: f64) -> Swell {
+    let dir = facing(a)
+    let grain = sin(17.0*a+0.48*r)+0.51*cos(39.0*a-0.58*r)
+    let lap = 0.12*grain
+    let rise = (0.616+lap)*h
+    let foot = center.add(dir.mul(r+lap))
+    Swell { back:foot.add(dir.mul(-1.97-0.68*grain)).up(0.018), top:foot.up(rise),
+        fold:foot.add(dir.mul(0.23+0.075*grain)).up(rise*0.71),
+        nose:foot.add(dir.mul(0.64-0.13*grain)).up(0.021), dir }
+}
+// Its lip, not a projected circle, crosses the player's shins at the impact
+// time. Keep the foam below jumping feet and the far trough out of the lens.
+fn boiling_front(g: Game, r: f64) needs { Draw } {
+    let center = g.wave_center
+    let reach = g.player.p.sub(center).flat().len()
+    if r > reach+43.0 { return }
+    let h = sat(r*0.67)*sat((87.0-r)/5.0)
+    let a = wave_cut(center,r,0.0,h)
+    for i in 1..=160i64 {
+        let theta = 0.03926990817*i.to_f64()
+        let b = wave_cut(center,r,theta,h)
+        let v = b.top.sub(g.player.p)
+        if b.top.z > -806.0 && b.top.x > 128.0 && b.top.x < 239.0 && v.dot(v) < 81.0*81.0 {
+            web(a.back,a.top,b.back,b.top,0.11,0x9e101e,35)
+            web(a.top,a.fold,b.top,b.fold,-0.046,if i%5 == 0 { 0xffbb62 } else { 0xff530e },5)
+            web(a.fold,a.nose,b.fold,b.nose,-0.12,0xbe2f20,35)
+            if i%3 == 1 && v.dot(v) < 45.0*45.0 {
+                let k = sin(theta*51.0+0.98*r)
+                let l = cos(theta*23.0+0.53*r)
+                let q = b.top.add(b.dir.mul(0.34*k)).up((0.21+0.17*l)*h)
+                let t = 0.063+0.027*l
+                stem(q,q.add(b.dir.mul(0.28)).up(-0.119*k),t,t*0.28,0xfeab70,35)
+            }
+        }
+        a = b
+    }
+    let towards = g.player.p.sub(center).flat().unit()
+    if (reach-r).abs() < 8.5 { light(center.add(towards.mul(r)).up(0.68),0xff4f18,8.5,2.04*h) }
+}

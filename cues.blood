@@ -1,0 +1,87 @@
+namespace bloom
+
+// Named effects. Call g.cue(NAME,position,gain); gain 1.0 is the level the
+// routes below were balanced at. All are one-shots, spatial, and free to
+// overlap. The files are audio/<name>.ogg (and <name>2, <name>3 for the
+// variants); audio/EFFECTS.md records how every one was made.
+//
+// Warnings: priority 6, so they duck the room, other voices and the score.
+const FX_RUSH: i64 = 36     // shoulder: one growl climbing into a hiss, then the foot goes down
+const FX_FAN: i64 = 37      // bellows: low wet glugs, faster and higher until the throw
+const FX_TRIP: i64 = 38     // the pair: a heavy cord dragged sideways, then a thud
+const FX_REACH: i64 = 39    // wall animal: dry claws scraping, high, then a snap
+const FX_CRAWL: i64 = 40    // the ground wave itself, repeated as it closes
+// Answers to a shot. An ordinary hit is still MEAT, 2.
+const FX_STAGGER: i64 = 41
+const FX_KILL: i64 = 42
+const FX_IRON: i64 = 43     // a miss on plate; a miss on stone is still 18
+const FX_GROWTH: i64 = 44
+const FX_BREECH: i64 = 45   // the block locking home
+const FX_LAST: i64 = 46     // layered over the gun on the last shell
+// What hit the player, under the shared HURT, 17.
+const FX_BLUNT: i64 = 47
+const FX_BURN: i64 = 48
+const FX_WHIP: i64 = 49
+// The dam.
+const FX_DAM_BREATH: i64 = 50
+const FX_DAM_STEP: i64 = 51
+const FX_DAM_WIND: i64 = 52
+const FX_DAM_FALL: i64 = 53
+const FX_BIND: i64 = 54
+const FX_SOLAR: i64 = 55
+// Weight of the world.
+const FX_GATE: i64 = 56     // 1.6 s: tears free, lifts, seats at 0.73 s
+const FX_WHEEL: i64 = 57    // 1.9 s: one lurch of a big wheel; call per lurch
+const FX_SLUICE: i64 = 58   // 2.2 s: a head of water let go
+const FX_COIL: i64 = 59     // 0.45 s: a launcher taking weight
+const FX_LAUNCH: i64 = 60   // 1.0 s: peaks within 15 ms of the call
+const FX_SURGE: i64 = 61    // 1.6 s: a red wave front rising and passing
+const FX_ERUPT: i64 = 62    // 3.2 s: a meadow coming up through the floor
+const FX_FLUID: i64 = 63    // 1.7 s: heavy running fluid; repeat every 1.2 s
+const EFFECTS: u64 = 64
+fn effect_id(id: i64) -> bool { (id >= 0 && id < WORKS.to_i64()) || (id >= FX_RUSH && id <= FX_FLUID) }
+fn feel_route(id: u64) -> AudioRoute {
+    match id {
+        36 => AudioRoute { level:0.98, reach:22.0, priority:6, variants:true, attack_ms:600, beds:0.55, voices:0.70, score:0.27 },
+        37 => AudioRoute { level:0.96, reach:32.0, priority:6, variants:true, attack_ms:800, beds:0.50, voices:0.60, score:0.26 },
+        38 => AudioRoute { level:0.94, reach:24.0, priority:6, variants:true, attack_ms:620, beds:0.53, voices:0.60, score:0.25 },
+        39 => AudioRoute { level:0.96, reach:22.0, priority:6, variants:true, attack_ms:600, beds:0.53, voices:0.58, score:0.25 },
+        40 => AudioRoute { level:0.80, reach:9.0, priority:4, variants:true, attack_ms:120, beds:0.30 },
+        41 => AudioRoute { level:0.84, reach:26.0, priority:4, variants:true, attack_ms:120, beds:0.22 },
+        42 => AudioRoute { level:0.86, reach:34.0, priority:5, variants:true, attack_ms:300, beds:0.42 },
+        43 => AudioRoute { level:0.52, reach:18.0, priority:2, variants:true },
+        44 => AudioRoute { level:0.44, reach:14.0, priority:2, variants:true },
+        45 => AudioRoute { level:0.80, reach:8.0, priority:4, variants:true, player:true, attack_ms:120, beds:0.18 },
+        46 => AudioRoute { level:0.78, reach:8.0, priority:4, variants:true, player:true, attack_ms:120 },
+        47 => AudioRoute { level:0.82, reach:10.0, priority:5, variants:true, player:true, attack_ms:140, beds:0.25 },
+        48 => AudioRoute { level:0.76, reach:10.0, priority:5, variants:true, player:true, attack_ms:140, beds:0.25 },
+        49 => AudioRoute { level:0.78, reach:10.0, priority:5, variants:true, player:true, attack_ms:140, beds:0.25 },
+        50 => AudioRoute { level:0.84, reach:110.0, priority:6, variants:true, attack_ms:1300, beds:0.45, voices:0.30, score:0.18 },
+        51 => AudioRoute { level:0.66, reach:90.0, priority:5, variants:true, attack_ms:420, beds:0.32 },
+        52 => AudioRoute { level:0.8, reach:80.0, priority:6, variants:true, attack_ms:900, beds:0.4, voices:0.42, score:0.16 },
+        53 => AudioRoute { level:0.7, reach:120.0, priority:6, attack_ms:2600, beds:0.5, voices:0.30, score:0.2 },
+        54 => AudioRoute { level:0.66, reach:60.0, priority:5, attack_ms:900, beds:0.22, voices:0.20 },
+        55 => AudioRoute { level:0.68, reach:60.0, priority:5, attack_ms:700, beds:0.22, voices:0.20 },
+        56 => AudioRoute { level:0.88, reach:36.0, priority:4, attack_ms:1700, beds:0.34 },
+        57 => AudioRoute { level:0.90, reach:52.0, priority:4, variants:true, attack_ms:700, beds:0.36 },
+        58 => AudioRoute { level:0.86, reach:48.0, priority:4, attack_ms:900, beds:0.32 },
+        59 => AudioRoute { level:0.62, reach:11.0, priority:3, player:true },
+        60 => AudioRoute { level:0.86, reach:18.0, priority:4, variants:true, player:true, attack_ms:240, beds:0.26 },
+        61 => AudioRoute { level:0.76, reach:40.0, priority:5, attack_ms:700, beds:0.28, voices:0.20 },
+        62 => AudioRoute { level:0.96, reach:80.0, priority:5, attack_ms:1500, beds:0.52, voices:0.20, score:0.25 },
+        63 => AudioRoute { level:0.62, reach:22.0, priority:2, variants:true },
+        _ => AudioRoute {}
+    }
+}
+fn Game.launcher_underfoot(g: Game) -> i64 {
+    let jet = g.jet_underfoot()
+    if jet != 0 { return jet }
+    let p = g.player
+    if p.grounded && (g.shovel_rider(p.p) || g.land.takeoff(p.p)) { 100 } else { 0 }
+}
+// The shared hurt says "you", the layer under it says who did it.
+fn Game.struck(mut g: Game, origin: V3, damage: i64, by: i64) {
+    let before = g.player.health
+    g.hurt(origin,damage)
+    if g.player.health < before { g.cue(by,g.player.eye(),1.0) }
+}

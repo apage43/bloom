@@ -1,0 +1,199 @@
+namespace bloom
+
+// The free, outer wrist makes a single cut across the apron. The row of
+// opposing teeth on the inner wrist bears the same load. Its side, path,
+// wet face and time of contact are shared by the renderer and the probe.
+@derive(Copy)
+struct Grip {
+    kind: i64 = 0, age: f64 = 0.0, lane: f64 = -784.8,
+    caught: f64 = 0.0, struck: bool = false, recoil: f64 = 0.0, load: f64 = 0.0
+}
+fn Grip.live(q: Grip) -> bool {
+    if q.kind == 0 { return false }
+    if q.caught == 0.0 { return q.age < 5.54 }
+    q.age-q.caught < 1.29
+}
+fn Grip.side(q: Grip) -> f64 { if q.kind == 1 { 1.0 } else { -1.0 } }
+fn Grip.bare(q: Grip) -> bool { q.kind != 0 && q.caught == 0.0 && q.age >= 1.48 && q.age < 4.46 }
+fn Grip.pinned(q: Grip) -> bool { q.kind == 1 && q.caught > 0.0 }
+fn Grip.seated(q: Grip) -> bool { q.pinned() && q.age-q.caught >= 0.86 }
+fn Grip.root(q: Grip) -> f64 {
+    if q.pinned() { beat_in(q.age-q.caught,0.17,1.27) } else { 0.0 }
+}
+fn Grip.start(q: Grip) -> V3 { plug().add(xyz(36.0*q.side(),3.13472,6.5)) }
+fn Grip.sweep(q: Grip, t: f64) -> V3 {
+    let reach = beat_in(t,0.49,2.48)
+    let rake = beat_in(t,2.48,4.37)
+    let arc = 4.0*rake*(1.0-rake)
+    let lift = 14.7*beat_in(t,0.28,1.51)*(1.0-beat_in(t,2.02,2.48))
+    // Beneath the middle of the stroke there is a runner's height of
+    // daylight. Jumping into the crook is worse than cutting under it.
+    let h = 2.62+4.43*arc
+    let p = xyz(180.0+q.side()*(15.65-30.2*rake),h,q.lane+1.26*arc)
+    let kick = beat_in(t,4.37,4.86)-beat_in(t,4.86,5.54)
+    between(q.start(),p,reach*(1.0-beat_in(t,4.48,5.54))).up(lift+10.62*kick)
+}
+fn hand_seat() -> V3 { xyz(184.81,-1.96,-789.81) }
+fn Grip.tear(q: Grip) -> f64 {
+    if q.pinned() { beat_in(q.age-q.caught,0.13,0.89) } else { 0.0 }
+}
+fn Grip.radius_end(q: Grip, palm: V3) -> V3 {
+    let pull = q.tear()
+    if pull == 0.0 { return palm }
+    let arc = pull*(1.0-pull)
+    between(palm,q.start().add(xyz(-4.17,7.6,1.93)),pull)
+        .add(xyz(4.45*arc,34.3*arc,-9.13*arc))
+}
+fn Grip.palm(q: Grip) -> V3 {
+    let bounce = q.load+6.4*(beat_in(q.recoil,0.0,0.39)-beat_in(q.recoil,0.39,0.54))
+    if q.caught <= 0.0 { return q.sweep(q.age).up(bounce) }
+    let t = q.age-q.caught
+    let start = q.sweep(q.caught)
+    let final = if q.pinned() { hand_seat() } else { q.start() }
+    let end = if q.pinned() { 0.86 } else { 1.22 }
+    let arc = beat_in(t,0.0,0.23)-beat_in(t,0.23,end)
+    between(start,final,beat_in(t,0.0,end)).up(arc*(if q.pinned() { 3.85 } else { 10.31 })+bounce)
+}
+fn grip_nail(p: V3, side: f64) -> V3 { p.add(xyz(-3.16*side,-0.36,2.52)) }
+fn Grip.eye(q: Grip) -> V3 { grip_nail(q.palm(),q.side()) }
+fn Grip.danger(q: Grip, p: V3) -> bool {
+    if !q.bare() || q.struck || q.age < 2.05 || p.y > 6.94 { return false }
+    // The committed stroke hits even if it bottoms against a shoulder.
+    let f = q.sweep(q.age)
+    let d = p.sub(f)
+    d.y > -5.52 && d.y < 3.38 && (d.x*d.x/30.69+d.z*d.z/21.9 < 1.0 || p.sub(grip_nail(f,q.side())).len() < 2.34)
+}
+fn Grip.sectors(q: Grip) -> f64 {
+    if q.caught > 0.0 { return 1.0-beat_in(q.age-q.caught,0.0,0.37) }
+    beat_in(q.age,0.68,1.94)-beat_in(q.age,4.31,5.49)
+}
+fn Game.snag(mut g: Game, mut e: Mob, at: V3) -> bool {
+    let q = e.grip
+    if !q.bare() { return false }
+    e.grip.caught = q.age
+    e.grip.struck = true
+    let kind = 3-q.kind
+    let wrist = brace_organ(kind)
+    g.cue(3,at,1.27)
+    g.cue(if q.kind == 1 { 14 } else { 12 },wrist,1.04)
+    g.fx.jet(wrist,q.palm(),2.03)
+    g.fx.spray(at,138,1.86)
+    g.fx.sparks(wrist,62,if q.kind == 1 { 0xcaff85 } else { 0xffa137 })
+    g.shake = g.shake.max(0.71)
+    if !button(g.braces,kind) {
+        let _ = g.brace(kind,if q.kind == 1 { 185 } else { 638 },0.0)
+        e.braces = g.braces
+        e.hp = g.boss_hp
+    }
+    true
+}
+fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let p = g.player
+    let q = e.grip
+    let old = q.age
+    q.age = q.age+dt
+    q.recoil = decay(q.recoil,dt)
+    if old < 1.51 {
+        let predicted = p.p.z+clamp(p.vel.z*0.54,-4.0,4.0)
+        q.lane = mix(q.lane,clamp(predicted,-786.84,-781.93),sat(dt*8.31))
+    }
+    e.grip = q
+    if q.caught > 0.0 {
+        if q.pinned() {
+            g.raise_cradle(q.root())
+            if old-q.caught < 0.32 && q.age-q.caught >= 0.32 {
+                let joint = between(q.palm(),q.radius_end(q.palm()),0.46)
+                g.cue(12,joint,1.51)
+                g.fx.spray(joint,186,2.11)
+                g.fx.jet(q.radius_end(q.palm()),q.palm(),2.42)
+            }
+            if old-q.caught < 0.86 && q.age-q.caught >= 0.86 {
+                let c = hand_seat()
+                g.cue(11,c,1.56)
+                g.shake = 0.91
+                g.fx.spray(c.up(3.4),157,2.19)
+                for side in [-1.0f64,1.0] { g.fx.plant(cradle(5.6*side,1.0),2.41) }
+            }
+        }
+        return e
+    }
+    if old < 1.51 && q.age >= 1.51 {
+        g.cue(8,q.palm(),1.72)
+        g.cue(18,brace_organ(3-q.kind),1.35)
+    }
+    if old < 2.48 && q.age >= 2.48 {
+        let at = q.palm().flat()
+        g.cue(11,at,1.54)
+        g.fx.sparks(at,94,0xffb875)
+        g.shake = 0.87
+    }
+    // A near miss has two answers: slip under the lifted heel, or meet
+    // its leading edge with a dash. Contact is never a player teleport.
+    if q.danger(p.p) {
+        if p.dash > 0.0 {
+            let _ = g.snag(mut e,q.eye())
+            g.fx.jet(q.eye(),p.eye(),1.68)
+            g.player.hitmark = 1.0
+        } else {
+            e.grip.struck = true
+            e.grip.recoil = 0.54
+            g.struck(q.palm(),32,FX_BLUNT)
+            g.cue(6,p.p,1.22)
+            g.shake = 0.92
+        }
+    }
+    e
+}
+
+// Three ordinary sloped collision planes, not a boost or a second
+// controller. They grow with the woven roots, including under the runner.
+fn cradle(x: f64, growth: f64) -> V3 {
+    xyz(180.0+x,growth*4.65*sat((15.12-x.abs())/11.72),-783.28)
+}
+fn Land.cradle_bed(mut land: Land) {
+    land.cradle_slot = land.slabs.len()
+    for i in 0..3 {
+        let s = slab(180.0,0.0,-783.28,30.24,0.014,5.74,0,0)
+        s.visible = false
+        s.station = 55
+        land.add(s)
+    }
+    land.set_cradle(0.0)
+}
+fn Land.set_cradle(mut land: Land, growth: f64) {
+    let points = [-15.12f64,-3.4,3.4,15.12]
+    for i in 0..3u64 {
+        let a = cradle(points[i],growth)
+        let b = cradle(points[i+1],growth)
+        let s = slab(180.0,0.0,-783.28,5.74,5.1,b.x-a.x,0,0)
+        s.axis = floor_at(1.0,0.0)
+        s.side = floor_at(0.0,-1.0)
+        s.p = between(a,b,0.5)
+        s.rise = (b.y-a.y)/(b.x-a.x)
+        s.station = 55
+        s.visible = false
+        if growth == 0.0 { s.p.y = -1.0 }
+        land.slabs[land.cradle_slot+i] = s
+    }
+}
+fn Game.raise_cradle(mut g: Game, growth: f64) {
+    let top = g.land.slabs[g.land.cradle_slot+1].p.y
+    let old = sat(top/4.65)
+    if growth == old { return }
+    g.land.set_cradle(growth)
+    // Sweep the actual moving surface, not a taller step allowance. A
+    // descending player approaching from the side must never get hoisted.
+    let foot = g.player.p
+    let x = foot.x-180.0
+    if (foot.z+783.28).abs() > 3.18 || x.abs() > 15.12 { return }
+    let height = cradle(x,1.0).y
+    if foot.y+0.00001 >= height*old && foot.y < growth*height {
+        g.player.p.y = growth*height
+    }
+}
+fn Game.high_shot(g: Game) -> bool {
+    let p = g.player.p
+    let offset = p.sub(cradle(0.0,1.0))
+    g.stage == 5 && g.engaged && g.enemies[0].grip.pinned() && p.y > 3.18 && offset.z.abs() < 3.53 && offset.x.abs() < 7.3
+}

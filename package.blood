@@ -1,0 +1,14 @@
+Package {
+    name: "bloom"
+    version: "0.1.0"
+    entry: "bloom.main"
+    ffi: Ffi {
+        symbols: ["bl_*"]
+        linux: Link {
+            c_sources: ["native/host.c", "native/render.c", "native/ui.c", "native/sound.c"]
+            c_flags: ["-std=gnu11", "-O3", "-Wall", "-Wextra"]
+            libs: ["SDL3", "SDL3_ttf", "fontconfig", "epoxy", "sndfile", "m"]
+        }
+    }
+    toolchain: "0.0.21"
+}

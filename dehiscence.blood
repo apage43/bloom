@@ -1,0 +1,96 @@
+namespace bloom
+
+// A close pair of shells can empty a fresh wound like a ripe seed case.
+// Trace from the entry, not the muzzle, and stop at the first solid.
+// No second scatter cone, recursive hits, or operating iron through flesh.
+const SEED_FAN: i64 = 4
+const FAN_LIFE: f64 = 0.265
+fn Game.blow_through(mut g: Game, h: Cluster, eye: V3) -> Cluster {
+    if !g.enemies[h.index].scar.reopened || g.enemies[h.index].kind == 3 { return Cluster {} }
+    let ray = h.at.sub(eye).unit()
+    let hit = trace_span(g,h.at,ray,11.68,h.index)
+    if hit.d < 0.12 { return Cluster {} }
+    let end = h.at.add(ray.mul(hit.d))
+    // Find the far lip on the same posed animal. A grazing shot can just
+    // nick the skin; a wall or another body can cut the channel short.
+    let e = g.enemies[h.index]
+    let back = anatomy_hit(end,ray.mul(-1.0),e,h.index)
+    if back.d > 0.01 && back.d < hit.d-0.078 {
+        let point = end.sub(ray.mul(back.d))
+        let hole = bind_scar(e,e.relative(point))
+        if !hole.same_site(e.scar) {
+            e.tear(hole,37,false,g.clock)
+            let torn = e.scar
+            // Keep the entrance first for flinch, ragged peel and drag.
+            g.enemies[h.index].previous = [torn,e.previous[1],e.previous[2]]
+            g.fx.shed_tissue(torn,point,end,e.size,false)
+        }
+    }
+    // Seed only leaves a body that has died. Through a living one it is
+    // the same channel in blood and gristle, so gold always means a kill.
+    let ripe = g.enemies[h.index].hp <= 0
+    g.fx.disperse(h.at,ray,hit.d,ripe)
+    if ripe || hit.index < g.enemies.len() { g.cue(13,h.at,if ripe { 0.62 } else { 0.4 }) }
+    if hit.index == g.enemies.len() || g.enemies[hit.index].kind == 3 || g.enemies[hit.index].sling > 0.0 {
+        return Cluster {}
+    }
+    Cluster { index:hit.index, damage:if hit.critical { 66 } else { 43 }, at:end, critical:hit.critical, part:hit.part }
+}
+
+fn Effects.disperse(mut fx: Effects, p: V3, dir: V3, distance: f64, ripe: bool) {
+    let spin = fx.rand()*6.28318
+    // One record for the whole pressure front. Trail geometry is a
+    // function of its age, not of the number of frames that were drawn.
+    fx.flying.push(Fleck { p, v:dir, size:distance, spin, kind:SEED_FAN, color:if ripe { 0xffde64 } else { 0xe0101c }, fertile:ripe })
+    let side = right(towards(dir))
+    let up = side.cross(dir)
+    for j in 0..34i64 {
+        let u = (j.to_f64()+0.51)/34.0
+        let a = spin+2.399963*j.to_f64()
+        let spread = side.mul(cos(a)).add(up.mul(sin(a)))
+        let v = dir.mul((distance*1.38).min(14.0)*(0.19+0.75*u)).add(spread.mul(2.7+4.31*fx.rand())).up(0.42+2.53*fx.rand())
+        let color: i64 = match j%5 { 0 => 0xffb217, 1 => 0xfff3cf, 2 => 0xf54127, 3 => 0xe71342, _ => 0xff8a55 }
+        let size = 0.063+0.127*fx.rand()
+        if ripe { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size,spin:a,kind:1,color,fertile:j%7 == 1 }) }
+        else { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size:size*0.27,spin:a,kind:0,color:if j%4 == 0 { 0x80010d } else { 0xd8040f } }) }
+    }
+}
+
+// Two travelling banks of split calyces curl past the silhouette and
+// fold toward the next impact. Leave the sight picture open in the middle.
+fn seed_fan(f: Fleck, eye: V3) needs { Draw } {
+    let age = f.age/FAN_LIFE
+    let side = right(towards(f.v))
+    let up = side.cross(f.v)
+    let stride = f.size
+    let width = (0.52+stride*0.23).min(1.68)
+    let distance = f.p.distance(eye)
+    let scale = (distance*0.39).min(1.0)
+    let t = sat(age*1.62)
+    if t < 1.0 { light(f.p.add(f.v.mul(stride*t)),if f.fertile { 0xffad32 } else { 0xff2a18 },4.3,(1.0-t)*3.18) }
+    for i in 0..15i64 {
+        let k = i.to_f64()
+        let twist = sin(k*7.45+f.spin)
+        let v = sat(age*(1.16+0.375*twist)-0.031*k/15.0)
+        let u = v*v*(0.38+0.62*v)
+        let open = 4.0*v*(1.0-v)
+        if open < 0.039 { continue }
+        let a = f.spin+2.39996*k+v*(0.48+twist)
+        let plane = side.mul(cos(a)).add(up.mul(sin(a)))
+        let across = plane.cross(f.v)
+        let radius = width*(1.11+0.376*sin(k*4.731))
+        let tip = f.p.add(f.v.mul(stride*u)).add(plane.mul(radius*open.sqrt()))
+        let v0 = (v-0.23).max(0.0)
+        let u0 = v0*v0*(0.38+0.62*v0)
+        let start = f.p.add(f.v.mul(stride*u0)).add(plane.mul(radius*2.0*(v0*(1.0-v0)).sqrt()))
+        let mid = between(start,tip,0.54).add(across.mul(0.213*twist*open))
+        let r = open*scale*(0.069+0.037*twist)
+        let color: i64 = if !f.fertile { if i%3 == 0 { 0xa00614 } else if i%3 == 1 { 0xd11220 } else { 0x5b0510 } }
+            else if i%3 == 0 { 0xf03332 } else if i%3 == 1 { 0xfaa824 } else { 0xfff4b1 }
+        ridge(start,mid,tip,0.002,r*0.67,if !f.fertile { 0x8c0713 } else if i%3 == 0 { 0xeb1932 } else { 0xeab126 },7)
+        let blade = across.mul(r*1.26)
+        let crown = tip.add(plane.mul(0.137*open))
+        web(mid,tip.sub(blade),tip.add(blade),crown,0.071*open,color,7)
+        stem(tip,crown,r*0.24,0.005,f.color,5)
+    }
+}

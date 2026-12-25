@@ -1,0 +1,94 @@
+namespace bloom
+
+// Sample once, from the animal's own phase. Adding a trait must not change
+// the next spawn, the pellet pattern, or a checkpoint replay. Heft is signed:
+// a heavy shoulder takes longer steps but needs longer to gather and recover.
+@derive(Copy)
+struct Temper {
+    heft: f64 = 0.0, lane: f64 = 0.0, pace: f64 = 1.0, step: f64 = 1.0,
+    breath: f64 = 1.0, tell: f64 = 1.0, recovery: f64 = 1.0, reach: f64 = 1.0
+}
+fn new_temper(kind: i64, phase: f64) -> Temper {
+    if kind == 3 { return Temper {} }
+    let seed = (phase*17381323.0).to_u64()+kind.to_u64()*98317+41
+    let heft = 2.0*rand01(mut seed)-1.0
+    let lane = 2.0*rand01(mut seed)-1.0
+    let pace = 0.9+0.2*rand01(mut seed)-0.127*heft
+    let step = 0.92+0.16*rand01(mut seed)+0.091*heft
+    let breath = 0.86+0.28*rand01(mut seed)-0.124*heft
+    let tell = 0.95+0.1*rand01(mut seed)+0.064*heft
+    let recovery = 0.84+0.32*rand01(mut seed)+0.121*heft
+    let reach = 0.814+0.257*rand01(mut seed)
+    Temper { heft,lane,pace,step,breath,tell,recovery,reach }
+}
+fn Mob.tell_time(e: Mob) -> f64 {
+    if e.kind == HINGE { return (if e.cling.loose == 5 { 0.49 } else { 0.682 })*e.temper.tell }
+    let base = if e.kind == 0 { 0.66 } else if e.kind == 1 { 0.89 } else { 0.69 }
+    base*e.temper.tell
+}
+// Reserve the start of the call AND the release. A fast attacker can
+// otherwise catch up to a slow one, giving the player a single muddy cue.
+fn Game.opening(g: Game, e: Mob) -> bool {
+    let tell = e.tell_time()
+    for other in g.enemies {
+        if other.hp <= 0 || other.kind == 3 || other.wind <= 0.0 { continue }
+        let delta = other.p.sub(g.player.p)
+        if delta.dot(delta) >= 2500.0 { continue }
+        let duration = other.tell_time()
+        let elapsed = other.wind*duration
+        if elapsed < 0.21 || (duration-elapsed-tell).abs() < 0.245 { return false }
+    }
+    true
+}
+fn Mob.breathe(e: Mob, rate: f64, offset: f64) -> f64 {
+    breath_cycle(e.anim*rate*e.temper.breath+e.phase/6.28318+offset)
+}
+// The cut across the approach is a foot-driven change of heading. Close to
+// the mark, check the forward run and step out before planting for the tell.
+fn Mob.pursuit(e: Mob, dir: V3, range: f64) -> V3 {
+    let t = e.temper
+    let speed = if e.kind == 0 { 6.25 } else if e.kind == 1 { 3.33 } else { 4.95 }
+    let close = if e.kind == 1 { 12.5*t.reach } else { 2.72*t.reach }
+    let hurry = clamp((range-close)*0.54,if e.kind == 1 { -0.44 } else { -0.25 },1.0)
+    let check = beat_in(e.timer,0.015,0.23)-beat_in(e.timer,0.27,0.66)
+    let cut = sin(e.phase+e.gait*0.199)
+    let across = t.lane*(0.39+0.24*cut+0.51*check)+0.21*cut
+    let forward = hurry*(1.0-0.41*check*t.lane.abs())
+    let side = floor_at(dir.z,-dir.x)
+    let wish = dir.mul(forward).add(side.mul(across))
+    if e.turn != 0.0 {
+        // Don't fight a chosen route round a pier with the flank preference.
+        wish = between(wish,side.mul(if e.turn < 0.0 { -1.0 } else { 1.0 }),e.turn.abs())
+    }
+    wish.mul(speed*t.pace/wish.len().max(1.0))
+}
+// A torn leg shortens the next few steps, not the animal's remaining life.
+// Return the injured side so weight can transfer to the opposite support.
+fn Mob.limp(e: Mob) -> f64 {
+    let first: i64 = if e.kind == 0 { 4 } else { 2 }
+    if e.scar.group < first || e.scar.group > first+1 || e.scar.radius <= 0.0 { return 0.0 }
+    let age = e.anim-e.scar.born
+    let shock = beat_in(age,0.0,0.071)-beat_in(age,0.16,0.76)
+    let strength = sat(0.31+2.9*e.scar.radius)*shock
+    if e.scar.group == first { -strength } else { strength }
+}
+// The planted feet let go: grit, and a short knock under the running step.
+fn Game.kick_off(mut g: Game, e: Mob) {
+    let at = e.p.sub(e.front().mul(0.62*e.size)).up(0.13)
+    g.fx.sparks(at,11,0x8f7a70)
+    g.cue(18,at,0.62)
+    g.cue(4,at,1.5)
+}
+// A ground wave has to be heard by someone looking the other way. Repeat a
+// short tearing rumble from its nearest point while it is still closing.
+fn Game.hear_crawl(mut g: Game, dt: f64) {
+    if (g.clock*6.1).floor() == ((g.clock-dt)*6.1).floor() { return }
+    let best: f64 = 17.0
+    let at = V3 {}
+    for b in g.bolts {
+        if !b.wave || b.sheet { continue }
+        let d = g.player.p.sub(b.p)
+        if d.dot(b.vel) > 0.0 && d.len() < best { best = d.len(); at = b.p }
+    }
+    if best < 17.0 { g.cue(FX_CRAWL,at,1.12-best*0.026) }
+}

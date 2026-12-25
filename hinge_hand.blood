@@ -1,0 +1,199 @@
+namespace bloom
+
+// Stable scar addresses: shoulder, upper arm, elbow, forearm, wrist survive
+// avulsion. The palm has three lobes, then each ray owns two bones and a nail.
+const HOOK_STUMP: u64 = 5
+fn HookArm.across(a: HookArm) -> V3 { a.fingers.cross(a.normal).mul(a.side) }
+fn hinge_arm(a: HookArm) -> [Tissue;23] {
+    let s = a.scale
+    let n = a.normal
+    let out = a.elbow.sub(between(a.base,a.wrist,0.5)).unit()
+    let cap = mass(a.base,xyz(0.213*s,0.239*s,0.211*s),-0.38*a.side,0x946e60,16)
+    let t = [cap;23]
+    let fold = 0.053*s*sin(a.seed)
+    t[1] = bundle(a.base,between(a.base,a.elbow,0.52).add(out.mul(fold)).up(-0.047*s),a.elbow,
+        0.174*s,0.119*s,0x81564e,4)
+    t[2] = mass(a.elbow.add(out.mul(0.017*s)),xyz(0.142*s,0.151*s,0.14*s),a.side*0.43,0x865d51,16)
+    t[3] = bundle(a.elbow,between(a.elbow,a.wrist,0.39).add(out.mul(0.061*s)).up(fold),a.wrist,
+        0.141*s,0.098*s,0x997364,16)
+    let wrist = mass(a.wrist,xyz(0.13*s,0.125*s,0.127*s),0.0,0x805449,16)
+    if a.loose {
+        t[4] = Tissue { tint:0xb50918,mat:31,..wrist }
+        return t
+    }
+    let part = 2+a.index
+    t[4] = vital(wrist,part)
+    let x = a.across()
+    let y = a.fingers
+    let heel = between(a.wrist,a.palm,0.29)
+    let cleft = 0.018*a.cast+0.009*a.tuck
+    t[5] = vital(bundle(a.wrist,heel.add(n.mul(0.053*s)),a.palm.add(y.mul((0.093-cleft)*s)),
+        0.11*s,0.089*s,0x885852,16),part)
+    for k in 0..2u64 {
+        let side = if k == 0 { -1.0 } else { 1.0 }
+        let start = heel.add(x.mul(0.048*side*s))
+        let pad = a.palm.add(x.mul(side*(0.119+cleft)*s)).add(n.mul(0.044*s))
+        let end = a.palm.add(x.mul(side*(0.107+cleft)*s)).add(y.mul((0.127-0.016*side)*s))
+        t[6+k] = vital(bundle(start,pad,end,(0.092-0.008*side)*s,0.081*s,if k == 0 { 0x996e5a } else { 0x936259 },16),part)
+    }
+    for j in 0..5u64 {
+        // The thumb emerges behind the other four, almost at right angles.
+        // Long middle finger, dropped little finger, no evenly spaced fan.
+        let thumb = j == 4
+        let u = j.to_f64()-1.5
+        let reach = match j { 0 => 0.344, 1 => 0.386, 2 => 0.353, 3 => 0.277, _ => 0.251 }
+        let angle = match j { 0 => -0.54, 1 => -0.123, 2 => 0.276, 3 => 0.751, _ => -1.69 }
+        let r = s*(if thumb { 0.061 } else { 0.052-0.0037*u })
+        let pitch = sin(a.seed+2.36*j.to_f64())
+        let bend = a.tuck*(0.893+0.106*pitch)
+        let fan = angle*(1.0+0.13*a.cast-0.24*bend)+0.058*pitch
+        let along = y.mul(cos(fan)).add(x.mul(sin(fan)))
+        let root = if thumb { a.palm.add(x.mul(-0.103*s)).sub(y.mul(0.043*s)) }
+            else { a.palm.add(x.mul(u*(0.092+0.57*cleft)*s)).add(y.mul((0.106-0.014*u*u-0.009*u)*s)) }
+        let arch = if thumb { -0.079 } else { -0.196+0.055*pitch }
+        let lift = arch+0.919*bend
+        let bone = along.mul(cos(lift)).add(n.mul(sin(lift)))
+        let knuckle = root.add(bone.mul(0.526*reach*s))
+        // The planted pads all meet the rock. As the palm lifts, first the
+        // tip and then the middle joint fold back into the hollow of the hand.
+        let contact = (0.108*s-0.78*r-0.526*reach*s*sin(arch))/(0.474*reach*s)
+        let curl = contact.atan2((1.0-contact*contact).sqrt())+1.725*bend
+        let distal = along.mul(cos(curl)).add(n.mul(sin(curl)))
+        let back = along.mul(sin(curl)).sub(n.mul(cos(curl)))
+        let tip = knuckle.add(distal.mul(0.474*reach*s))
+        let hinge = knuckle.sub(bone.mul(0.56*r))
+        let bow = between(hinge,tip,0.56).add(back.mul((0.49+0.42*bend)*r))
+        let bed = between(bow,tip,0.28).add(back.mul(0.21*r))
+        let hook = tip.add(distal.mul((1.13+0.15*pitch)*r)).sub(back.mul((0.32+0.39*bend)*r))
+        let i = 8+3*j
+        t[i] = vital(bundle(root,between(root,knuckle,0.53).sub(n.mul(0.41*r)),knuckle,
+            1.14*r,0.934*r,0xa37866,16),part)
+        t[i+1] = vital(bundle(hinge,bow,tip,0.973*r,0.78*r,0x89584e,16),part)
+        t[i+2] = vital(bundle(bed,tip.add(back.mul(0.887*r)).add(distal.mul(0.68*r)),hook,
+            0.673*r,0.217*r,0x241b23,28),part)
+    }
+    t
+}
+fn inspect_hinge_arm(mut q: Probe, a: HookArm) {
+    let t = hinge_arm(a)
+    let count = if a.loose { HOOK_STUMP } else { t.len() }
+    q.inspect(2+a.index,t[0..count])
+}
+
+fn hook_flexors(a: HookArm, h: Hide, t: [Tissue]) needs { Draw } {
+    if h.lod == 0 { return }
+    let upper = t[1]
+    let lower = t[3]
+    let s = a.scale
+    let side = a.side
+    let slip = 0.44*sin(a.seed)
+    // A pale tendon passes over the point of the elbow; a much shorter,
+    // darker belly dives across the inside of the joint into the radius.
+    ridge(upper.meridian(0.23,slip),t[2].latitude(0.17,0.35*side),lower.meridian(0.62,slip+0.51*side),
+        0.048*s,0.013*s,0xa67e68,16)
+    welt(upper.at(0.29),upper.meridian(0.58,1.65*side+slip),lower.at(0.16),0.067*s,0x774b48,16)
+    welt(a.elbow,lower.meridian(0.336,-0.94*side),a.wrist,0.061*s,0x996856,16)
+    if h.lod < 2 { return }
+    flexors(upper,h.lod,16,side)
+    flexors(lower,h.lod,16,-side)
+    if a.fishing || a.index == 1 { tar_flexor(upper,side,h) }
+    if h.lod == 3 {
+        let k = 0.61*side+slip
+        ridge(lower.meridian(0.33,k),lower.meridian(0.58,k-0.27),lower.meridian(0.88,k+0.11),
+            0.013*s,0.004*s,0x452130,4)
+        bruise(t[2],-0.34,slip-0.7*side,0.83*side,0.021*s,h)
+    }
+}
+fn hook_folds(a: HookArm, t: [Tissue], lod: i64) needs { Draw } {
+    if lod == 0 { return }
+    let s = a.scale
+    let n = a.normal
+    let x = a.across()
+    for j in 0..5u64 {
+        let i = 8+3*j
+        let finger = t[i]
+        let end = t[i+1]
+        let r = finger.tip
+        let p = finger.c
+        orb(p.x,p.y,p.z,1.047*r,1.033*r,1.031*r,0x906457,16)
+        if lod < 2 { continue }
+        let pad = end.at(0.939)
+        orb(pad.x,pad.y,pad.z,end.tip,end.tip,end.tip,0x91594f,16)
+        let start = a.wrist.sub(n.mul(0.092*s)).add(x.mul(0.31*finger.a.sub(a.palm).dot(x)))
+        let bridge = finger.a.sub(n.mul(0.087*s))
+        ridge(start,bridge,p.sub(n.mul(0.86*r)),0.019*s,0.007*s,if j == 1 { 0xb08773 } else { 0x966858 },16)
+        if lod == 3 {
+            let nail = t[i+2]
+            let tangent = end.c.sub(end.a).unit()
+            let width = tangent.cross(nail.b.sub(nail.a)).unit().mul(0.74*r)
+            let nailbed = nail.a.add(nail.b.sub(nail.a).unit().mul(0.26*r))
+            let lip = nailbed.add(tangent.cross(width).unit().mul(-0.78*r))
+            ridge(nailbed.sub(width),lip,nailbed.add(width),0.128*r,0.063*r,0x67413e,16)
+        }
+    }
+    if lod < 2 { return }
+    let cleft = t[5].c.add(n.mul(0.084*s))
+    ridge(t[5].at(0.47).add(n.mul(0.098*s)),cleft,t[6].c.add(x.mul(0.061*s)),
+        0.013*s,0.005*s,0x341622,4)
+    let crease = a.palm.sub(n.mul(0.084*s))
+    ridge(t[6].at(0.57),crease,t[7].at(0.51),0.012*s,0.007*s,0x70423b,16)
+}
+
+// The remaining wrist grows even after newer wounds evict the original
+// impact. Don't spend another cavity slot, or reattach old fingertip scars.
+fn hook_stump(h: Hide, a: HookArm, t: [Tissue]) needs { Draw } {
+    let group = 2+a.index
+    let cut = h.scar
+    let prior = h.previous
+    if cut.group == group && cut.id >= HOOK_STUMP { cut.group = -1 }
+    for j in 0..prior.len() {
+        if prior[j].group == group && prior[j].id >= HOOK_STUMP { prior[j].group = 0 }
+    }
+    let skin = Hide { scar:cut,previous:prior,..h }
+    skin.skin(group,t[0..HOOK_STUMP])
+    let n = a.wrist.sub(t[3].b).unit()
+    let p = a.wrist.add(n.mul(0.105*a.scale))
+    let age = h.time-a.broken
+    let up = n.flat().len()
+    Draw.push(p.x,p.y,p.z,n.x.atan2(n.z),(-n.y).atan2(up),0.0,0.137*a.scale)
+    frayed_hide(a.seed,age,h.lod,0.84)
+    colonize(a.seed,h.t,age,h.lod,up)
+    Draw.pop()
+}
+fn hinge_limbs(h: Hide, p: HingePose) needs { Draw } {
+    for i in 0..4i64 {
+        let a = p.arm(i)
+        let t = hinge_arm(a)
+        if a.loose { hook_stump(h,a,t) }
+        else {
+            h.skin(2+i,t)
+            hook_folds(a,t,h.lod)
+            if a.fishing && h.lod >= 2 {
+                oil_thread(t[22].c,0.127*a.scale,0.009*a.scale,h.t,0.023*a.side)
+            }
+        }
+        hook_flexors(a,h,t)
+    }
+}
+// Local origin is the centre of the tumbling palm, not the old body pivot.
+fn shed_palm(a: HookArm, lod: i64) needs { Draw } {
+    let t = hinge_arm(a)
+    Draw.push(-a.palm.x,-a.palm.y,-a.palm.z,0.0,0.0,0.0,1.0)
+    for f in t[HOOK_STUMP..] {
+        sinew(f.a,f.b,f.c,f.r,f.tip,if lod >= 2 && f.r > 0.1 { 9 } else { 6 },f.tint,f.mat)
+    }
+    hook_folds(a,t,lod)
+    let r = 0.103*a.scale
+    let wound = between(a.wrist,a.palm,0.18)
+    orb(wound.x,wound.y,wound.z,r,r,r,0xb50a19,31)
+    if lod >= 1 {
+        let x = a.across()
+        for j in -1i64..=1i64 {
+            let u = j.to_f64()
+            let root = wound.add(x.mul(0.57*r*u))
+            let tip = root.sub(a.fingers.mul(r*(1.34+0.53*u))).add(a.normal.mul(0.69*r*u))
+            sinew(root,a.wrist.add(x.mul(1.13*r*u)),tip,0.32*r,0.071*r,5,if j == 0 { 0xe59274 } else { 0xd91a25 },31)
+        }
+    }
+    Draw.pop()
+}

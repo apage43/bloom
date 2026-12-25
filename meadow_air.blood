@@ -1,0 +1,82 @@
+namespace bloom
+
+// Paired scimitar wings fold at the wrist on the upstroke. The forked
+// tail and the dark front edge keep the silhouette legible against spray.
+fn meadow_swift(phase: f64, flap: f64) needs { Draw } {
+    let lift = 0.14+0.79*flap*sin(phase)
+    let wrist = -0.19+0.95*flap*sin(phase-0.89)
+    let reach = 0.39*cos(lift)
+    let rise = 0.39*sin(lift)
+    Draw.shape(5,0.0,0.0,0.0,0.096,0.083,0.27,0.0,0.0,0.0,0x24242a,12)
+    Draw.shape(5,0.0,0.016,0.21,0.075,0.064,0.102,0.0,0.0,0.0,0x202027,12)
+    for side in [-1.0f64,1.0f64] {
+        let yaw = side*(2.02+0.24*flap)
+        Draw.shape(3,side*reach*0.5,rise*0.5,0.037,0.157,0.247,0.036,side*1.571,1.571-lift,0.0,0x282931,12)
+        let dx = 0.221*sin(yaw)*cos(wrist)
+        let dz = 0.221*cos(yaw)*cos(wrist)
+        Draw.shape(3,side*reach+dx,rise+0.221*sin(wrist),0.037+dz,0.106,0.283,0.029,yaw,1.571-wrist,0.18*side,0x1b1c21,12)
+        Draw.shape(3,side*0.057,0.0,-0.278,0.058,0.164,0.022,side*2.84,1.56,0.0,0x272832,12)
+    }
+}
+fn meadow_flock(view: MeadowView, center: V3, radius: f64, count: i64) needs { Draw } {
+    let opening = view.growth(center)
+    if opening < 0.08 || center.distance(view.eye) > 595.0 { return }
+    let turn = view.time*10.5/radius
+    for j in 0..count {
+        let f = j.to_f64()
+        let a = turn+f*0.173+0.041*sin(f*1.9+view.time*0.73)
+        let r = radius+5.31*sin(f*2.43)+1.55*cos(view.time*0.64+f)
+        let x = center.x+r*sin(a)
+        let y = center.y+2.64*cos(2.0*a)+2.85*sin(f*2.4)+0.82*sin(1.42*view.time+f)
+        let z = center.z+r*0.57*cos(a)
+        let flap = sat(0.21+1.71*sin(view.time*1.91+f*2.45))
+        let yaw = cos(a).atan2(-0.57*sin(a))
+        Draw.push(x,y,z,yaw,0.18*sin(2.0*a),0.29+0.21*cos(a*3.0+f),opening*(0.94+0.21*cos(f*3.9)))
+        meadow_swift(view.time*(23.2+0.17*f)+f*3.7,flap)
+        Draw.pop()
+    }
+}
+
+// Air parcels are fixed in world space. A petal slows on the rising half
+// of its arc, rolls over, then drifts into the next parcel before fading.
+fn meadow_air(view: MeadowView) needs { Draw } {
+    meadow_flock(view,xyz(181.0,66.0,-844.0),23.0,7)
+    meadow_flock(view,xyz(91.0,79.0,-685.0),44.0,5)
+    meadow_flock(view,xyz(-95.0,48.0,-399.0),39.0,6)
+    meadow_flock(view,xyz(7.0,65.0,-202.0),49.0,4)
+    let p = view.eye
+    let sx = (p.x/8.0).floor().to_i64()
+    let sy = (p.y/8.0).floor().to_i64()
+    let sz = (p.z/8.0).floor().to_i64()
+    for i in (sx-3)..(sx+4) {
+        for j in (sz-3)..(sz+4) {
+            let center = floor_at(i.to_f64()*8.0+4.0,j.to_f64()*8.0+4.0)
+            if center.sub(p).dot(view.look.flat()) < -11.0 { continue }
+            for k in (sy-2)..(sy+3) {
+                let rng = meadow_seed(i,j,k+41)
+                for b in 0..3i64 {
+                    let theta = 6.283*rand01(mut rng)
+                    let phase = view.time*(0.105+0.074*rand01(mut rng))+rand01(mut rng)
+                    let u = phase-phase.floor()
+                    let angle = 6.283*u+theta
+                    let x = center.x+rand01(mut rng)*8.0-4.0+5.1*(u-0.5)+0.81*sin(angle)
+                    let y = k.to_f64()*8.0+rand01(mut rng)*7.0+2.8*(1.0-u)+0.83*cos(1.41*angle)
+                    let z = center.z+rand01(mut rng)*8.0-4.0+1.32*cos(0.87*angle)
+                    let q = xyz(x,y,z)
+                    let d = q.sub(p)
+                    if y < 0.17 || d.dot(view.look) < 0.0 || d.dot(d) > 324.0 { continue }
+                    let range = d.len()
+                    let fade = sat((18.0-range)*0.2)*sat(range-0.31)*view.growth(q)
+                    if fade < 0.024 { continue }
+                    let size = sin(3.141593*u)*fade
+                    if b == 2 {
+                        let color: i64 = if theta < 4.4 { 0xf22a19 } else { 0xffe4aa }
+                        Draw.shape(3,x,y,z,0.047*size,0.068*size,0.019*size,angle,2.19*angle,view.time*3.51+theta,color,7)
+                    } else {
+                        Draw.shape(3,x,y,z,0.006*size,0.017*size,0.004*size,angle,angle*1.73,theta,0xf8d487,7)
+                    }
+                }
+            }
+        }
+    }
+}

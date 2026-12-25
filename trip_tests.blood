@@ -1,0 +1,16 @@
+namespace bloom
+
+test "the largest trip leaves a clear jump above either hauling side" {
+    for lane in [-1.0f64,1.0] {
+        let e = Mob { kind:2,p:V3 {},size:1.1,hp:123,max_hp:123,phase:1.42,timer:0.0,lunge:1.0,
+            temper:Temper { heft:1.0,lane },stance:Stance { a:xyz(0.0,1.0,0.0),d:xyz(0.0,1.0,0.0) } }
+        let dir = xyz(0.0,0.0,-1.0)
+        for x in [-0.85f64,0.0,0.85] {
+            assert anatomy_hit(xyz(x,0.99,5.0),dir,e,0).d >= 1000.0
+            assert anatomy_hit(xyz(x,0.44,5.0),dir,e,0).d >= 1000.0
+            assert anatomy_hit(xyz(x,0.84,5.0),dir,e,0).d < 1000.0
+        }
+        let jump = xyz(0.0,3.1,1.6)
+        assert anatomy_hit(jump,e.organ().sub(jump).unit(),e,0).critical
+    }
+}

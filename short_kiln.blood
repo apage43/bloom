@@ -1,0 +1,131 @@
+namespace bloom
+
+// The west culvert throws its catch across the lane. Shoot it before it
+// lands and the falling body can take the shoulder underneath it as well.
+fn kiln_chute() -> V3 { xyz(-273.9,31.27,-110.14) }
+fn Game.flush_kiln(mut g: Game) {
+    let mouth = kiln_chute()
+    let i = g.enemies.len()
+    g.summon(0,mouth.add(xyz(1.55,-0.84,0.0)),0.0)
+    g.enemies[i].flight = 0.69
+    g.enemies[i].toss = 0.77
+    g.enemies[i].shunt = floor_at(8.68,-8.92)
+    g.emerge(0,xyz(-266.39,26.0,-118.4),0.38)
+    g.shake = g.shake.max(0.39)
+    g.cue(11,mouth,1.17)
+    g.fx.spray(mouth.add(floor_at(0.46,0.0)),38,1.06)
+    g.fx.sparks(mouth.up(-1.48),22,0xffc354)
+}
+
+// Distance along the switch, not along a chord: the flume and the heads
+// of foam turn together at the end of the straight aqueduct.
+fn sluice_at(u: f64, lane: f64) -> V3 {
+    if u < 16.0 { return xyz(-242.0-u,26.048,-90.0-lane) }
+    let turn = 16.0+5.0*std.f64.PI
+    if u >= turn { return xyz(-268.0+lane,26.048,-100.0-(u-turn)) }
+    let a = (u-16.0)*0.1
+    let r = 10.0-lane
+    xyz(-258.0-r*sin(a),26.048,-100.0+r*cos(a))
+}
+fn sluice_cast(u: f64, v: f64, side: f64) needs { Draw } {
+    let a = sluice_at(u,side*1.63)
+    let b = sluice_at(u,side*3.11)
+    let c = sluice_at(v,side*1.63)
+    let d = sluice_at(v,side*3.11)
+    web(a,b,c,d,0.0,0x27242a,1)
+    let lip = between(a,b,0.17).up(0.013)
+    let end = between(c,d,0.17).up(0.013)
+    web(lip,between(a,b,0.81).up(0.013),end,between(c,d,0.81).up(0.013),0.0,0x99221c,21)
+    stem(a,c,0.063,0.063,0xe09e43,2)
+    stem(b,d,0.084,0.084,0x945233,1)
+    let dog = between(a,c,0.27)
+    stem(a,between(b,d,0.27),0.055,0.055,0x3a2825,1)
+    stem(dog,dog.up(0.085),0.115,0.093,0xdf9d4d,2)
+}
+fn kiln_sluice() needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        let u = 0.0
+        for i in 1..=30i64 {
+            let v = if i <= 6 { i.to_f64()*16.0/6.0 }
+                else if i <= 18 { 16.0+(i-6).to_f64()*std.f64.PI*5.0/12.0 }
+                else { 16.0+5.0*std.f64.PI+(i-18).to_f64()*2.72 }
+            sluice_cast(u,v,side)
+            u = v
+        }
+        // Splayed cheeks on the two jambs. The blade rides up the guides
+        // with the grille, leaving the bright enamel rebate exposed.
+        Draw.push(-268.0+side*8.13,26.0,-106.29,0.0,0.0,0.0,1.0)
+        block(0.0,5.86,0.0,4.19,11.65,0.21,0x382c29,1)
+        block(0.0,5.91,0.14,3.41,10.91,0.14,0x9e4526,11)
+        block(0.0,5.1,0.22,2.92,2.57,0.13,0x19151b,1)
+        for rail in [-1.0f64,1.0] {
+            let x = 1.74*rail
+            block(x,5.86,0.21,0.32,11.48,0.43,0x82502d,1)
+            block(x,5.86,0.44,0.12,11.42,0.08,0xe2a555,2)
+            for j in 0..7 { Draw.rod(x,0.88+1.65*j.to_f64(),0.44,x,0.88+1.65*j.to_f64(),0.56,0.14,0.1,0x47352f,1) }
+        }
+        for h in [0.74f64,2.13,7.49,8.88,10.27] {
+            ashBeam(-1.56*side,h,1.56*side,h+1.01,0.27,0.38,0.13,0xd89743,2)
+        }
+        block(0.0,3.84,0.29,3.43,0.38,0.86,0x5a3932,1)
+        block(0.0,3.99,0.64,3.29,0.12,0.22,0xe6a34b,2)
+        Draw.pop()
+    }
+    let q = kiln_chute()
+    Draw.push(q.x,q.y,q.z,1.570796327,0.0,0.0,1.0)
+    block(0.0,0.0,0.0,4.72,4.16,0.23,0x18151c,1)
+    for sign in [-1.0f64,1.0] {
+        block(sign*2.28,0.0,0.11,0.42,4.37,0.46,0x834129,1)
+        block(0.0,sign*1.96,0.12,4.76,0.37,0.58,0xad6937,2)
+        ashBeam(2.06*sign,0.81,1.21*sign,1.82,0.2,0.44,0.35,0x96512c,1)
+    }
+    Draw.pop()
+}
+
+fn sluice_jet(side: f64, lift: f64, time: f64, color: i64) needs { Draw } {
+    let x = -268.0+8.13*side
+    block(x,31.25+lift*3.05,-105.91,3.12,2.56,0.19,0x473638,1)
+    block(x,30.1+lift*3.05,-105.8,3.19,0.26,0.21,0xc37d34,2)
+    if lift < 0.02 { return }
+    let foot = xyz(-268.0+side*2.35,26.09,-103.54)
+    for i in -2i64..=2i64 {
+        let k = i.to_f64()
+        let w = sin(time*5.73+2.41*k+side)
+        let a = xyz(x+0.48*k,30.28+0.21*lift,-105.66)
+        let b = a.add(xyz(-side*2.92,0.86+0.22*w,2.91))
+        let c = foot.add(floor_at(0.26*k+0.18*w,k*0.46))
+        let width = lift*(0.39+0.074*w)
+        sinew(a,b,c,width,0.63*width,9,if i == 0 { 0x6c1116 } else { 0xc55532 },35)
+        let age = time*1.52+k*0.618+side*0.31
+        let t = age-age.floor()
+        let bead = arch_point(a,b,c,t).add(xyz(0.12*k,0.32,0.43))
+        let tail = arch_point(a,b,c,t*0.79).add(xyz(0.12*k,0.32,0.4))
+        stem(tail,bead,0.012*lift,0.074*lift,color,5)
+        let splash = c.add(xyz(-side*t,3.88*t*(1.0-t),-2.8*t))
+        stem(splash,splash.add(xyz(0.074*side,0.52*t-0.26,0.29)),0.081*lift,0.018*lift,0xffddb5,35)
+    }
+    light(foot.up(1.38),color,7.89,3.86*lift)
+}
+fn sluice_motion(g: Game, time: f64) needs { Draw } {
+    if g.player.p.distance(xyz(-268.0,26.0,-106.2)) > 122.0 { return }
+    let lift = g.gate_travel(2)/7.448
+    let home = g.stage == 6
+    let color: i64 = if home { 0x7adfe4 } else { 0xff9931 }
+    for side in [-1.0f64,1.0] {
+        sluice_jet(side,lift,time,color)
+        if lift <= 0.0 { continue }
+        for j in 0..23i64 {
+            let k = j.to_f64()
+            let phase = time*0.217+k/23.0+0.29*side
+            let u = (phase-phase.floor())*64.0
+            let lane = side*2.32+0.28*sin(k*2.41+u*0.27)
+            let lead = if home { 64.0-u } else { u }
+            let tail = lead+(if home { 1.0 } else { -1.0 })*(1.47+0.45*sin(k))
+            let a = sluice_at(clamp(tail,0.0,64.0),lane).up(0.053)
+            let b = sluice_at(lead,lane).up(0.092+0.041*sin(u))
+            let r = lift*(0.11+0.05*cos(k*2.18))
+            stem(a,b,0.012,r,color,if j%3 == 1 { 35 } else { 5 })
+            if j%6 == 0 { light(b.up(0.37),color,4.9,lift*1.62) }
+        }
+    }
+}

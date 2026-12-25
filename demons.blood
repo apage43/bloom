@@ -1,0 +1,302 @@
+namespace bloom
+
+// A volume is either a rolled ellipsoid (a = centre, b = radii, c.x = roll)
+// or the tapered quadratic used by Draw.sweep. The same, small, stack-resident
+// groups describe the moving silhouette to the artist, pellets and wounds.
+@derive(Copy)
+struct Tissue {
+    a: V3, b: V3, c: V3, r: f64 = 0.0, tip: f64 = 0.0,
+    tint: i64, mat: i64, vital: bool = false, part: i64 = 0
+}
+fn mass(p: V3, radii: V3, roll: f64, tint: i64, mat: i64) -> Tissue {
+    Tissue { a:p, b:radii, c:xyz(roll,0.0,0.0), tint, mat }
+}
+fn bundle(a: V3, b: V3, c: V3, r: f64, tip: f64, tint: i64, mat: i64) -> Tissue {
+    Tissue { a,b,c,r,tip,tint,mat }
+}
+fn vital(t: Tissue, part: i64) -> Tissue { Tissue { vital:true, part, ..t } }
+fn tissue_roll(p: V3, angle: f64) -> V3 {
+    let s = sin(angle)
+    let c = cos(angle)
+    xyz(c*p.x-s*p.y,s*p.x+c*p.y,p.z)
+}
+fn between(a: V3, b: V3, t: f64) -> V3 { a.add(b.sub(a).mul(t)) }
+fn arch_point(a: V3, b: V3, c: V3, u: f64) -> V3 {
+    between(between(a,b,u),between(b,c,u),u)
+}
+fn Tissue.at(f: Tissue, u: f64) -> V3 { arch_point(f.a,f.b,f.c,u) }
+fn Tissue.thickness(f: Tissue, u: f64) -> f64 {
+    let flex = if f.mat == 4 { 0.22 } else if f.mat == 3 { 0.073 } else { 0.0 }
+    mix(f.r,f.tip,u)*(1.0+flex*sin(3.141593*u))
+}
+fn Tissue.local(f: Tissue, v: V3) -> V3 {
+    let p = tissue_roll(v,-f.c.x)
+    xyz(p.x/f.b.x,p.y/f.b.y,p.z/f.b.z)
+}
+fn Tissue.surface(f: Tissue, normal: V3) -> V3 {
+    f.a.add(tissue_roll(xyz(normal.x*f.b.x,normal.y*f.b.y,normal.z*f.b.z),f.c.x))
+}
+// Express the impact normal in the local cross-section of a tendon.
+// A forearm can rotate through a right angle between planting and striking.
+struct CrossSection { side: V3, outer: V3, tangent: V3 }
+fn Tissue.section_at(f: Tissue, u: f64) -> CrossSection {
+    let tangent = between(f.b.sub(f.a),f.c.sub(f.b),u).unit()
+    let side = if tangent.z.abs() > 0.99999 { xyz(1.0,0.0,0.0) } else { xyz(tangent.y,-tangent.x,0.0).unit() }
+    let outer = xyz(side.y*tangent.z,-side.x*tangent.z,side.x*tangent.y-side.y*tangent.x)
+    CrossSection { side,outer,tangent }
+}
+fn CrossSection.direction(b: CrossSection, n: V3) -> V3 {
+    b.side.mul(n.x).add(b.outer.mul(n.y)).add(b.tangent.mul(n.z))
+}
+fn Tissue.anchor(f: Tissue, u: f64, normal: V3) -> V3 {
+    if f.r == 0.0 { return f.surface(normal) }
+    f.at(u).add(normal.mul(f.thickness(u)))
+}
+fn Tissue.length_fraction(f: Tissue, p: V3) -> f64 {
+    // Orthogonal projection onto the tendon. Refine the chord parameter
+    // twice so a scar on the outside of a bent elbow stays on its skin.
+    let chord = f.c.sub(f.a)
+    let u = sat(p.sub(f.a).dot(chord)/chord.dot(chord).max(0.00001))
+    for i in 0..2 {
+        let tangent = between(f.b.sub(f.a),f.c.sub(f.b),u).mul(2.0)
+        u = sat(u+p.sub(f.at(u)).dot(tangent)/tangent.dot(tangent).max(0.00001))
+    }
+    u
+}
+
+// Store surface coordinates, not the position of a floating decal. A loaded
+// shoulder, flexing valve or advancing hammer can move metres after the hit.
+@derive(Copy)
+struct Scar {
+    group: i64 = 0, id: u64 = 0, u: f64 = 0.0, normal: V3 = V3 {}, side: f64 = 0.0,
+    born: f64 = 0.0, radius: f64 = 0.0, span: f64 = 0.0, tint: i64 = 0,
+    reopened: bool = false
+}
+struct Probe {
+    origin: V3, dir: V3, attach: bool = false, d: f64 = 1000.0,
+    depth: f64 = 1000.0, part: i64 = 0, scar: Scar = Scar {}
+}
+fn Probe.oval(q: Probe, f: Tissue) -> f64 {
+    let o = f.local(q.origin.sub(f.a))
+    let d = f.local(q.dir)
+    let k = o.dot(o)-1.0
+    if k <= 0.0 { return 0.0 }
+    let b = o.dot(d)
+    if b >= 0.0 { return 1000.0 }
+    let a = d.dot(d)
+    let disc = b*b-a*k
+    if disc < 0.0 { return 1000.0 }
+    (-b-disc.sqrt())/a
+}
+// Intersect the tapered wall and the round join of one section of a curved
+// limb. Solve in local metres: a leaning shin never fills the space behind it.
+fn Probe.section(q: Probe, a: V3, b: V3, r: f64, tip: f64) -> f64 {
+    let axis = b.sub(a)
+    let span = axis.len().max(0.00001)
+    let n = axis.mul(1.0/span)
+    let rel = q.origin.sub(a)
+    let y = rel.dot(n)
+    let dy = q.dir.dot(n)
+    let k = (tip-r)/span
+    let width = r+k*y
+    let w = k*dy
+    let dd = 1.0-dy*dy-w*w
+    let od = rel.dot(q.dir)
+    let dot = od-y*dy-width*w
+    let rr = rel.dot(rel)
+    let oo = rr-y*y-width*width
+    if oo <= 0.0 && y >= 0.0 && y <= span { return 0.0 }
+    let delta = dot*dot-dd*oo
+    if delta >= 0.0 && dd.abs() > 0.0000001 {
+        let t = (-dot-delta.sqrt())/dd
+        let u = y+dy*t
+        if t >= 0.0 && u >= 0.0 && u <= span { return t }
+    }
+    let cap = od*od-rr+r*r
+    if cap < 0.0 || od > 0.0 { return 1000.0 }
+    (-od-cap.sqrt()).max(0.0)
+}
+fn Probe.cord(q: Probe, f: Tissue) -> f64 {
+    let a = f.a
+    let r = f.r
+    let d: f64 = 1000.0
+    for k in 1..=3 {
+        let u = k.to_f64()/3.0
+        let b = f.at(u)
+        let end = f.thickness(u)
+        d = d.min(q.section(a,b,r,end))
+        a = b
+        r = end
+    }
+    d
+}
+fn Probe.inspect(mut q: Probe, group: i64, tissues: [Tissue]) {
+    for id in 0..tissues.len() {
+        let f = tissues[id]
+        if q.attach {
+            let u = if f.r == 0.0 { 0.0 } else { f.length_fraction(q.origin) }
+            let normal = if f.r == 0.0 { f.local(q.origin.sub(f.a)).unit() } else { q.origin.sub(f.at(u)).unit() }
+            let gap = q.origin.sub(f.anchor(u,normal)).len()
+            if gap < q.d {
+                q.d = gap
+                let local = if f.r == 0.0 { normal } else {
+                    let b = f.section_at(u)
+                    xyz(normal.dot(b.side),normal.dot(b.outer),normal.dot(b.tangent))
+                }
+                let span = if f.r > 0.0 { f.thickness(u) } else {
+                    // Tissue available across the shot, not its depth along
+                    // the ray. Even a thin, wide valve can lose a strip.
+                    let b = f.b
+                    (b.x+b.y+b.z-b.x.max(b.y).max(b.z)-b.x.min(b.y).min(b.z))
+                }
+                q.scar = Scar { group,id,u,normal:local,span,tint:f.tint }
+            }
+        } else {
+            let d = if f.r == 0.0 { q.oval(f) } else { q.cord(f) }
+            q.d = q.d.min(d)
+            if f.vital && d < q.depth { q.depth = d; q.part = f.part }
+        }
+    }
+}
+fn inspect_anatomy(e: Mob, mut q: Probe) {
+    if e.kind == 0 {
+        let p = charge_pose(e)
+        q.inspect(1,charge_body(p))
+        q.inspect(2,charge_arm(p.high))
+        q.inspect(3,charge_arm(p.low))
+        q.inspect(4,runner_leg(p.left))
+        q.inspect(5,runner_leg(p.right))
+    } else if e.kind == 1 {
+        let p = bellows_pose(e)
+        q.inspect(1,bellows_body(p))
+        q.inspect(2,runner_leg(p.left))
+        q.inspect(3,runner_leg(p.right))
+    } else if e.kind == 2 {
+        let p = trip_pose(e)
+        q.inspect(1,trip_cord(p))
+        q.inspect(2,trip_body(p.left))
+        q.inspect(3,trip_body(p.right))
+    } else if e.kind == HINGE {
+        let p = climber_pose(e)
+        q.inspect(1,hinge_body(p))
+        for i in 0..4i64 { inspect_hinge_arm(mut q,p.arm(i)) }
+    } else {
+        let p = breach_pose(e)
+        q.inspect(1,breach_body(p))
+        for i in 0..8i64 { q.inspect(2+i,dam_leg(dam_step(e,p,i))) }
+        q.inspect(10,chin_bed(-1.0))
+        q.inspect(11,chin_bed(1.0))
+        q.inspect(12,heel_meat(1))
+        q.inspect(13,heel_meat(2))
+    }
+}
+fn bind_scar(e: Mob, local: V3) -> Scar {
+    let q = Probe { origin:local, dir:V3 {}, attach:true }
+    inspect_anatomy(e,mut q)
+    q.scar.side = clamp(local.x*1.9,-1.0,1.0)
+    q.scar
+}
+fn anatomy_hit(eye: V3, dir: V3, e: Mob, index: u64) -> Impact {
+    let miss = Impact { index,d:1000.0 }
+    // One broad phase before posing anything. The dam includes the apron
+    // swept by its striking hand, not just the weight wedged in the breach.
+    let extent = match e.kind {
+        0 => xyz(2.93,2.13,3.09), 1 => xyz(2.73,3.12,2.65),
+        2 => xyz(4.35,2.86,2.83), 4 => xyz(8.96,5.8,8.96), _ => xyz(74.0,49.0,68.0)
+    }
+    let h = match e.kind { 0 => 1.09, 1 => 1.57, 2 => 0.87, 4 => 1.42, _ => 26.0 }
+    if e.toss != 0.0 { extent = xyz(4.72,4.72,4.72) }
+    if ray_organ(eye,dir,e,e.p.up(h*e.size),extent) >= 1000.0 { return miss }
+    let f = e.frame()
+    let q = Probe { origin:f.local(eye.sub(f.p)).mul(1.0/e.size),dir:f.local(dir) }
+    inspect_anatomy(e,mut q)
+    if q.d >= 1000.0 { return miss }
+    let critical = q.depth <= q.d + if e.kind == 3 { 0.18 } else { 0.041 }
+    Impact { index,d:q.d*e.size,critical,part:if critical { q.part } else { 0 } }
+}
+fn Mob.body_point(e: Mob, p: V3) -> V3 {
+    let f = e.frame()
+    f.p.add(f.x.mul(p.x*e.size)).add(f.y.mul(p.y*e.size)).add(f.z.mul(p.z*e.size))
+}
+fn Mob.chest(e: Mob) -> V3 {
+    let p = match e.kind {
+        0 => charge_pose(e).breast,
+        1 => bellows_pose(e).centre,
+        2 => trip_pose(e).left.hip,
+        4 => climber_pose(e).belly,
+        _ => xyz(0.0,25.0,9.0)
+    }
+    e.body_point(p)
+}
+fn Mob.organ(e: Mob) -> V3 {
+    let p = match e.kind {
+        0 => charge_pose(e).hollow,
+        1 => bellows_pose(e).valve,
+        2 => trip_pose(e).knot,
+        4 => climber_pose(e).palate,
+        _ => xyz(0.0,3.1,12.0).add(e.gape)
+    }
+    e.body_point(p)
+}
+
+fn Mob.on_grade(e: Mob, p: V3) -> V3 { p.up(e.grade.x*p.x+e.grade.z*p.z) }
+struct Hide {
+    t: f64, time: f64, lod: i64, growth: f64, hurt: f64,
+    scar: Scar, previous: [Scar;3], grade: V3, fallen: f64 = -1.0, open: f64 = 1.0, binding: [i64;2] = [-1,-1], bind_age: f64 = 2.35
+}
+fn Hide.skin(h: Hide, group: i64, tissues: [Tissue]) needs { Draw } {
+    for f in tissues {
+        if f.r == 0.0 {
+            Draw.shape(1,f.a.x,f.a.y,f.a.z,f.b.x,f.b.y,f.b.z,0.0,0.0,f.c.x,f.tint,f.mat)
+        } else {
+            let detail: i64 = if h.lod >= 2 && f.r > 0.1 { 9 } else { 6 }
+            sinew(f.a,f.b,f.c,f.r,f.tip,detail,f.tint,f.mat)
+        }
+    }
+    if h.scar.group == 0 { return }
+    if h.scar.group == group { wound_garden(h,tissues[h.scar.id],h.scar) }
+    for s in h.previous {
+        if s.group == group { wound_garden(h,tissues[s.id],s) }
+    }
+}
+fn demon(g: Game, e: Mob, distance: f64) needs { Draw } {
+    let time = g.clock
+    let d = distance/e.size
+    let lod: i64 = if e.kind == 3 {
+        if d > 125.0 { 0 } else if d > 80.0 { 1 } else if d > 42.0 { 2 } else { 3 }
+    } else if d > 54.0 { 0 } else if d > 23.0 { 1 } else if d > 10.0 { 2 } else { 3 }
+    let h = Hide { t:time+e.phase,time,lod,growth:e.growth,hurt:e.hurt,
+        scar:e.scar,previous:e.previous,grade:e.grade,
+        fallen:if e.hp <= 0 && e.kind != 3 { e.death/FALL_RATE } else { -1.0 },
+        open:if e.kind == 3 { 1.0 } else { 0.0 } }
+    // Let joints buckle at full scale before the remains sink into the bed.
+    if e.death > 0.0 { Draw.push(0.0,-2.2*beat_in(e.death,0.62,1.0),0.0,0.0,0.0,0.0,1.0) }
+    if e.scar.group != 0 { Draw.start_skin() }
+    if e.kind == 0 { draw_charge(e,h) }
+    else if e.kind == 1 { draw_bellows(e,h) }
+    else if e.kind == 2 { draw_trip(e,h) }
+    else if e.kind == HINGE {
+        let p = climber_pose(e)
+        hinge_limbs(h,p)
+        hinge_trunk(e,h,p)
+    }
+    else {
+        h.binding = [g.left_hp,g.right_hp]
+        if g.spell == 1 { h.bind_age = 2.35-g.spell_time }
+        draw_breach(e,h)
+        backstays(g,e,time)
+        for kind in 1..=2i64 { hind_teeth(h,kind) }
+    }
+    if e.scar.group != 0 { Draw.end_skin() }
+    if e.death > 0.0 { Draw.pop() }
+}
+// The call lights the animal, not just the floor beneath it: a lamp held
+// between it and the eye, so a dark hide on a dark wall becomes a shape on
+// the first frame of the tell. It narrows to the organ before the release.
+fn tell_light(e: Mob, eye: V3) needs { Draw } {
+    let organ = e.organ()
+    let toward = eye.sub(organ).unit()
+    let show = beat_in(e.wind,0.0,0.09)*(1.0-beat_in(e.wind,0.72,1.0))
+    light(organ.up(0.28),0xff4819,4.8,2.71*e.wind)
+    if show > 0.0 { light(organ.add(toward.mul(1.55*e.size)).up(0.75),0xff7a4a,6.0,3.4*show) }
+}

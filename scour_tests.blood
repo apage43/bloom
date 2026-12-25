@@ -1,0 +1,98 @@
+namespace bloom
+
+fn at_scour(p: V3) -> Game {
+    let g = new_game()
+    g.stage = 4
+    g.next = 51
+    g.opened = 254
+    g.player = Player { p }
+    g
+}
+
+test "a shot through the loaded grip drops the animal, crushes a feeding pack and opens a real hole" {
+    let g = at_scour(scour_stop(1))
+    g.hoist()
+    g.summon(0,tray().add(floor_at(2.1,0.0)),0.0)
+    g.summon(1,tray().add(floor_at(-2.0,0.0)),0.0)
+    g.summon(0,tray().add(floor_at(8.4,0.0)),0.0)
+    assert floor_level(g.land,tray()) > 20.9
+    sight(mut g,g.enemies[0].knot().up(0.79))
+    assert g.enemies[0].hp < g.enemies[0].max_hp
+    for i in 0..92 { g.swing_load(0.01) }
+    assert g.enemies[0].p.y > 22.2 && g.kills == 0
+    for i in 0..45 { g.swing_load(0.01) }
+    assert g.kills == 2 && g.enemies[3].hp == g.enemies[3].max_hp
+    for i in 0..179 { g.swing_load(0.01) }
+    assert floor_level(g.land,tray()) < 0.2 && floor_level(g.land,chute_lip()) > 27.7
+    let heavy = g.enemies[0]
+    assert heavy.hp > 0 && heavy.sling == 0.0 && heavy.p.y == 0.0
+    // Fall beside the still-solid survivor, not through its chest.
+    let drop = tray().add(floor_at(3.9,1.4))
+    g.player = Player { p:drop }
+    for i in 0..179 { g.walk(Input {},0.01) }
+    assert g.player.grounded && g.player.p.y < 0.1 && g.player.p.distance(drop.flat()) < 0.2
+}
+
+test "the pump hood occludes the clot from the trays and the low shot reroutes pressure into a working vent" {
+    let g = at_scour(tray())
+    assert g.live_lock() == SCOUR
+    sight(mut g,scab())
+    assert g.live_lock() == SCOUR
+    g.player.p = floor_at(-19.0,-700.0)
+    sight(mut g,scab())
+    assert g.live_lock() == SCOUR
+    g.player.p = xyz(126.0,16.0,-569.0)
+    sight(mut g,valve_point(8,0))
+    assert g.valves == 0
+    g.player.p = relief_jet(14).base
+    assert g.jet_underfoot() == 0
+    g.player.p = runnel()
+    sight(mut g,scab())
+    assert g.live_lock() == 8
+    g.player.p = relief_jet(14).base
+    g.progress(0.01)
+    assert g.jet_underfoot() == 14
+    let launch = pilot(g,Pilot {})
+    simulate(mut g,launch)
+    assert g.player.jet > 0.0 && !g.player.grounded && g.jet_underfoot() == 0
+    let rise = pilot(g,Pilot {})
+    simulate(mut g,rise)
+    assert g.player.jet > 0.0 && g.player.vel.y > 30.0
+}
+
+test "a dry chamber is not a trap: dash through the wet clot below the hood" {
+    let g = at_scour(runnel())
+    g.player.yaw = towards(scab().sub(g.player.p))
+    g.player.ammo = 0
+    for i in 0..120 {
+        g.walk(Input { bits:if i == 84 { 130 } else { 2 } },0.01)
+        g.scour_drive(0.01)
+    }
+    assert g.live_lock() == 8 && g.player.p.z < scab().z-1.83 && g.player.p.z > -725.4
+}
+
+test "a dash across the roof can never strike the clot beneath it" {
+    let g = at_scour(xyz(-21.0,5.62,-723.59))
+    for i in 0..18 {
+        g.walk(Input { bits:if i == 0 { 144 } else { 16 } },0.01)
+        g.scour_drive(0.01)
+    }
+    assert g.player.p.x > -17.0 && g.player.grounded && g.live_lock() == SCOUR
+}
+
+test "the rotary jet cuts at shin height, not on the shelf and not through a pier" {
+    let g = at_scour(runnel())
+    g.scour.angle = towards(floor_at(-1.0,0.0))
+    let clear = g.cutter(0.0)
+    assert clear.reaches(floor_at(-31.2,-716.0),0.68)
+    assert !clear.reaches(xyz(-31.2,1.2,-716.0),0.68)
+    let block = floor_at(-35.26,-710.5)
+    g.scour.angle = towards(block.sub(sump()))
+    let stopped = g.cutter(0.0)
+    assert stopped.length < 12.89
+    assert !stopped.reaches(block.add(stopped.axis.mul(4.5)),0.8)
+    g.summon(0,stopped.a.add(stopped.axis.mul(4.0)).flat(),0.0)
+    g.summon(0,block.add(stopped.axis.mul(4.5)),0.0)
+    g.scour_drive(0.01)
+    assert g.enemies[0].hp == 0 && g.enemies[1].hp > 0
+}

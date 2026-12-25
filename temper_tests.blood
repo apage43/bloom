@@ -1,0 +1,87 @@
+namespace bloom
+
+test "ready shoulders leave distinct calls and openings even at equal range" {
+    let g = new_game()
+    for side in [-1.0f64,1.0] { g.summon(0,xyz(2.2*side,48.0,3.5),0.0) }
+    g.enemies[0].timer = 0.0
+    g.enemies[1].timer = 0.0
+    let first: i64 = -1
+    let second: i64 = -1
+    let call: i64 = -1
+    for i in 0..150i64 {
+        g.clock = g.clock+0.01
+        g.think(0.01)
+        if i == 0 { assert g.enemies[0].wind > 0.0 && g.enemies[1].wind == 0.0 }
+        if g.enemies[1].wind > 0.0 && call < 0 { call = i }
+        if g.enemies[0].lunge > 0.0 && first < 0 { first = i }
+        if g.enemies[1].lunge > 0.0 && second < 0 { second = i }
+    }
+    assert first >= 45 && call >= 19 && second-first >= 21 && second-call >= 45
+}
+
+test "shoulders crossing the same open court choose different lines and speeds" {
+    let g = new_game()
+    let left: f64 = 0.0
+    let rightmost: f64 = 0.0
+    let slow: f64 = 10.0
+    let fast: f64 = 0.0
+    for i in 0..16 {
+        g.summon(0,xyz(0.0,48.0,-6.3),0.0)
+        let e = g.enemies[0]
+        e.timer = 2.0
+        g.enemies.clear()
+        for frame in 0..50 { e = g.hunt(e,0.01) }
+        left = left.min(e.p.x)
+        rightmost = rightmost.max(e.p.x)
+        slow = slow.min(e.travel)
+        fast = fast.max(e.travel)
+    }
+    assert left < -0.48 && rightmost > 0.48 && fast-slow > 0.38
+}
+
+test "cover between the committed shoulder and its victim stops contact damage" {
+    let g = new_game()
+    g.land.physical(0.0,49.27,5.0,3.0,1.31,0.12)
+    let e = Mob { kind:0,p:xyz(0.0,48.0,4.0),hp:128,max_hp:128,size:1.0,phase:0.0,timer:0.0,lunge:1.0 }
+    g.player.p = xyz(0.0,48.0,5.62)
+    let blocked = g.sweep(e,0.01)
+    assert !blocked.connected && g.player.health == 100 && blocked.lunge == 0.0
+    e.p.x = 3.0
+    g.player.p.x = 3.0
+    let open = g.sweep(e,0.01)
+    assert open.connected && g.player.health < 100
+}
+
+test "a planted bellows foot stays on a higher tread as the root steps up" {
+    let g = new_game()
+    g.land.physical(-0.56,48.28,2.0,0.7,0.3,1.0)
+    let e = Mob { kind:1,p:xyz(0.0,48.0,2.0),hp:168,max_hp:168,size:1.0,phase:0.0,timer:1.0 }
+    let start = e
+    ground_feet(mut e,start,g.land)
+    let pose = bellows_pose(e)
+    let planted = e.body_point(pose.left.foot)
+    assert planted.y-e.body_point(pose.right.foot).y > 0.24
+    let old = e
+    e = g.stride(e,floor_at(-0.25,0.0),0.05)
+    settle_feet(mut e,old,0.05)
+    ground_feet(mut e,old,g.land)
+    assert e.p.y > 48.25 && e.body_point(bellows_pose(e).left.foot).sub(planted).len() < 0.001
+}
+
+test "a torn leg transfers weight and shortens only the immediate steps" {
+    let old = Mob { kind:1,p:V3 {},hp:130,max_hp:168,size:1.0,phase:0.0,timer:1.0,anim:1.1 }
+    let sound = old
+    sound.p.z = 0.13
+    let cut = sound
+    cut.scar.group = 2
+    cut.scar.born = 1.0
+    cut.scar.radius = 0.23
+    let healed = cut
+    healed.anim = 2.0
+    settle_feet(mut sound,old,0.03)
+    settle_feet(mut cut,old,0.03)
+    settle_feet(mut healed,old,0.03)
+    assert cut.stance.phase > sound.stance.phase+0.006
+    assert bellows_pose(cut).hip.x > bellows_pose(sound).hip.x+0.1
+    assert (healed.stance.phase-sound.stance.phase).abs() < 0.0001
+}

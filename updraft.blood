@@ -1,0 +1,112 @@
+namespace bloom
+
+@derive(Copy)
+struct Jet { base: V3, to: V3, lock: i64 = 0, loft: f64 = 4.1 }
+fn vent_count() -> i64 { WING_VENT }
+fn relief_jet(i: i64) -> Jet {
+    match i {
+        1 => Jet { base:floor_at(-15.0,-83.0),to:xyz(-17.2,43.5,-69.0) },
+        2 => Jet { base:floor_at(-286.0,-66.3),to:xyz(-286.0,26.0,-85.3),lock:2 },
+        3 => Jet { base:floor_at(-148.0,-400.0),to:xyz(-149.0,16.0,-422.0) },
+        4 => Jet { base:floor_at(-13.0,-395.0),to:xyz(-31.2,16.0,-395.0) },
+        5 => Jet { base:floor_at(172.0,-481.2),to:xyz(194.5,12.0,-483.0),lock:3 },
+        6 => Jet { base:floor_at(-201.0,-731.5),to:xyz(-211.0,16.0,-729.4),lock:6 },
+        7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-144.0,42.0,-747.0),lock:6 },
+        8 => Jet { base:floor_at(62.0,-733.0),to:xyz(89.1,45.4,-733.0),lock:7 },
+        9 => Jet { base:floor_at(112.5,-681.0),to:xyz(106.4,16.0,-660.64),lock:7 },
+        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(107.0,16.0,-614.0),lock:7 },
+        11 => Jet { base:floor_at(218.0,-681.0),to:xyz(207.7,16.0,-659.65),lock:8 },
+        12 => Jet { base:floor_at(151.0,-688.0),to:xyz(106.1,16.0,-655.0),lock:7 },
+        13 => Jet { base:floor_at(-118.0,-765.5),to:xyz(-85.0,55.0,-765.5),lock:6 },
+        14 => Jet { base:floor_at(-4.5,-716.0),to:xyz(25.0,33.0,-698.0),lock:SCOUR },
+        15 => Jet { base:floor_at(-344.0,-32.0),to:xyz(-360.0,kiln_height(-32.0),-32.0),lock:2 },
+        16 => Jet { base:floor_at(-449.0,-54.0),to:track_bed(30.0,-9.0),lock:2 },
+        17 => Jet { base:floor_at(-379.0,-127.0),to:xyz(-379.0,26.0,-146.0),lock:2 },
+        18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-276.0,4.0,-747.5),lock:6 },
+        19 => Jet { base:xyz(-239.15,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:6 },
+        _ => wing_jet()
+    }
+}
+fn active_jet(j: Jet, opened: i64) -> bool { j.lock == 0 || button(opened,1i64<<j.lock) }
+fn Game.pressure_lift(g: Game) -> bool {
+    let p = g.player.p
+    (g.next == 31 || g.next == 32) && p.x > -248.4 && p.x < -216.8 &&
+        p.z > -771.8 && p.z < -752.5 && p.y > 3.5 && p.y < 7.1 && button(g.opened,64) && g.seal >= 1.0
+}
+fn Game.jet_underfoot(g: Game) -> i64 {
+    let p = g.player.p
+    if p.y > 4.69 {
+        if p.y < 78.0 || p.z > -818.7 { return 0 }
+        let j = wing_jet()
+        // A jump up the last steep grade skims through the plume before
+        // the soles touch metal. Catch the air jump too, never a second
+        // impulse once the jet has carried the player off the grating.
+        let h = p.y-wing_grade(p.x)
+        if g.player.jet == 0.0 && h >= -0.28 && h < 1.82 && p.sub(j.base).flat().len() < 3.1 &&
+            active_jet(j,g.opened) { return WING_VENT }
+        return 0
+    }
+    if !g.player.grounded { return 0 }
+    for i in 1..WING_VENT {
+        // The long throw leaves over the bridge. It waits for the span.
+        if i == 19 && g.seal < 1.0 { continue }
+        let j = relief_jet(i)
+        let v = p.sub(j.base)
+        if v.y.abs() < 0.69 && v.dot(v) < 9.61 && active_jet(j,g.opened) { return i }
+    }
+    0
+}
+// Launch once. After the impulse there is no position correction: gravity,
+// a missed takeoff, a dash cancel and hitting a soffit all work normally.
+fn Player.ride(mut p: Player, jet: Jet) {
+    let d = jet.to.sub(p.p)
+    let high = d.y.max(0.0)+jet.loft
+    let up = (44.0*high).sqrt()
+    p.jet = up/22.0+((high-d.y)/11.0).sqrt()
+    p.vel = d.flat().mul(1.0/p.jet).up(up)
+    p.grace = p.grace.max(0.77)
+    p.dash = 0.0
+    p.jumps = 1
+}
+fn jet_sockets() needs { Draw } {
+    sump_iron()
+    for i in 1..=vent_count() {
+        let jet = relief_jet(i)
+        let p = jet.base
+        Draw.push(p.x,p.y,p.z,towards(jet.to.sub(p)),0.0,0.0,1.0)
+        Draw.rod(0.0,-0.13,0.0,0.0,0.032,0.0,3.22,3.13,0x49403c,1)
+        Draw.rod(0.0,0.032,0.0,0.0,0.067,0.0,2.74,2.72,0x1e171b,23)
+        ring(xyz(0.0,0.081,0.0),2.91,0.062,0xa86826,2,28)
+        for k in 0..12i64 {
+            Draw.push(0.0,0.0,0.0,k.to_f64()*0.523599,0.0,0.0,1.0)
+            Draw.shape(0,0.0,0.077,2.05,0.55,0.16,1.07,0.38,0.07,0.0,0x9f6e38,2)
+            Draw.rod(0.0,0.02,2.94,0.0,0.175,2.94,0.11,0.082,0x452b1e,1)
+            Draw.pop()
+        }
+        Draw.pop()
+    }
+}
+fn updrafts(g: Game, time: f64) needs { Draw } {
+    for i in 1..=vent_count() {
+        let jet = relief_jet(i)
+        let p = jet.base
+        if !active_jet(jet,g.opened) || (i == 19 && g.seal < 1.0) || p.distance(g.player.p) > 108.0 { continue }
+        if i == 19 && g.stage == 3 { rising_flecks(jet,time) }
+        let direction = jet.to.sub(p).flat().unit()
+        let c: i64 = if g.stage < 6 { 0x5fffe4 } else { 0xffcea0 }
+        let pulse = 0.5+0.5*sin(4.8*time)
+        light(p.up(0.8),c,6.32,2.9+pulse)
+        ring(p.up(0.135),2.76,0.048,c,5,28)
+        for k in 0..49i64 {
+            let n = k.to_f64()
+            let cycle = time*(0.58+0.14*cos(n))+n*0.61803
+            let t = cycle-cycle.floor()
+            let ang = n*2.4+t*1.38
+            let q = p.add(facing(ang).mul((1.02+0.73*sin(n*0.41))*(1.0-t)))
+                .add(direction.mul(1.7*t)).up(0.16+t*(6.31+1.5*sin(ang)))
+            let r = (1.0-t)*0.096
+            if k%4 == 0 { stem(q,q.up(0.84+0.65*t),r*0.35,0.0,c,5) }
+            else { Draw.shape(3,q.x,q.y,q.z,r*0.65,r*2.3,r*0.38,ang,1.91*t,n+time,if k%3 == 0 { 0xff7371 } else { 0xecfff9 },7) }
+        }
+    }
+}

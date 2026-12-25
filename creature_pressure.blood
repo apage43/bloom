@@ -1,0 +1,193 @@
+namespace bloom
+
+// A raised bank and the recessed, shaded edge immediately under it. At
+// arm's length the heavy folds split into finer uneven slips of fascia.
+fn dam_crease(h: Hide, a: V3, m: V3, b: V3, r: f64, tint: i64) needs { Draw } {
+    welt(a,m,b,r,tint,25)
+    if h.lod == 0 { return }
+    let skew = sin(a.x*1.87+m.y*0.346)
+    let below = xyz(0.219*skew,-0.734*r,0.411*r)
+    welt(a.up(-0.379*r),m.add(below),b.up(-0.41*r),r*0.241,0x341d29,25)
+    let count: i64 = if h.lod > 1 { 4 } else { 1 }
+    for k in 0..count {
+        let u = (k.to_f64()+0.248*skew)/4.41
+        let t = 0.36+u*0.55
+        let offset = xyz(0.24*skew,(u-0.48)*r*1.13,(0.868-0.191*u)*r)
+        let p = between(a,m,0.142+0.19*t).up(r*(0.781-u))
+        let q = between(b,m,0.046+0.31*sat(sin(u*23.81))).up(r*(u-0.214))
+        welt(p,m.add(offset),q,r*(0.053+0.057*t),if k%3 == 0 { 0x805654 } else { 0x503139 },25)
+    }
+}
+// The loads don't follow the outlines of the underlying volumes. They
+// travel from the jaws into the wall and break over the planted forearms.
+fn dam_mantle(h: Hide, p: Breach, s: f64) needs { Draw } {
+    let y = p.rise+s*p.bank
+    let q = s*0.91+p.breath
+    let stiff = s*p.crush*0.751+0.817*p.shock
+    Draw.push(0.0,y,0.0,0.0,0.0,0.0,1.0)
+    // Big oblique slips flatten and bridge the four summits. Deep ends are
+    // tucked behind the fractured face of the terminal buttress (x = 39).
+    Draw.shape(8,s*16.3,43.851+q,4.31,7.69,18.46,6.36,0.061*s,-0.126,-s*(0.839+0.067*s),0x624044,25)
+    Draw.shape(8,s*31.088,44.231-1.18*q,1.778,7.862,13.415,6.088,0.086*s,-0.244,-s*(0.667-0.063*s),0x543841,25)
+    Draw.shape(8,s*23.16,27.369-stiff,3.315,7.927,16.847,6.37,-0.147*s,0.087,-0.768*s,0x5c3940,25)
+    Draw.shape(8,s*9.617,18.657+q+p.crouch*0.38,4.67,6.942,13.447,6.388,-0.184*s,-0.118,-s*0.688,0x56363a,25)
+    // The dorsal fold turns back along the crest. Ends meet the crumbling
+    // abutment, not the air in front of it.
+    dam_crease(h,xyz(0.81*s,45.267,6.519),xyz(7.834*s,52.044+q*0.555,7.029),xyz(25.113*s,53.173-q,-0.217),3.592,0x674449)
+    dam_crease(h,xyz(1.31*s,37.836-q,7.455),xyz((12.39+q)*s,45.44+q,8.211),xyz(29.117*s,55.504-q,0.39),3.481,0x724b4b)
+    dam_crease(h,xyz(1.06*s,32.399+q,8.01),xyz(15.016*s,38.552+q,8.925),xyz(33.145*s,52.611-q*1.44,0.593),3.568,0x624348)
+    dam_crease(h,xyz(17.651*s,36.98-q,6.265),xyz((29.368+q)*s,42.525-1.37*q,6.821),xyz(41.372*s,51.881,-4.428),3.418,0x55383e)
+    dam_crease(h,xyz(22.04*s,34.195-stiff,5.217),xyz(35.182*s,38.222-q,5.919),xyz(42.238*s,45.674,-5.463),2.318,0x694749)
+    dam_crease(h,xyz(1.813*s,23.115+q,8.144),xyz(9.681*s,30.626-stiff,9.473),xyz(28.84*s,36.611+q,4.74),2.629,0x724944)
+    dam_crease(h,xyz(15.134*s,24.117+stiff,8.924),xyz(26.73*s,30.271-q,8.124),xyz(42.361*s,38.374,-4.246),2.871,0x654044)
+    dam_crease(h,xyz(26.157*s,19.387,4.481),xyz(35.268*s,27.711+q,6.549),xyz(41.321*s,37.776,-3.641),2.183,0x593c42)
+    dam_crease(h,xyz(1.331*s,11.661+0.51*p.crouch,8.72),xyz(7.063*s,17.462+q+0.31*p.crouch,9.512),xyz(22.495*s,24.311-stiff,5.416),2.483,0x52323a)
+    if h.lod >= 1 {
+        // Radial strain near the spine; these ends turn UP near the crest,
+        // but the lowest ones sag into the shadow of the central throat.
+        let count: i64 = if h.lod == 1 { 11 } else { 24 }
+        for i in 0..count {
+            let k = i.to_f64()
+            let t = (k+0.55)/count.to_f64()
+            let a = 1.631*k+s*2.48
+            let rise = 10.92+44.179*t+0.364*sin(2.239*a)+0.52*p.crouch*(1.0-t)
+            let z = 10.452-4.54*sat((rise-45.7)/9.7)+1.128*sat((17.0-rise)/6.1)
+            let end = 6.013+8.72*(0.446+0.419*cos(3.85*a))
+            let r = 0.29+0.475*sat(sin(0.78*a))
+            let x = 1.432+0.409*sin(a)
+            let pinch = xyz(x*s,rise,z-0.718)
+            let knot = xyz(s*(3.43+0.605*cos(a)),rise+1.081+1.24*sin(a*2.17),z+0.258)
+            let root = xyz(s*end,rise+3.02+2.31*sin(a*1.93),z-2.393)
+            welt(pinch,knot,root,r,if i%3 == 0 { 0x704646 } else { 0x4b3038 },25)
+            if h.lod >= 2 { ridge(pinch.up(-0.053),knot.up(-0.341),root.up(-0.187),0.137,0.032,0x341d27,25) }
+        }
+        // The side of the plug is dragged into deep vertical rips where
+        // the concrete has held it. Catch light with broken, crossing lips.
+        for i in 0..8 {
+            let k = i.to_f64()
+            let span = 17.468+4.237*k
+            let start = xyz(41.237*s,span+7.526,-4.611)
+            let end = xyz((33.442+1.931*cos(k))*s,span-3.965,4.814)
+            let mid = xyz(38.882*s,span+0.712*sin(k*1.973),2.792)
+            welt(start,mid,end,1.014+0.287*sin(k*1.35+s),if i%3 == 0 { 0x412730 } else { 0x5c3b3c },25)
+        }
+    }
+    Draw.pop()
+}
+
+// Stressed webs between the thorax and the low, biteable terminal fold.
+// They leave two real, backlit windows, one on each side of the lower jaw.
+fn dam_throat(h: Hide, p: Breach) needs { Draw } {
+    for s in [-1.0f64,1.0] {
+        let start = xyz(1.34*s,3.21,11.64).add(p.gape)
+        let mid = xyz(s*(3.53+0.32*p.spread+0.157*p.crouch),9.18+p.rise*0.49+0.179*p.crouch,10.46).add(p.gape.mul(0.571))
+        let end = xyz(10.266*s,17.93+p.rise+0.354*p.crouch,6.962)
+        welt(start,mid,end,1.882,0x59353d,25)
+        if h.lod == 0 { continue }
+        for k in 0..9 {
+            let u = k.to_f64()/8.0
+            let a = start.add(xyz(0.578*s*u,0.37+0.972*u,0.77-0.615*u))
+            let b = mid.add(xyz(s*(1.61*u-0.874),1.4*u,0.973+0.711*sin(2.815*u)))
+            let c = end.add(xyz(s*3.73*u,-3.761*u,0.971*cos(u*8.37)))
+            welt(a,b,c,0.19+0.094*cos(u*7.751),if k%3 == 1 { 0x442830 } else { 0x654046 },25)
+        }
+    }
+}
+
+fn dam_pad(a: DamStep, h: Hide, rear: bool) needs { Draw } {
+    let s = a.side
+    let scale = a.size
+    let planted = 1.0-sat(a.raised*0.36)
+    let open = if a.brace == 0 { 1.0 } else { 0.0 }
+    // Compress the underside. Most of the palm overlaps the heel; only the
+    // worn ends of the fingers and their folds should stand proud of it.
+    Draw.push(a.hand.x,a.hand.y,a.hand.z,0.063*s,0.097*(1.0-planted),0.066*s*a.reach,scale)
+    if planted > 0.0 {
+        orb(0.173*s,-2.864,0.477,4.846*planted,0.566,3.799*planted,0x3a252c,25)
+    }
+    let digits: i64 = if rear { 3 } else { 4 }
+    for j in 0..digits {
+        let u = j.to_f64()*2.0/(digits-1).to_f64()-1.0
+        let x = u*s*3.281
+        let r = 1.198-0.121*u+0.062*sin(j.to_f64()*3.83+s)
+        let z = 3.191-0.923*u*u+0.38*open
+        let y = -1.996+0.461*(1.0-planted)-0.113*u+0.361*open
+        let base = xyz(0.731*x,0.698,1.193)
+        let knuckle = xyz(x,y,z)
+        let pad = xyz(x*1.092-0.061*s,-2.411+0.524*(1.0-planted),z-0.223+0.412*planted)
+        let color: i64 = if j%3 == 1 { 0x704744 } else { 0x5c3a3c }
+        sinew(base,xyz(0.944*x,0.567+0.443*u,z+0.444),knuckle,r*1.186,r*0.956,6,color,25)
+        Draw.shape(8,knuckle.x,knuckle.y+0.36,knuckle.z,r,1.778,r*1.068,0.14*u,-0.406,-0.194*s*u,color,25)
+        orb(pad.x,pad.y,pad.z,1.047*r,0.963*r,1.126*r,0x64403e,25)
+        if rear || h.lod == 0 { continue }
+        let fingertip = pad.add(xyz(0.07*u,0.114,0.982*r))
+        Draw.shape(1,fingertip.x,fingertip.y,fingertip.z,0.744*r,0.492*r,0.217*r,
+            0.098*u,0.283,-0.14*s*u,0x433033,16)
+        let heel = xyz(x*0.417,3.676,-0.761)
+        let tendon = xyz(x*0.862,0.853,2.914-0.73*u*u)
+        welt(heel,tendon,knuckle,0.524,0x694343,25)
+        if h.lod >= 2 {
+            for k in 0..4 {
+                let v = k.to_f64()*0.217
+                let m = knuckle.up(0.52+v).add(xyz(0.154*u,0.0,r*(0.969-0.288*v)))
+                let l = m.add(xyz(-r*0.897,-0.227,-0.608))
+                let b = m.add(xyz(r*0.746,0.068,-0.533))
+                welt(l,m,b,0.084-0.032*v,if k == 2 { 0x382129 } else { 0x80504a },25)
+            }
+            ridge(fingertip.add(xyz(-0.693,0.11,-0.163)),fingertip.up(0.473),fingertip.add(xyz(0.737,0.097,-0.131)),
+                0.097,0.042,0x704239,25)
+        }
+    }
+    if !rear && h.lod > 0 {
+        sinew(xyz(-2.19*s,0.837,-0.692),xyz(-5.383*s,0.73,1.728),xyz(-4.075*s,-1.917,1.831),1.395,1.064,9,0x594044,25)
+        orb(-4.075*s,-1.917,1.831,1.052,1.31,1.217,0x694442,25)
+    }
+    Draw.pop()
+}
+fn dam_flex(h: Hide, a: DamStep, upper: Tissue, fore: Tissue) needs { Draw } {
+    let s = a.side
+    let k = a.size
+    // The elbow is half buried in a massive oblique deltoid, projecting
+    // from the wall just below the line of salt. A fan of extensors then
+    // narrows into the wrist. Keep the pads planted as the load shifts.
+    let start = a.root.add(xyz(-s*1.527,1.129,3.525))
+    let bend = between(a.root,a.elbow,0.54).add(xyz(-s*0.634,0.736,3.183))
+    let low = a.elbow.add(xyz(-0.339*s,-2.315,0.981))
+    welt(start,bend,low,k*4.723,0x603c40,25)
+    if h.lod == 0 { return }
+    let count: i64 = if h.lod > 1 { 8 } else { 4 }
+    for j in 0..count {
+        let u = j.to_f64()/(count-1).to_f64()
+        let phase = j.to_f64()*2.381+s
+        let angle = s*(2.781*u-1.431)
+        let wa = 0.177*cos(phase)
+        let anchor = upper.meridian(0.174,angle+0.527*s)
+        let mid = between(bend,a.elbow,0.262).add(xyz(-3.441*sin(angle),-0.181,3.853*cos(angle)))
+        let foot = fore.meridian(0.389,angle-0.381*s)
+        let tint: i64 = if j%3 == 0 { 0x553038 } else { 0x724b4b }
+        welt(anchor,mid,foot,0.733+0.211*sin(phase),tint,25)
+        let tendon = fore.meridian(0.427+wa,angle-0.321*s)
+        let palm = a.hand.add(xyz(-3.972*sin(angle),-0.723,2.519*cos(angle)))
+        welt(upper.meridian(0.647,angle),tendon,palm,0.241+0.283*sat(cos(phase)),0x613d40,25)
+    }
+    let folds: i64 = if h.lod >= 2 { 11 } else { 5 }
+    for j in 0..folds {
+        let k = j.to_f64()
+        let u = 0.148+0.578*k/folds.to_f64()+0.027*sin(5.81*k+s)
+        let width = 0.59+0.432*sin(k*2.381+s)
+        let v = 0.628*sin(0.82*k+0.317*s)
+        let root = fore.meridian(u-0.077-0.043*cos(7.27*k),v-width)
+        let centre = fore.meridian(u,v)
+        let end = fore.meridian(u+0.081*sin(4.78*k),v+width)
+        let r = 0.173+0.177*sat(cos(k*4.453))
+        welt(root,centre,end,r,0x734c4a,25)
+        if h.lod >= 2 {
+            welt(root.up(0.119),centre.up(r*0.864),end.up(0.239),0.088,0x301b27,25)
+        }
+    }
+    if h.lod == 3 {
+        let q = fore.section_at(0.3)
+        pock(fore.meridian(0.3,0.43),q.outer,-0.641*s,0.263,true)
+        pock(fore.meridian(0.227,0.596),q.outer,1.932*s,0.197,true)
+    }
+}

@@ -1,0 +1,226 @@
+namespace bloom
+
+const RUINS: u64 = 0
+const GARDEN: u64 = 1
+const WORLD: u64 = 2
+const VIEWMODEL: u64 = 3
+const PERMANENT: u64 = 4
+const MIST: u64 = 23
+const WEB: u64 = 21
+const TENDON: u64 = 12
+const ARCH: u64 = 13
+const ROD: u64 = 7
+
+struct Stream {
+    items: Vec<Instance>, groups: Vec<MeshCell>, size: u32 = 0, skin: u64 = 0
+}
+struct Plate { streams: Vec<Stream>, lamps: Vec<Lamp> }
+struct Studio {
+    layers: Vec<Plate>, id: u64 = 0, stack: Vec<Basis>, level: u64 = 0,
+    cuts: Vec<Incision>, first: u64 = 0, counts: Vec<Counts>,
+    sapling: i64 = 0, midsummer: bool = false,
+    frame: Exposure, clips: Vec<LightCrop>, list: WorkList, bright: Vec<Lamp>, ranks: Vec<f32>
+}
+fn studio() -> std.sync.Mutex<Studio> {
+    let layers = Vec.with_capacity<Plate>(5)
+    for id in 0..5u64 {
+        let streams = Vec.with_capacity<Stream>(mesh_count())
+        for k in 0..mesh_count() { streams.push(Stream { items:Vec.new<Instance>(),groups:Vec.new<MeshCell>() }) }
+        layers.push(Plate { streams:move streams,lamps:Vec.new<Lamp>() })
+    }
+    std.sync.Mutex.new(Studio { layers:move layers,stack:Vec.filled(48,identity()),
+        cuts:Vec.with_capacity<Incision>(32),counts:Vec.new<Counts>(),frame:first_exposure(),clips:shadow_windows(),
+        list:WorkList { batches:Vec.with_capacity<Dispatch>(336),work:Vec.with_capacity<Indirect>(8192) },
+        bright:Vec.with_capacity<Lamp>(24),ranks:Vec.with_capacity<f32>(24) })
+}
+fn release_studio(move store: std.sync.Mutex<Studio>) { let _ = std.sync.Mutex.into_inner(move store) }
+fn Studio.place(mut s: Studio, k: u64, local: Basis, color: i64, mat: i64, taper: f32) {
+    let frame = if s.level == 0 { local } else { s.stack[s.level].compose(local) }
+    s.layers[s.id].streams[k].items.push(Instance { frame,rgb:shade(color),surface:(mat+s.sapling).to_f32(),taper })
+}
+fn Studio.select(mut s: Studio, id: u64) {
+    assert s.level == 0
+    s.id = id
+    s.sapling = 0
+    if id == WORLD { s.cuts.clear() }
+    s.layers[id].lamps.clear()
+    for k in 0..mesh_count() { s.layers[id].streams[k].items.clear() }
+}
+fn Stream.upload(mut batch: Stream, id: u64, k: u64) needs { Gpu } {
+    batch.size = batch.items.len().to_u32()
+    if batch.size == 0 { return }
+    let fixed = id != WORLD && id != VIEWMODEL
+    if fixed { batch.partition(k) }
+    Gpu.instances(id*mesh_count()+k,if fixed { 1 } else { 0 },batch.items)
+    if fixed { batch.items = Vec.new<Instance>() }
+}
+// Only the actor's material streams may subtract its wounds. A bone curving
+// into the wound from outside its radius must still be included, but never
+// a second animal passing through the same point in space.
+fn nearby_cuts(item: Instance, k: u64, cuts: [Incision], first: u64) -> i64 {
+    let frame = item.frame
+    let center = frame.p
+    let r: f32 = 0.0
+    if k == TENDON || k == ARCH {
+        let chord = frame.a.add(frame.b)
+        center = center.add(chord.mul(0.5))
+        r = 0.5f32*chord.squared().max(frame.a.sub(frame.b).squared()).sqrt()+1.22f32*frame.c.squared().sqrt()*item.taper.max(1.0)
+    } else if k == WEB {
+        r = frame.a.squared().sqrt()+frame.b.squared().sqrt()+frame.c.squared().sqrt()+2.0f32*item.taper.abs()
+    } else {
+        r = 1.35f32*frame.a.squared().max(frame.b.squared()).max(frame.c.squared()).sqrt()
+    }
+    let mask: i64 = 0
+    for j in first..cuts.len() {
+        let d = center.sub(cuts[j].center)
+        let reach = r+1.9f32*cuts[j].radius
+        if d.squared() < reach*reach { mask = mask | (1i64<<(j-first).to_i64()) }
+    }
+    mask
+}
+fn Stream.carve(mut batch: Stream, k: u64, cuts: [Incision], first: u64) {
+    for i in batch.skin..batch.items.len() {
+        let m = batch.items[i].surface.to_i64()
+        if (m >= 3 && m <= 5) || m == 8 || m == 16 || m == 19 || m == 25 || m == 28 {
+            let mask = nearby_cuts(batch.items[i],k,cuts,first)
+            if mask != 0 { batch.items[i].surface = (m+(first.to_i64()*16+mask)*64).to_f32() }
+        }
+    }
+}
+
+layer Draw.Batch: Draw needs { Gpu } {
+    let store: std.sync.Mutex<Studio> = studio()
+    defer release_studio(move store)
+    fn begin() {
+        bake_materials()
+        store.with { mut s => s.counts = mesh_bank() }
+    }
+    fn layer(id: u64) { store.with { mut s => s.select(id) } }
+    // In the garden the upper bits identify one tree, never an incision.
+    fn sapling(id: u64) { store.with { mut s => s.sapling = id.to_i64()*64 } }
+    fn bake() {
+        store.with { mut s =>
+            assert s.level == 0
+            let id = s.id
+            for k in 0..mesh_count() { s.layers[id].streams[k].upload(id,k) }
+        }
+    }
+    fn view_at(eye: V3, yaw: f64, pitch: f64, roll: f64, fov: f64, clock: f64, garden: f64,
+        center: V3, lift: f64, damage: f64, flash: f64, rush: f64, victory: f64, bed: Nursery, title: bool) {
+        store.with { mut s =>
+            s.frame.camera = pose(packed(eye.x,eye.y,eye.z),yaw,pitch,roll,f3(1.0,1.0,1.0))
+            s.frame.focal = (1.0/(fov*0.5).tan()).to_f32()
+            s.frame.center = packed(center.x,0.0,center.z)
+            s.frame.lift = lift.to_f32()
+            s.frame.time = clock.to_f32()
+            s.frame.garden = garden.to_f32()
+            s.frame.front = 1060.0f32*s.frame.garden
+            s.frame.hit = damage.to_f32()
+            s.frame.flash = flash.to_f32()
+            s.frame.burst = rush.to_f32()
+            s.frame.age = victory.to_f32()
+            s.frame.sheltered = bed.sheltered.to_f32()
+            s.frame.unfurl = bed.unfurl.to_f32()
+            s.frame.title = if title { 1 } else { 0 }
+        }
+    }
+    fn finish(width: i32, height: i32, snapshot: i64) {
+        store.with { mut s => s.submit(width,height,snapshot) }
+    }
+    fn push(x: f64, y: f64, z: f64, yaw: f64, pitch: f64, roll: f64, scale: f64) {
+        let r = scale.to_f32()
+        let local = pose(packed(x,y,z),yaw,pitch,roll,f3(r,r,r))
+        store.with { mut s =>
+            let top = s.level
+            s.level = top+1
+            s.stack[top+1] = s.stack[top].compose(local)
+        }
+    }
+    fn pop() { store.with { mut s => s.level = s.level-1 } }
+    fn shape(kind: i64, x: f64, y: f64, z: f64, sx: f64, sy: f64, sz: f64, yaw: f64, pitch: f64, roll: f64, color: i64, mat: i64) {
+        if sx == 0.0 || sy == 0.0 || sz == 0.0 { return }
+        let local = pose(packed(x,y,z),yaw,pitch,roll,packed(sx,sy,sz))
+        store.with { mut s =>
+            let k = kind.to_u64()
+            let surface = mat
+            if k == 2 && mat == 27 && s.id != VIEWMODEL { k = MIST }
+            else if k == 10 && mat == 33 { k = 22; surface = 6 }
+            else if k == 0 && (mat == 24 || mat == 30) { k = 15 }
+            else if k == 0 && mat == 29 { k = 19 }
+            else if k == 2 && mat == 15 && sx.max(sy).max(sz) > 16.0 { k = 16 }
+            else if k == 0 && mat == 15 && sy > 20.0 { k = 17 }
+            else if k == 1 && mat == 25 && sx.max(sy).max(sz) > 2.7 { k = 18 }
+            s.place(k,local,color,surface,1.0)
+        }
+    }
+    fn rod(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, r: f64, tip: f64, color: i64, mat: i64) {
+        let radius = r.max(tip)
+        let start = packed(ax,ay,az)
+        let end = packed(bx,by,bz)
+        let axis = if r >= tip { end.sub(start) } else { start.sub(end) }
+        if axis.squared() < 1.0e-12 || radius <= 0.0 { return }
+        let dir = axis.unit()
+        let side = dir.ortho().unit()
+        let local = Basis { a:side.mul(radius.to_f32()),b:axis,c:side.cross(dir).mul(radius.to_f32()),p:if r >= tip { start } else { end } }
+        store.with { mut s => s.place(ROD,local,color,mat,(r.min(tip)/radius).to_f32()) }
+    }
+    fn sweep(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, cx: f64, cy: f64, cz: f64,
+        r: f64, tip: f64, detail: i64, color: i64, mat: i64) {
+        let p = packed(ax,ay,az)
+        let mid = packed(bx,by,bz)
+        let end = packed(cx,cy,cz)
+        let a = mid.sub(p)
+        let b = end.sub(mid)
+        let normal = a.cross(b)
+        if normal.squared() < 1.0e-14 { normal = end.sub(p).unit().ortho() }
+        let local = Basis { a,b,c:normal.unit().mul(r.to_f32()),p }
+        store.with { mut s => s.place(if detail >= 9 { ARCH } else { TENDON },local,color,mat,(tip/r).to_f32()) }
+    }
+    fn web(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, cx: f64, cy: f64, cz: f64,
+        dx: f64, dy: f64, dz: f64, belly: f64, color: i64, mat: i64) {
+        let p = packed(ax,ay,az)
+        let a = packed(bx,by,bz).sub(p)
+        let far = packed(cx,cy,cz)
+        let local = Basis { a,b:far.sub(p),c:packed(dx,dy,dz).sub(far).sub(a),p }
+        store.with { mut s =>
+            let depth = belly.to_f32()*s.stack[s.level].a.squared().sqrt()
+            s.place(WEB,local,color,mat,depth)
+        }
+    }
+    fn ribbon(x: f64, z: f64, width: f64, end_width: f64, dx: f64, dz: f64,
+        slope: f64, end_slope: f64, height: f64, color: i64, mat: i64) {
+        // Encode cross-section tangents in the unused X and Z of the up axis.
+        let local = Basis { a:F3 { x:width.to_f32() },b:packed(slope,height+0.04,end_slope),
+            c:packed(dx,0.0,dz),p:packed(x+dx*0.5,(height-0.04)*0.5,z+dz*0.5) }
+        store.with { mut s => s.place(14,local,color,mat,(end_width/width).to_f32()) }
+    }
+    fn light(x: f64, y: f64, z: f64, color: i64, radius: f64, intensity: f64) {
+        store.with { mut s =>
+            let p = s.stack[s.level].point(packed(x,y,z))
+            s.layers[s.id].lamps.push(Lamp { p,r:radius.to_f32(),rgb:shade(color),power:intensity.to_f32() })
+        }
+    }
+    fn start_skin() {
+        store.with { mut s =>
+            s.first = s.cuts.len()
+            for k in 0..MIST { s.layers[s.id].streams[k].skin = s.layers[s.id].streams[k].items.len() }
+        }
+    }
+    fn cavity(curvature: f64) {
+        store.with { mut s =>
+            let f = s.stack[s.level]
+            let radius = f.a.squared().sqrt()
+            let inverse = 1.0f32/radius
+            s.cuts.push(Incision { center:f.p,inverse,right:f.a.mul(inverse),radius,up:f.b.mul(inverse) })
+            s.place(20,identity(),0x8c0716,31,curvature.to_f32())
+        }
+    }
+    fn end_skin() {
+        store.with { mut s =>
+            if s.cuts.len() > s.first {
+                assert s.cuts.len()-s.first <= 4
+                for k in 0..MIST { s.layers[s.id].streams[k].carve(k,s.cuts,s.first) }
+            }
+        }
+    }
+}

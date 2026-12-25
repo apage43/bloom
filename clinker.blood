@@ -1,0 +1,94 @@
+namespace bloom
+
+// A Bellows can shoot along an unbroken floor, or lift the throat and
+// cough a fan of hot clot across a drop. The latter has no ground tracking.
+// Pick a line on the draw, not at release, including on a missed jump.
+fn Game.pressure_line(g: Game, e: Mob, target: V3) -> bool {
+    let mouth = e.p.up(1.38*e.size)
+    let delta = target.up(1.19).sub(mouth)
+    let d = delta.len()
+    g.wall(mouth,delta.mul(1.0/d),d) >= d-0.001
+}
+fn Game.lead_fan(g: Game, e: Mob, d: f64) -> V3 {
+    let p = g.player
+    let t = 0.33+0.216*e.temper.lane+d*0.011
+    let run = p.vel.flat()
+    let delta = run.mul(t*9.35/run.len().max(9.35))
+    let q = p.p.add(delta)
+    if delta.dot(delta) < 0.03 || !g.pressure_line(e,q) { return p.p }
+    q
+}
+fn Mob.torn_bank(e: Mob) -> i64 {
+    let banks: i64 = 0
+    for i in 0..4u64 {
+        let s = if i == 0 { e.scar } else { e.previous[i-1] }
+        if s.group == 0 { break }
+        if s.group == 1 && s.id < 2 && s.radius > 0.124 { banks = banks | (1i64<<s.id.to_i64()) }
+    }
+    banks
+}
+fn Game.cough(mut g: Game, e: Mob) {
+    let mouth = e.organ()
+    let broken = e.torn_bank()
+    let aim = e.target.up(1.09)
+    let span = aim.sub(mouth).len()
+    let across = right(e.yaw)
+    for k in -2i64..=2i64 {
+        if (k < 0 && button(broken,1)) || (k > 0 && button(broken,2)) { continue }
+        let s = k.to_f64()
+        let speed = 25.7+1.97*e.temper.heft-0.61*s*s
+        let t = (span/speed).max(0.16)
+        let cross = across.mul(s*clamp(span*0.078,0.71,2.06))
+        let v = aim.add(cross).sub(mouth).mul(1.0/t).up(t*4.93+0.29*s*e.temper.lane)
+        let r = if k == 0 { 0.303 } else { 0.181 }
+        g.bolts.push(Bolt { p:mouth,vel:v,size:r,start:mouth,spit:true,life:1.63+t })
+    }
+    g.cue(11,mouth,0.69)
+    g.fx.sparks(mouth,12,0xffce8a)
+}
+fn warning_breath(e: Mob) needs { Draw } {
+    let base = e.organ()
+    let side = right(e.yaw)
+    let d = e.target.up(1.09).sub(base).unit()
+    let up = side.cross(d)
+    let t = beat_in(e.wind,0.02,0.97)
+    let broken = e.torn_bank()
+    for i in 0..17i64 {
+        let k = i.to_f64()
+        let phase = 0.487*k+e.wind*(1.77+0.74*t)
+        let v = phase-phase.floor()
+        let height = (1.0-v)*t
+        let a = 2.4*k
+        let out = side.mul(cos(a)).add(up.mul(sin(a)))
+        if button(broken,if cos(a) < 0.0 { 1 } else { 2 }) { continue }
+        let rim = 0.056+height*0.41
+        let p = base.add(out.mul(rim)).add(d.mul(0.27+height*(0.73+0.18*sin(k))))
+        let r = (1.0-height)*t*0.019
+        stem(p,p.sub(d.mul(0.29+0.2*t)),0.004,r,0xffc580,5)
+    }
+    let bulb = base.add(d.mul(0.31))
+    sphere(bulb,0.165*t,0xff8a3d,5)
+    light(bulb,0xffac63,5.61,t*5.45)
+}
+fn spit_drawing(b: Bolt, time: f64) needs { Draw } {
+    let r = b.size
+    let axis = b.vel.unit()
+    let end = b.p.sub(axis.mul(r*4.92))
+    let roll = time*22.0+b.start.x
+    let off = floor_at(-axis.z,axis.x).unit()
+    let up = axis.cross(off)
+    let twist = off.mul(r*0.29*cos(roll)).add(up.mul(r*0.29*sin(roll)))
+    let neck = between(b.p,end,0.27).add(twist)
+    sinew(b.p,neck,end,r,0.01,6,0xb94420,5)
+    let tint: i64 = if r > 0.2 { 0xffd594 } else { 0xffac54 }
+    orb(b.p.x,b.p.y,b.p.z,r,r,r,tint,5)
+    if r > 0.2 { light(b.p,0xff6521,4.9,6.31) }
+    for k in 0..7i64 {
+        let n = k.to_f64()
+        let a = 2.4*n+roll
+        let start = b.p.add(off.mul(r*cos(a))).add(up.mul(r*sin(a)))
+        let foot = start.sub(axis.mul((n*0.34+0.57)*r))
+        let streak = (0.197+0.071*cos(n))*r
+        stem(foot,foot.sub(axis.mul((0.89+n*0.53)*r)),streak,0.0,if k%2 == 0 { 0xffda98 } else { 0xb52e19 },5)
+    }
+}

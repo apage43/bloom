@@ -1,0 +1,159 @@
+namespace bloom
+
+// A recessed centrifugal separator. Only the rim, impeller and the ends of
+// the clamping dogs stand proud of the wall; the barrel is inside the cut.
+fn separator_face(p: V3, yaw: f64, r: f64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
+    Draw.sweep(0.0,0.0,-0.71,0.0,0.0,0.0,0.0,0.0,0.27,r*1.07,r,10,0x693b2b,1)
+    Draw.sweep(0.0,0.0,0.24,0.0,0.0,0.3,0.0,0.0,0.36,r*0.86,r*0.83,10,0x201c1d,1)
+    for j in 0..12i64 {
+        let angle = j.to_f64()*0.523599
+        Draw.push(0.0,0.0,0.0,0.0,0.0,angle,1.0)
+        let x = r*0.926
+        Draw.rod(x,0.0,0.21,x,0.0,0.39,0.047*r,0.039*r,0xb27c4b,2)
+        if j%2 == 0 {
+            ashBeam(r*0.16,0.0,r*0.76,r*0.33,0.401,r*0.117,0.165,0x775139,1)
+            ashBeam(r*0.34,0.012,r*0.76,r*0.238,0.474,r*0.037,0.066,0xb37845,2)
+        }
+        Draw.pop()
+    }
+    Draw.rod(0.0,0.0,0.36,0.0,0.0,0.58,r*0.32,r*0.239,0x503930,1)
+    Draw.rod(0.0,0.0,0.56,0.0,0.0,0.64,r*0.171,r*0.145,0x996640,2)
+    for sign in [-1.0f64,1.0] {
+        let x = sign*r*1.18
+        let h = p.y+r*0.59
+        Draw.rod(x,-p.y,0.0,x,r*0.59,0.0,0.36,0.36,0xa55831,1)
+        Draw.sweep(x,r*0.59,0.0,x,r*1.16,0.0,x*0.56,r*1.16,-0.43,0.36,0.36,8,0xa55831,1)
+        for t in [0.087f64,0.43,0.91] {
+            let y = t*h-p.y
+            Draw.rod(x,y-0.16,0.0,x,y+0.16,0.0,0.48,0.48,0x403636,1)
+            Draw.rod(x,y+0.16,0.0,x,y+0.24,0.0,0.43,0.43,0xc69259,2)
+        }
+    }
+    Draw.pop()
+}
+
+// The high bank of the furnace court carries three nested bends. The same
+// casting at half scale fits the short wall beside the hanging culvert.
+fn return_bank(p: V3, yaw: f64, scale: f64) needs { Draw } {
+    Draw.push(p.x,0.0,p.z,yaw,0.0,0.0,scale)
+    for j in 0..3 {
+        let i = j.to_f64()
+        let x = -8.4-2.48*i
+        let y = 9.16-2.48*i
+        let radius = 2.12+2.48*i
+        let coat = if j == 1 { 0xc07231 } else { 0x80432d }
+        let top = p.y/scale
+        Draw.sweep(x,top+1.76,-2.0,x,top+1.76,-0.19,x,top,-0.19,0.77,0.77,8,coat,1)
+        Draw.rod(x,top,-0.19,x,11.28,-0.19,0.77,0.77,coat,1)
+        Draw.sweep(x,11.28,-0.19,x,y,-0.19,x+radius,y,-0.19,0.77,0.77,8,coat,1)
+        Draw.rod(x+radius,y,-0.19,12.0,y,-0.19,0.77,0.77,coat,1)
+        Draw.sweep(12.0,y,-0.19,14.1,y,-0.19,14.1,y,-1.87,0.77,0.77,8,coat,1)
+        for u in [-5.31f64,2.6,10.48] {
+            Draw.rod(u-0.23,y,-0.19,u+0.23,y,-0.19,0.98,0.98,0x382e2d,1)
+            Draw.rod(u+0.23,y,-0.19,u+0.35,y,-0.19,0.92,0.92,0xc48d57,2)
+        }
+        for t in [0.55f64,0.93] {
+            let v = t*top
+            Draw.rod(x,v,-0.19,x,v+0.47,-0.19,0.94,0.94,0x473331,1)
+        }
+    }
+    for x in [-5.31f64,2.6,10.48] {
+        block(x,6.57,0.017,0.73,8.74,0.35,0x543c30,1)
+        Draw.shape(6,x,1.13,0.016,1.65,2.48,0.31,0.0,0.0,0.0,0x3e3633,26)
+    }
+    Draw.pop()
+}
+
+// Flush scour doors on the long, upstream face of the actual pier shoe.
+fn scour_doors(row: Arcade) needs { Draw } {
+    Draw.push(row.a.x,0.0,row.a.z,(-row.axis.z).atan2(row.axis.x),0.0,0.0,1.0)
+    for j in 0..row.count {
+        let b = row.vault(j)
+        let x = b.x-0.5*abutment_width(b.top)-0.63
+        let span = row.d+1.46
+        block(x,0.39,0.0,0.11,0.86,span-0.16,0x312927,1)
+        block(x,0.91,0.0,0.16,0.12,span-0.11,0xb6a08a,22)
+        for sign in [-1.0f64,1.0] {
+            let z = sign*span*0.32
+            block(x-0.05,0.52,z,0.12,0.71,1.85,0x161417,1)
+            for k in -2i64..=2i64 {
+                block(x-0.125,0.53,z+k.to_f64()*0.34,0.076,0.72,0.089,0x876148,1)
+            }
+            Draw.shape(2,x-0.67,0.003,z,1.79,0.031,1.04,sign*0.39,0.0,0.0,0x7b2312,21)
+        }
+    }
+    Draw.pop()
+}
+
+// A film on the salt, not another raised road. Each pin carries the wet
+// half-width. Share cross sections at bends and draw out the torn edges.
+fn scour_line(pins: [V3]) needs { Draw } {
+    let left = V3 {}
+    let right_edge = V3 {}
+    for i in 0..pins.len() {
+        let p = pins[i]
+        let prev = if i == 0 { p } else { pins[i-1] }
+        let next = if i+1 == pins.len() { p } else { pins[i+1] }
+        let dir = next.sub(prev).flat().unit()
+        let wing = floor_at(dir.z,-dir.x).mul(p.y)
+        let a = p.flat().up(0.024).sub(wing)
+        let b = p.flat().up(0.024).add(wing)
+        if i != 0 { web(left,right_edge,a,b,0.009,0x770d16,21) }
+        let edge = if i%2 == 0 { a } else { b }
+        Draw.shape(2,edge.x,0.006,edge.z,p.y*0.58,0.032,p.y*1.83,dir.x.atan2(dir.z),0.0,0.0,0x770d16,21)
+        left = a
+        right_edge = b
+    }
+}
+
+// The buried return and its thinner pilot pipe lead from the ramp toe to
+// the west clutch housing. Only their crowns and bolted collars break salt.
+fn clutch_feeds() needs { Draw } {
+    let bends = [floor_at(-122.0,-349.4),floor_at(-149.0,-349.4),floor_at(-182.0,-365.3),
+        floor_at(-193.73,-376.8),floor_at(-193.73,-397.0)]
+    for i in 1..bends.len() {
+        let a = bends[i-1]
+        let d = bends[i].sub(a)
+        let length = d.len()
+        let n = 1+(length/8.7).to_i64()
+        Draw.push(a.x,0.0,a.z,d.x.atan2(d.z),0.0,0.0,1.0)
+        for side in [-1.0f64,1.0] {
+            let x = side*0.43
+            let r = if side < 0.0 { 0.412 } else { 0.264 }
+            let y = 0.087-r
+            let paint = if side < 0.0 { 0xac5931 } else { 0xe7ac58 }
+            Draw.rod(x,y,-0.24,x,y,length+0.24,r,r,paint,1)
+            for j in 0..n {
+                let z = length*j.to_f64()/n.to_f64()
+                Draw.rod(x,y,z-0.24,x,y,z+0.24,r+0.077,r+0.077,0x403730,1)
+                Draw.rod(x,y,z-0.07,x,y,z+0.07,r+0.09,r+0.09,0xd6a055,2)
+                block(side*0.93,0.023,z,0.41,0.089,0.68,0x574339,1)
+                Draw.rod(side*0.97,0.05,z,side*0.97,0.104,z,0.096,0.078,0xb17d4e,2)
+            }
+        }
+        Draw.pop()
+    }
+}
+
+fn west_underworks() needs { Draw } {
+    separator_face(xyz(-71.323,5.96,-91.833),0.09967,2.98)
+    return_bank(xyz(-146.0,26.1,-83.0),3.141593,1.0)
+    separator_face(xyz(-206.149,10.4,-113.188),0.05046,5.52)
+    separator_face(xyz(-290.152,10.6,-83.451),1.53082,5.26)
+    return_bank(xyz(-259.766,10.4,-183.078),-1.5946,0.43)
+    separator_face(xyz(-282.656,7.69,-294.614),1.65192,4.67)
+    separator_face(xyz(-160.247,3.76,-372.321),0.43467,2.31)
+    for i in [8i64,10i64,12i64,18i64] { scour_doors(level_arcade(i)) }
+    // Divide around the first two pots, then around the western arcade's
+    // full-width shoe. Keep the vent sockets and the gate threshold dry.
+    scour_line([xyz(-16.0,2.8,-111.6),xyz(-28.0,2.2,-108.4),xyz(-37.6,3.31,-103.3),
+        xyz(-41.0,1.46,-94.1),xyz(-47.8,1.66,-85.2),xyz(-54.1,1.15,-84.4),
+        xyz(-65.7,0.85,-78.2),xyz(-76.3,1.37,-77.2),xyz(-82.6,0.12,-73.4)])
+    scour_line([xyz(-46.2,0.87,-87.1),xyz(-46.7,0.77,-77.0),xyz(-51.6,1.31,-72.8),xyz(-59.4,0.12,-74.4)])
+    scour_line([xyz(-284.0,3.3,-195.7),xyz(-278.0,2.41,-199.4),xyz(-276.9,1.16,-208.2),
+        xyz(-272.2,1.45,-214.7),xyz(-266.5,0.38,-218.9)])
+    scour_line([xyz(-280.0,1.71,-198.1),xyz(-269.6,2.13,-202.4),xyz(-260.3,1.26,-203.7),
+        xyz(-259.16,1.44,-210.0),xyz(-264.5,1.81,-216.7),xyz(-261.6,0.16,-230.4)])
+    clutch_feeds()
+}

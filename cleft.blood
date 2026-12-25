@@ -1,0 +1,151 @@
+namespace bloom
+
+// The clutch lets the wheel's own discharge go south. One cut through the
+// scarp replaces the walk round the wheel, the brake and the filter press.
+// The high lip and the yard each keep a lane; both end at the same salt.
+fn cleft_lip() -> V3 { xyz(-180.4,16.0,-433.7) }
+fn cleft_crest() -> V3 { xyz(-180.4,16.0,-457.0) }
+fn cleft_toe() -> V3 { floor_at(-180.4,-523.0) }
+fn cleft_gate_z() -> f64 { -455.5 }
+fn cleft_low(z: f64) -> V3 { floor_at(-170.35,z) }
+
+// Take a piece out of the courses already laid. The remaining rock keeps
+// its bedding, so the skyline on either side is still the surveyed one.
+fn Land.breach(mut land: Land, first: u64, lo: f64, hi: f64) {
+    let keep = first
+    for i in first..land.slabs.len() {
+        let s = land.slabs[i]
+        let a = s.p.x-s.run
+        let b = s.p.x+s.run
+        let left = a < lo && b > lo
+        let right = b > hi && a < hi
+        if !left && !right && a >= lo && b <= hi { continue }
+        if left || right {
+            let from = if left { a } else { hi }
+            let to = if left { lo } else { b }
+            // A sliver would only read as a fin in the mouth of the cut.
+            if to-from < 2.2 { continue }
+            s.p = s.p.add(s.axis.mul((from+to)*0.5-s.p.x))
+            s.run = (to-from)*0.5
+        }
+        land.slabs[keep] = s
+        keep = keep+1
+    }
+    land.slabs.truncate(keep)
+}
+fn Land.cleft(mut land: Land) {
+    let z = cleft_gate_z()
+    land.runway(cleft_lip(),cleft_crest(),4.3,64)
+    land.runway(cleft_crest(),cleft_toe(),4.3,64)
+    // Two mouths in one frame. The pylon carries the high sill; its solid
+    // face keeps a low runner out of the narrowing wedge under the flume.
+    land.door(3,-180.4,16.0,z,8.6,1.08)
+    land.door(3,-170.35,0.0,z,7.7,1.08)
+    land.sill(-181.3,0.0,z,13.2,14.6,2.8)
+    land.sill(-187.3,0.0,z,2.6,27.2,3.4)
+    land.sill(-170.2,9.6,z,8.7,17.6,3.0)
+    land.sill(-165.6,0.0,z,1.9,27.2,3.4)
+}
+fn in_cleft(p: V3) -> bool {
+    p.x > -190.0 && p.x < -164.0 && p.z < -433.0 && p.z > -531.0
+}
+fn cleft_side(p: V3) -> bool { p.x < -128.0 && p.z < -340.0 }
+fn cleft_goal(p: V3) -> V3 {
+    let deck = if p.z > cleft_crest().z { 16.0 } else {
+        mix(16.0,0.0,sat((p.z-cleft_crest().z)/(cleft_toe().z-cleft_crest().z)))
+    }
+    if p.y > 7.0 || (p.z < -480.0 && p.y > deck-1.2 && (p.x+180.4).abs() < 4.7) {
+        if p.z > -431.0 { return xyz(-180.4,16.0,-438.0) }
+        return floor_at(-180.4,-532.0)
+    }
+    if p.z > -450.0 { return cleft_low(-452.0) }
+    cleft_low(-532.0)
+}
+// The return climbs the same water once it is clean, then steps back onto
+// the wheelhouse road where the first shots at the clutch were fired.
+fn cleft_return(p: V3) -> V3 {
+    if p.z < -524.5 { return cleft_toe().add(floor_at(0.0,1.2)) }
+    if p.z < -434.5 {
+        if p.y < 1.0 && p.z > -518.0 { return cleft_low(-446.0) }
+        return cleft_lip()
+    }
+    if p.z < -424.0 && p.x > -186.0 && p.y > 8.0 { return xyz(-188.0,16.0,-421.0) }
+    if p.y < 3.5 { return if p.z < -368.0 { floor_at(-188.0,-362.0) } else { west_foot() } }
+    wheel_stop(1)
+}
+fn Game.open_cleft(mut g: Game) {
+    let p = g.player.p
+    g.rattle = 0.0
+    g.circuit = 2
+    g.marker = cleft_goal(p).up(1.1)
+    g.hint = 1
+    if p.z < -519.0 || (p.z < -505.0 && p.y < 5.0 && g.player.grounded) {
+        g.arrive(25)
+        g.store()
+    }
+}
+fn Game.cleft_fight(mut g: Game) {
+    // One in the spray at the heel, seen all the way down the grade.
+    if g.wake(119,xyz(-178.0,8.0,-468.0),16.0,10.0) {
+        g.emerge(0,floor_at(-179.2,-538.0),0.1)
+        g.emerge(1,floor_at(-171.4,-546.0),0.35)
+    }
+}
+
+// Running water carries a runner who goes with it. The same rule as the
+// headrace: purchase in the middle, dry edges, and no push against a halt.
+fn spillrun(i: i64) -> Flume {
+    match i {
+        0 => Flume { a:cleft_lip(),b:cleft_crest() },
+        1 => Flume { a:cleft_crest(),b:cleft_toe() },
+        2 => Flume { a:cleft_low(-450.0),b:cleft_low(-523.0) },
+        3 => Flume { a:xyz(41.54,33.0,-673.29),b:xyz(89.28,16.0,-673.29) },
+        // The overflow off the crest has run in these since the start.
+        4 => Flume { a:xyz(-268.0,26.0,-139.3),b:xyz(-268.0,22.0,-206.7) },
+        5 => Flume { a:xyz(-268.0,22.0,-206.7),b:xyz(-268.0,22.0,-242.0) },
+        6 => Flume { a:xyz(-241.0,26.0,-144.65),b:xyz(-241.0,9.0,-205.35) },
+        7 => Flume { a:fork_head(),b:fork_toe() },
+        // The drained shaft crosses the high apron first. Its mouth is round
+        // a corner from the vent, so the water has to show the turn.
+        8 => Flume { a:xyz(29.8,33.0,-694.0),b:xyz(29.8,33.0,-679.6) },
+        _ => Flume { a:xyz(29.8,33.0,-679.6),b:xyz(41.54,33.0,-673.29) }
+    }
+}
+fn spillrun_count() -> i64 { 10 }
+fn spillrun_live(i: i64, opened: i64) -> bool {
+    if i > 3 && i < 8 { return true }
+    button(opened,1i64<<(if i < 3 { 3 } else { DAYLIGHT }))
+}
+fn spillrun_push(p: V3, wish: V3, opened: i64) -> V3 {
+    for i in 0..spillrun_count() {
+        if !spillrun_live(i,opened) { continue }
+        let run = spillrun(i)
+        let v = run.b.sub(run.a)
+        let offset = p.sub(run.a)
+        let flat = v.flat()
+        let t = offset.dot(flat)/flat.dot(flat)
+        if t < 0.0 || t > 1.0 || (offset.y-t*v.y).abs() > 0.26 { continue }
+        let side = offset.sub(v.mul(t)).flat()
+        let r2 = side.dot(side)
+        if r2 >= 7.3 { continue }
+        let axis = flat.unit()
+        let grip = beat_in(wish.dot(axis),0.15,0.85)*(1.0-beat_in(r2,3.6,7.3))
+        let speed = if i == 0 || i == 5 || i > 7 { 8.7 } else { 13.2 }
+        return axis.mul(grip*speed)
+    }
+    V3 {}
+}
+fn cleft_iron() needs { Draw } {
+    for i in 0..spillrun_count() { flume_bed(spillrun(i)) }
+    track_arrow(xyz(-180.4,16.012,-437.5),floor_at(0.0,-1.0))
+    track_arrow(cleft_low(-446.5),floor_at(0.0,-1.0))
+    track_arrow(xyz(36.6,33.02,-673.29),floor_at(1.0,0.0))
+}
+fn spillrun_motion(g: Game, time: f64) needs { Draw } {
+    for i in 0..spillrun_count() {
+        if !spillrun_live(i,g.opened) { continue }
+        let run = spillrun(i)
+        if g.player.p.distance(between(run.a,run.b,0.5)) > 128.0 { continue }
+        flume_water(run,g.stage == 6,time,false)
+    }
+}

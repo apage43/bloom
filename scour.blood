@@ -1,0 +1,199 @@
+namespace bloom
+
+// A service walk corkscrews down the outside of the wet shaft. There is no
+// trigger at the corners. Stepping off onto either cheek or dropping to the
+// floor early is a quicker, more exposed route to the back of the pump.
+const SCOUR: i64 = 10
+const DRAINED: i64 = 1024
+fn scour_stop(i: i64) -> V3 {
+    match i {
+        0 => waypoint(50),
+        1 => xyz(-19.0,33.0,-698.0),
+        2 => xyz(-46.0,33.0,-698.0),
+        3 => xyz(-46.0,21.0,-748.0),
+        4 => xyz(10.0,21.0,-748.0),
+        5 => xyz(10.0,12.0,-702.0),
+        6 => xyz(10.0,12.0,-651.0),
+        7 => xyz(-45.0,6.0,-651.0),
+        _ => floor_at(-45.0,-681.0)
+    }
+}
+fn sump() -> V3 { floor_at(-19.0,-716.0) }
+fn scab() -> V3 { sump().add(xyz(0.0,2.32,-6.37)) }
+fn tray() -> V3 { xyz(-19.0,21.0,-730.4) }
+fn chute_lip() -> V3 { xyz(-19.0,27.8,-711.5) }
+fn runnel() -> V3 { floor_at(-19.0,-734.6) }
+fn in_winding_house(p: V3) -> bool {
+    p.y < 35.0 && p.x >= -57.0 && p.x <= 32.0 && p.z >= -758.0 && p.z <= -646.0
+}
+// Keep a real passage under the east beam. The west anchor backs onto
+// masonry; the east one stands off the wall, with room for fighting.
+fn scour_anchor(side: f64) -> f64 { if side < 0.0 { -35.82 } else { -5.42 } }
+
+fn Land.scour(mut land: Land) {
+    for i in 0..8i64 {
+        let a = scour_stop(i)
+        let b = scour_stop(i+1)
+        let axis = b.sub(a).flat().unit()
+        let half = if i == 0 { 6.0 } else { 5.6 }
+        let station: i64 = if i == 3 { 61 } else { 77 }
+        land.runway(a.add(axis.mul(half)),b.sub(axis.mul(5.6)),half,station)
+        if i < 7 { land.landing(b,5.6,station) }
+    }
+    // Never put a windowless door at the mouth of a drop. The cut-away
+    // vestibule frames the suspended animal all the way along the top run.
+    land.door(SCOUR,28.0,33.0,-678.0,17.26,1.48)
+    land.add(slab(28.0,45.08,-678.0,20.8,3.51,3.55,0x694032,26))
+    land.add(slab(-19.0,27.8,-711.5,15.6,1.14,11.28,0x874731,23))
+    land.press_bed()
+    for s in [-1.0f64,1.0] {
+        land.cover(-19.0+s*7.36,27.8,-711.5,0.84,1.19,10.95)
+        land.cover(-19.0+s*12.6,21.0,-724.84,3.96,1.42,2.74)
+        land.cover(-19.0+s*15.7,21.0,-738.21,3.5,3.22,4.16)
+        land.sill(-19.0+s*16.2,0.0,-745.2,3.4,20.36,3.8)
+        land.sill(-19.0+s*23.3,0.0,-694.2,3.44,32.52,2.84)
+        land.sill(-19.0+s*10.9,0.0,-652.14,2.93,4.77,3.76)
+        land.sill(scour_anchor(s),0.0,-729.9,3.18,19.84,3.18)
+    }
+    // Each wing has a through-lane below it. Main low entrance from a
+    // missed spillway crossing: the unroofed eastern slot at z = -716.
+    land.sill(-55.9,0.0,-701.0,4.6,43.2,114.7)
+    land.sill(-20.1,0.0,-758.33,76.6,38.2,3.92)
+    land.sill(-20.1,0.0,-641.0,76.6,28.16,3.96)
+    land.sill(18.2,0.0,-746.0,3.64,27.5,25.91)
+    land.sill(18.2,0.0,-678.11,3.64,26.7,59.68)
+    land.sill(18.2,14.63,-720.2,3.64,12.07,25.84)
+    for i in 0..5 {
+        let z = -749.8+i.to_f64()*22.74
+        land.sill(-53.5,0.0,z,3.66,46.7-2.18*i.to_f64(),4.18)
+        if i == 1 { land.sill(1.3,0.0,-726.95,3.67,21.0,3.03) }
+        else { land.sill(1.8,0.0,z,3.1,if i == 0 { 21.0 } else { 11.2 },3.01) }
+    }
+    // Broken roof: low enough to give the ramp a ceiling, open round the
+    // central takeoff. A vent can carry a runner clean over the cross walk.
+    land.sill(-45.0,40.0,-711.41,19.2,3.51,38.8)
+    land.sill(-18.2,38.4,-750.06,74.37,3.1,13.6)
+    land.sill(-19.0,44.81,-730.4,48.38,2.79,4.43)
+    for x in [-39.3f64,1.3] { land.sill(x,21.0,-730.4,3.67,23.47,4.22) }
+    land.sill(-15.75,23.71,-651.8,66.57,3.78,15.57)
+    land.sill(10.0,21.91,-679.0,11.82,2.59,32.06)
+    // A narrow blind on the back of the throat. A shot from the nose or
+    // the high apron hits steel, not a switch through the floor.
+    land.drum_hull(sump(),4.27,20.54)
+    land.add(slab(-19.0,5.62,-721.13,10.92,1.36,6.75,0x433635,1))
+    for x in [-23.87f64,-14.13] { land.sill(x,0.0,-720.5,1.64,5.39,4.63) }
+    // Enclose the wedge between the two cheeks and the cylinder with the
+    // cast inspection plate and a low apron. A player leaning into the
+    // throat contacts the skirt before the clutch reaches the camera.
+    land.cover(-19.0,0.0,-720.83,8.12,5.12,2.86)
+    land.cover(-19.0,0.0,-722.89,11.37,0.94,1.89)
+    // Horizontal baffles leave standing cover, then waist-high islands to
+    // jump onto under fire. Their shadows are also safe from the cutter.
+    land.sill(-35.26,0.0,-710.5,4.91,3.78,4.14)
+    land.sill(-30.3,0.0,-735.6,4.27,1.24,3.58)
+    land.sill(-11.6,0.0,-738.14,3.02,2.6,4.16)
+    land.sill(-4.72,0.0,-701.42,5.4,2.6,2.7)
+    land.sill(-28.62,0.0,-688.78,6.27,4.91,3.49)
+    land.sill(-12.7,0.0,-688.36,4.03,1.66,3.18)
+    land.cover(-8.71,33.0,-693.95,3.8,1.71,2.49)
+    land.cover(-42.04,33.0,-695.43,2.69,2.26,2.79)
+    land.cover(-25.41,21.0,-751.21,4.7,2.1,2.47)
+    land.cover(13.43,21.0,-745.9,2.56,1.67,3.61)
+    land.cover(6.48,12.0,-696.54,2.54,1.34,5.91)
+    land.cover(13.14,12.0,-670.6,3.46,2.77,3.82)
+    land.cover(11.64,12.0,-647.78,4.71,2.39,2.4)
+    land.cover(-48.54,6.0,-654.21,3.82,1.25,3.26)
+}
+
+fn Game.scour_goal(g: Game) -> V3 {
+    let p = g.player.p
+    let open = button(g.opened,DRAINED)
+    if open {
+        if g.player.jet > 0.0 { return relief_jet(14).to }
+        if p.x > 16.9 && (p.y > 29.1 || p.x > 38.0) { return overflow_goal(p) }
+    }
+    // When the player gets here via the spillway floor there is a shorter
+    // entrance, not a requirement to climb back to the broken high walk.
+    if p.x >= 18.5 && p.y < 9.0 { return floor_at(10.9,-716.0) }
+    if p.y < 3.2 {
+        if open {
+            if p.x < -15.0 && p.z >= -713.0 { return floor_at(-5.0,-706.0) }
+            if p.z < -714.0 && p.x < -11.5 {
+                if p.x < -12.4 && p.z > -725.16 { return floor_at(-12.14,-727.51) }
+                return floor_at(-7.0,-727.12)
+            }
+            return relief_jet(14).base
+        }
+        // Keep the west cheek on our right until the whole sightline
+        // clears its far arris. Turning as soon as the corner is level
+        // points both the petal trail and a strafing runner into the pier.
+        if p.x < -33.81 {
+            if p.z > -727.6 { return floor_at(-43.9,-736.0) }
+            if p.z > -732.94 { return floor_at(-40.24,-735.75) }
+            return floor_at(-28.07,-732.53)
+        }
+        if p.z > -727.5 {
+            if p.x < -18.0 { return floor_at(-29.16,-730.4) }
+            return floor_at(-6.27,-733.0)
+        }
+        return runnel()
+    }
+    // The falling load has just punched a visible, much shorter way in.
+    // Once past either cheek, keep the service stair as a deliberate exit.
+    if !open && g.scour.cut > 0.0 && p.x > -29.5 && p.x < -12.9 && p.z < -690.0 && p.z > -736.6 {
+        if p.y > 19.0 { return tray() }
+        return runnel()
+    }
+    if p.y > 30.01 {
+        if p.x > -15.98 { return scour_stop(1) }
+        if p.x > -42.8 { return scour_stop(2) }
+        return scour_stop(3)
+    }
+    if p.x < -39.0 && p.z < -695.0 && p.y > 18.9 {
+        return if p.z < -745.0 { scour_stop(4) } else { scour_stop(3) }
+    }
+    if p.y > 19.6 && p.x < 4.1 {
+        if p.z > -720.14 { return tray() }
+        if p.z > -744.0 { return xyz(-18.6,21.0,-748.0) }
+        return scour_stop(4)
+    }
+    if p.x >= 4.1 && p.z < -705.0 && p.y > 11.0 {
+        if p.x < 6.7 && p.z < -738.0 { return scour_stop(4) }
+        return scour_stop(5)
+    }
+    if p.x >= 4.1 && p.z < -654.0 && p.y >= 10.8 { return scour_stop(6) }
+    if p.x > -41.7 && p.z > -669.0 { return scour_stop(7) }
+    scour_stop(8)
+}
+fn Game.in_scour(mut g: Game) {
+    let p = g.player.p
+    let open = button(g.opened,DRAINED)
+    let target = g.scour_goal()
+    g.marker = target.up(1.24)
+    if open {
+        if g.player.jet > 0.0 && p.y > 24.26 { g.marker = overflow_goal(p).up(1.27) }
+        g.hint = if g.player.jet > 0.0 { 36 } else if p.y < 3.1 { 34 } else { 35 }
+        if p.distance(waypoint(51)) < 4.15 || (p.y > 25.0 && p.z > -656.0 && p.x >= 15.0) { g.arrive(52) }
+        return
+    }
+    if p.y <= 6.0 {
+        let v = scab().sub(g.player.eye())
+        if v.len() < 35.0 && g.wall(g.player.eye(),v.unit(),v.len()) >= v.len()-valve_radius(SCOUR) {
+            g.marker = scab()
+            g.locked = true
+            g.hint = 33
+        } else { g.hint = 32 }
+    } else {
+        g.hint = 30
+        if p.y > 26.4 && p.x < 9.0 && p.x > -32.0 && p.z > -715.0 && g.scour.cut == 0.0 {
+            for e in g.enemies {
+                if e.sling <= 0.0 { continue }
+                g.hint = 31
+                if direction(g.player.yaw,g.player.pitch).dot(e.knot().sub(g.player.eye()).unit()) > 0.61 {
+                    g.marker = e.knot()
+                }
+                break
+            }
+        }
+    }
+}

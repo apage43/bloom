@@ -1,0 +1,276 @@
+namespace bloom
+
+fn on_quarry(p: V3) -> Game {
+    let g = new_game()
+    g.opened = 6
+    g.arrive(9)
+    g.player = Player { p,pitch:-0.17 }
+    g
+}
+fn fire_iron(mut g: Game, target: V3) {
+    let dir = target.sub(g.player.eye())
+    g.player.yaw = towards(dir)
+    g.player.pitch = dir.y.atan2(dir.flat().len())
+    g.shoot()
+}
+fn haul_ticks(mut g: Game, frames: i64, bits: i64) {
+    for i in 0..frames {
+        g.clock = g.clock+0.01
+        g.walk(Input { bits },0.01)
+        g.scoop_step(0.01)
+        g.roll_rake(0.01)
+    }
+}
+
+test "the active rake holds planted feet, peels through the center, leaves the wing alone and stops under the rider" {
+    for side in [-1.0f64,1.0] {
+        let g = on_quarry(track_bed(-2.0,0.0))
+        let r = g.rake
+        fire_iron(mut g,r.pin(side))
+        assert g.rake.lit && g.rake.side == side
+        g.player = Player { p:r.at(0.0,0.32,3.2) }
+        for i in 0..3i64 { g.summon(i,track_bed(22.0+i.to_f64()*37.0,side*1.63),0.0) }
+        g.summon(2,track_bed(31.0,10.24*side),0.0)
+        for i in 0..834 {
+            haul_ticks(mut g,1,0)
+            assert g.player.grounded && g.player.p.distance(g.rake.at(0.0,0.32,3.2)) < 0.013
+        }
+        assert g.rake.spent && g.kills == 3 && g.enemies[3].hp == 123
+        let tooth: u64 = if side > 0.0 { 11 } else { 6 }
+        assert g.teeth.bite[tooth] > 0.0 && g.teeth.bite[17-tooth] < 0.0
+        if side < 0.0 {
+            haul_ticks(mut g,1,66)
+            haul_ticks(mut g,124,2)
+            assert g.player.grounded && g.player.p.z < -138.1
+        } else {
+            haul_ticks(mut g,146,2)
+            assert g.player.grounded && g.player.p.z < -141.6
+        }
+    }
+}
+
+test "a charge shears the pin but sprinting beside the tap does not mount it and a jump inherits forward speed only once" {
+    for side in [-1.0f64,1.0] {
+        let g = on_quarry(track_bed(0.0,side*9.87))
+        g.summon(0,track_bed(13.68,0.73),0.0)
+        g.enemies[0].lunge = 0.54
+        haul_ticks(mut g,2,2)
+        assert g.rake.lit
+        haul_ticks(mut g,207,2)
+        assert (track_v(g.player.p)-9.87*side).abs() < 0.02 && track_u(g.player.p) < 20.1
+        g.player = Player { p:g.rake.at(0.0,0.32,2.2) }
+        let start = g.player.p
+        haul_ticks(mut g,1,66)
+        haul_ticks(mut g,38,2)
+        assert !g.player.grounded && g.player.p.z < start.z-8.33 && g.player.p.y > start.y+0.9
+        let before = g.player.p
+        haul_ticks(mut g,1,144)
+        assert g.player.p.x > before.x+0.22 && (g.player.p.z-before.z).abs() < 0.001
+    }
+}
+
+test "catching a runner ahead of the teeth never drives the camera backwards or below the iron grade" {
+    for side in [-6.48f64,0.0,6.48] {
+        let g = on_quarry(track_bed(36.0,side))
+        g.let_go(g.rake.pin(-1.0))
+        for i in 0..724 {
+            let before = g.player.p
+            haul_ticks(mut g,1,0)
+            let p = g.player.p
+            assert p.z <= before.z+0.001 && p.distance(before) < 0.362
+            assert (p.y-track_bed(track_u(p),side).y).abs() < 0.05
+        }
+        assert track_u(g.player.p) > 109.85
+    }
+}
+
+test "the mountain can still be walked gunless with the rake locked" {
+    let g = on_quarry(turnout(0))
+    let there = false
+    for i in 0..6226 {
+        let p = g.player.p
+        if p.distance(turnout(8)) < 3.36 { there = true; break }
+        let target = haul_goal(p)
+        if haul_leg(p) == 5 && track_u(p) < 111.6 { target = track_bed((track_u(p)+13.0).min(115.0),-9.67) }
+        let dir = approach(g,target).sub(p)
+        g.walk(Input { bits:2,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
+        assert g.player.grounded && g.player.p.y >= 25.94
+    }
+    assert there && !g.rake.lit
+}
+
+test "either pair of aqueduct ports clears both switch house grilles before the return" {
+    for low in [false,true] {
+        let g = new_game()
+        g.opened = 2
+        g.arrive(8)
+        g.player = Player { p:xyz(-234.0,if low { 0.0 } else { 26.0 },-90.0) }
+        let north = floor_at(0.0,-1.0)
+        let start = turnout(0).up(1.6)
+        let end = turnout(8).up(1.6)
+        g.relieve(2,0)
+        assert g.wall(start,north,48.0) < 16.3 && g.wall(end,north.mul(-1.0),48.0) < 16.3
+        g.relieve(2,1)
+        for frame in 0..76 { g.progress(0.01) }
+        assert g.wall(start.up(4.0),north,48.0) == 48.0
+        g.enemies.clear()
+        g.player = Player { p:if low { relief_jet(2).to } else { xyz(-250.0,26.0,-90.0) } }
+        g.arrive(9)
+        for frame in 0..620 {
+            let p = g.player.p
+            let dir = g.route_goal().sub(p)
+            g.walk(Input { bits:2,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
+            assert g.player.grounded && g.player.p.y >= 25.98
+            g.over_the_kiln()
+            if g.next == 10 { break }
+            assert g.save.next == 8
+        }
+        assert g.save.next == 10 && g.player.p.z < -129.9 && !g.rake.lit
+        g.player.yaw = towards(turnout(0).sub(g.player.p))
+        haul_ticks(mut g,450,2)
+        assert g.player.p.z > -91.8 && g.player.p.y > 25.93
+    }
+}
+
+test "a mid-flight kill in the switch house brings down the runner below without blocking the lane" {
+    let g = on_quarry(xyz(-268.0,26.0,-99.0))
+    g.haul_fights()
+    for frame in 0..26 { g.think(0.01) }
+    let falling = g.enemies[0]
+    assert falling.p.y > 29.0 && falling.p.x > -271.0
+    g.strike(0,falling.hp,falling.chest(),false,0)
+    for frame in 0..54 { g.think(0.01) }
+    assert g.kills == 2 && g.enemies[0].p.y == 26.0
+    g.haul_fights()
+    haul_ticks(mut g,286,2)
+    assert g.alive() == 0 && g.player.grounded && g.player.p.z < -124.0
+}
+
+test "a flesh hit loads the shovel, tosses a body and a shot at the heel works after killing that body first" {
+    for live in [false,true] {
+        let g = on_quarry(xyz(-365.0,38.0,-84.1))
+        if live {
+            g.summon(0,xyz(-365.0,kiln_height(-71.9)+0.19,-71.9),0.0)
+            fire_iron(mut g,g.enemies[0].chest())
+        } else { fire_iron(mut g,scooper(0.0).p.add(xyz(0.0,-1.57,-3.76))) }
+        assert g.scoop.left > 0.0
+        g.player.yaw = towards(floor_at(0.0,1.0))
+        for i in 0..183 {
+            haul_ticks(mut g,1,2)
+            if live { g.think(0.01) }
+            if g.player.p.z > -68.92 { break }
+        }
+        assert g.player.grounded && g.shovel_rider(g.player.p)
+        if live { assert g.enemies[0].p.z > -54.1 }
+        haul_ticks(mut g,1,66)
+        haul_ticks(mut g,67,2)
+        assert !g.player.grounded && g.player.p.y > 52.1 && g.player.p.z > -55.0
+        haul_ticks(mut g,146,2)
+        assert g.player.grounded && g.player.p.y > 55.0 && g.player.jumps == 2
+    }
+}
+
+test "retry at the crest resets the blades, while retry on the far bank keeps the scar and spent rake" {
+    let g = on_quarry(xyz(-380.0,61.0,-8.0))
+    g.progress(0.01)
+    assert g.save.next == 9
+    g.let_go(g.rake.pin(-1.0))
+    haul_ticks(mut g,257,0)
+    assert g.rake.u > 34.0
+    g.retry()
+    assert !g.rake.lit && g.land.aboard(g.rake.at(0.0,0.32,2.0)) && g.player.p.y > 60.9
+    g.let_go(g.rake.pin(1.0))
+    haul_ticks(mut g,765,0)
+    g.player.p = turnout(8)
+    g.progress(0.01)
+    g.retry()
+    assert g.next == 10 && g.live_lock() == 3 && g.rake.spent && g.land.aboard(track_bed(106.0,0.0).up(0.32))
+}
+
+test "cut inside the buffer then strafe into the outer rail: feet stay planted until the player jumps" {
+    let g = on_quarry(xyz(-409.8,26.81,-137.32))
+    g.player.yaw = towards(floor_at(1.0,-0.11))
+    haul_ticks(mut g,101,2)
+    assert g.player.grounded && g.player.p.x > -401.4 && g.player.p.y > 25.95
+    g.player = Player { p:xyz(-381.8,26.0,-156.5) }
+    haul_ticks(mut g,91,2)
+    assert g.player.grounded && g.player.p.z < -159.8 && g.player.p.z > -160.1
+    haul_ticks(mut g,1,66)
+    haul_ticks(mut g,37,2)
+    assert !g.player.grounded && g.player.p.z < -161.6
+}
+test "shooting uphill, strafing or reversing on the summit leaves a deliberate jump over the rolled shoe" {
+    let g = on_quarry(xyz(-358.2,kiln_height(-39.93),-39.93))
+    g.player.yaw = 3.14159
+    g.player.pitch = 0.36
+    for frame in 0..89 {
+        g.walk(Input { bits:8 },0.01)
+        g.trigger(32,0.01)
+    }
+    assert g.player.grounded && g.player.p.x < -354.85 && g.player.p.x > -355.08
+    haul_ticks(mut g,221,16)
+    assert g.player.grounded && g.player.p.x < -372.95 && g.player.p.x > -373.2
+    g.player = Player { p:xyz(-375.89,61.0,-17.68),yaw:towards(floor_at(-1.0,-0.41)) }
+    haul_ticks(mut g,1,130)
+    haul_ticks(mut g,163,2)
+    assert g.player.grounded && g.player.p.x < -392.0 && g.player.p.y > 60.9
+    assert g.player.p.z < -22.15 && g.player.p.z > -22.34
+    g.player.yaw = 0.0
+    haul_ticks(mut g,1,66)
+    haul_ticks(mut g,42,2)
+    assert !g.player.grounded && g.player.p.z < -24.72 && g.player.p.y > 62.28
+}
+test "the diagonal leap across the settling pots has a continuous walk back onto the descending road" {
+    let g = new_game()
+    let start = xyz(-44.1,47.975,-52.19)
+    g.player = Player { p:start,yaw:towards(floor_at(-0.8,-1.0)) }
+    haul_ticks(mut g,21,2)
+    haul_ticks(mut g,1,66)
+    haul_ticks(mut g,119,2)
+    assert g.player.grounded && g.player.p.y > 43.44 && g.player.p.y < 43.6
+    for x in [-65.85f64,-63.0,-60.15] {
+        g.player = Player { p:xyz(x,43.518,-69.0),yaw:3.14159 }
+        haul_ticks(mut g,297,2)
+        assert g.player.grounded && g.player.p.z > -43.0 && g.player.p.y > 45.2
+        haul_ticks(mut g,297,4)
+        assert g.player.grounded && g.player.p.z < -67.9 && g.player.p.y > 43.46
+    }
+}
+
+test "shot on the shovel: inverted knuckles take a local hit and the corpse crushes a target on the uphill grade" {
+    let g = on_quarry(xyz(-365.0,38.0,-84.1))
+    g.summon(0,xyz(-365.0,kiln_height(-71.9)+0.19,-71.9),0.0)
+    fire_iron(mut g,g.enemies[0].chest())
+    for frame in 0..92 {
+        haul_ticks(mut g,1,0)
+        g.think(0.01)
+        let e = g.enemies[0]
+        if e.flight < 0.02 { continue }
+        let q = charge_pose(e)
+        assert q.high.root.sub(q.high.hand).len() < 2.7 && q.left.hip.sub(q.left.foot).len() < 1.91
+        if e.frame().y.y < -0.46 {
+            let palm = e.body_point(q.high.hand)
+            let eye = palm.sub(e.frame().x.mul(3.12))
+            let dir = palm.sub(eye).unit()
+            let hit = trace(g,eye,dir)
+            assert hit.index == 0 && hit.d > 1.01 && hit.d < 3.3
+            let spot = eye.add(dir.mul(hit.d))
+            g.strike(0,e.hp,spot,hit.critical,hit.part)
+            assert e.body_point(g.enemies[0].wound).sub(spot).len() < 0.0001
+            break
+        }
+    }
+    assert g.kills == 1 && g.enemies[0].p.y > 49.5
+    for i in 0..136 {
+        if g.enemies[0].toss < -7.7 { break }
+        haul_ticks(mut g,1,0)
+        g.think(0.01)
+    }
+    let mid = g.enemies[0]
+    let x = mid.p.x
+    let z = mid.p.z+7.61
+    g.summon(2,xyz(x,kiln_height(z),z),0.0)
+    for i in 0..79 { haul_ticks(mut g,1,0); g.think(0.01) }
+    assert g.kills == 2 && g.enemies[0].p.y > 50.7 && g.enemies[0].toss == 0.0
+    assert (g.enemies[0].p.y-kiln_height(g.enemies[0].p.z)).abs() < 0.04
+}

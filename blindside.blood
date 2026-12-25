@@ -1,0 +1,68 @@
+namespace bloom
+
+// A bite follows the striking animal, not the patch of floor where we
+// met it. Hit grace means only one animal can own this instant, even
+// when the enemy list is compacted during a rush.
+fn Game.bitten(mut g: Game, mut e: Mob, damage: i64) {
+    let before = g.player.health
+    g.struck(e.p,damage,if e.kind == 0 { FX_BLUNT } else { FX_WHIP })
+    if g.player.health < before { e.bit_at = g.clock }
+}
+fn blood_edge(g: Game) needs { Screen } {
+    let p = g.player
+    let age = g.clock-p.struck_at
+    if age < 0.0 || age >= 1.28 { return }
+    let a = p.yaw-p.last_hit
+    let end: f64 = 0.82
+    for e in g.enemies {
+        if e.bit_at != p.struck_at { continue }
+        if e.hp <= 0 { return }
+        let d = e.p.sub(p.p).flat()
+        if d.dot(d) > 0.04 { a = p.yaw-towards(d) }
+        end = mix(1.28,0.58,beat_in(cos(a),0.45,0.86))
+        break
+    }
+    if age >= end { return }
+    let recoil = 1.0-beat_in(age,0.0,0.21)
+    let strength = 1.0-beat_in(age,end*0.56,end)
+    Screen.cut(sin(a),-cos(a),151.0-32.0*recoil,77.0+25.0*recoil,age,strength)
+}
+
+// The shooter stops warning once the volley leaves its mouth. Give one
+// bearing for a fan, and only if its path would intersect the runner.
+@derive(Copy)
+struct Approach { eta: f64 = 0.83, bearing: V3 = V3 {}, low: bool = false }
+fn Game.incoming(g: Game, forward: V3, aspect: f64) -> Approach {
+    let p = g.player
+    let alarm = Approach {}
+    for b in g.bolts {
+        let gap = p.p.sub(b.p).flat()
+        let ahead = -gap.dot(forward)
+        if ahead > 0.0 && gap.dot(gap) < ahead*ahead*(1.0+0.436*aspect*aspect) { continue }
+        let closing = b.vel.flat().sub(p.vel.flat())
+        let speed2 = closing.dot(closing)
+        if speed2 < 0.001 { continue }
+        let t = gap.dot(closing)/speed2
+        if t <= 0.0 || t >= alarm.eta || t > b.life { continue }
+        let miss = gap.sub(closing.mul(t))
+        if miss.dot(miss) > (b.size+0.63)*(b.size+0.63) { continue }
+        let h = b.p.y+b.vel.y*t-p.p.y-(if b.spit { 4.93*t*t } else { 0.0 })
+        if h < -b.size || h > 1.88+b.size { continue }
+        let reach = b.vel.len()*t
+        if g.wall(b.p,b.vel.unit(),reach) < reach-0.24 { continue }
+        alarm = Approach { eta:t, bearing:gap.unit().mul(-1.0), low:b.wave }
+    }
+    alarm
+}
+fn blindside(g: Game, forward: V3, across: V3, aspect: f64) needs { Screen } {
+    if g.bolts.is_empty() { return }
+    let alarm = g.incoming(forward,aspect)
+    if alarm.eta >= 0.83 { return }
+    let x = alarm.bearing.dot(across)
+    let y = -alarm.bearing.dot(forward)
+    let distance = 161.0+alarm.eta*135.0
+    let c: i64 = if alarm.low { 0xffdb80 } else { 0xff6737 }
+    let alpha = sat((0.83-alarm.eta)*5.5)
+    chevron(x*distance,y*distance,x,y,23.0-7.0*alarm.eta,c,alpha)
+    if alarm.low { chevron(x*(distance-18.0),y*(distance-18.0),x,y,13.0,c,alpha) }
+}

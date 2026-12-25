@@ -1,0 +1,97 @@
+namespace bloom
+
+// Each pulse pulls a flap off the standing wave. Its broad root stays
+// attached while the tip runs ahead and sideways.
+fn fall_kick(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, garden: bool) needs { Draw } {
+    let scale = if r.hit.y > 1.0 { 0.48 } else { 1.0 }
+    let phase = time*(0.83+0.51*r.rush)+1.69*r.hit.x
+    let t = phase-phase.floor()
+    let size = 4.0*t*(1.0-t)*scale*fade
+    if size < 0.037 { return }
+    let side = sin(1.71*phase+r.fold)
+    let root = between(roll.crown,roll.nose,0.53)
+    let curl = root.add(xyz(0.72*side,1.02+0.78*r.rush,0.24+0.93*t).mul(size))
+    let tip = curl.add(xyz(0.61*side,0.4-1.49*t,0.51).mul(size))
+    let delta = curl.sub(eye)
+    let w = size*beat_in(delta.dot(delta),0.96,5.76)
+    if w < 0.032 { return }
+    let base = floor_at(1.17*w,0.24*r.fold*w)
+    let neck = xyz(0.59*w,0.37*side*w,0.12*w)
+    let rim = xyz(0.069*w,-0.046*side*w,-0.033*w)
+    let color = if garden { 0xc8eff0 } else { 0xac1620 }
+    let mat = if garden { 24 } else { 30 }
+    web(root.sub(base),curl.sub(neck),root.add(base),curl.add(neck),0.31*w,color,mat)
+    web(curl.sub(neck),tip.sub(rim),curl.add(neck),tip.add(rim),0.15*w,color,mat)
+    if r.hit.y > 1.0 { return }
+    let toe = between(roll.tuck,roll.wash,t).add(floor_at(0.69*t*side,1.31*t))
+    // Leave a broken crest, not a paddle with two vertical ends. The
+    // small lateral jet peels off just before the larger one collapses.
+    let crest = toe.up(0.71*w)
+    let heel = toe.add(xyz(-0.73*w,-0.36,-0.69*w))
+    let front = toe.add(xyz(0.71*w,-0.28,0.36*w))
+    sinew(heel,crest,front,0.25*w,0.078*w,7,color,mat)
+    let spurt = crest.add(xyz(side*0.41,0.39,0.67).mul(w))
+    sinew(toe.up(-0.24),spurt,spurt.up(-0.48*w),0.19*w,0.021*w,6,color,mat)
+}
+
+// Launch in bunches, keeping the small pieces in the wake of the large
+// one. The tangent reverses at the apex; pieces never run back up a jet.
+fn fall_beads(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, count: i64, garden: bool) needs { Draw } {
+    let mat = if garden { 24 } else { 30 }
+    let froth = if garden { 0xd6f3ec } else { 0xd06b5a }
+    let scale = if r.hit.y > 1.0 { 0.51 } else { 1.0 }
+    let seed = r.lip.x*1.49+r.hit.z
+    for i in 0..count {
+        let k = i.to_f64()
+        let weight = 0.5+0.5*sin(4.63*k+seed)
+        let phase = time*(1.45-0.61*weight)+seed+0.383*k
+        let t = phase-phase.floor()
+        let life = 4.0*t*(1.0-t)
+        let size = scale*fade*life*(0.068+0.094*weight)
+        if size < 0.012 { continue }
+        let side = sin(3.79*phase.floor()+2.16*k)
+        let start = roll.crown.add(floor_at(0.49*side*scale,0.13))
+        let end = r.hit.add(xyz(2.27*side*scale,0.08,scale*(1.92+2.36*weight)))
+        let height = (0.89+1.79*weight)*scale
+        let bead = between(start,end,t).up(height*life)
+        let delta = bead.sub(eye)
+        let radius = size*beat_in(delta.dot(delta),0.49,2.56)
+        if radius < 0.01 { continue }
+        let trail = end.sub(start).up(4.0*height*(1.0-2.0*t)).mul(0.041*life)
+        let tail = bead.sub(trail)
+        stem(tail,bead,0.29*radius,radius,froth,mat)
+        Draw.shape(5,bead.x,bead.y,bead.z,radius,1.19*radius,radius,side,t,0.0,froth,mat)
+        if count == 5 {
+            let chip = tail.sub(trail.mul(0.81)).add(xyz(side,0.71,-0.29).mul(1.63*radius))
+            Draw.shape(5,chip.x,chip.y,chip.z,0.47*radius,0.68*radius,0.42*radius,0.0,t,side,froth,27)
+        }
+    }
+}
+
+fn headspray(g: Game, time: f64) needs { Draw } {
+    let eye = g.player.eye()
+    let delta = xyz(-15.0,4.0,-131.0).sub(eye)
+    let d2 = delta.dot(delta)
+    if d2 >= 22500.0 { return }
+    let forward = direction(g.player.yaw,g.player.pitch)
+    if delta.dot(forward)+19.0 < 0.24*d2.sqrt() { return }
+    let garden = g.stage == 6
+    for tier in 0..3i64 {
+        let i: i64 = 2
+        while i < fall_lanes(tier) {
+            let r = fall_rail(tier,i)
+            i = i+if tier == 2 { 3 } else { 2 }
+            let offset = r.hit.sub(eye)
+            let d = offset.len()
+            if offset.dot(forward)+7.0 < 0.24*d { continue }
+            let fade = 1.0-beat_in(d,87.0,137.0)
+            if fade <= 0.0 { continue }
+            let roll = r.roll()
+            fall_kick(r,roll,eye,time,fade,garden)
+            if d < 67.0 {
+                let count: i64 = if d < 36.0 { 5 } else { 3 }
+                fall_beads(r,roll,eye,time,1.0-beat_in(d,46.0,67.0),count,garden)
+            }
+        }
+    }
+}

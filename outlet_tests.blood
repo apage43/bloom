@@ -1,0 +1,87 @@
+namespace bloom
+
+fn leak_test() -> Game {
+    let g = new_game()
+    g.opened = 510|DRAINED
+    g.player.p = floor_at(176.0,-743.0)
+    g.progress(0.01)
+    for k in [1i64,2i64] {
+        g.wound(0,1100,brace_organ(k),true,k)
+        g.player.p = shrine(k).add(floor_at(0.0,-3.96))
+        g.powers(512)
+        g.spell_time = 0.0
+    }
+    g.player = Player { p: floor_at(180.0,-785.45),ammo:4 }
+    g.wound(0,304,g.enemies[0].organ(),true,3)
+    g
+}
+
+test "a deliberate reach grabs either flower at the lip, not through the underside of its platform" {
+    for k in [1i64,2i64] {
+        let g = new_game()
+        g.opened = 510|DRAINED
+        g.player.p = floor_at(166.6,-742.0)
+        g.progress(0.01)
+        g.wound(0,1100,brace_organ(k),true,k)
+        g.player.p = shrine(k).flat()
+        g.powers(512)
+        assert g.owned == 0 && g.cast == 0
+        g.player.p = shrine(k).add(floor_at(-1.16,-3.46))
+        g.powers(0)
+        assert g.owned == 0 && g.cast == 0
+        g.powers(512)
+        assert g.owned == k && g.cast == k && g.spell == k
+    }
+}
+
+test "the breach vents twice from abandoned sockets, never locks a shot or tracks a dodge" {
+    let g = leak_test()
+    let start = g.enemies[0].organ()
+    let locked = g.spill.end
+    for i in 0..126i64 {
+        if i < 49 { g.walk(Input {bits:16},0.01) }
+        g.apron(0.01)
+        let ray = g.enemies[0].organ().sub(g.player.eye()).unit()
+        assert trace(g,g.player.eye(),ray).part == 3
+    }
+    let left = g.enemies[0].organ()
+    assert start.distance(left) > 5.5 && g.player.health == 100 && !g.spill.spent
+    assert g.spill.end.distance(locked) < 0.01 && g.player.p.x > 183.74
+    let hp = g.boss_hp
+    sight(mut g,start)
+    assert g.boss_hp == hp
+    sight(mut g,left)
+    assert g.boss_hp <= hp-57
+    g.wound(0,330,left,true,3)
+    assert g.spill.step == 2 && g.spill.origin.distance(left) < 0.001
+    for i in 0..131 { g.apron(0.01) }
+    assert g.enemies[0].organ().x < 175.0 && g.player.health == 63
+    g.retry()
+    assert !g.engaged && !g.spill.active() && g.boss_hp == 3000
+}
+
+test "a head-on dash during release takes back shells, standing on the cut pays for it exactly once" {
+    for dash in [true,false] {
+        let g = leak_test()
+        for i in 0..135i64 {
+            g.walk(Input { bits:if dash && i == 60 { 128 } else { 0 } },0.01)
+            g.apron(0.01)
+        }
+        assert g.spill.spent && g.spill.reversed == dash
+        if dash { assert g.player.health == 100 && g.player.ammo == 7 && g.player.p.z < -789.1 }
+        else { assert g.player.health == 63 && g.player.ammo == 4 }
+    }
+}
+
+test "a reversal only feeds the free chambers and credits the actual pickup" {
+    for count in [5i64,6i64,7i64,8i64] {
+        let g = leak_test()
+        g.player.ammo = count
+        for i in 0..81i64 {
+            g.walk(Input { bits:if i == 60 { 128 } else { 0 } },0.01)
+            g.apron(0.01)
+        }
+        assert g.player.ammo == 8 && g.gathered == 8-count
+        assert (g.harvest > 0.0) == (count < 8)
+    }
+}

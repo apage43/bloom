@@ -1,0 +1,251 @@
+namespace bloom
+
+// A route request is a gust of petals, not a line from the camera through
+// the walls. Probe the same footprint the player's using, including ramps
+// that pass below another walk. The pilot also uses this to judge a step.
+@derive(Copy)
+struct WalkProbe { foot: V3, open: f64 }
+fn walk_probe(g: Game, start: V3, dir: V3, length: f64) -> WalkProbe {
+    let foot = start
+    let n = (length/0.43).ceil().to_i64()
+    let step = length/std.num.max(1,n).to_f64()
+    let stride = dir.mul(step)
+    for i in 1..=n {
+        let q = foot.add(stride)
+        let next = g.slide(foot,q,0.39)
+        if next.distance(q) > 0.012 { return WalkProbe { foot,open:(i-1).to_f64()*step } }
+        next.y = support(g.land,next,foot.y+0.405,0.24)
+        if next.y < foot.y-0.51 { return WalkProbe { foot,open:(i-1).to_f64()*step } }
+        foot = next
+    }
+    WalkProbe { foot,open:length }
+}
+
+// The search belongs to the view, not a save. Only the local segment of a
+// solved path enters the game. It cannot trigger a room or move the player.
+struct Scent {
+    count: u64 = 0, pins: [V3;24] = [V3 {};24], bearing: V3 = V3 {},
+    started: f64 = 0.0, vent: i64 = 0, remaining: f64 = 0.0, turn: bool = false
+}
+@derive(Copy)
+struct TrackNode { foot: V3, parent: u64, cost: f64, estimate: f64, vent: i64 }
+struct Navigator {
+    nodes: Vec<TrackNode>, heap: Vec<u64>, seen: Set<i64>, path: Vec<V3>,
+    target: V3 = V3 {}, start: V3 = V3 {}, nearest: u64 = 0, gate: i64 = -1,
+    solved: bool = false, shot: bool = false, vent: i64 = 0
+}
+fn navigator() -> Navigator {
+    Navigator { nodes:Vec.new<TrackNode>(),heap:Vec.new<u64>(),seen:Set.new<i64>(),path:Vec.new<V3>() }
+}
+fn track_id(p: V3) -> i64 {
+    // A high walk and the salt below share the same x,z but never a vertex.
+    p.x.round().to_i64()+2048*(p.z.round().to_i64()+2048*p.y.round().to_i64())
+}
+fn Navigator.price(n: Navigator, i: u64) -> f64 {
+    let item = n.nodes[i]
+    item.cost+1.4*item.estimate
+}
+fn Navigator.offer(mut n: Navigator, p: V3, parent: u64, cost: f64, vent: i64) {
+    if !n.seen.insert(track_id(p)) { return }
+    let d = n.target.sub(p)
+    let estimate = d.x.abs().max(d.z.abs())+0.4142*d.x.abs().min(d.z.abs())+1.4*d.y.abs()
+    let i = n.nodes.len()
+    n.nodes.push(TrackNode { foot:p,parent,cost,estimate,vent })
+    if estimate < n.nodes[n.nearest].estimate { n.nearest = i }
+    let value = n.price(i)
+    let k = n.heap.len()
+    n.heap.push(i)
+    while k > 0 {
+        let up = (k-1)/2
+        if n.price(n.heap[up]) <= value { break }
+        n.heap[k] = n.heap[up]
+        k = up
+    }
+    n.heap[k] = i
+}
+fn Navigator.take(mut n: Navigator) -> u64 {
+    let result = n.heap[0]
+    let last = n.heap.len()-1
+    let i = n.heap[last]
+    n.heap.truncate(last)
+    if last == 0 { return result }
+    let k: u64 = 0
+    let value = n.price(i)
+    while k*2+1 < last {
+        let child = k*2+1
+        if child+1 < last && n.price(n.heap[child+1]) < n.price(n.heap[child]) { child = child+1 }
+        if n.price(n.heap[child]) >= value { break }
+        n.heap[k] = n.heap[child]
+        k = child
+    }
+    n.heap[k] = i
+    result
+}
+fn Navigator.begin(mut n: Navigator, g: Game, shot: bool) {
+    n.nodes.clear()
+    n.heap.clear()
+    n.path.clear()
+    n.seen = Set.new<i64>()
+    n.vent = 0
+    n.gate = g.opened
+    n.start = g.player.p
+    n.target = g.marker
+    n.nearest = 0
+    n.solved = false
+    n.shot = shot
+    n.offer(n.start,0,0.0,0)
+}
+fn Navigator.backtrack(mut n: Navigator, last: u64) {
+    n.solved = true
+    let i = last
+    while i != 0 {
+        let node = n.nodes[i]
+        if node.vent != 0 {
+            // Stop the visible route at the first takeoff. Pick up a fresh
+            // route on landing, even if the player steers off the jet.
+            n.vent = node.vent
+            n.path.clear()
+            n.path.push(relief_jet(node.vent).base)
+        } else { n.path.push(node.foot) }
+        i = node.parent
+    }
+}
+fn shot_from(g: Game, p: V3, target: V3) -> bool {
+    let eye = p.up(1.65)
+    let ray = target.sub(eye)
+    let d = ray.len()
+    d <= 34.0 && g.wall(eye,ray.unit(),d) >= d-valve_radius(g.live_lock())
+}
+fn Navigator.search(mut n: Navigator, g: Game) {
+    // An occluded objective at the far end of the canyon must not turn a
+    // Tab press into a long frame. Prefer straight strides, break diagonals
+    // into ordinary footsteps so they cannot tunnel across a gate or a post.
+    for tick in 0..32 {
+        if n.heap.is_empty() || n.nodes.len() >= 8192 { n.backtrack(n.nearest); return }
+        let i = n.take()
+        let here = n.nodes[i]
+        let p = here.foot
+        let d = n.target.sub(p)
+        if (n.shot && shot_from(g,p,n.target)) || (!n.shot && d.flat().len() < 2.12 && d.y.abs() < 3.56) {
+            // A lattice cell and the path trim each have a radius. Without
+            // the last stride their sum can leave you outside a jump socket.
+            if !n.shot {
+                let v = d.flat()
+                let gap = v.len()
+                if gap > 0.1 {
+                    let tip = walk_probe(g,p,v.mul(1.0/gap),gap)
+                    if tip.open == gap { n.path.push(tip.foot) }
+                }
+            }
+            n.backtrack(i)
+            return
+        }
+        if p.y < 4.69 && n.target.y > p.y+5.3 {
+            for v in 1..=vent_count() {
+                let jet = relief_jet(v)
+                if (p.y-jet.base.y).abs() < 0.69 && active_jet(jet,g.opened) && p.distance(jet.base) < 2.36 {
+                    n.offer(jet.to,i,here.cost+24.0,v)
+                }
+            }
+        }
+        for k in 0..9i64 {
+            if k == 4 { continue }
+            let v = floor_at((k%3-1).to_f64(),(k/3-1).to_f64()).mul(1.92)
+            let next = p.add(v)
+            if n.seen.contains(track_id(next)) { continue }
+            let dist = v.len()
+            let step = walk_probe(g,p,v.mul(1.0/dist),dist)
+            if step.open == dist { n.offer(step.foot,i,here.cost+dist,0) }
+        }
+    }
+}
+fn Navigator.trim(mut n: Navigator, p: V3) -> bool {
+    while !n.path.is_empty() {
+        let last = n.path.len()-1
+        let d = n.path[last].sub(p).len()
+        if d <= 1.36 || (last > 0 && n.path[last-1].sub(p).len() < d) { n.path.truncate(last) }
+        else { return d < 4.33 }
+    }
+    if n.vent != 0 {
+        let base = relief_jet(n.vent).base
+        return p.distance(base) < 2.61 && (p.y-base.y).abs() < 0.69
+    }
+    n.start.sub(p).len() < 3.81 || p.sub(n.target).len() < 4.4
+}
+fn Game.wind(mut g: Game, mut n: Navigator) {
+    if !g.blown() || g.hint == 0 || g.hint == 7 || g.player.health <= 0 {
+        g.scent.count = 0
+        g.scent.started = g.clock
+        n.gate = -1
+        return
+    }
+    let p = g.player.p
+    if !g.player.grounded {
+        if g.player.jet > 0.0 { n.gate = -1; g.scent.count = 0 }
+        return
+    }
+    g.scent.count = 0
+    let shot = g.locked || g.hint == 5 || (g.hint >= 27 && g.hint <= 29) ||
+        (g.hint == 31 && g.marker.y > 36.0)
+    if shot && shot_from(g,p,g.marker) { n.gate = -1; return }
+    let changed = n.gate != g.opened || n.target.sub(g.marker).len() > 0.77 || n.shot != shot
+    if changed || (if n.solved { !n.trim(p) } else { n.start.sub(p).len() > 6.3 }) { n.begin(g,shot) }
+    if !n.solved { n.search(g) }
+    if n.path.is_empty() { return }
+    let count = std.num.min(n.path.len(),g.scent.pins.len())
+    let pin = g.player.eye()
+    let prev = p
+    let metres = 0.0
+    for k in 0..count {
+        let q = n.path[n.path.len()-1-k]
+        g.scent.pins[k] = q
+        metres = metres+q.sub(prev).len()
+        prev = q
+        if k < 6 {
+            let v = q.up(0.91).sub(g.player.eye())
+            if g.wall(g.player.eye(),v.unit(),v.len()) >= v.len()-0.03 { pin = q.up(0.91) }
+        }
+    }
+    g.scent.count = count
+    g.scent.vent = n.vent
+    g.scent.bearing = pin
+    g.scent.remaining = metres+1.98*(n.path.len()-count).to_f64()
+    g.scent.turn = n.vent != 0 || (pin.distance(p) > 1.55 && (count > 6 || shot))
+}
+
+// A migrating ribbon of seed husks. Each little wave overtakes the player;
+// the undersides flash gold while red petals settle into the actual track.
+fn crosswind(trail: Scent, start: V3, meadow: bool, time: f64, gust: f64) needs { Draw } {
+    let age = time-trail.started
+    let reach = if gust > 0.0 { 3.0+age*11.0 } else { 7.0+age*54.0 }
+    let fade = if gust > 0.0 { sat(gust*1.9)*sat(age*4.0) } else { 1.0 }
+    let from = start
+    let along = 0.0
+    for i in 0..trail.count {
+        let to = trail.pins[i]
+        let d = to.sub(from)
+        let span = d.len()
+        let rightward = floor_at(-d.z,d.x).unit()
+        if along > reach || along > (if gust > 0.0 { 14.0 } else { 40.0 }) { break }
+        for j in 0..7i64 {
+            if gust > 0.0 && j%2 == 1 { continue }
+            let key = j.to_f64()+7.0*i.to_f64()
+            let a = key*2.399963
+            let t = (j.to_f64()+0.5+0.4*sin(a*2.7))/7.0
+            let distance = along+t*span
+            let phase = time*1.56-distance*0.108
+            let crest = sin(6.28318*phase+0.21*sin(a))
+            let flutter = time*6.86+a
+            let size = (0.093+0.037*sin(a*1.3)+0.022*distance.sqrt())*sat((distance-0.76)*0.57)*sat(reach-distance)*sat(4.0-i.to_f64()/6.0)*fade
+            if size < 0.003 { continue }
+            let lift = 0.068+0.03*distance.sqrt()+(0.16+0.12*cos(a))*(1.0+crest)
+            let spot = between(from,to,t).up(lift).add(rightward.mul((0.33+0.071*crest)*sin(a+0.52*time)))
+            let luminous = crest > 0.61
+            let tint: i64 = if luminous { if meadow { 0x6affda } else { 0xffac3a } }
+                else if j%3 == 1 { 0xffecdd } else { 0xff2841 }
+            Draw.shape(3,spot.x,spot.y,spot.z,size*0.62,size,size*0.21,flutter,1.24+0.55*sin(flutter),a*0.71,tint,if luminous { 5 } else { 7 })
+        }
+        from = to
+        along = along+span
+    }
+}

@@ -1,0 +1,148 @@
+namespace bloom
+
+// The broken louvres catch what comes off an animal on the top flight.
+// This is a way across, not another lock. Walk the outside if you prefer.
+const WINDBORNE: i64 = 13
+const WING_VENT: i64 = 20
+@derive(Copy)
+struct Gust { caught: V3 = V3 {}, born: f64 = -8.0, launch: f64 = -8.0 }
+fn wing_jet() -> Jet {
+    Jet { base:xyz(-44.08,79.0,-821.92),to:xyz(76.57,49.0,-768.37),lock:WINDBORNE,loft:16.5 }
+}
+fn Game.salt_blood(mut g: Game, wound: V3) {
+    let jet = wing_jet()
+    if active_jet(jet,g.opened) || wound.y < 63.8 || wound.z > -800.0 || wound.x < -96.0 || wound.x > 6.0 { return }
+    g.opened = g.opened | (1i64<<WINDBORNE)
+    g.gust = Gust { caught:wound,born:g.clock }
+    g.cue(12,jet.base,1.01)
+    g.fx.spray(jet.base.up(0.68),83,1.32)
+}
+fn Game.above_screen(g: Game) -> bool {
+    let p = g.player.p
+    g.stage == 4 && (g.next == 44 || g.next == 45) && p.z < -809.0 && p.y >= 65.8 &&
+        p.x > -95.4 && p.x < -40.3 && active_jet(wing_jet(),g.opened)
+}
+fn Game.in_flight(g: Game) -> bool {
+    g.player.jet > 0.0 && g.stage == 4 && g.clock-g.gust.launch < 3.61
+}
+fn Game.on_wing(mut g: Game) {
+    if !button(g.opened,128) { return }
+    if g.wake(125,xyz(-84.0,64.8,-811.5),13.87,8.01) {
+        // With the sun behind it the first animal crests the ramp alone.
+        g.emerge(1,xyz(-67.4,wing_grade(-67.4),-821.68),0.13)
+    }
+    if g.wake(126,xyz(-66.2,69.5,-822.0),11.2,6.76) {
+        g.emerge(0,xyz(-46.4,wing_grade(-46.4),-825.3),0.06)
+    }
+}
+// A full crossing lands like a hammer. The impact follows the boot,
+// respects hard cover and breaks a charge before scattering the animals.
+fn Game.windfall(mut g: Game, at: V3) {
+    g.cue(11,at,1.21)
+    g.shake = g.shake.max(0.74)
+    g.fx.spray(at.up(0.12),174,1.53)
+    let from = at.up(0.68)
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.birth > 0.0 || e.kind == 3 || e.sling > 0.0 || e.toss != 0.0 { continue }
+        let d = e.contact_point(from).sub(from)
+        if d.dot(d) > 95.0 || d.y.abs() > 2.72 { continue }
+        let ray = d.unit()
+        let hit = anatomy_hit(from,ray,e,i)
+        if hit.d > 9.41 || g.wall(from,ray,hit.d) < hit.d-0.01 { continue }
+        g.strike(i,39,from.add(ray.mul(hit.d)),false,0)
+        if g.enemies[i].hp > 0 { g.enemies[i].buckle(d.flat(),false) }
+    }
+    for k in 0..38i64 {
+        let a = k.to_f64()*2.39996
+        let r = 3.12+1.09*sin(a*3.0)+1.41*sin(a*4.85)
+        let p = at.add(facing(a).mul(r))
+        p.y = floor_level(g.land,p)
+        if (p.y-at.y).abs() < 0.63 { g.fx.plant(p,0.42+0.24*cos(a*17.1)) }
+    }
+}
+// Visible helix follows the exact ballistic departure, then fans apart in
+// the lee. Nothing projects a player back onto it after they bail out.
+fn plume_point(j: Jet, t: f64) -> V3 {
+    let flight = (j.loft/11.0).sqrt()+((j.loft+j.base.y-j.to.y)/11.0).sqrt()
+    between(j.base,j.to,t).up(11.0*flight*flight*t*(1.0-t))
+}
+fn cross_bloom(g: Game, eye: V3, time: f64) needs { Draw } {
+    if eye.y < 32.0 || eye.z > -717.0 || eye.x < -116.0 || eye.x > 113.0 { return }
+    let j = wing_jet()
+    if !active_jet(j,g.opened) { return }
+    let distance = j.base.distance(eye)
+    let age = g.clock-g.gust.born
+    if age < 1.21 && distance < 83.0 {
+        // A spurt drawn sideways before it clears the top of the louvre.
+        let place = g.gust.caught
+        let gap = j.base.sub(place).flat().len()
+        for i in 0..68i64 {
+            let n = i.to_f64()
+            let f = age*1.66-n*0.013
+            if f <= 0.0 || f >= 1.0 { continue }
+            let skirt = sin(3.14159*f)
+            let p = between(place,j.base,f).add(xyz(1.13*sin(n*3.5),1.06+0.22*gap+0.98*cos(n),2.1*sin(n*5.46)).mul(skirt))
+            let u = (j.base.sub(place).unit().up(0.78*(1.0-2.0*f))).mul(0.56+0.24*sin(n))
+            let r = 0.095+0.06*cos(n*5.1)
+            stem(p,p.add(u),r,r*0.37,if i%4 == 0 { 0xff2522 } else { 0x9e0109 },21)
+        }
+    }
+    if distance < 55.0 {
+        let bloom = beat_in(age,0.14,0.95)
+        let lod: i64 = if distance < 24.0 { 23 } else { 11 }
+        for i in 0..lod {
+            let n = i.to_f64()
+            let angle = n*2.39996
+            let radius = 2.46+0.55*sin(n*2.21)
+            let p = j.base.add(facing(angle).mul(radius))
+            let height = (0.96+0.53*sin(n*4.47))*bloom
+            if height > 0.069 {
+                wildflower(p.x,wing_grade(p.x)+0.058,p.z,height,if i%6 == 0 { 0xffeec9 } else { 0xff1426 },angle+0.2*sin(time*4.78+n))
+            }
+        }
+    }
+    let axis = j.to.sub(j.base).flat().unit()
+    let across = floor_at(axis.z,-axis.x)
+    let d = j.to.sub(j.base).flat().len()
+    let u = eye.sub(j.base).dot(axis)/d
+    if u < -0.51 || u > 1.36 { return }
+    // Several clumps orbit the empty centre. The muzzle and the landing
+    // remain legible from inside the stream, even looking straight along it.
+    let aboard = g.in_flight()
+    let count: i64 = if aboard { 389 } else { 167 }
+    for i in 0..count {
+        let n = i.to_f64()
+        let w = time*0.344+n*0.618034+0.011*cos(n)
+        let t = w-w.floor()
+        if (t-u).abs() > 0.52 || t > age*0.96 { continue }
+        let rim = sin(t*3.14159)
+        let arc = if i < 167 { n*2.39+t*12.0+time }
+            else { t*16.44-time*2.71+3.14159*(i%2).to_f64()+0.34*cos(n*0.82) }
+        let r = (1.81+rim*3.55)*(1.0+sin(n*5.14)*0.34)
+        let p = plume_point(j,t).add(across.mul(r*cos(arc))).up(1.64+sin(arc)*r*0.69)
+        let size = (0.194+0.107*cos(n*4.17))*sat(2.0*rim+0.37)*sat(p.distance(eye)-1.14)
+        if size < 0.013 { continue }
+        let c: i64 = if i%6 == 0 { 0xfff4ce } else if i%4 == 0 { 0xff8461 } else { 0xff0923 }
+        Draw.shape(11,p.x,p.y,p.z,size,size*1.85,size*0.31,arc*1.41,t*23.7,n+t*19.84,c,7)
+        if i%4 == 2 { stem(p,p.add(axis.mul(0.75)),size*0.123,0.0,0xffce78,35) }
+    }
+    // The leading edge is already breaking against the apron as we
+    // descend. It contracts to the place the feet are going to hit.
+    if !aboard { return }
+    let fall = beat_in(g.player.jet,0.0,1.66)
+    let rise = beat_in(g.player.jet,1.71,2.35)
+    if rise >= 1.0 { return }
+    light(j.to.up(1.46),0xff9631,12.3,3.6*(1.0-rise))
+    for i in 0..122i64 {
+        let n = i.to_f64()
+        let theta = n*2.39996+time*2.63
+        let radius = (1.26+fall*5.71)*(1.0+0.21*sin(n*3.14+theta))
+        let h = (0.8+fall*1.82)*(1.0+0.8*sin(n*6.91+time*4.12))
+        let p = j.to.add(facing(theta).mul(radius)).up(h)
+        let s = (0.152+0.059*cos(n*1.71))*(1.0-rise)*sat((p.distance(eye)-1.48)*0.67)
+        if s < 0.008 { continue }
+        let tint: i64 = if i%8 == 0 { 0xffefad } else if i%3 == 2 { 0xff5228 } else { 0xde0812 }
+        Draw.shape(11,p.x,p.y,p.z,s,s*2.18,s*0.36,theta,2.8*h,n+time*5.14,tint,7)
+    }
+}

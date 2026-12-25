@@ -1,0 +1,261 @@
+namespace bloom
+
+// One shear key at each end of the same walking beam. The blind face is
+// masonry; only the two exposed lengths of hot metal accept a pellet.
+fn headrace_contact(low: bool) -> V3 { xyz(-34.8,if low { 2.3 } else { 18.3 },-435.3) }
+fn headrace_ray(eye: V3, dir: V3, limit: f64) -> f64 {
+    let best = limit
+    for low in [false,true] {
+        let p = headrace_contact(low)
+        let along = p.sub(eye).dot(dir)
+        if along <= 0.0 || along > 55.0 || along > best+1.2 { continue }
+        let key = slab(p.x,p.y+0.9,p.z,1.4,1.8,0.44,0,0)
+        best = slab_distance(key,eye,dir,best)
+    }
+    best
+}
+
+// The wheel landing has an open corner. Cross it on the flat before
+// descending, so no part of the old square projects over the new grade.
+fn headrace_pin(i: i64) -> V3 {
+    match i {
+        0 => wheel_stop(4),
+        1 => xyz(-27.0,16.0,-433.0),
+        2 => floor_at(5.0,-465.0),
+        3 => floor_at(16.0,-478.2),
+        4 => xyz(32.5,6.68,-504.6),
+        5 => xyz(39.1875,6.68,-515.3),
+        6 => floor_at(47.75,-529.0),
+        _ => floor_at(51.0,-531.8)
+    }
+}
+fn headrace_elbow() -> V3 { floor_at(-3.0,-441.0) }
+fn Land.headrace(mut land: Land) {
+    land.sill(-34.8,0.0,-438.2,5.7,22.4,3.6)
+    land.runway(headrace_pin(0),headrace_pin(1),4.45,71)
+    land.runway(headrace_pin(1),headrace_pin(2),4.45,85)
+    // Cut stone on both sides overlaps the ends of both broken scarps.
+    // The shoulder on the discharge side steps away with the lifted walk.
+    land.sill(-7.0,0.0,-479.0,26.5,21.4,12.8)
+    land.sill(30.75,0.0,-470.0,11.0,22.7,22.0)
+    land.sill(33.5,0.0,-486.0,6.0,12.8,14.0)
+    land.door(4,15.5,0.0,-475.5,20.5,1.08)
+    land.sill(15.5,8.38,-475.5,21.1,12.72,4.6)
+    land.still(23.6,0.0,-457.5,3.45,7.1)
+    land.cover(14.6,0.0,-448.5,5.35,1.28,2.8)
+    land.cover(-1.5,0.0,-455.8,3.7,2.3,3.8)
+    // Skim both filter fins. The final shoe stops short of the east-west
+    // salt track; the charge, handrail and deck all end at that same heel.
+    for i in 3..5i64 { land.runway(headrace_pin(i),headrace_pin(i+1),3.25,85) }
+    let heel = between(headrace_pin(5),headrace_pin(6),0.62)
+    land.runway(headrace_pin(5),heel,3.25,85)
+    land.runway(heel,headrace_pin(6),3.25,71)
+}
+fn headrace_clear(p: V3) -> bool {
+    p.y < 1.0 && p.z < -530.1 && p.x > 38.0 && p.x < 61.0
+}
+fn headrace_goal(p: V3) -> V3 {
+    if p.z > -422.5 && p.x < -26.0 {
+        return if p.y > 8.0 { headrace_pin(0) } else { headrace_pin(0).flat() }
+    }
+    if p.z > -461.0 {
+        if p.y > 0.5 && p.x+p.z < -451.0 { return headrace_pin(2) }
+        // Stay on the daylight side of the descent, not in the narrowing
+        // space beneath its toe. This also catches a fall off the high run.
+        if p.x < -6.0 { return headrace_elbow() }
+        if p.x < 3.0 && p.x+p.z < -454.0 { return floor_at(8.0,-451.0) }
+    }
+    if p.z > -473.0 { return headrace_pin(3) }
+    // A fall before the fins leaves room to round the *outside* of the
+    // rail and get back on the shoe. Beyond them, skirt the press on foot.
+    if p.y < 0.2 && p.z > -526.0 {
+        let across = p.x-16.0+0.625*(p.z+478.2)
+        if p.z > -495.0 && across.abs() > 3.5 {
+            if p.z > -475.5 { return floor_at(15.0,-474.5) }
+            return floor_at(if across < 0.0 { 11.0 } else { 21.0 },-473.0)
+        }
+        if p.z < -481.0 {
+            if p.z > -504.7 && p.x < 22.0 { return floor_at(17.5,-505.7) }
+            if p.z > -502.0+0.16*(p.x-23.0) && p.x < 50.5 { return floor_at(52.0,-495.0) }
+            if p.x < 55.8 { return floor_at(58.0,-511.0) }
+            return floor_at(58.0,-528.0)
+        }
+    }
+    if p.z > -475.5 { return headrace_pin(3) }
+    if p.z > -502.0 { return headrace_pin(4) }
+    if p.z > -512.0 { return headrace_pin(5) }
+    headrace_pin(7)
+}
+
+// Each sluice doubles as a recessed belt. There is purchase in the middle
+// when running with it; the dry edge, backpedalling and stopping still work.
+@derive(Copy)
+struct Flume { a: V3, b: V3 }
+fn headrace_flume(i: i64) -> Flume {
+    if i == 6 { return Flume { a:headrace_pin(0).flat(),b:headrace_elbow() } }
+    if i == 7 { return Flume { a:headrace_elbow(),b:headrace_pin(3) } }
+    Flume { a:headrace_pin(i),b:headrace_pin(i+1) }
+}
+fn headrace_push(p: V3, wish: V3) -> V3 {
+    if p.z > -422.0 || p.z < -531.0 || p.x < -38.0 || p.x > 51.0 { return V3 {} }
+    for i in 0..8i64 {
+        let run = headrace_flume(i)
+        let v = run.b.sub(run.a)
+        let offset = p.sub(run.a)
+        let flat = v.flat()
+        let t = offset.dot(flat)/flat.dot(flat)
+        if t < 0.0 || t > 1.0 || (offset.y-t*v.y).abs() > 0.26 { continue }
+        let side = offset.sub(v.mul(t)).flat()
+        let r2 = side.dot(side)
+        if r2 >= 6.25 { continue }
+        let axis = flat.unit()
+        let grip = beat_in(wish.dot(axis),0.15,0.85)*(1.0-beat_in(r2,2.56,6.25))
+        let speed = if i == 1 { 13.2 } else if i == 5 { 10.8*(1.0-beat_in(t,0.57,1.0)) } else { 8.7 }
+        return axis.mul(grip*speed)
+    }
+    V3 {}
+}
+fn Game.headrace_fight(mut g: Game) {
+    if !button(g.opened,16) { return }
+    if g.wake(117,xyz(-11.0,7.0,-445.0),17.5,12.0) {
+        g.emerge(1,floor_at(17.6,-455.6),0.19)
+    }
+    if g.wake(118,headrace_pin(3),14.5,5.7) {
+        g.emerge(0,between(headrace_pin(4),headrace_pin(5),0.31),0.22)
+    }
+}
+
+fn flume_bed(run: Flume) needs { Draw } {
+    let v = run.b.sub(run.a)
+    let mid = between(run.a,run.b,0.5)
+    let d = v.len()
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    block(0.0,0.046,0.0,4.86,0.024,d,0x372321,1)
+    for side in [-1.0f64,1.0] {
+        block(side*2.39,0.069,0.0,0.15,0.094,d,0xb37541,2)
+        let n = 1+(d/4.8).to_i64()
+        for k in 0..n {
+            let z = ((k.to_f64()+0.5)/n.to_f64()-0.5)*d
+            Draw.shape(0,side*1.36,0.069,z,1.97,0.045,0.28,side*0.41,0.0,0.0,0x955233,2)
+        }
+    }
+    Draw.pop()
+}
+// Spray stands up like shards underfoot, so currents the player rides
+// leave it out and keep only the flat foam.
+fn flume_water(run: Flume, clean: bool, time: f64, spray: bool) needs { Draw } {
+    let mid = between(run.a,run.b,0.5)
+    let v = run.b.sub(run.a)
+    let d = v.len()
+    let count = 1+(d/3.19).to_i64()
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    block(0.0,0.098,0.0,4.58,0.036,d,if clean { 0x79b5b9 } else { 0xa31017 },21)
+    for k in 0..count {
+        let cycle = time*(if clean { 3.2 } else { 14.8 })/d+k.to_f64()/count.to_f64()
+        let u = cycle-cycle.floor()
+        let z = (u-0.5)*d
+        let r = 0.43*(1.0-beat_in(z.abs(),d*0.5-1.89,d*0.5))
+        let x = 1.68*sin(k.to_f64()*2.4+u*3.1)
+        let c: i64 = if clean { 0xe0fff5 } else if k%3 == 0 { 0xffb155 } else { 0xf3b891 }
+        Draw.shape(2,x,0.131,z,r*0.61,r*0.19,r*3.9,0.0,0.0,0.0,c,35)
+        if spray && k%3 == 0 {
+            let h = r*(1.0+sin(u*22.0))
+            stem(xyz(x,0.12,z),xyz(x*1.18,0.14+h,z+1.18),r*0.21,0.012,c,35)
+        }
+    }
+    Draw.pop()
+}
+
+fn headrace_detail() needs { Draw } {
+    let p = headrace_contact(true)
+    // The copper drawbar leaves the top cylinder and runs directly down
+    // to the weighted lintel. Its jaws share a single vertical guideway.
+    Draw.push(p.x,0.0,p.z,0.0,0.0,0.0,1.0)
+    block(0.0,11.0,-1.08,4.92,22.0,0.4,0x2e2525,1)
+    for s in [-1.0f64,1.0] {
+        block(s*2.21,11.0,-0.69,0.42,22.8,0.61,0x93603a,2)
+        for k in 0..7 {
+            let y = 0.91+3.26*k.to_f64()
+            block(s*2.21,y,-0.51,0.76,0.35,0.92,0x4e3931,1)
+            Draw.rod(s*2.21,y,-0.05,s*2.21,y,0.12,0.106,0.1,0xcf9151,2)
+        }
+        Draw.rod(s*1.44,18.9,-1.43,s*1.44,24.8,-1.43,0.59,0.57,0x332827,1)
+        Draw.rod(s*1.44,23.35,-1.43,s*1.44,23.86,-1.43,0.74,0.74,0xb4773c,2)
+    }
+    Draw.pop()
+    for s in [-1.0f64,1.0] {
+        let x = 15.5+s*8.45
+        Draw.sweep(p.x+s*1.44,24.7,p.z-1.43,-14.6+s*6.8,28.0,-467.7,x,18.67,-472.65,
+            0.24,0.31,17,0x986143,2)
+        Draw.rod(x,9.4,-472.65,x,18.9,-472.65,0.77,0.72,0x392927,1)
+        for y in [10.2f64,15.3,18.3] { block(x,y,-472.67,2.14,0.57,1.68,0x95603a,2) }
+        ashBeam(x,17.6,15.5,10.0,-472.78,0.65,0.74,0x503930,1)
+    }
+    for i in 0..8i64 { flume_bed(headrace_flume(i)) }
+}
+
+fn headrace_beam(g: Game, time: f64) needs { Draw } {
+    let charged = button(g.opened,8)
+    let spent = button(g.opened,16)
+    let p = headrace_contact(true)
+    let stroke = g.gate_travel(4)/7.448
+    let snap = beat_in(stroke,0.0,0.13)
+    let kick = snap-beat_in(stroke,0.13,0.61)
+    let tilt = -0.18*snap-0.042*kick
+    Draw.push(p.x,10.3,p.z,0.0,0.0,tilt,1.0)
+    block(0.0,0.0,-0.59,0.78,18.5,0.53,0x845533,2)
+    block(0.0,0.0,-0.29,0.24,16.4,0.12,0xc58443,2)
+    Draw.rod(0.0,0.0,-0.91,0.0,0.0,0.17,1.28,1.18,0x49352b,1)
+    Draw.rod(0.0,0.0,0.17,0.0,0.0,0.36,0.71,0.6,0xb88650,2)
+    for sign in [-1.0f64,1.0] {
+        let y = sign*8.0
+        block(0.0,y,-0.38,2.73,2.66,0.3,0x1c1919,1)
+        for s in [-1.0f64,1.0] {
+            block(s*1.16,y,-0.09,0.36,2.71,0.66,0xaa713b,2)
+            block(0.0,y+s*1.16,-0.04,2.26,0.35,0.49,0x664537,1)
+        }
+        if !charged {
+            block(0.0,y,0.08,1.9,2.03,0.31,0x493a35,1)
+            continue
+        }
+        // A flat luminous rectangle reads like the pier lamps from below.
+        // Put the same retracting collet as the kiln in both exposed jaws.
+        let height = 0.24-0.12*snap
+        for s in [-1.0f64,1.0] {
+            block(0.0,y+s*(0.9-0.5*height),0.0,1.4,height,0.44,0xa86532,2)
+        }
+        Draw.push(0.0,y,0.017,0.0,0.0,0.0,0.994)
+        trip_iris(time,!spent,snap,0.56,g.player.p.distance(p) < 64.0)
+        if !spent {
+            ashRing(0.0,0.0,0.135,0.674,0.086,0.044,20,0xffb839,5)
+            light(xyz(0.0,0.0,0.79),0xff8c1c,5.2,1.61+0.51*sin(time*3.27))
+        } else if stroke > 0.14 {
+            Draw.push(0.0,-0.31,0.139,0.0,0.0,0.22*sign,beat_in(stroke,0.14,0.69))
+            bind_leaf(0.27,0.39,0.53,0.69,0x73972a,2)
+            bind_leaf(1.83,0.82,-0.47,0.54,0xa6b937,2)
+            Draw.pop()
+        }
+        Draw.pop()
+    }
+    Draw.pop()
+}
+fn headrace_motion(g: Game, time: f64) needs { Draw } {
+    let eye = g.player.p
+    if eye.x < -159.0 || eye.x > 154.0 || eye.z > -304.0 || eye.z < -635.0 { return }
+    if eye.distance(headrace_contact(true)) < 132.0 { headrace_beam(g,time) }
+    let clean = g.stage == 6
+    let stroke = g.gate_travel(4)/7.448
+    for s in [-1.0f64,1.0] {
+        let x = 15.5+s*8.45
+        let top = 17.0-5.6*stroke
+        Draw.rod(x,top,-471.85,x,top+1.63,-471.85,1.1,1.02,0xb57136,2)
+        block(x,top+0.42,-470.87,1.51,0.21,0.1,0xffb249,5)
+    }
+    if !button(g.opened,16) { return }
+    for i in 0..8i64 {
+        let run = headrace_flume(i)
+        let mid = between(run.a,run.b,0.5)
+        if eye.distance(mid) > 91.0 { continue }
+        flume_water(run,clean,time,true)
+    }
+}

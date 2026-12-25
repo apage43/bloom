@@ -1,0 +1,73 @@
+namespace bloom
+
+// Packed records shared with the GL driver and shaders. Lengths on the
+// boundary are element counts. No GPU object or mutable pointer escapes.
+@repr(C) @derive(Copy)
+struct F3 { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+@repr(C) @derive(Copy)
+struct Basis { a: F3, b: F3, c: F3, p: F3 }
+@repr(C) @derive(Copy)
+struct Vertex { x: f32, y: f32, z: f32, nx: f32, ny: f32, nz: f32, u: f32, t: f32 }
+@repr(C) @derive(Copy)
+struct Instance { frame: Basis, rgb: F3, surface: f32, taper: f32 }
+@repr(C) @derive(Copy)
+struct Lamp { p: F3, r: f32, rgb: F3, power: f32 }
+@repr(C) @derive(Copy)
+struct Incision { center: F3, inverse: f32, right: F3, radius: f32, up: F3, pad: f32 = 0.0 }
+@repr(C) @derive(Copy)
+struct Exposure {
+    camera: Basis, sun: Basis, center: F3, focal: f32, time: f32, garden: f32, front: f32,
+    hit: f32, flash: f32, burst: f32, age: f32, lift: f32, title: i32, width: i32, height: i32, shadows: u32,
+    sheltered: f32 = 0.0, unfurl: f32 = 0.0
+}
+@repr(C) @derive(Copy)
+struct LightCrop { x: i32, y: i32, w: i32, h: i32, u: f32, v: f32, width: f32, height: f32, light: Basis }
+@repr(C) @derive(Copy)
+struct Dispatch { pass: u32, slot: u32, mesh: u32, first: u32, count: u32 }
+@repr(C) @derive(Copy)
+struct Indirect { count: u32, instances: u32, index: u32, base_vertex: u32 = 0, first: u32 }
+extern service Gpu {
+    fn materials(stone: [u8], noise: [u8]) = "bl_materials"
+    fn mesh(id: u64, vertices: [Vertex], indices: [u16]) = "bl_mesh"
+    fn instances(slot: u64, fixed: i64, items: [Instance]) = "bl_instances"
+    fn render(frame: Exposure, clips: [LightCrop], lamps: [Lamp], cuts: [Incision],
+        batches: [Dispatch], work: [Indirect], snapshot: i64) = "bl_render"
+}
+
+fn f3(x: f32, y: f32, z: f32) -> F3 { F3 { x,y,z } }
+fn packed(x: f64, y: f64, z: f64) -> F3 { f3(x.to_f32(),y.to_f32(),z.to_f32()) }
+fn shade(rgb: i64) -> F3 {
+    f3(((rgb>>16)&255).to_f32()/255.0,((rgb>>8)&255).to_f32()/255.0,(rgb&255).to_f32()/255.0)
+}
+fn F3.add(a: F3, b: F3) -> F3 { f3(a.x+b.x,a.y+b.y,a.z+b.z) }
+fn F3.sub(a: F3, b: F3) -> F3 { f3(a.x-b.x,a.y-b.y,a.z-b.z) }
+fn F3.mul(a: F3, k: f32) -> F3 { f3(a.x*k,a.y*k,a.z*k) }
+fn F3.dot(a: F3, b: F3) -> f32 { a.x*b.x+a.y*b.y+a.z*b.z }
+fn F3.cross(a: F3, b: F3) -> F3 { f3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x) }
+fn F3.squared(a: F3) -> f32 { a.dot(a) }
+fn F3.unit(a: F3) -> F3 { a.mul(1.0f32/a.squared().max(1.0e-18).sqrt()) }
+fn F3.ortho(a: F3) -> F3 {
+    if a.z.abs() < 0.96 { f3(a.y,-a.x,0.0) } else { f3(0.0,a.z,-a.y) }
+}
+fn F3.mag(a: F3) -> F3 { f3(a.x.abs(),a.y.abs(),a.z.abs()) }
+fn F3.min(a: F3, b: F3) -> F3 { f3(a.x.min(b.x),a.y.min(b.y),a.z.min(b.z)) }
+fn F3.max(a: F3, b: F3) -> F3 { f3(a.x.max(b.x),a.y.max(b.y),a.z.max(b.z)) }
+fn identity() -> Basis { Basis { a:F3 { x:1.0 },b:F3 { y:1.0 },c:F3 { z:1.0 },p:F3 {} } }
+fn pose(p: F3, yaw: f64, pitch: f64, roll: f64, scale: F3) -> Basis {
+    if yaw == 0.0 && pitch == 0.0 && roll == 0.0 {
+        return Basis { a:F3 { x:scale.x },b:F3 { y:scale.y },c:F3 { z:scale.z },p }
+    }
+    let (sy,cy) = yaw.sin_cos()
+    let (sp,cp) = pitch.sin_cos()
+    let (sr,cr) = roll.sin_cos()
+    let a = packed(cy,0.0,-sy)
+    let b = packed(sy*sp,cp,cy*sp)
+    let c = packed(cp*sy,-sp,cp*cy)
+    Basis { a:a.mul(cr.to_f32()).add(b.mul(sr.to_f32())).mul(scale.x),
+        b:b.mul(cr.to_f32()).sub(a.mul(sr.to_f32())).mul(scale.y),c:c.mul(scale.z),p }
+}
+fn Basis.rotate(m: Basis, v: F3) -> F3 { m.a.mul(v.x).add(m.b.mul(v.y)).add(m.c.mul(v.z)) }
+fn Basis.point(m: Basis, v: F3) -> F3 { m.rotate(v).add(m.p) }
+fn Basis.compose(m: Basis, f: Basis) -> Basis {
+    Basis { a:m.rotate(f.a),b:m.rotate(f.b),c:m.rotate(f.c),p:m.point(f.p) }
+}

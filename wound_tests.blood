@@ -1,0 +1,156 @@
+namespace bloom
+
+test "blood and the following flowers hug an elevated ramp" {
+    let land = make_land()
+    let fx = new_effects()
+    let p = waypoint(3).add(waypoint(4)).mul(0.5)
+    p.y = deck_height(land,p)
+    fx.jet(p.up(1.4),p.add(xyz(6.0,1.7,0.0)),1.0)
+    fx.spray(p.up(1.4),8,0.4)
+    fx.plant(p,0.8)
+    for i in 0..350 { fx.tick(0.01,land) }
+    assert fx.petals == 8 && fx.flying.is_empty()
+    let trail = false
+    for m in fx.ground {
+        assert m.p.y > 30.0 && (m.p.y-floor_level(land,m.p)).abs() < 0.001
+        assert m.pitch.abs()+m.roll.abs() > 0.1
+        if m.kind == 2 && m.p.x < p.x-3.0 { trail = true }
+    }
+    assert trail
+}
+
+test "the first garden survives a basin of petals and repeat checkpoint retries" {
+    let land = make_land()
+    let fx = new_effects()
+    let first = waypoint(0)
+    fx.plant(first,1.0)
+    for i in 0..8200 { fx.mark(waypoint(20),0.06,0xff2116,1) }
+    fx.spray(first.up(1.0),7,0.3)
+    fx.tick(0.03,land)
+    fx.checkpoint()
+    for attempt in 0..2 {
+        for i in 0..240 { fx.tick(0.01,land) }
+        assert fx.petals == 8207
+        let survived = false
+        for m in fx.ground {
+            if m.kind == 3 && m.p.sub(first).len() < 0.001 { survived = true }
+        }
+        assert survived
+        fx.plant(waypoint(42),2.0)
+        fx.tick(0.1,land)
+        fx.restore()
+        assert fx.petals == 8200
+        for m in fx.ground { assert m.p.distance(waypoint(42)) > 3.0 }
+    }
+}
+
+test "a weight-bearing claw stays put through a sidestep and pivot" {
+    let old = Mob { kind:1,p:xyz(3.0,2.0,-6.0),size:1.09,hp:120,max_hp:120,phase:0.3,timer:1.0,yaw:0.69 }
+    let foot = old.body_point(bellows_pose(old).left.foot)
+    let e = old
+    e.p = e.p.add(floor_at(0.104,0.072))
+    e.yaw = e.yaw+0.124
+    settle_feet(mut e,old,0.033)
+    assert e.body_point(bellows_pose(e).left.foot).sub(foot).len() < 0.0001
+    for i in 0..12 {
+        let prior = e
+        e.anim = e.anim+0.033
+        settle_feet(mut e,prior,0.033)
+    }
+    let rest = bellows_pose(e)
+    assert e.body_point(rest.left.foot).sub(foot).len() < 0.0001
+    assert (rest.right.foot.y-rest.left.foot.y).abs() < 0.03
+}
+
+test "the last frame of a tell and the first damage frame share a shootable target" {
+    for kind in 0..3i64 {
+        let e = Mob { kind,p:V3 {},size:1.0,hp:120,max_hp:120,phase:0.3,timer:1.0,wind:1.0 }
+        let aim = e.organ()
+        e.wind = 0.0
+        e.lunge = 1.0
+        assert aim.sub(e.organ()).len() < 0.001
+        let hit = anatomy_hit(aim.add(xyz(0.0,0.0,7.0)),xyz(0.0,0.0,-1.0),e,0)
+        assert hit.critical
+        if kind == 1 { assert (aim.y-0.37).abs() < 0.08 }
+    }
+}
+
+test "the hammer lands on the called patch while the other bank stays planted" {
+    let e = Mob { kind:3,p:xyz(18.0,0.0,-76.0),size:1.0,hp:3000,max_hp:3000,phase:0.0,
+        timer:0.0,rise:1.0,target:xyz(8.0,0.0,-43.0),wind:0.758 }
+    let raised = breach_pose(e)
+    let other = dam_step(e,raised,3).hand
+    let high = dam_step(e,raised,2).hand
+    e.wind = 0.0
+    e.lunge = 1.0
+    let strike = breach_pose(e)
+    let low = dam_step(e,strike,2).hand
+    assert high.y-low.y > 9.0 && e.body_point(low).distance(e.target) < 0.01
+    assert dam_step(e,strike,3).hand.sub(other).len() < 0.001
+}
+
+test "two arms keep separate open wounds and a repeat shot widens the first" {
+    let g = new_game()
+    g.summon(0,xyz(0.0,48.0,2.5),0.0)
+    let e = g.enemies[0]
+    let high = charge_arm(charge_pose(e).high)[2]
+    let a = high.meridian(0.52,0.32)
+    g.wound(0,23,e.body_point(a),false,0)
+    e = g.enemies[0]
+    let original = e.scar
+    assert original.group == 2 && original.id == 2
+    assert original.mouth(high,original.axis(high)).sub(a).len() < 0.008
+    let loose = false
+    for f in g.fx.flying {
+        if f.kind == 3 && f.size > 0.047 {
+            assert f.p.sub(e.body_point(a)).len() < 0.001 && f.color == high.tint
+            loose = true
+        }
+    }
+    assert loose
+    g.clock = 0.27
+    e.wind = 0.68
+    e.anim = 0.27
+    e.hurt = 0.0
+    g.enemies[0] = e
+    let low = charge_arm(charge_pose(e).low)[2]
+    g.wound(0,19,e.body_point(low.meridian(0.38,1.13)),false,0)
+    e = g.enemies[0]
+    assert e.scar.group == 3 && e.previous[0].group == 2
+    let swivel = charge_arm(charge_pose(e).high)[2]
+    let first = e.previous[0]
+    let moved = first.mouth(swivel,first.axis(swivel))
+    assert moved.sub(a).len() > 0.32
+    assert (moved.sub(swivel.at(first.u)).len()-swivel.thickness(first.u)).abs() < 0.001
+    g.clock = 0.54
+    g.wound(0,23,e.body_point(moved),false,0)
+    e = g.enemies[0]
+    assert e.scar.group == 2 && e.scar.radius > original.radius
+    assert e.previous[0].group == 3 && e.previous[1].group == 0
+    assert e.previous[0].born < e.scar.born
+}
+
+test "a second shell through a blooming hole knocks back only the next animal, never one behind a pier" {
+    for run in 0..4 {
+        let g = new_game()
+        let pier = run == 1
+        let x = if pier { 7.0 } else { 0.0 }
+        g.player.p = xyz(x,48.0,12.0)
+        for z in [8.7f64,2.1,-1.7] { g.summon(1,xyz(x,48.0,z),0.0) }
+        let target = g.enemies[0].p.up(1.65)
+        sight(mut g,target)
+        let first = g.enemies[0].scar
+        assert first.group != 0 && g.enemies[1].hp == g.enemies[1].max_hp
+        g.clock = if run == 2 { 2.13 } else if run == 3 { 0.062 } else { 0.321 }
+        sight(mut g,target)
+        let next = g.enemies[1]
+        if run == 0 {
+            assert next.hp < next.max_hp && next.shunt.z < -1.0 && next.scar.group != 0
+            assert g.enemies[0].scar.same_site(first) && g.enemies[0].scar.radius > first.radius
+            assert g.enemies[0].previous[0].group != 0 && !g.enemies[0].previous[0].same_site(first)
+        } else {
+            assert next.hp == next.max_hp && next.shunt.len() == 0.0
+        }
+        assert g.enemies[2].hp == g.enemies[2].max_hp
+    }
+}

@@ -1,0 +1,346 @@
+namespace bloom
+
+// Synthetic records: every sample states its own position, so a repeated,
+// skipped or misaligned sample shows up as the wrong number.
+const BEAT: i64 = 10000
+const LENGTH: i64 = 100000
+struct Rig { data: Vec<f32>, bank: [AudioBank;64], d: Director, ear: Ear, pressure: f32 }
+fn stamp(pos: i64) -> f32 { (pos+1).to_f32()*(1.0/1048576.0) }
+fn rig() -> Rig {
+    let data = Vec.with_capacity<f32>(400000)
+    for i in 0..LENGTH { data.push(stamp(i)) }
+    for i in 0..LENGTH { data.push(stamp(i)) }
+    for i in 0..LENGTH { data.push(-stamp(i)) }
+    let r = Rig { data, bank:[AudioBank {};64], d:Director {}, ear:Ear { mode:PLAY, volume:1.0 }, pressure:0.0 }
+    for k in 0u64..3 {
+        r.bank[BUD+k].count = 1
+        r.bank[BUD+k].takes[0] = Take { offset:k*LENGTH.to_u64(), frames:LENGTH, channels:1 }
+    }
+    r.d.load(r.bank)
+    // Introduction, then an eight-bar loop that stops short of the file's end.
+    let t = Tune { full:BUD, low:BUD_LOW, gain:1.0, loop_in:BEAT, loop_out:9*BEAT, count:9 }
+    for i in 0u64..9 { t.exits[i] = (i.to_i64()+1)*BEAT }
+    r.d.tunes[TUNE_BUD] = t
+    r.d.tunes[TUNE_TURN] = Tune { full:BUD_TURN, gain:1.0, rest:5*BEAT }
+    r
+}
+fn Rig.go(mut r: Rig, cue: i64) { r.hear(Ear { cue, ..r.ear }) }
+fn Rig.hear(mut r: Rig, ear: Ear) { r.d.listen(r.ear,ear); r.ear = ear }
+fn Rig.run(mut r: Rig, frames: i64, block: i64) -> Vec<f32> {
+    let heard = Vec.with_capacity<f32>(frames.to_u64())
+    let left = frames
+    while left > 0 {
+        let n = std.num.min(block,left)
+        let out: [f32;512] = [0.0;512]
+        r.d.mix(r.bank,r.ear,1.0,r.pressure,1.0,r.data,mut out[..n.to_u64()*2],n)
+        for i in 0..n.to_u64() { heard.push(out[i*2]); assert out[i*2] == out[i*2+1] }
+        left = left-n
+    }
+    heard
+}
+fn position(x: f32) -> i64 { (x*1048576.0).round().to_i64()-1 }
+
+test "the loop repeats to the sample at any device block size, including after a hundred passes" {
+    for block in [1i64,97,128,256] {
+        let r = rig()
+        r.go(2)
+        let heard = r.run(210000,block)
+        let want: i64 = 0
+        for i in 0..heard.len() {
+            if want == 9*BEAT { want = BEAT }
+            if i > 200 { assert heard[i] == stamp(want) }
+            want = want+1
+        }
+    }
+    let r = rig()
+    r.go(2)
+    r.run(BEAT+100*8*BEAT,256)
+    let next = r.run(1,1)
+    assert position(next[0]) == BEAT
+}
+
+test "the calm and full versions stay on the same sample through crossfades after many loops" {
+    let r = rig()
+    r.go(2)
+    r.run(60*8*BEAT+12345,256)
+    let want = r.d.now.pos
+    let moved = false
+    for k in 0..12 {
+        r.pressure = if k%3 == 0 { 0.9 } else { 0.0 }
+        let heard = r.run(100000,128)
+        for i in 0..heard.len() {
+            if want == 9*BEAT { want = BEAT }
+            // Identical stems: any disagreement in position changes the blend.
+            assert heard[i] == stamp(want)
+            want = want+1
+        }
+        if r.d.now.blend > 0.0 && r.d.now.blend < 1.0 { moved = true }
+    }
+    assert moved
+}
+
+test "the arrangement doesn't flutter with threats that come and go" {
+    let r = rig()
+    r.go(2)
+    for k in 0..200 {
+        r.pressure = if k%2 == 0 { 0.58 } else { 0.31 }
+        r.run(4800,240)
+        assert !r.d.hot && r.d.now.blend == 0.0
+    }
+    r.pressure = 0.7
+    r.run(24000,240)
+    assert r.d.hot && r.d.now.blend == 1.0
+    for k in 0..200 {
+        r.pressure = if k%20 == 0 { 0.35 } else { 0.0 }
+        r.run(4800,240)
+        assert r.d.hot && r.d.now.blend == 1.0
+    }
+    r.pressure = 0.0
+    r.run(8*RATE,240)
+    assert !r.d.hot && r.d.now.blend == 0.0
+}
+
+test "a change of music lands on a bar line and the next tune starts on that sample" {
+    let r = rig()
+    r.d.slots[3] = Slot { tune:TUNE_TURN }
+    r.go(2)
+    r.run(14321,128)
+    r.go(3)
+    let heard = r.run(20000,128)
+    // 14321 leaves too little room before bar 2, so it lands on bar 3.
+    let land = (3*BEAT-14321).to_u64()
+    for i in 0..land { assert heard[i] > 0.0 }
+    assert position(heard[2]) == 14323
+    assert heard[land-1] < 0.0001
+    for i in land..land+4 { assert heard[i] <= 0.0 && heard[i+1] < 0.0 }
+    assert position(-heard[land+500]) == 500
+    // Continuing the same tune is not a change at all.
+    let same = rig()
+    same.go(2)
+    same.run(14321,128)
+    same.go(4)
+    assert position(same.run(1,1)[0]) == 14321
+}
+
+test "with no bar line close enough the music fades quickly without a step" {
+    let r = rig()
+    r.d.slots[3] = Slot { tune:TUNE_TURN, hush:true, delay:BEAT }
+    r.d.tunes[TUNE_BUD].count = 0
+    r.d.tunes[TUNE_BUD].loop_out = 0
+    r.go(2)
+    r.run(30000,128)
+    r.go(3)
+    let heard = r.run(9000,128)
+    let last = stamp(30000)
+    for x in heard { assert x <= last+0.0001 && last-x < 0.0001; last = x }
+    assert heard[8000] == 0.0
+}
+
+test "the silences are held, and end for a player who stays in them" {
+    let r = rig()
+    r.go(4)
+    r.run(30000,128)
+    r.go(CROSSING)
+    r.run(3*RATE,128)
+    for x in r.run(55*RATE,256) { assert x == 0.0 }
+    r.run(5*RATE,256)
+    assert r.d.now.sounding()
+    // Walking on once it has returned doesn't interrupt it.
+    let at = r.d.now.pos
+    r.go(DESCENT)
+    assert r.d.now.sounding() && r.d.now.pos == at
+    // Someone who keeps moving hears it when they come in out of the wind.
+    let brisk = rig()
+    brisk.go(4)
+    brisk.run(30000,128)
+    brisk.go(CROSSING)
+    brisk.run(20*RATE,256)
+    brisk.go(DESCENT)
+    brisk.run(5*RATE,256)
+    assert brisk.d.now.sounding()
+}
+
+test "both casts cut the music at once, and it returns if the breach is still standing" {
+    let r = rig()
+    r.pressure = 1.0
+    r.go(BREAKING)
+    r.run(33333,128)
+    r.go(HOLE)
+    r.run(5800,128)
+    for x in r.run(24*RATE,256) { assert x == 0.0 }
+    r.run(2*RATE,256)
+    assert r.d.now.sounding() && r.d.now.tune == TUNE_BUD
+}
+
+test "a retry never replays the introduction, and moves on through the music" {
+    let r = rig()
+    r.ear.clock = 100.0
+    r.go(2)
+    let before: i64 = 0
+    for k in 0..7 {
+        r.run(23456,128)
+        r.hear(Ear { mode:DEAD, ..r.ear })
+        let fade = r.run(2*RATE,128)
+        for x in fade[25000..] { assert x == 0.0 }
+        let frozen = r.d.now.pos
+        r.hear(Ear { mode:PLAY, clock:90.0, ..r.ear })
+        let at = r.d.now.pos
+        assert at%BEAT == 0 && at >= BEAT && at != before
+        assert at >= frozen || at == BEAT
+        before = at
+        assert position(r.run(200,128)[199]) == at+199
+        r.ear.clock = 100.0
+    }
+}
+
+test "dying in the opening fight keeps the music that had already started" {
+    let r = rig()
+    r.ear.clock = 9.0
+    r.go(GROWTH)
+    r.run(2*RATE,128)
+    r.hear(Ear { mode:DEAD, ..r.ear })
+    r.run(RATE,128)
+    r.hear(Ear { mode:PLAY, clock:0.0, cue:OPENING, ..r.ear })
+    r.run(500,128)
+    assert r.d.now.sounding() && r.d.cue == GROWTH
+}
+
+test "a second attempt at the breach has music again after dying in the hole" {
+    let r = rig()
+    r.ear.clock = 300.0
+    r.go(BREAKING)
+    r.run(33333,128)
+    r.go(HOLE)
+    r.run(2*RATE,128)
+    r.hear(Ear { mode:DEAD, ..r.ear })
+    r.run(RATE,128)
+    r.hear(Ear { mode:PLAY, clock:280.0, cue:BREAKING, ..r.ear })
+    r.run(500,128)
+    assert r.d.now.sounding() && r.d.now.pos > BEAT
+    // Retrying from the pause menu behaves the same, without a death.
+    r.hear(Ear { clock:300.0, cue:HOLE, ..r.ear })
+    r.run(2*RATE,128)
+    assert !r.d.now.sounding()
+    r.hear(Ear { clock:281.0, cue:BREAKING, ..r.ear })
+    r.run(500,128)
+    assert r.d.now.sounding()
+}
+
+test "backtracking in one life doesn't touch the music" {
+    let r = rig()
+    r.go(3)
+    r.run(12345,128)
+    r.go(2)
+    assert r.d.cue == 3 && position(r.run(1,1)[0]) == 12345
+}
+
+test "victory holds the flood, plays the meadow once, rests, and plays it again on a long walk home" {
+    let r = rig()
+    r.go(BREAKING)
+    r.run(33333,128)
+    r.hear(Ear { stage:RESTORED, cue:HOME, ..r.ear })
+    r.run(6000,128)
+    for x in r.run(17*RATE+RATE*4/10,256) { assert x == 0.0 }
+    let turn = r.run(LENGTH+BEAT,256)
+    let sounded: i64 = 0
+    for x in turn { if x < 0.0 { sounded = sounded+1 } else { assert x == 0.0 } }
+    assert (sounded-LENGTH).abs() < 6 && r.d.now.wait > 0
+    r.run(5*BEAT+BEAT,256)
+    assert r.d.now.sounding() && r.d.now.tune == TUNE_TURN
+    // Play again: the old game's music leaves and the opening is clean.
+    r.hear(Ear { mode:PLAY, volume:1.0 })
+    r.run(6000,128)
+    assert r.d.now.tune == NONE && r.d.outgoing.tune == NONE && r.d.visited == 0
+    r.go(GROWTH)
+    r.run(RATE*58/100,128)
+    assert position(r.run(200,128)[199]) == 199
+}
+
+test "a pause freezes the score and resumes on the next sample" {
+    let r = rig()
+    let m = Mixer { bank:r.bank, music:1.0 }
+    m.score = r.d
+    m.accept(Ear { mode:PLAY, volume:1.0, cue:2 },[])
+    let out: [f32;256] = [0.0;256]
+    for i in 0..200 { m.render(r.data,mut out) }
+    m.accept(Ear { mode:PAUSE, volume:1.0, cue:2 },[])
+    for i in 0..4 { m.render(r.data,mut out) }
+    let at = m.score.now.pos
+    for i in 0..20000 { m.render(r.data,mut out) }
+    assert m.score.now.pos == at && out[255] == 0.0
+    m.accept(Ear { mode:PLAY, volume:1.0, cue:2 },[])
+    for i in 0..4 { m.render(r.data,mut out) }
+    assert m.score.now.pos == at+4*128 && out[255] > 0.0
+    // Waiting for a cue doesn't run down while paused either.
+    m.accept(Ear { mode:PLAY, volume:1.0, cue:CROSSING },[])
+    for i in 0..400 { m.render(r.data,mut out) }
+    let wait = m.score.now.wait
+    assert wait > 0
+    m.accept(Ear { mode:DEAD, volume:1.0, cue:CROSSING },[])
+    for i in 0..400 { m.render(r.data,mut out) }
+    assert m.score.now.wait == wait
+}
+
+test "gunfire dips the rooms but not the music; an attack warning dips the music briefly" {
+    let r = rig()
+    let m = Mixer { bank:r.bank, music:1.0, effects:1.0 }
+    m.score = r.d
+    for id in [GUN,8] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:LENGTH, channels:1 } }
+    let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+    m.accept(ear,[])
+    let out: [f32;256] = [0.0;256]
+    for shot in 0..20 {
+        m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+        for i in 0..50 { m.render(r.data,mut out); assert m.score.duck == 1.0 }
+        if shot == 0 { assert m.duck < 0.95 }
+    }
+    m.accept(ear,[Trigger { gain:1.23, id:8, z:-5.0 }])
+    let low: f32 = 1.0
+    for i in 0..75 { m.render(r.data,mut out); low = low.min(m.score.duck) }
+    assert low < 0.75 && low > 0.60
+    // It comes back over a couple of seconds, so repeated warnings don't pump it.
+    for i in 0..1200 { m.render(r.data,mut out) }
+    assert m.score.duck > 0.95
+}
+
+test "missing or mismatched music files never break the score" {
+    let empty = Director {}
+    let none: [AudioBank;64] = [AudioBank {};64]
+    empty.load(none)
+    empty.go(2,false)
+    assert empty.now.tune == NONE
+    let r = rig()
+    let t = r.d.tunes[TUNE_BUD]
+    r.bank[BUD_LOW].takes[0].frames = LENGTH-1
+    assert !t.fit(r.bank) && t.low == 0
+    r.d.tunes[TUNE_BUD] = t
+    r.go(2)
+    let calm = r.run(BEAT,128)
+    assert (calm[5000]/stamp(5000)-0.6).abs() < 0.001
+    let long = Tune { full:BUD, loop_in:5, loop_out:LENGTH*3 }
+    assert !long.fit(r.bank) && long.loop_out == LENGTH && long.loop_in == 0
+}
+
+test "every slot in the real table names a tune with ordered bar lines and a loop between them" {
+    for i in 1..TUNES {
+        let t = score_tune(i)
+        assert t.full >= BUD && t.gain > 0.0 && t.gain <= 1.5
+        assert (t.loop_out == 0 && t.loop_in == 0) || (t.loop_in >= 0 && t.loop_in+RATE < t.loop_out)
+        for k in 1..t.count { assert t.exits[k] > t.exits[k-1] }
+        if t.loop_out != 0 { assert t.count > 0 && t.bar_after(t.loop_in) <= t.loop_out }
+    }
+    for i in 0..CUES { assert score_slot(i.to_i64()).tune < TUNES }
+}
+
+@budget(max_heap_allocs: 0)
+fn callback_block(mut m: Mixer, data: [f32], mut out: [f32]) { m.render(data,mut out) }
+test "rendering the score, a transition and effects allocates nothing" {
+    let r = rig()
+    let m = Mixer { bank:r.bank, music:1.0, effects:1.0 }
+    m.score = r.d
+    let out: [f32;256] = [0.0;256]
+    for cue in [2i64,CROSSING,DESCENT,BREAKING,HOLE,HOME] {
+        m.accept(Ear { mode:PLAY, volume:1.0, cue, pressure:0.8 },[])
+        for i in 0..900 { callback_block(mut m,r.data,mut out) }
+    }
+}

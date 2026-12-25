@@ -1,0 +1,325 @@
+namespace bloom
+
+// Six leaves still share the press bed. From the east and west the spaces
+// between them read as a fan; the two fallen leaves roof playable galleries.
+fn filter_page(i: i64) -> Slab {
+    let foot = match i { 0 => -533.71, 1 => -533.15, 2 => -532.35, 3 => -530.95, 4 => -529.75, _ => -528.05 }
+    let tip = match i { 0 => -552.6, 1 => -541.7, 2 => -534.8, 3 => -525.4, 4 => -516.4, _ => -504.8 }
+    let top = match i { 0 => 24.6, 1 => 26.1, 2 => 19.9, 3 => 18.6, 4 => 14.1, _ => 6.45 }
+    let rise = (top-7.45)/(tip-foot)
+    let x = if i == 5 { 6.5 } else { 7.0+0.64*sin(i.to_f64()*2.1) }
+    let s = slab(x,(top+7.45)*0.5,(foot+tip)*0.5,if i == 5 { 20.6 } else { 21.8 },
+        0.43*(1.0+rise*rise).sqrt(),(tip-foot).abs(),0x5f4c45,26)
+    s.rise = rise
+    s
+}
+
+// Cast settling fins taper the open salt into the mouths of the three runs.
+// The iron shoes and white tide lines use this same local frame at bake time.
+fn filter_fin(i: i64) -> Slab {
+    let a = match i {
+        0 => xyz(55.0,3.75,-554.0), 1 => xyz(11.0,5.1,-550.0),
+        2 => xyz(48.0,2.85,-498.0), 3 => xyz(12.0,3.8,-498.5),
+        4 => xyz(55.0,2.34,-523.0), 5 => xyz(29.0,1.16,-521.0),
+        6 => xyz(-22.0,2.54,-540.0), _ => xyz(-22.0,1.13,-516.0)
+    }
+    let b = match i {
+        0 => floor_at(21.0,-550.0), 1 => floor_at(-24.0,-558.0),
+        2 => floor_at(23.0,-502.0), 3 => floor_at(-19.0,-501.5),
+        4 => floor_at(40.5,-519.0), 5 => floor_at(19.5,-524.0),
+        6 => floor_at(-38.0,-544.0), _ => floor_at(-36.0,-516.7)
+    }
+    let axis = b.sub(a).flat().unit()
+    Slab { p:a.flat().add(b).mul(0.5).up(a.y), axis, side:floor_at(axis.z,-axis.x),
+        half:if i < 4 { 1.63 } else { 0.86 }, run:a.distance(b)*0.5, rise:0.0,
+        depth:a.y+0.23, mat:26, color:0x73655d }
+}
+
+fn Land.filter_bed(mut land: Land) {
+    // A level spine and a ninety-degree return. Each junction is a full
+    // square landing; no uphill corner overlaps a descending flight.
+    land.runway(floor_at(61.0,-542.0),xyz(39.0,5.5,-542.0),3.8,66)
+    land.landing(xyz(35.0,5.5,-542.0),4.0,66)
+    land.runway(xyz(31.0,5.5,-542.0),xyz(11.8,5.5,-542.0),4.0,66)
+    land.runway(xyz(2.2,5.5,-542.0),xyz(-10.0,5.5,-542.0),4.0,66)
+    land.landing(xyz(-14.0,5.5,-542.0),4.0,66)
+    land.runway(xyz(-14.0,5.5,-538.0),xyz(-14.0,5.5,-526.0),4.0,66)
+    land.landing(xyz(-14.0,5.5,-522.0),4.0,66)
+    land.runway(xyz(-18.0,5.5,-522.0),floor_at(-43.0,-522.0),3.8,66)
+    land.runway(floor_at(35.0,-515.0),xyz(35.0,5.5,-538.0),3.7,67)
+    for x in [35.0f64,-14.0] {
+        land.add(slab(x,5.04,-542.0,4.2,5.3,5.5,0x69534b,26))
+    }
+    land.add(slab(-14.0,5.04,-522.0,4.2,5.3,5.5,0x69534b,26))
+    land.cover(24.0,5.5,-544.65,3.9,1.19,1.72)
+    land.cover(0.5,5.5,-539.35,3.2,1.47,1.66)
+
+    // The detached southern shoe is still bedded in salt. Its back edge
+    // can be reached from either end, or dropped onto from the west return.
+    land.runway(floor_at(25.0,-510.5),xyz(13.0,2.25,-510.5),3.7,68)
+    land.runway(xyz(13.0,2.25,-510.5),xyz(0.0,2.25,-510.5),3.7,68)
+    land.runway(xyz(0.0,2.25,-510.5),floor_at(-12.0,-510.5),3.7,68)
+    land.add(slab(6.5,1.78,-510.5,13.0,2.0,7.4,0x9d6650,26))
+    land.add(slab(6.5,6.17,-505.68,19.4,6.38,1.85,0x806b5e,26))
+    for i in 0..8i64 { land.add(filter_fin(i)) }
+    // The old crate sat square across the new high-speed arrival. A
+    // slanted cheek turns the outflow toward the knife instead.
+    land.cut(48.6,-537.81,53.0,-534.57,1.71,1.21,1.57)
+    land.cover(-30.0,0.0,-528.48,3.25,2.13,2.7)
+
+    // Two mouths under the bridge drain into the duct, one on each
+    // side of the knife. A miss trades height for a flank on the herd.
+    // Both shoulders return flush to the spine. Keep the underside at the
+    // original height so the casing still gives clearance in the drains.
+    for x in [-10.05f64,24.05] {
+        land.add(slab(x,5.49,-537.22,11.9,5.74,2.44,0x5b4c48,26))
+    }
+    land.add(slab(7.0,5.48,-537.22,24.0,1.18,2.44,0x5b4c48,26))
+    for x in [-2.0f64,16.0] {
+        land.add(slab(x,4.86,-525.85,4.7,5.11,2.3,0x65534b,26))
+        land.add(slab(x,4.83,-531.5,0.83,1.07,9.03,0x442e2b,23))
+    }
+    land.add(slab(7.0,5.17,-531.5,23.0,0.82,11.5,0x524340,23))
+    land.add(slab(7.0,7.5,-531.5,22.5,2.68,7.3,0x5d3c32,26))
+    for z in [-537.15f64,-525.85] {
+        land.add(slab(7.0,8.96,z,3.4,9.12,2.3,0x403234,23))
+    }
+    land.add(slab(7.0,8.94,-531.5,1.32,4.54,9.05,0x302a29,23))
+    for i in 0..6i64 { land.add(filter_page(i)) }
+    for x in [22.0f64,-8.0] {
+        land.add(slab(x,0.11,-531.5,4.8,0.22,5.4,0x714629,23))
+    }
+    // Vertical travel never changes the cell footprint. The blade disappears
+    // into its solid headstock, so nobody can stand on it during the lift.
+    let blade = slab(7.0,4.45,-531.5,1.1,4.5,9.0,0x973d27,23)
+    blade.visible = false
+    land.filter_leaf = land.slabs.len()
+    land.add(blade)
+    // Insert at maximum horizontal travel, then reef the shields without
+    // changing their index. Every intermediate pose stays in those cells.
+    land.add(rocker(1.0,1.0))
+    land.add(rocker(-1.0,1.0))
+    land.set_wash(0.0)
+}
+
+fn Game.through_filter(g: Game) -> V3 {
+    let p = g.player.p
+    let back = g.stage == 6
+    if p.z > -518.0 && p.x < 48.0 && p.x > -40.0 {
+        return floor_at(if back { 48.0 } else { -40.0 },-510.5)
+    }
+    if !back && p.x >= 30.75 && p.x <= 39.2 && p.y > 1.5 && p.z > -538.0 && p.z < -518.0 {
+        return xyz(35.0,5.5,-542.0)
+    }
+    if p.y < 2.6 && p.z < -537.0 && p.x < 30.0 && p.x > -13.0 {
+        let x = if p.x < 7.0 { 0.5 } else { 13.87 }
+        return if (p.x-x).abs() > 3.8 { floor_at(x,-542.0) } else { floor_at(x,-531.5) }
+    }
+    if p.y > 3.3 && p.z < -537.0 && p.x > -12.0 {
+        return if back { floor_at(61.0,-542.0) } else { xyz(-14.0,5.5,-542.0) }
+    }
+    if p.y > 3.3 && p.x < -11.1 && p.z < -525.0 {
+        return xyz(-14.0,5.5,if back { -542.0 } else { -522.0 })
+    }
+    if !back && p.y > 1.05 && p.x < -11.1 && p.z > -526.0 && p.z < -518.0 {
+        return floor_at(-43.0,-522.0)
+    }
+    if back {
+        if p.x < -11.0 { return floor_at(-8.0,-531.5) }
+        if p.x < 47.0 { return floor_at(54.0,-531.5) }
+    } else {
+        if p.x > 46.0 { return floor_at(39.0,-531.5) }
+        if p.x > 23.0 { return floor_at(22.0,-531.5) }
+        if p.x > -33.0 { return floor_at(-40.0,-531.5) }
+    }
+    waypoint(g.next)
+}
+
+fn filter_ribs(i: i64) needs { Draw } {
+    let s = filter_page(i)
+    let w = s.half
+    let l = s.run*(1.0+s.rise*s.rise).sqrt()
+    let tip = if i < 3 { -l } else { l }
+    Draw.push(s.p.x,s.p.y,s.p.z,0.0,(-s.rise).atan2(1.0),0.0,1.0)
+    for side in [-1.0f64,1.0] {
+        let x = (w-0.18)*side
+        block(x,-0.21,0.0,0.47,0.72,2.0*l,0x382d2a,1)
+        block(x+0.22*side,-0.19,0.0,0.084,0.39,2.0*l,0x634739,1)
+        for k in 0..5 {
+            let z = tip*0.51+(k.to_f64()-2.0)*0.51
+            Draw.shape(0,x+side*0.27,-0.19,z,0.027,0.45,0.29,0.0,0.54,0.0,0xe4a037,2)
+        }
+        for j in 0..4 {
+            let z = tip*(0.88-0.56*j.to_f64())
+            block(x,-0.205,z,0.56,0.75,0.26,0x815139,1)
+            Draw.rod(x+side*0.24,-0.21,z,x+side*0.35,-0.21,z,0.113,0.096,0xbe8e55,2)
+        }
+        for j in 0..3 {
+            let z = (j.to_f64()-1.0)*l*0.56
+            block(0.0,-0.215+side*0.218,z,w*1.96,0.083,0.18,0x967564,1)
+        }
+    }
+    block(0.0,-0.2,tip*0.988,w*2.0,0.58,0.44,0x5a3a33,1)
+    block(0.0,-0.07,tip*0.94,w*1.97,0.56,0.54,0xe6d4bf,20)
+    // Mineral blooms hang over the free edge, not as rubble in the lanes.
+    for j in 0..10 {
+        let u = (j.to_f64()+0.5)*0.2-1.0
+        let crust = 0.26+0.13*sin(8.3*u+i.to_f64())
+        Draw.shape(2,u*w,-0.06,tip*0.962,1.42,crust+0.15,0.72+crust,0.09,u*0.13,0.08,0xffeed9,20)
+    }
+    Draw.pop()
+}
+
+fn filter_detail() needs { Draw } {
+    for i in 0..6i64 { filter_ribs(i) }
+    for i in 0..8i64 {
+        let s = filter_fin(i)
+        Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+        block(0.0,-0.045,0.0,s.half*2.03,0.17,s.run*2.0,0xe8d9c7,20)
+        for side in [-1.0f64,1.0] {
+            block(s.half*side,-s.p.y*0.62,0.0,0.06,0.19,s.run*2.0,0x9d3625,11)
+            block(0.0,-s.p.y*0.5,side*(s.run-0.47),s.half*2.08,s.p.y+0.12,0.47,0x56413c,1)
+        }
+        Draw.pop()
+    }
+    // Salt gathers in the lee of the piers and under each dripping lip.
+    // Keep the low ledges outside the pressure pads and clear of the feet.
+    for j in 0..16 {
+        let x = -3.9+j.to_f64()*1.45
+        let depth = 0.28+0.17*cos(x*3.1)
+        Draw.shape(2,x,0.031,-536.0,1.12,0.17,depth+0.17,x,0.02,0.04,0xffeedb,20)
+        if (x-7.0).abs() > 6.7 {
+            Draw.shape(2,x,0.023,-527.0,1.08,0.14,depth,0.03,x*0.003,0.06,0xeddac7,20)
+        }
+    }
+    for side in [-1.0f64,1.0] {
+        Draw.push(7.0+11.5*side,4.43,-531.5,side*1.570796,0.0,0.0,1.0)
+        block(0.0,0.22,0.031,11.5,0.52,0.11,0x392e2b,1)
+        for k in 0..14 {
+            let u = k.to_f64()*0.81-5.26
+            let d = 0.18+0.12*cos(u*4.19)
+            Draw.shape(2,u,0.0,0.086,0.69,d,0.23,0.0,0.06,u*0.09,0xfff2dc,20)
+            Draw.rod(u,0.03,0.16,u+0.025,-d*1.87,0.16,0.11,0.009,0xfcebda,20)
+            if k > 3 && k < 10 {
+                Draw.shape(0,u,0.276,0.095,0.42,0.32,0.026,0.0,0.0,0.57,0xe3962e,2)
+            }
+        }
+        Draw.pop()
+    }
+    // The wet centre stripe feeds both treadles, then runs under the knife.
+    block(7.0,0.027,-531.5,64.0,0.069,4.46,0xac2013,21)
+    for side in [-1.0f64,1.0] {
+        let z = -531.5+side*2.34
+        block(7.0,0.041,z,64.0,0.09,0.23,0x522f27,1)
+        block(7.0,0.087,z,63.96,0.016,0.052,0xdc7741,2)
+        for x in [22.0f64,-8.0] {
+            block(x,0.125,-531.5+side*2.48,4.6,0.043,0.25,0xe3ad67,2)
+            for k in 0..4 {
+                let u = x+side*(0.29+k.to_f64()*0.53)
+                block(u,0.128,-531.5,0.26,0.049,4.51,0x322d29,1)
+            }
+        }
+        // Two exposed ends of the eccentric which spread the leaves.
+        let x = 7.0+side*11.26
+        Draw.rod(x,6.15,-531.5,x+side*0.2,6.15,-531.5,1.31,1.25,0x372728,1)
+        Draw.rod(x+side*0.19,6.15,-531.5,x+side*0.33,6.15,-531.5,0.77,0.72,0xad6239,2)
+        for j in 0..8 {
+            let a = j.to_f64()*0.785398
+            let y = 6.15+sin(a)*0.99
+            let v = -531.5+cos(a)*0.99
+            Draw.rod(x+side*0.19,y,v,x+side*0.32,y,v,0.088,0.079,0xd2a46e,2)
+        }
+        for u in [-2.0f64,16.0] {
+            block(u,3.77,-531.5+side*2.39,0.51,0.13,2.1,0xff8642,5)
+        }
+        let jamb = -531.5+side*5.65
+        for face in [-1.0f64,1.0] {
+            let u = 7.0+face*1.71
+            block(u,4.46,jamb,0.065,8.85,1.32,0x211c1b,1)
+            for dz in [-0.69f64,0.69] { block(u,4.46,jamb+dz,0.12,8.85,0.12,0xae7345,2) }
+        }
+    }
+}
+
+fn pawl(p: V3, yaw: f64, a: f64, deep: bool, lamp: i64) needs { Draw } {
+    let h = if deep { 0.63 } else { 0.27 }
+    Draw.push(p.x,p.y,p.z,yaw,-a,0.0,1.0)
+    block(0.0,0.0,0.0,3.53,0.155,h*2.21,0x331c1a,1)
+    for side in [-1.0f64,1.0] {
+        block(0.0,0.075,side*h,3.25,0.085,0.12,0xd39a54,2)
+        for i in 0..3 {
+            let x = side*(0.35+0.484*i.to_f64())
+            Draw.shape(0,x,0.108,0.0,0.21,0.057,h*1.46,side*0.41,0.0,0.0,lamp,5)
+        }
+    }
+    Draw.pop()
+}
+fn rocker_iron(side: f64, t: f64, lamp: i64) needs { Draw } {
+    let a = swale(t,1.348,0.0)
+    let s = rocker(side,t)
+    let yaw = -side*1.570796
+    Draw.push(s.p.x,s.p.y,s.p.z,yaw,-a,0.0,1.0)
+    block(0.0,-0.17,0.0,7.97,0.32,4.8,0x865d47,23)
+    for sign in [-1.0f64,1.0] {
+        block(0.0,-0.13,2.18*sign,7.94,0.29,0.34,0x38292b,1)
+        block(0.0,0.015,2.24*sign,7.86,0.037,0.062,0xd79251,2)
+        let x = 3.69*sign
+        block(x,-0.19,0.0,0.52,0.5,4.78,0x332522,1)
+        block(x,0.034,0.0,0.159,0.065,4.74,0xe59c51,2)
+        for i in 0..6 {
+            let z = i.to_f64()*0.75-1.93
+            Draw.rod(x+0.16*sign,0.0,z,x+0.16*sign,0.103,z,0.084,0.077,0xa07853,2)
+            block(2.56*sign,0.015,z,1.26,0.051,0.057,0x473631,1)
+        }
+    }
+    Draw.rod(-3.97,-0.025,-2.4,3.97,-0.025,-2.4,0.209,0.209,0x352a26,1)
+    for i in -4i64..=4i64 {
+        let x = i.to_f64()*0.851
+        Draw.rod(x-0.127,-0.025,-2.4,x+0.127,-0.025,-2.4,0.237,0.237,0xc78648,2)
+    }
+    Draw.pop()
+    pawl(rack_bar(side,true,t),yaw,a,true,lamp)
+    // The paired drag links end at the counterweight tower, clear of the
+    // running lane. A moving crosshead pulls down as the blade goes up.
+    let q = s.p.add(xyz(-side*2.1*cos(a),2.1*sin(a),3.89))
+    let head = xyz(7.0+side*1.93,8.72,-537.36)
+    let rod = xyz(7.0+side*1.93,6.89-4.25*swale(t,0.0,1.0),-537.04)
+    stem(q,head,0.078,0.078,0x835336,1)
+    stem(head,rod,0.078,0.078,0x835336,1)
+    Draw.rod(head.x,head.y,head.z-0.36,head.x,head.y,head.z+0.39,0.38,0.38,0x805734,2)
+}
+fn filter_motion(g: Game) needs { Draw } {
+    let s = g.land.slabs[g.land.filter_leaf]
+    if g.player.p.distance(s.p) > 112.0 { return }
+    let lift = s.p.y-4.45
+    let live = !button(g.opened,512)
+    let lamp = if g.wash.pinned { 0x6aa692 } else if live { 0xffb338 } else { 0x92e8c3 }
+    let y = s.p.y-s.depth*0.5
+    block(s.p.x,y,s.p.z,s.half*2.0,s.depth,s.run*2.0,s.color,s.mat)
+    for side in [-1.0f64,1.0] {
+        rocker_iron(side,g.wash.stroke,lamp)
+        pawl(rack_bar(side,false,g.wash.stroke),-side*1.570796,1.570796,live,lamp)
+        if live {
+            light(rack_bar(side,false,g.wash.stroke),lamp,4.47,1.76)
+            light(rack_bar(side,true,g.wash.stroke),lamp,4.31,1.55)
+        }
+        let x = s.p.x+side*0.56
+        block(x,y-1.98,s.p.z,0.08,0.35,8.98,0x392522,1)
+        block(x,y-1.71,s.p.z,0.07,0.095,8.78,lamp,5)
+        for j in -2i64..=2i64 {
+            block(x,y+0.26,s.p.z+1.76*j.to_f64(),0.08,3.91,0.16,0x653626,1)
+        }
+        for dz in [-5.65f64,5.65] {
+            let u = s.p.x+1.77*side
+            let z = s.p.z+dz
+            let h = 6.38-lift
+            block(u,h,z,0.14,2.71,1.2,0xb97339,2)
+            block(u+side*0.068,h,z,0.033,0.18,1.18,0x392922,1)
+            Draw.rod(u,h+1.32,z,u,8.84,z,0.065,0.065,0x97603c,1)
+        }
+        let pad = s.p.x+side*15.0
+        for u in [-2.19f64,2.19] { block(pad+u,0.151,s.p.z,0.087,0.04,4.71,lamp,5) }
+        let light_color = if g.stage == 6 { 0x99e9c5 } else { 0xff552a }
+        light(xyz(s.p.x+side*8.7,3.13,s.p.z),light_color,8.7,2.4)
+    }
+}

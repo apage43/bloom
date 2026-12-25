@@ -1,0 +1,99 @@
+namespace bloom
+
+// A fast sheet pulls seeds along. Nothing in the trailing bed moves with
+// the front: the root stays on one grate while the stem unfurls in its lee.
+@derive(Copy)
+struct Afterflow { start: f64 = 0.0, born: f64 = -9.0 }
+fn Backwash.field(w: Backwash, i: i64) -> Afterflow { if i == 1 { w.sun } else { w.shade } }
+fn Race.torrent(r: Race) -> f64 { r.speed*1.46 }
+fn afterflow(r: Race, field: Afterflow, p: V3, time: f64) needs { Draw } {
+    let elapsed = time-field.born
+    if elapsed < 0.0 || elapsed > 6.74 || comb_range(r,p) > 78.0 { return }
+    let head = field.start+elapsed*r.torrent()
+    let last = (r.length+4.72).to_i64()
+    let low = std.num.max(0i64,(field.start-3.1).to_i64())
+    let high = std.num.min(last,(head+1.47).to_i64())
+    for row in low..=high {
+        let center = r.at(row.to_f64(),3.8)
+        let d = center.distance(p)
+        if d > 45.0 { continue }
+        let count: i64 = if d < 13.5 { 32 } else if d < 23.5 { 21 } else { 11 }
+        let seed = meadow_seed(row,203,if r.sign > 0.0 { 8 } else { 9 })
+        for j in 0..count {
+            let v = -3.02+13.68*rand01(mut seed)
+            let u = row.to_f64()+rand01(mut seed)
+            let k = rand01(mut seed)
+            let a = rand01(mut seed)*6.28318
+            let slip = 0.064*cos(a)+0.032*sin(u*2.47+v)
+            let at = u-r.bow(v)
+            let t = (head-at)/r.torrent()
+            if t < 0.0 || at < field.start-0.82 || t >= 4.4 { continue }
+            let life = (1.0-beat_in(t,2.61+slip,3.37+k))*(1.0-beat_in(d,28.0,45.0))
+            let rise = beat_in(t,0.012,0.13+0.066*k)
+            let size = (0.45+0.97*k)*life*rise
+            if size < 0.021 { continue }
+            let high_water = 1.0-beat_in(t,0.012,0.32)
+            let toss = 0.16*cos(2.19*time+a*4.63)
+            let q = r.at(u,v).up(0.029)
+            let reach = (0.29+0.22*cos(u*0.73+v*1.67)+0.38*k+0.89*high_water)*size
+            let color: i64 = if k < 0.28 { 0x385e24 } else if k < 0.85 { 0x678d22 } else { 0xbfcb49 }
+            let tilt = r.sign*(0.19+0.85*high_water+toss)
+            Draw.shape(10,q.x,q.y,q.z,1.3*size,reach,1.2*size,a,tilt*cos(a),tilt*sin(a),color,13)
+            if j%4 == 0 && d < 28.0 {
+                let m = Mark { p:q.up(0.047),size:1.0,yaw:a,color,kind:2,born:time-t,seed:0.63+0.31*k,prev:0 }
+                wound_poppy(m,0.95*size*(0.69+0.44*high_water),d*d,time)
+            } else if j%3 == 2 {
+                let b = q.add(xyz(0.114*cos(a),reach*0.87,tilt*reach))
+                Draw.shape(22,q.x,q.y,q.z,0.87*size,reach*1.29,0.61*size,a,tilt,-0.3*tilt,color,6)
+                if j%6 == 2 && d < 19.0 && k > 0.37 {
+                    let c = between(q,b,0.46).up(0.14*reach)
+                    sinew(q,c,b,0.023*size,0.012*size,5,0x567a32,6)
+                    morning_glory(b,a,0.157*size,time+a)
+                }
+            }
+        }
+    }
+}
+
+// Make the right and left horns of the bow visible from *inside* it.
+// They climb the walls first and turn over onto the slower-moving core.
+fn bow_spray(r: Race, front: f64, time: f64, power: bool, lift: f64) needs { Draw } {
+    let reach = if power { 1.76 } else { 3.22+0.67*lift }
+    let swell = beat_in(front,-0.8,0.42)*(if power { 0.59 } else { 1.0+1.23*lift })
+    for side in [-1.0f64,1.0] {
+        let a = 3.82+side*6.73
+        let foot = r.at(clamp(front-1.07,0.0,r.length+4.66),a).up(0.03)
+        let lip = foot
+        for j in 1..=39i64 {
+            let n = j.to_f64()
+            let q = n/39.0
+            let width = 4.0*q*(1.0-q)
+            let u = clamp(front-1.07+8.52*q,0.0,r.length+4.66)
+            let force = beat_in(u,0.0,1.04)*(1.0-beat_in(u,r.length+1.2,r.length+4.55))
+            let sweep = n*0.39+side*1.89-8.76*time
+            let wobble = 0.24*sin(sweep)+0.13*cos(n*1.18+4.73*time)
+            // The side sheets heave up as they take the rider's weight.
+            // A turned wave sheds them forward, low and wide.
+            let h = (1.19+wobble+0.11*cos(2.73*n-2.51*time))*width*force*swell
+            let at = r.at(u,a-side*(q*2.42+0.49*wobble)).up(0.021)
+            let top = r.at(u,a-side*(q*reach+0.53*width+0.24*sin(sweep))).up(h)
+            if force > 0.0 {
+                let back = between(foot,lip,0.91)
+                let mid = between(at,top,0.91)
+                web(foot,at,back,mid,-h*side*0.16,if power { 0xa84d39 } else { 0x741227 },35)
+                web(back,mid,lip,top,h*side*0.034,if wobble > 0.05 { 0xdab699 } else { 0xac7451 },35)
+                for k in 0..4i64 {
+                    let t = 1.43*n+0.389*k.to_f64()+time*(2.13+0.26*sin(n*1.79))
+                    let b = t-t.floor()
+                    let f = 4.0*b*(1.0-b)
+                    let pos = between(lip,top,b).add(xyz(-r.sign*side*b*1.17*width,(0.84+wobble)*f*width,b*1.02*r.sign))
+                    let size = (0.012+0.036*f)*force*width
+                    let tint: i64 = if k == 3 { 0x982927 } else { 0xe7bfa9 }
+                    Draw.shape(8,pos.x,pos.y,pos.z,size*0.74,size,size*(1.25+1.66*b),-side*0.63,2.16*b-1.16,0.0,tint,35)
+                }
+            }
+            lip = top
+            foot = at
+        }
+    }
+}

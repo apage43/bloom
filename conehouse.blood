@@ -1,0 +1,348 @@
+namespace bloom
+
+// The checker stoves and the charging floor sit either side of a single
+// cracked, iron-bound bottle kiln. The large dimensions are to the flats,
+// not the corners, of the twelve refractory panels.
+const CONE_X: f64 = -390.5
+const CONE_Z: f64 = -66.5
+const CONE_TAN: f64 = 0.267949192431
+fn cone_turn(i: i64) -> f64 { i.to_f64()*std.f64.TAU/12.0 }
+
+@derive(Copy)
+struct ConeCourse { top: f64, face: f64, color: i64, mat: i64 }
+fn cone_courses() -> [ConeCourse;9] {
+    [ConeCourse { top:26.8,face:10.97,color:0x74645c,mat:22 },
+     ConeCourse { top:54.7,face:10.23,color:0x443f44,mat:11 },
+     ConeCourse { top:56.3,face:11.09,color:0x4f3931,mat:1 },
+     ConeCourse { top:61.5,face:9.02,color:0x97654b,mat:10 },
+     ConeCourse { top:67.0,face:7.28,color:0x765048,mat:10 },
+     ConeCourse { top:72.5,face:5.60,color:0x513c39,mat:10 },
+     ConeCourse { top:74.8,face:5.13,color:0x322d30,mat:1 },
+     ConeCourse { top:88.6,face:4.13,color:0x433e40,mat:10 },
+     ConeCourse { top:89.7,face:4.63,color:0x282326,mat:1 }]
+}
+fn cone_lip(i: i64) -> f64 {
+    match i {
+        2 => 1.56, 3 => 0.42, 4 => 0.91, 5 => 2.34, 9 => 1.62,
+        _ => 3.17+0.24*sin(i.to_f64()*3.41)
+    }
+}
+@derive(Copy)
+struct CheckerStove { x: f64, z: f64, r: f64, top: f64 }
+fn checker_stoves() -> [CheckerStove;3] {
+    [CheckerStove { x:-395.6,z:-99.7,r:3.76,top:55.8 },
+     CheckerStove { x:-386.1,z:-94.0,r:4.04,top:45.6 },
+     CheckerStove { x:-395.4,z:-88.5,r:3.50,top:38.4 }]
+}
+
+fn Land.conehouse(mut land: Land) {
+    let center = floor_at(CONE_X,CONE_Z)
+    let bottom = 0.0
+    for tier in cone_courses() {
+        // Six crossing diameters fill each dodecagon up to its arrises.
+        for i in 0..6i64 {
+            land.soffit(center.up(tier.top),facing(cone_turn(i)),2.0*tier.face,
+                2.0*CONE_TAN*tier.face,tier.top-bottom,0.0)
+        }
+        bottom = tier.top
+    }
+    for i in 0..12i64 {
+        let f = site_frame(center,cone_turn(i))
+        let h = cone_lip(i)
+        land.cast_block(f,0.0,89.7+0.5*h,4.18,2.44,h,0.88)
+        // Raking stays take the crown load back to the wide shoulder.
+        land.cast_beam(span_frame(center,f.z),8.0,65.2,0.0,19.528889,0.54,0.76,18.5f64.atan2(-6.25))
+    }
+    land.physical(CONE_X,23.6,-92.0,20.0,23.6,28.0)
+    land.physical(CONE_X,25.0,-92.0,20.94,1.4,28.9)
+    for s in checker_stoves() { land.drum_hull(xyz(s.x,25.0,s.z),s.r,s.top-25.0) }
+    // The reversing chamber carries the shooting floor. Nothing crosses
+    // its top; the last 70 cm of tread cantilevers over the climbing road.
+    land.physical(-385.5,53.0,-44.0,12.0,53.0,11.8)
+    land.physical(-386.5,59.6,-44.0,11.8,6.6,10.6)
+    land.physical(-386.5,60.12,-44.0,12.5,0.52,11.32)
+    land.physical(-387.0,42.9,-53.0,6.4,5.6,6.4)
+    land.physical(-376.5,53.0,-44.0,6.0,0.23,6.0)
+    let floor = site_frame(floor_at(-379.5,-44.0),0.0)
+    for side in [-1.0f64,1.0] {
+        let z = side*2.51
+        land.cast_block(floor,2.63,52.44,z,5.26,0.66,0.35)
+        land.cast_beam(floor,2.45,50.26,z,6.14,0.42,0.35,3.7f64.atan2(4.9))
+    }
+}
+
+// A shard has a lateral centre, height and half opening. The torn edges
+// fold in to the black refractory liner, still visible once the fire dies.
+fn cone_split() -> [V3;16] {
+    [xyz(-1.54,26.8,0.07),xyz(-1.47,30.3,0.16),xyz(-0.89,31.5,0.31),
+     xyz(-1.06,34.3,0.25),xyz(-0.13,36.6,0.52),xyz(-0.43,37.1,0.59),
+     xyz(0.31,39.8,1.13),xyz(0.38,40.72,1.44),xyz(0.03,42.54,1.24),
+     xyz(0.67,43.1,0.69),xyz(0.37,46.05,0.48),xyz(1.11,47.2,0.37),
+     xyz(0.94,48.7,0.32),xyz(1.38,51.6,0.19),xyz(1.14,52.4,0.16),xyz(1.83,54.7,0.032)]
+}
+fn split_jacket() needs { Draw } {
+    let cut = cone_split()
+    let edge = CONE_TAN*10.23
+    block(0.0,40.75,9.80,5.28,27.9,0.24,0x1c1819,0)
+    for side in [-1.0f64,1.0] {
+        for i in 1..cut.len() {
+            let a = cut[i-1]
+            let b = cut[i]
+            let p = xyz(a.x+side*a.z,a.y,10.23)
+            let q = xyz(b.x+side*b.z,b.y,10.23)
+            let tear = xyz(-side*0.094,0.0,-0.33)
+            web(xyz(side*edge,a.y,10.23),p,xyz(side*edge,b.y,10.23),q,0.0,0x40393c,11)
+            web(p,p.add(tear),q,q.add(tear),0.0,if i%3 == 1 { 0xaf775c } else { 0x6d4132 },10)
+            let r = 0.086+0.081*a.z
+            Draw.rod(p.x,p.y,p.z,q.x,q.y,q.z,r,r*0.78,if i%4 == 1 { 0x935640 } else { 0x241f22 },0)
+            if a.z > 0.32 {
+                let len = 0.46+0.57*a.z
+                let x = p.x+side*len
+                let y = p.y-0.68*len
+                Draw.rod(p.x,p.y,10.24,x,y,10.24,0.088,0.037,0x1b171b,0)
+                Draw.rod(x,y,10.24,x+side*0.15,y-0.77,10.24,0.044,0.008,0x251b1a,0)
+            }
+        }
+    }
+    // Vitrified runs gather in a dark bead above the lower hoop.
+    for n in 0..9i64 {
+        let k = n.to_f64()
+        let x = -1.46+0.136*(k-4.0)
+        let y = 27.19+2.75*(1.0+sin(17.2*k))
+        Draw.rod(x,26.84,10.28,x+0.035,y,10.26,0.087,0.041,0x321d1c,11)
+        Draw.rod(x,26.85,10.28,x,26.69,11.06,0.089,0.081,0x55271d,11)
+        Draw.rod(x,26.69,11.06,x,23.1+2.25*sin(k*3.41),11.045,0.088,0.025,0x54261b,11)
+    }
+}
+
+// Iron cleanout shutters lie over a narrow firebrick throat. The upper
+// lips catch the light; the bolts and hinges are on the cold side.
+fn cone_tuyere() needs { Draw } {
+    block(0.0,0.0,0.033,3.57,3.16,0.17,0x201d20,1)
+    block(0.0,0.0,0.14,3.06,2.39,0.072,0x151315,0)
+    for j in -2i64..=2i64 {
+        Draw.shape(0,0.0,j.to_f64()*0.48,0.31,3.28,0.21,0.48,0.0,0.32,0.0,0x654739,1)
+    }
+    for hand in [-1.0f64,1.0] {
+        let x = hand*1.66
+        block(x,0.0,0.24,0.26,3.47,0.44,0x584139,1)
+        for y in [-1.39f64,1.39] { Draw.rod(x,y,0.45,x,y,0.58,0.145,0.127,0xb07b4d,2) }
+    }
+}
+fn cone_ports(i: i64) -> bool { i == 2 || i == 5 || i == 8 || i == 9 || i == 10 }
+fn cone_plate(i: i64) needs { Draw } {
+    let a = i.to_f64()
+    let courses = cone_courses()
+    let bottom = 0.0
+    for j in 0..courses.len() {
+        let c = courses[j]
+        let w = c.face*CONE_TAN
+        if j == 1 && i == 4 { split_jacket() }
+        else {
+            let tint = if j == 1 && i%3 == 0 { 0x554847 } else { c.color }
+            web(xyz(-w,bottom,c.face),xyz(w,bottom,c.face),xyz(-w,c.top,c.face),xyz(w,c.top,c.face),0.0,tint,c.mat)
+        }
+        if j+1 < courses.len() {
+            let r = courses[j+1].face
+            web(xyz(-w,c.top,c.face),xyz(w,c.top,c.face),xyz(-r*CONE_TAN,c.top,r),xyz(r*CONE_TAN,c.top,r),0.0,0x372e2d,1)
+        }
+        bottom = c.top
+    }
+    // One blackened masonry outstand per construction joint. Rain has
+    // leached long pale fingers below the clamps of the enamel jacket.
+    block(2.73,13.4,10.99,0.32,26.8,0.43,0x4c403c,22)
+    block(2.62,40.75,10.25,0.21,27.9,0.25,0x5c3d30,1)
+    for i2 in 0..7i64 {
+        let k = i2.to_f64()
+        let run = 0.52+0.48*sin(3.53*a+14.27*k)
+        let x = 2.24-0.76*k+0.17*cos(k+a)
+        let y = if i2%3 == 0 { 54.68 } else { 49.8 }
+        if i != 4 || x < -0.77 {
+            let h = 1.2+10.72*run*run
+            web(xyz(x-0.033,y-h,10.253),xyz(x+0.013,y-h,10.253),xyz(x-0.35*run,y,10.253),
+                xyz(x+0.073,y,10.253),0.0,if i2%4 == 1 { 0x83634f } else { 0x2c292c },10)
+        }
+    }
+    for y in [27.1f64,34.3,49.8,54.29] {
+        if i == 4 { continue }
+        block(0.0,y,10.29,5.51,0.34,0.18,0x30292a,1)
+        block(0.0,y+0.135,10.384,5.52,0.068,0.075,0x9d6746,2)
+        for x in [-2.41f64,2.41] { Draw.rod(x,y,10.36,x,y,10.47,0.109,0.097,0x7b5944,1) }
+    }
+    if cone_ports(i) {
+        Draw.push(0.0,41.1,10.23,0.0,0.0,0.0,1.0)
+        cone_tuyere()
+        Draw.pop()
+    }
+    // A broken succession of flue brick above the sloping cast stays.
+    block(0.0,55.92,11.07,5.98,0.23,0.35,0xa36b3e,2)
+    let pitch = (-6.25f64).atan2(18.5)
+    Draw.shape(0,0.0,65.2,8.0,0.76,19.528889,0.54,0.0,pitch,0.0,0x382e2d,1)
+    Draw.shape(0,0.0,65.28,8.25,0.25,19.53,0.13,0.0,pitch,0.0,0x956044,1)
+    for y in [57.4f64,62.7,68.2,73.3] {
+        let r = 8.0+(65.2-y)*6.25/18.5
+        Draw.shape(0,0.0,y,r,1.41,0.76,0.79,0.0,pitch,0.0,0x51413c,1)
+        Draw.rod(0.0,y,r+0.35,0.0,y+0.08,r+0.59,0.2,0.17,0xb47748,2)
+    }
+    for y in [75.3f64,80.5,85.7,88.1] { block(0.0,y,4.15,2.26,0.23,0.17,0x211d21,1) }
+    let h = cone_lip(i)
+    block(0.0,89.7+0.5*h,4.18,2.44,h,0.88,0x282324,10)
+    block(0.0,89.66+h,4.24,2.51,0.16,0.99,0x3a3130,0)
+    for j in 0..4i64 {
+        let k = j.to_f64()
+        let x = -0.82+0.51*k
+        let low = 84.1+2.39*sin(a*2.17+k*7.17)
+        Draw.rod(x,88.58,4.152,x-0.04,low,4.151,0.11+0.076*cos(k+a),0.014,0x201d20,0)
+    }
+}
+
+fn checker(s: CheckerStove) needs { Draw } {
+    let h = s.top-25.0
+    let r = s.r/0.965926
+    Draw.push(s.x,25.0,s.z,-0.261799388,0.0,0.0,1.0)
+    still_course(0.0,h-4.1,r,r,0x805440,10)
+    still_course(h-4.1,h,r,r,0x463c39,1)
+    for y in [0.3f64,h*0.35,h*0.7,h-4.13,h-0.43] {
+        still_course(y-0.16,y+0.16,r+0.15,r+0.15,0x332f31,1)
+        still_course(y+0.14,y+0.23,r+0.18,r+0.18,0x926342,2)
+    }
+    still_lid(h,r,false,true)
+    for i in 0..12i64 {
+        Draw.push(0.0,0.0,0.0,cone_turn(i)+0.261799388,0.0,0.0,1.0)
+        let k = i.to_f64()
+        let x = s.r*0.216
+        block(x,h*0.5,s.r,0.126,h,0.161,0x4b3631,1)
+        block(0.0,h-2.23,s.r+0.02,x*1.64,2.29,0.103,0x211d1d,1)
+        for j in 0..3i64 {
+            Draw.shape(0,0.0,h-2.91+j.to_f64()*0.73,s.r+0.13,x*1.92,0.44,0.27,0.0,0.26,0.0,0x62473d,1)
+        }
+        let length = (h-4.1)*(0.12+0.69*sin(k*8.56+s.x).abs())
+        web(xyz(-0.07,h-4.1-length,s.r+0.021),xyz(0.01,h-4.1-length,s.r+0.021),
+            xyz(-0.48,h-4.1,s.r+0.021),xyz(0.26,h-4.1,s.r+0.021),0.0,0x443530,10)
+        Draw.pop()
+    }
+    Draw.pop()
+}
+fn reversing_chamber() needs { Draw } {
+    block(-385.5,26.5,-44.0,12.0,53.0,11.8,0x857263,22)
+    block(-386.5,56.3,-44.0,11.8,6.6,10.6,0x564238,10)
+    block(-386.5,59.86,-44.0,12.5,0.52,11.32,0x4d4642,1)
+    block(-387.0,40.1,-53.0,6.4,5.6,6.4,0x654032,1)
+    for z in [-55.38f64,-52.72,-50.38] { block(-387.0,40.1,z,6.65,5.91,0.2,0x312e32,1) }
+    for side in [-1.0f64,1.0] {
+        let x = -385.5+side*5.98
+        for z in [-49.32f64,-38.68] {
+            block(x,26.46,z,0.33,52.9,0.63,0x513832,1)
+            for y in [9.6f64,21.6,33.6,45.6,52.48] { block(x,y,z,0.48,0.31,0.94,0x866144,2) }
+        }
+        Draw.push(-386.5+side*5.9,56.3,-44.0,side*1.570796327,0.0,0.0,1.0)
+        block(0.0,-0.16,0.052,6.79,6.27,0.164,0x221e22,1)
+        for i in 0..15i64 {
+            let y = i.to_f64()*0.384-2.83
+            block(0.0,y,0.14,6.56,0.32,0.14,if i%4 == 2 { 0x67504a } else { 0x4e4240 },23)
+        }
+        for hand in [-1.0f64,1.0] {
+            block(hand*3.3,0.0,0.27,0.32,6.6,0.44,0x73503b,1)
+            block(hand*3.3,1.84,0.53,0.41,1.59,0.092,0xc19456,2)
+            for h in [-2.7f64,-0.7,0.7,2.7] { Draw.rod(hand*3.3,h,0.49,hand*3.3,h,0.63,0.105,0.095,0xa07a57,2) }
+        }
+        Draw.pop()
+    }
+    block(-376.5,52.885,-44.0,6.0,0.23,6.0,0x89705a,23)
+    for side in [-1.0f64,1.0] {
+        let z = -44.0+side*2.51
+        block(-376.87,52.44,z,5.26,0.66,0.35,0x4d3732,1)
+        Draw.shape(0,-377.05,50.26,z,6.14,0.42,0.35,0.0,0.0,3.7f64.atan2(4.9),0x76422c,1)
+        for i in 0..6i64 {
+            let x = -379.15+0.88*i.to_f64()
+            Draw.rod(x,52.44,z+0.15*side,x,52.44,z+0.23*side,0.092,0.078,0xc18a4a,2)
+        }
+    }
+}
+fn conehouse() needs { Draw } {
+    Draw.push(CONE_X,0.0,CONE_Z,0.0,0.0,0.0,1.0)
+    for i in 0..12i64 {
+        Draw.push(0.0,0.0,0.0,cone_turn(i),0.0,0.0,1.0)
+        cone_plate(i)
+        Draw.pop()
+    }
+    still_course(89.53,89.68,4.76,4.76,0x181519,0)
+    Draw.pop()
+    block(CONE_X,11.8,-92.0,20.0,23.6,28.0,0x78645b,22)
+    block(CONE_X,24.3,-92.0,20.94,1.4,28.9,0x5d4b40,23)
+    for side in [-1.0f64,1.0] {
+        let x = CONE_X+side*10.0
+        for i in 0..6i64 {
+            let z = -105.33+i.to_f64()*5.33
+            block(x,11.8,z,0.46,23.6,0.82,0x4f423f,22)
+            block(x,22.79,z,0.69,1.62,1.32,0x694435,1)
+        }
+    }
+    for s in checker_stoves() { checker(s) }
+    reversing_chamber()
+}
+
+// Both the molten lining and the vapour belong to the live furnace, not
+// the permanent scenery. On the return the player sees through to clinker.
+fn conehouse_live(p: V3, time: f64, day: bool) needs { Draw } {
+    if day || p.x > -190.0 || p.z < -264.0 || p.z > 132.0 { return }
+    let dx = p.x-CONE_X
+    let dz = p.z-CONE_Z
+    let d2 = dx*dx+dz*dz
+    if d2 > 40000.0 { return }
+    let pulse = 0.54+0.21*sin(time*3.13)+0.16*sin(time*7.15)+0.09*cos(time*16.2)
+    Draw.push(CONE_X,0.0,CONE_Z,0.0,0.0,0.0,1.0)
+    // A sheared plume, drawn out by the crosswind. Retire each parcel by
+    // shrinking it rather than dropping a solid puff out of the sky.
+    for i in 0..23i64 {
+        let k = i.to_f64()
+        let t = time*0.097+k/23.0
+        let u = t-t.floor()
+        let r = (2.5+9.1*u)*clamp((1.0-u)*4.4,0.0,1.0)
+        let x = -16.0*u*u+u*3.6*sin(k*8.52+u*4.1)
+        let z = 37.0*u*u+2.8*u*cos(k*1.17+u*9.2)
+        Draw.shape(2,x,90.2+26.3*u,z,r,r*1.23,r*1.36,0.19*k,0.33,0.12,
+            if u < 0.16 { 0x49332b } else if u < 0.53 { 0x393438 } else { 0x595052 },27)
+    }
+    Draw.push(0.0,0.0,0.0,cone_turn(4),0.0,0.0,1.0)
+    block(0.0,40.75,9.99,5.04,27.82,0.06,0xff7d21,9)
+    let cut = cone_split()
+    for i in 1..cut.len() {
+        let a = cut[i-1]
+        let b = cut[i]
+        let f = 0.43+0.19*pulse
+        web(xyz(a.x-f*a.z,a.y,10.07),xyz(a.x+f*a.z,a.y,10.07),
+            xyz(b.x-f*b.z,b.y,10.07),xyz(b.x+f*b.z,b.y,10.07),0.0,if a.z > 0.8 { 0xffde8c } else { 0xff811b },5)
+    }
+    Draw.light(0.3,41.2,11.8,0xff6926,19.3,5.6+4.8*pulse)
+    if d2 < 12100.0 {
+        for i in 0..15i64 {
+            let k = i.to_f64()
+            let t = k*0.39+time*(0.29+0.083*cos(k))
+            let u = t-t.floor()
+            let x = -1.57+0.25*sin(k*7.31)
+            let h = 26.7-12.3*u*u
+            let z = 11.16+0.61*u
+            Draw.rod(x,h,z,x,h+0.54*u+0.04,z-0.018,0.047,0.019,if u > 0.64 { 0xc32c0a } else { 0xff8d17 },5)
+        }
+        for i in 0..22i64 {
+            let k = i.to_f64()
+            let t = time*0.38+k*0.618
+            let u = t-t.floor()
+            let x = 0.23+0.88*cos(k*3.59)+u*sin(k+u*7.4)
+            let h = 40.0+1.46*sin(k*3.17)+u*(8.13+3.8*cos(k))
+            let z = 10.29+u*(2.43+1.7*sin(k))
+            let r = 0.049*(1.0-u)
+            Draw.rod(x,h,z,x-0.03,h+0.19,z+0.04,r,r*0.34,0xff981e,5)
+        }
+    }
+    Draw.pop()
+    for i in 0..12i64 {
+        if !cone_ports(i) { continue }
+        Draw.push(0.0,41.1,0.0,cone_turn(i),0.0,0.0,1.0)
+        block(0.0,0.0,10.427,2.97,2.22,0.034,0xda4813,9)
+        if i == 9 { Draw.light(0.0,0.0,11.92,0xff6320,13.1,4.9+1.6*pulse) }
+        Draw.pop()
+    }
+    Draw.pop()
+}

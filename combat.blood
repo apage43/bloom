@@ -1,0 +1,385 @@
+namespace bloom
+
+// Ray parameter stays in world metres, including for a scaled actor.
+fn ray_organ(eye: V3, dir: V3, e: Mob, center: V3, radii: V3) -> f64 {
+    let delta = eye.sub(center)
+    let side = right(e.yaw)
+    let front = e.front()
+    let p = xyz(delta.dot(side)/radii.x,delta.y/radii.y,delta.dot(front)/radii.z)
+    let v = xyz(dir.dot(side)/radii.x,dir.y/radii.y,dir.dot(front)/radii.z)
+    let a = v.dot(v)
+    let b = p.dot(v)
+    let disc = b*b-a*(p.dot(p)-e.size*e.size)
+    if disc < 0.0 || (b > 0.0 && p.dot(p) > e.size*e.size) { return 1000.0 }
+    ((-b-disc.sqrt())/a).max(0.0)
+}
+@derive(Copy)
+struct Impact { index: u64, d: f64, critical: bool = false, part: i64 = 0, plate: i64 = -1, pawl: bool = false }
+fn trace(g: Game, eye: V3, dir: V3) -> Impact {
+    trace_span(g,eye,dir,94.0,g.enemies.len())
+}
+fn trace_span(g: Game, eye: V3, dir: V3, range: f64, skip: u64) -> Impact {
+    let hit = Impact { index: g.enemies.len(), d: g.wall(eye,dir,range) }
+    for i in 0..g.enemies.len() {
+        if i == skip { continue }
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.birth > 0.0 { continue }
+        let seen = anatomy_hit(eye,dir,e,i)
+        if seen.d < hit.d { hit = seen }
+        if e.sling > 0.0 && g.scour.cut == 0.0 {
+            let t = ray_organ(eye,dir,e,e.knot(),xyz(0.37,0.96,0.37))
+            if t < hit.d { hit = Impact { index:i,d:t,critical:true } }
+        }
+    }
+    let id = g.live_lock()
+    if id == 6 {
+        let t = gasket_ray(eye,dir,hit.d.min(55.0))
+        if t < hit.d.min(55.0) { return Impact { index:g.enemies.len(),d:t,plate:0 } }
+    } else if id != 0 {
+        let r = valve_radius(id)
+        let qty = valve_count(id)
+        for k in 0..(if double_sided(id) { qty*2 } else { qty }) {
+            let slot = k%qty
+            if button(g.valves,1i64<<slot) { continue }
+            let v = pressure_point(id,slot,k >= qty).sub(eye)
+            let t = v.dot(dir)
+            if t <= 0.0 || t-r > hit.d || t > 55.0 { continue }
+            let disc = r*r-v.dot(v)+t*t
+            if disc < 0.0 { continue }
+            let touch = t-disc.sqrt()
+            if touch < hit.d { hit = Impact { index:g.enemies.len(),d:touch,plate:slot } }
+        }
+        if id == 4 || id == 8 {
+            let limit = hit.d.min(55.0)
+            let t = if id == 4 { headrace_ray(eye,dir,limit) } else { guyline_hit(eye,dir,limit) }
+            if t < limit { hit = Impact { index:g.enemies.len(),d:t,plate:qty } }
+        }
+    }
+    if id == 5 {
+        let t = g.bar_impact(eye,dir,hit.d)
+        if t < hit.d { return Impact { index:g.enemies.len(),d:t,pawl:true } }
+    }
+    hit
+}
+fn Game.finish(mut g: Game) {
+    g.stage = 6
+    g.opened = g.opened | (1i64<<DAYLIGHT)
+    g.zone = 5
+    g.timer = 0.0
+    g.next = 55
+    g.hint = 9
+    g.kills = g.kills+1
+    g.victory = -FAILING
+    g.shake = 0.9
+    g.wave = 0.0
+    g.echo = 0.0
+    g.hammer = 0.0
+    g.spill = Spill {}
+    g.spell_time = 0.0
+    g.bolts.clear()
+    g.cue(FX_DAM_FALL,g.center.up(6.0),1.15)
+    g.player.health = 100
+    g.player.hurt = 0.0
+}
+// The wall is down. Everything from here on is the old daylight, untouched.
+fn Game.daylight(mut g: Game) {
+    g.victory = 0.001
+    g.shake = 1.91
+    g.flash = 1.0
+    g.cue(16,g.center.up(3.0),1.6)
+    for i in 0..10i64 {
+        let j = i.to_f64()
+        let pos = g.center.add(facing(j*2.39996).mul(3.5+j*1.55))
+        g.fx.jet(pos.up(2.0+j*0.94),g.center,2.7)
+        g.fx.spray(pos.up(3.0+j*1.46),118,2.55)
+        g.fx.plant(pos,2.1)
+    }
+}
+fn Game.brace(mut g: Game, part: i64, damage: i64, distance: f64) -> bool {
+    let heel = part == 5 || part == 6
+    if part == 1 || part == 2 || heel {
+        let kind = if heel { part-4 } else { part }
+        if button(g.braces,kind) { return false }
+        // The return tendon is unarmoured from behind. A close shot
+        // travels down its length; a graze from the side still bites.
+        let close = heel && distance < 12.5 && behind_hock(g.player.p)
+        let hit = if close { damage*3 } else if g.high_shot() { damage*2 } else { damage }
+        if kind == 1 { g.left_hp = std.num.max(0,g.left_hp-hit) }
+        else { g.right_hp = std.num.max(0,g.right_hp-hit) }
+        if (if kind == 1 { g.left_hp } else { g.right_hp }) == 0 {
+            g.braces = g.braces | kind
+            if heel {
+                let p = heel_tooth(kind)
+                if close { g.gather(3) }
+                g.fx.spray(p,79,1.47)
+                g.cue(12,p,1.32)
+            }
+            g.release(kind)
+        }
+        g.boss_hp = 1000+g.left_hp+g.right_hp
+    } else if part == 3 && g.cast == 3 && g.spell_time < 1.66 && (distance < 13.0 || (distance < 16.7 && g.high_shot())) {
+        let hp = g.boss_hp
+        g.boss_hp = std.num.max(0,g.boss_hp-damage)
+        if g.boss_hp == 0 { g.finish() }
+        else { g.vent(hp) }
+    } else { return false }
+    true
+}
+fn Game.fresh(mut g: Game, e: Mob) {
+    let out = e.p.sub(g.player.p).flat().unit()
+    let p = e.p.add(out.mul(1.95*e.size))
+    p.y = floor_level(g.land,p.up(1.45))
+    if (p.y-e.p.y).abs() > 1.24 || g.wall(e.p.up(0.78),out,2.6) < 2.1 { p = e.p }
+    g.fx.plant(p,1.38)
+    if g.shells { g.seeds.push(Seed { p }) }
+}
+fn Game.feed_ground(mut g: Game, e: Mob) {
+    g.fx.root(e.p,e.size*1.31,ROOTING)
+    g.fresh(e)
+    g.root_food(e.p)
+}
+fn Game.wound(mut g: Game, index: u64, amount: i64, spot: V3, critical: bool, part: i64) {
+    let e = g.enemies[index]
+    let eye = g.player.eye()
+    e.wound = e.relative(spot)
+    let cut = bind_scar(e,e.wound)
+    if e.sling > 0.0 && g.scour.cut == 0.0 { g.release_load(e.knot()) }
+    let gave = false
+    if e.kind == 3 {
+        let torn = if part == 4 { g.snag(mut e,spot) } else { g.brace(part,amount,eye.sub(spot).len()) }
+        if !torn {
+            g.blocked = 1.02
+            g.rebound = spot
+            g.fx.sparks(spot,15,0xffad38)
+            g.cue(18,spot,0.98)
+            return
+        }
+        e.braces = g.braces
+        e.hp = g.boss_hp
+    } else {
+        if g.stage == 2 && in_race(e.p) { g.catch_seed(e,spot) }
+        if g.stage == 4 && spot.y > 63.8 { g.salt_blood(spot) }
+        e.hp = std.num.max(0,e.hp-amount)
+        if e.kind == HINGE {
+            if part >= 2 && amount >= 21 && e.cling.loose == 0 { g.take_hand(mut e,part) }
+            else if e.hp == 0 || (part == 1 && amount >= 34) { e.unhook() }
+        }
+        // Break the pressure seal or the taut cord, but don't stun-lock a charge.
+        if (critical && e.kind != 0) || (e.kind == 2 && amount >= 46) {
+            e.stagger = STAGGER
+            e.wind = 0.0
+            e.lunge = 0.0
+            e.timer = 0.64
+            gave = e.hp > 0
+        }
+        e.shove(spot.sub(eye),amount)
+    }
+    e.tear(cut,amount,critical,g.clock)
+    g.fx.shed_tissue(e.scar,spot,eye,e.size,e.kind == 3)
+    e.hurt = 1.0
+    e.drag = clamp(-e.wound.x*0.73,-1.0,1.0)
+    g.player.hitmark = 1.0
+    if critical { g.critical = 0.22 }
+    g.fx.jet(spot,eye,if e.kind == 3 { 1.87 } else { e.size.sqrt() })
+    g.answer(e,spot,critical,gave)
+    if e.hp == 0 && e.kind != 3 {
+        g.kills = g.kills+1
+        let rest = e
+        rest.p = g.resting_place(e)
+        g.fx.flourish(rest.p,e.size)
+        if e.sling > 0.0 || (g.scour.cut > 0.0 && g.scour.cut < 1.4 && e.p.distance(tray()) < 6.0) {
+            rest.p = e.p.flat()
+        }
+        if e.kind == HINGE && e.cling.fall < 1.0 {
+            rest.p = e.p.add(e.front().mul(1.43*e.size))
+            rest.p.y = support(g.land,rest.p,e.cling.perch.y+0.386,0.17)
+        }
+        if e.toss == 0.0 { g.feed_ground(rest) }
+    }
+    g.enemies[index] = e
+}
+// Only a nearby kill *by the player* feeds back through the weapon. The
+// cutter sweeping a remote gallery is still a kill, not a health potion.
+fn Game.strike(mut g: Game, index: u64, amount: i64, at: V3, crit: bool, part: i64) {
+    if g.enemies[index].hp <= 0 { return }
+    g.wound(index,amount,at,crit,part)
+    if g.enemies[index].hp > 0 || g.enemies[index].kind == 3 { return }
+    let p = g.player.eye()
+    let d = at.sub(p)
+    if d.dot(d) > 88.36 { return }
+    let points: i64 = if g.player.dash > 0.0 { 14 } else { 8 }
+    g.player.health = std.num.min(100,g.player.health+points)
+    g.feed_time = 0.68
+}
+@derive(Copy)
+struct Cluster { index: u64 = 0, damage: i64 = 0, at: V3 = V3 {}, critical: bool = false, part: i64 = 0 }
+fn Game.shoot(mut g: Game) {
+    let eye = g.player.eye()
+    let yaw = g.player.yaw
+    let pitch = g.player.pitch
+    let forward = direction(yaw,pitch)
+    let across = right(yaw)
+    let above = direction(yaw,pitch+1.570796)
+    g.player.ammo = g.player.ammo-1
+    if g.gathered > 0 { g.gathered = g.gathered-1 }
+    g.player.kick = 1.0
+    g.player.cooldown = 0.265
+    g.shake = g.shake.max(0.29)
+    g.cue(0,eye,1.0)
+    if g.player.ammo == 0 { g.cue(FX_LAST,eye,0.9) }
+    // Nine pellets bound the number of hit clusters independently of the roster.
+    let hits: [Cluster;9] = [Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {}]
+    let count: u64 = 0
+    let phase = rand01(mut g.random)*6.28318
+    let lock = g.live_lock()
+    let broken: i64 = -1
+    let pawl = false
+    let tooth = V3 {}
+    let direct = false
+    for pellet in 0..9i64 {
+        let a = phase+pellet.to_f64()*2.39996
+        let r = 0.0215*pellet.to_f64().sqrt()
+        let ray = forward.add(across.mul(sin(a)*r)).add(above.mul(cos(a)*r)).unit()
+        let h = trace(g,eye,ray)
+        let impact = eye.add(ray.mul(h.d))
+        if h.index < g.enemies.len() {
+            if pellet == 0 { direct = true }
+            let power: i64 = if pellet == 0 { 17 } else { 5 }
+            let loss = 1.0-0.62*sat((h.d-14.0)/35.0)
+            let damage = ((if h.critical { 1.52 } else { 1.0 })*power.to_f64()*loss).round().to_i64()
+            let k: u64 = 0
+            while k < count && (hits[k].index != h.index || hits[k].part != h.part) { k = k+1 }
+            if k == count { hits[k] = Cluster { index:h.index,at:impact,part:h.part }; count = count+1 }
+            if h.critical && !hits[k].critical { hits[k].critical = true; hits[k].at = impact }
+            hits[k].damage = hits[k].damage+damage
+        } else if h.pawl {
+            if !pawl { tooth = impact; pawl = true }
+        } else if h.plate >= 0 && broken == -1 {
+            broken = h.plate
+            if lock == 6 { g.tear = gasket_tear(impact) }
+        }
+        else {
+            if g.stage == 1 { g.trip_iron(impact) }
+            if g.stage == 0 && pellet == 0 { g.ring_bell(impact) }
+            if pellet == 0 && h.d < 72.0 {
+                g.ricochet(eye.add(ray.mul(h.d-0.076)),ray)
+            }
+        }
+    }
+    let carry = Cluster {}
+    for i in 0..count {
+        let h = hits[i]
+        if g.stage < 6 { g.strike(h.index,h.damage,h.at,h.critical,h.part) }
+        if g.stage == 1 { g.kiln_hit(h.index,h.damage) }
+        // Only the cluster under the bead can drive an open wound through.
+        // Finish settling ordinary pellets before applying the exit hit.
+        if i == 0 && direct && h.damage >= 17 && g.stage < 6 {
+            carry = g.blow_through(h,eye)
+        }
+    }
+    if carry.damage > 0 && g.enemies[carry.index].hp > 0 && g.stage < 6 {
+        g.strike(carry.index,carry.damage,carry.at,carry.critical,carry.part)
+        if g.stage == 1 { g.kiln_hit(carry.index,carry.damage) }
+        if g.enemies[carry.index].hp > 0 && g.enemies[carry.index].toss == 0.0 {
+            g.enemies[carry.index].buckle(carry.at.sub(eye).flat(),false)
+        }
+    }
+    if g.engaged && g.player.hitmark == 1.0 { g.blocked = 0.0 }
+    if broken != -1 { g.relieve(lock,broken) }
+    if pawl { g.shift_rack(tooth) }
+}
+fn Player.interrupt_load(mut p: Player) {
+    p.feed = false
+    if p.reload > 0.0 {
+        p.stroke = 1.0-p.reload/1.15
+        p.abort = 0.155
+        p.reload = 0.0
+    }
+}
+fn Game.trigger(mut g: Game, bits: i64, dt: f64) {
+    let p = g.player
+    let down = button(bits,32)
+    // Buffer a fresh tap near the end of recoil, never the release of a
+    // held shot. R during recoil can wait for the supporting hand.
+    p.tap = if down && !p.pulling { 0.086 } else { decay(p.tap,dt) }
+    p.pulling = down
+    p.abort = decay(p.abort,dt)
+    p.cooldown = decay(p.cooldown,dt)
+    if p.reload > 0.0 {
+        let before = p.reload
+        p.reload = decay(before,dt)
+        // The block seats on the second click. Before that instant the
+        // breech can still fire the old shells, even midway through a load.
+        if before > 0.31 && p.reload <= 0.31 {
+            p.ammo = 8
+            g.cue(FX_BREECH,p.eye(),0.95)
+            g.shake = g.shake.max(0.1)
+        }
+    } else if button(bits,256) && p.ammo < 8 { p.feed = true }
+    if (down || p.tap > 0.0) && p.ammo > 0 && p.cooldown == 0.0 {
+        p.interrupt_load()
+        p.tap = 0.0
+        g.player = p
+        g.shoot()
+        return
+    }
+    if p.reload == 0.0 && p.abort == 0.0 && p.kick == 0.0 && (p.feed || (p.ammo == 0 && p.cooldown == 0.0)) {
+        p.feed = false
+        p.reload = 1.15
+        g.cue(1,p.eye(),1.0)
+    }
+    g.player = p
+}
+fn Game.can_pluck(g: Game, p: V3) -> bool {
+    let delta = p.sub(g.player.p)
+    delta.y.abs() < 1.85 && delta.dot(delta) < 18.49
+}
+fn Game.powers(mut g: Game, bits: i64) {
+    for kind in 1..=2i64 {
+        let p = shrine(kind)
+        if button(bits,kind*1048576) && button(g.owned,kind) && !button(g.cast,kind) { g.selected = kind }
+        if !button(g.braces,kind) || button(g.owned,kind) { continue }
+        if g.player.p.sub(p).len() < 2.45 || (button(bits,512) && g.can_pluck(p)) {
+            g.owned = g.owned | kind
+            g.selected = kind
+            g.player.health = std.num.min(100,g.player.health+38)
+            g.fx.spray(p.up(1.4),84,1.33)
+            g.cue(13,p,1.45)
+        }
+    }
+    if !button(bits,512) || g.spell_time > 0.0 || g.cast == g.owned { return }
+    let kind = g.selected
+    g.cast = g.cast | kind
+    g.selected = g.owned-g.cast
+    g.spell = kind
+    g.spell_time = 2.35
+    g.spell_origin = g.player.eye()
+    g.player.grace = 1.62
+    g.blocked = 0.0
+    g.bolts.clear()
+    g.wave = 0.0
+    g.echo = 0.0
+    g.unleash(kind)
+    for i in 0..14i64 {
+        let z = -796.0+i.to_f64()*1.79
+        let bank = if kind == 1 { -1.0 } else { 1.0 }
+        let x = channel_x(z)+bank*(bank_width(z)+0.9+1.59*sin(i.to_f64()*2.39996))
+        let p = floor_at(x,z)
+        p.y = deck_height(g.land,p.up(3.8))
+        g.fx.plant(p,1.58)
+    }
+    for i in 0..g.enemies.len() {
+        if g.enemies[i].kind == 3 {
+            g.enemies[i].cast = g.cast
+            g.enemies[i].wind = 0.0
+            g.enemies[i].lunge = 0.0
+            g.enemies[i].timer = 1.51
+            if g.cast != 3 && g.braces != 3 {
+                g.enemies[i].grip = Grip { kind }
+            }
+        } else if g.enemies[i].hp > 0 {
+            let e = g.enemies[i]
+            g.wound(i,e.hp,e.chest(),false,0)
+        }
+    }
+}

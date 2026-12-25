@@ -1,0 +1,72 @@
+namespace bloom
+
+fn linger(mut g: Game, seconds: f64) -> bool {
+    let seen = false
+    for i in 0..(seconds*20.0).to_i64() {
+        g.read_ground(0.05)
+        if g.bearings.stall.shown > 0.0 { seen = true }
+    }
+    seen
+}
+
+test "the path reminder waits a full minute, passes, and returns if the player is still stuck" {
+    let g = new_game()
+    assert !linger(mut g,59.0)
+    assert linger(mut g,2.0)
+    linger(mut g,6.0)
+    assert g.bearings.stall.shown == 0.0
+    assert linger(mut g,60.0)
+}
+
+test "circling and doubling back never postpone the path reminder" {
+    let g = new_game()
+    let home = g.player.p
+    let away = home.add(home.sub(g.marker).flat().unit().mul(30.0))
+    let seen = false
+    for lap in 0..10i64 {
+        g.player.p = if lap%2 == 0 { away } else { home }
+        g.next = 1+lap%2
+        if linger(mut g,8.0) { seen = true }
+    }
+    assert seen
+}
+
+test "a lock, a valve, new ground or the trail itself each start the minute again" {
+    let g = new_game()
+    linger(mut g,50.0)
+    g.opened = 2
+    assert !linger(mut g,50.0)
+    g.valves = 1
+    assert !linger(mut g,50.0)
+    g.next = 3
+    assert !linger(mut g,50.0)
+    g.player.p = between(g.player.p,g.marker,0.7)
+    assert !linger(mut g,50.0)
+    g.guide = true
+    linger(mut g,1.0)
+    assert g.familiar.traced
+    g.guide = false
+    assert !linger(mut g,58.0)
+    assert linger(mut g,4.0)
+}
+
+test "a fight holds the reminder back and restoration ends it" {
+    let g = new_game()
+    linger(mut g,40.0)
+    g.pressure = 0.8
+    assert !linger(mut g,90.0)
+    g.pressure = 0.0
+    assert linger(mut g,21.0)
+    let done = new_game()
+    linger(mut done,59.0)
+    done.stage = 6
+    assert !linger(mut done,90.0)
+}
+
+test "a retry starts a fresh minute at the checkpoint" {
+    let g = new_game()
+    linger(mut g,55.0)
+    g.retry()
+    assert !linger(mut g,55.0)
+    assert linger(mut g,6.0)
+}

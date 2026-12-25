@@ -1,0 +1,315 @@
+namespace bloom
+
+// The crown catches the crosswind first. Each run of fired slats turns
+// through an arc on the same pin centres as its two rolled iron ribs.
+@derive(Copy)
+struct WingRib { foot: V3, holes: i64 }
+fn wing_ribs() -> [WingRib;7] {
+    [WingRib { foot:xyz(-38.75,78.44,-830.95),holes:4 },
+     WingRib { foot:xyz(-30.71,78.44,-830.95),holes:7 },
+     WingRib { foot:xyz(-21.36,78.44,-830.95),holes:9 },
+     WingRib { foot:xyz(-11.25,78.44,-830.95),holes:12 },
+     WingRib { foot:xyz(-0.75,78.44,-830.95),holes:7 },
+     // The last, shorn bay stands *behind* the turn, beyond the catch net
+     // and both mouths of the caged walk. Its curve blows out over the drop.
+     WingRib { foot:xyz(90.06,50.48,-692.56),holes:3 },
+     WingRib { foot:xyz(97.68,50.48,-692.56),holes:7 }]
+}
+fn WingRib.pin(r: WingRib, j: i64) -> V3 {
+    let a = j.to_f64()*0.104
+    r.foot.add(xyz(0.0,12.7*sin(a),12.7*(1.0-cos(a))))
+}
+@derive(Copy)
+struct WingBar { p: V3, span: f64, length: f64, depth: f64, angle: f64, tear: f64 = 0.0 }
+fn WingRib.link(r: WingRib, j: i64) -> WingBar {
+    let a = r.pin(j)
+    let b = r.pin(j+1)
+    let t = j.to_f64()/12.0
+    WingBar { p:between(a,b,0.5),span:0.37-0.15*t,length:b.sub(a).len()+0.023,
+        depth:0.49-0.27*t,angle:1.570796327-0.104*(j.to_f64()+0.5) }
+}
+// A lost pin leaves a cantilever on the surviving end, not a transparent
+// collider across the hole. Some shorter splits also open the middle rows.
+fn WingRib.blade(a: WingRib, b: WingRib, j: i64) -> WingBar {
+    let t = j.to_f64()
+    let key = a.foot.x*0.86+t*2.57
+    let split = j >= a.holes || j >= b.holes || (j > 1 && cos(key) < -0.91)
+    let length = b.foot.x-a.foot.x
+    let span = if split { length*(0.31+0.16*sin(key*3.7)) } else { length }
+    let east = j >= a.holes || (j < b.holes && sin(key) > 0.0)
+    let f = if east { length-span } else { 0.0 }
+    let p = a.link(j)
+    WingBar { p:p.p.add(floor_at(f+span*0.5,0.0)),span,length:1.052+0.065*sin(key),
+        depth:0.154,angle:p.angle-0.36+0.067*cos(key*2.3),
+        tear:if !split { 0.0 } else if east { -1.0 } else { 1.0 } }
+}
+fn Land.wind_bar(mut land: Land, bar: WingBar) {
+    land.cast_beam(span_frame(bar.p,floor_at(0.0,1.0)),0.0,0.0,0.0,
+        bar.length,bar.depth,bar.span,bar.angle)
+}
+
+// The straight apron ends 1.30 m past mark 44; the turn apron begins
+// 10.65 m before mark 45. Both run-ins die flush on that actual grade.
+fn wing_grade(x: f64) -> f64 {
+    if x < -45.3 { return 79.0+(x+45.3)*13.0/29.05 }
+    mix(79.0,75.0,sat((x+42.7)/26.05))
+}
+fn wing_lip(a: V3, b: V3, half: f64) -> Slab {
+    let line = b.sub(a)
+    let axis = line.flat().unit()
+    let span = line.flat().len()
+    Slab { p:between(a,b,0.5),axis,side:floor_at(axis.z,-axis.x),half,run:span*0.5,
+        rise:line.y/span,depth:1.91,mat:20,color:0xf0e0c5,visible:false }
+}
+fn wing_banks() -> [Slab;5] {
+    let a = xyz(-38.3,wing_grade(-38.3),-828.5)
+    let b = xyz(-31.1,wing_grade(-31.1)+1.61,-828.5)
+    let c = xyz(-25.0,wing_grade(-25.0)+1.61,-828.5)
+    let d = xyz(-16.7,wing_grade(-16.7),-828.5)
+    [wing_lip(a,b,1.47),wing_lip(b,c,1.47),wing_lip(c,d,1.47),
+     wing_lip(xyz(-11.25,76.84,-830.25),xyz(-8.15,76.12,-827.51),0.53),
+     wing_lip(xyz(-24.85,wing_grade(-24.85)+0.16,-816.28),xyz(-19.0,wing_grade(-19.0)+1.76,-812.64),0.52)]
+}
+fn Land.wing_frame(mut land: Land) {
+    // Cast seats through the grating; the last bracket bears on the existing
+    // upright of the dam truss. The two low diagonal cheeks shelter the lee.
+    land.add(slab(-19.75,78.44,-830.95,38.62,4.02,2.08,0x746254,22))
+    land.add(slab(-0.75,74.51,-829.6,0.92,0.85,3.62,0x433633,22))
+    land.add(slab(93.87,50.48,-692.56,8.16,1.72,1.01,0x726456,22))
+    for s in wing_banks() { land.add(s) }
+    let ribs = wing_ribs()
+    for i in 0..ribs.len() {
+        let r = ribs[i]
+        for j in 0..r.holes { land.wind_bar(r.link(j)) }
+        if i == 4 || i == 6 { continue }
+        let b = ribs[i+1]
+        for j in 0..std.num.max(r.holes,b.holes) { land.wind_bar(r.blade(b,j)) }
+    }
+}
+
+fn WingBar.frame(b: WingBar) needs { Draw } {
+    Draw.push(b.p.x,b.p.y,b.p.z,0.0,-b.angle,0.0,1.0)
+}
+fn WingRib.iron(r: WingRib) needs { Draw } {
+    let p = r.foot
+    block(p.x,p.y+0.071,p.z,0.82,0.18,0.95,0x3e3531,1)
+    for side in [-1.0f64,1.0] {
+        let x = p.x+side*0.314
+        Draw.rod(x,p.y+0.103,p.z+0.32,x,p.y+0.24,p.z+0.32,0.068,0.062,0x99714b,2)
+    }
+    for j in 0..r.holes {
+        let s = r.link(j)
+        s.frame()
+        block(0.0,0.0,0.0,s.span*0.53,s.depth,s.length,0x593e32,1)
+        for k in [-1.0f64,1.0] {
+            block(0.0,k*s.depth*0.43,0.0,s.span,s.depth*0.16,s.length,0x393233,1)
+        }
+        let x = s.span*0.62
+        let radius = s.depth*0.42
+        Draw.rod(-x,0.0,0.0,x,0.0,0.0,radius,radius,0x8d5632,1)
+        Draw.rod(-x-0.046,0.0,0.0,x+0.046,0.0,0.0,radius*0.66,radius*0.66,0xcc9456,2)
+        Draw.pop()
+    }
+    let tip = r.pin(r.holes)
+    Draw.rod(tip.x-0.23,tip.y,tip.z,tip.x+0.23,tip.y,tip.z,0.18,0.18,0x7c4c31,1)
+}
+fn WingBar.ceramic(s: WingBar, j: i64) needs { Draw } {
+    s.frame()
+    let z = s.length*0.5
+    let w = s.span*0.5
+    let glaze: i64 = if j%4 == 1 { 0x517d80 } else if j%3 == 0 { 0xc6bc9e } else { 0xe5dbc2 }
+    block(0.0,0.0,0.0,s.span,s.depth,s.length,glaze,11)
+    // Salt packs along the upturned return. The enamel remains visible in
+    // a narrow blue lip when the mineral band greens over in the spring.
+    block(0.0,0.0,z-0.096,s.span+0.009,0.195,0.191,0x34606a,11)
+    for side in [-1.0f64,1.0] {
+        block(0.0,0.079*side,z-0.321,s.span-0.055,0.055,0.283,0xffeccf,20)
+        block(0.0,0.078*side,-z+0.073,s.span,0.036,0.085,0x9b673a,2)
+    }
+    let n = 1+(s.span/2.24).to_i64()
+    for k in 1..n {
+        let x = s.span*k.to_f64()/n.to_f64()-w
+        block(x,0.0,0.0,0.049,0.202,s.length+0.012,0x5b4640,1)
+    }
+    for side in [-1.0f64,1.0] {
+        let x = side*(w-0.32)
+        block(x,0.0,0.0,0.161,0.23,0.73,0x62412e,1)
+        Draw.rod(x,-0.142,0.0,x,0.142,0.0,0.078,0.078,0xc28e51,2)
+    }
+    if s.tear != 0.0 {
+        // The wire armature outlasted the clay. Only the unseated end
+        // shows a broken edge; the intact end still has its axle.
+        let side = s.tear
+        for k in 0..3i64 {
+            let h = k.to_f64()
+            let reach = 0.116+0.095*cos(s.p.x+2.18*h)
+            let u = (h-1.0)*0.293
+            Draw.shape(0,side*(w+reach*0.42),0.0,u,reach,0.119,0.296,0.17*sin(h+s.p.y),0.0,0.0,0xb59175,15)
+            Draw.rod(side*w,0.0,u,side*(w+reach+0.252),-0.094,0.078+u,0.022,0.016,0x5d3926,1)
+        }
+    }
+    Draw.pop()
+}
+
+fn wing_crust(s: Slab) needs { Draw } {
+    let broad = s.half > 1.0
+    let w = s.half
+    let a = s.p.sub(s.axis.up(s.rise).mul(s.run))
+    let b = s.p.add(s.axis.up(s.rise).mul(s.run))
+    // Close each batter vertically, not perpendicular to its inclined cap.
+    // The two sloping seams therefore join without a projecting lower lip.
+    for side in [-1.0f64,1.0] {
+        let u = a.add(s.side.mul(w*side))
+        let v = b.add(s.side.mul(w*side))
+        let foot = xyz(u.x,wing_grade(u.x)-0.11,u.z)
+        let toe = xyz(v.x,wing_grade(v.x)-0.11,v.z)
+        web(foot,toe,u,v,0.0,if broad { 0xc6ae94 } else { 0x6a8580 },if broad { 20 } else { 11 })
+        stem(u.up(-0.112),v.up(-0.112),0.061,0.061,0x5c4538,1)
+        if !broad {
+            let q = if side < 0.0 { b } else { a }
+            let e = q.add(s.side.mul(w))
+            let f = q.sub(s.side.mul(w))
+            web(e,f,xyz(e.x,wing_grade(e.x)-0.11,e.z),xyz(f.x,wing_grade(f.x)-0.11,f.z),0.0,0x574239,1)
+            stem(q.add(s.side.mul(w)),q.sub(s.side.mul(w)),0.084,0.084,0xb6773f,2)
+        }
+    }
+    let length = b.sub(a).len()
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,s.rise.atan2(1.0),1.0)
+    block(0.0,-0.054,0.0,length,0.108,w*2.0,s.color,s.mat)
+    if broad {
+        block(0.0,-0.026,w-0.097,length,0.079,0.148,0x698888,11)
+        // Striations thin out toward the running edge, leaving the main tread clear.
+        for i in 0..17i64 {
+            let k = i.to_f64()
+            let x = (k-8.0)*length/18.0
+            let d = 0.54+0.37*sin(x*7.53+s.p.x)
+            Draw.shape(2,x,0.002,-w+d,0.231,0.042,1.25*d,0.32,0.0,0.0,0xe7d5bf,20)
+        }
+    } else {
+        for i in 0..4i64 {
+            let x = (i.to_f64()-1.5)*length*0.26
+            block(x,-0.051,0.0,0.137,0.137,2.0*w+0.014,0x604636,1)
+        }
+    }
+    Draw.pop()
+}
+
+// Low, wind-scoured tails lie on the carrier plate rather than intersecting
+// it horizontally. The long pale grain turns across the corner with the air.
+fn drift_edge(x: f64, z: f64, width: f64, reach: f64, t: f64) -> [V3;13] {
+    let points: [V3;13] = [V3 {};13]
+    for j in 0..points.len() {
+        let v = (j.to_f64()-6.0)/6.0
+        let flute = 0.67+0.21*cos(v*9.7+x)+0.116*cos(v*24.4-z)
+        let q = 1.0-v*v
+        let d = reach*(t*flute*(0.33+q)-0.09+0.031*sin(13.1*v+z))
+        let u = x+v*width*(0.5-0.13*t)+d*0.37
+        let h = q*(1.0-t)*t*(0.56+0.32*flute)+0.021*q-0.014
+        points[j] = xyz(u,wing_grade(u)+h,z+d)
+    }
+    points
+}
+fn wing_wash(x: f64, z: f64, width: f64, reach: f64) needs { Draw } {
+    let a = drift_edge(x,z,width,reach,0.0)
+    for i in 1..=6i64 {
+        let b = drift_edge(x,z,width,reach,i.to_f64()/6.0)
+        for j in 0..12u64 {
+            web(a[j],b[j],a[j+1],b[j+1],0.0,if i == 1 { 0xc3ab94 } else { 0xe4d8c5 },20)
+            if i == 6 {
+                let p = b[j]
+                let n = j.to_f64()
+                let u = p.x+0.13*sin(n+z)
+                let w = 0.046+0.026*sin(x+n*3.7)
+                Draw.shape(5,u,wing_grade(u)+0.024,p.z+0.14+0.12*cos(n*5.4),w,w*0.59,1.57*w,n,n*1.07,0.27,0xf3e5d2,20)
+            }
+        }
+        a = b
+    }
+}
+fn salt_wing() needs { Draw } {
+    let ribs = wing_ribs()
+    for i in 0..ribs.len() {
+        let a = ribs[i]
+        a.iron()
+        if i == 4 || i == 6 { continue }
+        let b = ribs[i+1]
+        for j in 0..std.num.max(a.holes,b.holes) {
+            let slat = a.blade(b,j)
+            slat.ceramic(j)
+        }
+        let span = b.foot.x-a.foot.x
+        let p = a.foot.add(floor_at(0.5*span,0.0))
+        let w: f64 = if i == 5 { 0.51 } else { 1.04 }
+        block(p.x,p.y-0.064,p.z,span,0.164,2.0*w+0.048,0x50372a,1)
+        for side in [-1.0f64,1.0] {
+            let z = p.z+side*w
+            block(p.x,p.y-0.227,z,span,0.106,0.088,0xbc7642,2)
+            block(p.x,p.y-0.512,z,span,0.413,0.044,0xd1bfa1,20)
+        }
+    }
+    for s in wing_banks() { wing_crust(s) }
+    wing_wash(-50.28,-820.63,4.2,3.79)
+    wing_wash(-37.1,-826.95,4.6,2.75)
+    wing_wash(-25.2,-827.05,6.8,2.21)
+    wing_wash(-20.6,-816.8,4.1,2.42)
+    wing_wash(-10.2,-827.2,5.7,3.11)
+    wing_wash(-3.3,-829.76,3.4,2.91)
+}
+
+// Perished strips of the old seals stream from the naked end pins. The
+// root is fixed; the downstream end has both lag and a shorter torn edge.
+fn wing_streamer(p: V3, time: f64, green: bool, size: f64) needs { Draw } {
+    let a = p
+    let w = 0.22*size
+    for i in 1..=5i64 {
+        let t = i.to_f64()*0.2
+        let wave = time*4.63-t*7.3+p.x
+        let b = p.add(xyz(1.32*t+0.24*t*cos(wave),-1.45*t*t+0.48*t*sin(wave),4.62*t).mul(size))
+        let v = (0.212-0.16*t)*size
+        web(a.up(w),a.up(-w),b.up(v),b.up(-v),0.097*size*cos(wave),
+            if green { 0x8cb544 } else { 0xad6237 },if green { 6 } else { 11 })
+        a = b
+        w = v
+    }
+}
+fn wing_motion(g: Game, eye: V3, time: f64) needs { Draw } {
+    if eye.y < 30.0 || eye.z > -633.0 || eye.x < -96.0 || eye.x > 157.0 { return }
+    let far = eye.x > 43.0
+    let focus = if far { xyz(93.0,52.0,-697.0) } else { xyz(-21.0,78.0,-822.0) }
+    let distance = eye.sub(focus).len()
+    let fade = sat(((if far { 57.0 } else { 64.0 })-distance)/16.0)
+    if fade <= 0.0 { return }
+    let green = g.stage == 6
+    let ribs = wing_ribs()
+    let tip = ribs[if far { 6 } else { 3 }]
+    wing_streamer(tip.pin(tip.holes),time,green,fade)
+    if !far { wing_streamer(ribs[1].pin(ribs[1].holes),time,green,0.71*fade) }
+    let gust = time+0.16*sin(1.73*time)
+    let count: i64 = if far { 32 } else { 76 }
+    for i in 0..count {
+        let n = i.to_f64()
+        let group = (i/4).to_f64()
+        let a = 2.39996*group
+        let phase = gust*(0.43+0.073*cos(a))+0.61803*group+0.052*sin(n*5.36)
+        let t = phase-phase.floor()
+        let curl = sin(3.141593*t)
+        let turn = n+time*3.23
+        let high = i%4 == 0
+        let from = if !far && (i/4)%8 == 0 { -52.3 }
+            else { focus.x+(if far { 4.7 } else { 19.2 })*sin(a) }
+        let x = from+5.6*t+0.82*cos(n*1.77)
+        let z = focus.z-5.03+18.7*t+0.49*sin(turn)
+        let ground = if far { 49.02 } else { wing_grade(x) }
+        let lift = if high { 3.96+2.16*sin(a)+2.8*curl } else { 0.135+curl*(0.62+0.42*sin(a)+0.17*cos(turn)) }
+        let y = ground+lift
+        let scale = fade*curl*sat(xyz(x,y,z).sub(eye).len()-0.64)
+        if scale < 0.03 { continue }
+        if green {
+            let tint: i64 = if i%5 == 0 { 0xffdda1 } else if i%3 == 0 { 0xf66875 } else { 0xf34526 }
+            Draw.shape(11,x,y,z,0.071*scale,0.113*scale,0.032*scale,turn,turn*1.91,n+t*6.29,tint,7)
+        } else {
+            let size = scale*(0.027+0.014*sin(n*1.47))
+            Draw.shape(5,x,y,z,size,size*0.67,size*(if high { 4.31 } else { 6.41 }),0.29,0.12*cos(turn),turn,0xe8dac4,27)
+        }
+    }
+}

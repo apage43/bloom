@@ -1,0 +1,114 @@
+namespace bloom
+
+// Survey coordinates in metres. The width belongs to the run *leaving* a mark.
+// The same survey drives the ramps, the sight lines, AI routes and the planted verges.
+@derive(Copy)
+struct Survey { p: V3, width: f64 }
+fn mark(x: f64, y: f64, z: f64, width: f64) -> Survey { Survey { p: xyz(x,y,z), width } }
+fn last_point() -> i64 { 56 }
+fn survey(i: i64) -> Survey {
+    match i {
+        // A sightline through the old furnace court to the entire basin.
+        0 => mark(0.0,48.0,10.0,12.0),
+        1 => mark(0.0,48.0,-10.0,5.0),
+        2 => mark(0.0,48.0,-42.0,8.0),
+        3 => mark(-48.0,48.0,-42.0,6.0),
+        4 => mark(-103.0,36.0,-42.0,11.0),
+        5 => mark(-150.0,36.0,-42.0,9.0),
+        6 => mark(-150.0,36.0,-90.0,6.0),
+        7 => mark(-222.0,26.0,-90.0,11.0),
+        // High line. A second, lower course passes beneath the eastern arcade.
+        8 => mark(-268.0,26.0,-90.0,10.0),
+        9 => mark(-268.0,26.0,-138.0,6.5),
+        10 => mark(-268.0,22.0,-208.0,9.0),
+        11 => mark(-268.0,22.0,-258.0,5.5),
+        12 => mark(-268.0,22.0,-302.0,8.0),
+        13 => mark(-212.0,22.0,-302.0,6.0),
+        14 => mark(-152.0,10.0,-302.0,12.0),
+        15 => mark(-117.0,10.0,-302.0,6.0),
+        16 => mark(-117.0,0.0,-356.0,11.0),
+        // The clutch wall, three filter leaves, then the salt horseshoe.
+        17 => mark(-117.0,0.0,-395.0,22.0),
+        18 => mark(-44.0,0.0,-408.0,12.0),
+        19 => mark(42.0,0.0,-429.0,12.0),
+        20 => mark(123.0,0.0,-453.0,20.0),
+        21 => mark(127.0,0.0,-497.0,25.0),
+        22 => mark(72.0,0.0,-536.0,28.0),
+        23 => mark(-56.0,0.0,-521.0,22.0),
+        24 => mark(-129.0,0.0,-547.0,23.0),
+        25 => mark(-188.0,0.0,-584.0,25.0),
+        26 => mark(-176.0,0.0,-648.0,15.0),
+        // Intake: a short drop, a climb back out and two crossed galleries.
+        27 => mark(-174.0,0.0,-680.0,12.0),
+        28 => mark(-174.0,0.0,-708.0,7.0),
+        29 => mark(-174.0,4.0,-730.0,11.0),
+        30 => mark(-174.0,4.0,-762.0,10.0),
+        31 => mark(-242.0,4.0,-762.0,8.0),
+        32 => mark(-276.0,4.0,-762.0,10.0),
+        33 => mark(-276.0,4.0,-713.0,6.0),
+        34 => mark(-217.0,16.0,-713.0,8.0),
+        35 => mark(-214.0,16.0,-746.0,6.0),
+        36 => mark(-257.0,28.0,-746.0,7.0),
+        37 => mark(-257.0,28.0,-786.0,6.0),
+        38 => mark(-198.0,42.0,-786.0,11.0),
+        39 => mark(-144.0,42.0,-786.0,8.0),
+        // A loaded corner: the shutter is visible while the floor is still
+        // rising. Both legs need a landing wide enough to fight on the turn.
+        40 => mark(-144.0,42.0,-749.0,9.35),
+        41 => mark(-85.0,55.0,-749.0,11.45),
+        42 => mark(-85.0,55.0,-787.0,8.0),
+        // Crown and spillway. The outward arm turns the player back toward the rim.
+        43 => mark(-85.0,66.0,-822.0,10.0),
+        44 => mark(-44.0,79.0,-822.0,10.0),
+        45 => mark(-6.0,75.0,-822.0,8.0),
+        46 => mark(-6.0,64.0,-768.0,6.0),
+        47 => mark(69.0,49.0,-768.0,10.0),
+        48 => mark(93.0,49.0,-768.0,7.0),
+        49 => mark(93.0,49.0,-698.0,6.0),
+        50 => mark(28.0,33.0,-698.0,8.5),
+        51 => mark(28.0,33.0,-656.0,7.0),
+        52 => mark(105.0,16.0,-656.0,10.0),
+        53 => mark(173.0,16.0,-656.0,8.0),
+        54 => mark(173.0,0.0,-717.0,12.0),
+        55 => mark(173.0,0.0,-745.0,30.0),
+        _ => mark(180.0,0.0,-778.0,30.0)
+    }
+}
+fn waypoint(i: i64) -> V3 { survey(i).p }
+fn half_width(i: i64) -> f64 { survey(i).width }
+fn district(i: i64) -> i64 {
+    if i < 8 { 0 } else if i < 17 { 1 } else if i < 27 { 2 } else if i < 43 { 3 } else if i < 55 { 4 } else { 5 }
+}
+fn culvert(i: i64) -> V3 {
+    match i {
+        0 => waypoint(9),
+        1 => xyz(-241.0,26.0,-138.0),
+        2 => xyz(-241.0,9.0,-212.0),
+        3 => xyz(-241.0,9.0,-252.0),
+        4 => xyz(-241.0,0.0,-294.0),
+        5 => xyz(-241.0,0.0,-348.0),
+        _ => waypoint(16)
+    }
+}
+fn swale(t: f64, a: f64, b: f64) -> f64 { mix(a,b,t*t*(3.0-2.0*t)) }
+fn channel_x(z: f64) -> f64 {
+    let d = -z
+    let course = if d < 118.0 { swale(sat((d+12.0)/130.0),-32.0,42.0) }
+        else if d < 204.0 { swale((d-118.0)/86.0,42.0,-26.0) }
+        else if d < 297.0 { swale((d-204.0)/93.0,-26.0,61.0) }
+        else if d < 378.0 { swale((d-297.0)/81.0,61.0,-63.0) }
+        else if d < 483.0 { swale((d-378.0)/105.0,-63.0,145.0) }
+        else if d < 610.0 { swale((d-483.0)/127.0,145.0,-187.0) }
+        else { swale(sat((d-610.0)/180.0),-187.0,180.0) }
+    course+sat((800.0-d)*0.017)*(5.29*sin(d*0.076)+1.29*cos(d*0.194)+0.27*sin(d*0.53))
+}
+fn channel_slope(z: f64) -> f64 { (channel_x(z+1.0)-channel_x(z-1.0))*0.5 }
+fn bank_width(z: f64) -> f64 {
+    let grade = channel_slope(z)
+    let shoulder = sat((-z-780.0)*0.032)
+    (9.43+1.83*sin(z*0.048)+0.54*cos(z*0.139)+0.21*sin(z*0.92))*(1.0+grade.abs()*0.46)+19.7*shoulder*shoulder
+}
+fn plug() -> V3 { xyz(180.0,0.0,-808.0) }
+fn brace_organ(kind: i64) -> V3 { xyz(if kind == 1 { 163.0 } else { 197.0 },2.8,-795.0) }
+fn shrine(kind: i64) -> V3 { xyz(if kind == 1 { 149.0 } else { 211.0 },3.8,-773.0) }
+fn seal_point() -> V3 { xyz(-221.0,6.25,-769.5) }

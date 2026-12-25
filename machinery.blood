@@ -1,0 +1,249 @@
+namespace bloom
+
+fn catch_step(i: i64) -> V3 {
+    if i == 0 { xyz(-268.0,15.8,-280.0) }
+    else if i == 1 { xyz(-268.0,15.8,-242.0) }
+    else { culvert(3) }
+}
+fn Land.catchway(mut land: Land) {
+    land.landing(catch_step(0),6.6,61)
+    land.deck(catch_step(0),catch_step(1),4.45,61)
+    land.landing(catch_step(1),4.43,61)
+    land.deck(catch_step(1),catch_step(2),3.49,61)
+}
+// Folded against the west abutment, the bridge leaves a four-metre fall.
+// Its swept footprint fits inside its final bounds, so the cell lists stay valid.
+fn hinge_pose(open: f64) -> Slab {
+    let angle = 1.39*(1.0-swale(sat(open*1.56),0.0,1.0))
+    let arm = xyz(14.5*cos(angle),14.5*sin(angle),0.0)
+    Slab { p:xyz(-236.0,4.0,-762.0).add(arm),axis:floor_at(1.0,0.0),side:floor_at(0.0,-1.0),
+        run:arm.x+0.015, half:6.74, depth:0.62/cos(angle), rise:arm.y/arm.x, color:0x725d4e,
+        mat:23, visible:false,station:62 }
+}
+fn Land.set_bridge(mut land: Land, open: f64) { land.slabs[land.hinge] = hinge_pose(open) }
+fn Land.pump_crossing(mut land: Land) {
+    land.deck(waypoint(30),xyz(-207.0,4.0,-762.0),10.0,30)
+    land.deck(xyz(-236.0,4.0,-762.0),waypoint(31),10.0,30)
+    land.hinge = land.slabs.len()
+    land.add(hinge_pose(1.0))
+    land.set_bridge(0.0)
+    // The open trench is a viable bypass in either direction, not a death pit.
+    land.deck(xyz(-210.0,0.0,-751.0),xyz(-245.0,4.0,-751.0),3.56,61)
+    land.deck(xyz(-245.0,4.0,-751.0),xyz(-245.0,4.0,-762.0),4.39,61)
+    land.deck(xyz(-184.0,4.0,-752.2),xyz(-205.0,0.0,-743.0),3.4,61)
+    land.cover(-221.0,0.0,-760.0,2.24,1.32,2.5)
+    land.drum_hull(seal_point().up(-2.2),2.36,50.2)
+}
+
+// The collar is a target from either catwalk and from the sump, including
+// both luminous lips. The solid spindle still stops lead at every other height.
+fn gasket_ray(eye: V3, dir: V3, depth: f64) -> f64 {
+    let p = seal_point()
+    let sleeve = slab(p.x,p.y+1.87,p.z,5.97,3.63,5.97,0,0)
+    cylinder_ray(sleeve,eye.sub(sleeve.p),dir,depth)
+}
+fn gasket_tear(impact: V3) -> V3 {
+    let d = impact.sub(seal_point())
+    let h = clamp(d.y,-1.22,1.22)
+    d.flat().unit().mul(2.59+0.18*cos(h*2.37)).up(h)
+}
+
+// Pressure comes up in the test sockets one by one, under the descending
+// leaf. The branch turns out into the light before it rises to the next bay.
+fn sump_line(high: bool) -> [V3;4] {
+    if high {
+        return [xyz(-221.4,4.0,-759.72),xyz(-229.5,4.0,-759.72),
+            xyz(-231.0,4.0,-760.62),relief_jet(19).base.add(floor_at(2.97,0.0))]
+    }
+    [floor_at(-221.4,-759.72),floor_at(-247.4,-759.72),floor_at(-250.9,-756.22),
+     relief_jet(18).base.add(floor_at(0.0,-2.95))]
+}
+fn sump_iron() needs { Draw } {
+    chase_iron(sump_line(false))
+    chase_iron(sump_line(true))
+}
+fn chase_iron(line: [V3]) needs { Draw } {
+    for j in 1..line.len() {
+        let a = line[j-1]
+        let b = line[j]
+        let d = b.sub(a)
+        let side = floor_at(d.z,-d.x).unit()
+        for s in [-0.191f64,0.191] {
+            let off = side.mul(s)
+            stem(a.add(off).up(-0.044),b.add(off).up(-0.044),0.128,0.128,0x765137,2)
+        }
+        let count = 1+(d.len()*0.351).to_i64()
+        for i in 0..count {
+            let p = between(a,b,i.to_f64()/count.to_f64())
+            Draw.push(p.x,p.y,p.z,(-d.z).atan2(d.x),0.0,0.0,1.0)
+            block(0.0,0.024,0.0,0.87,0.114,0.83,0x422d23,1)
+            Draw.rod(0.0,0.078,0.0,0.0,0.117,0.0,0.291,0.251,0xcb8d49,2)
+            ring(xyz(0.0,0.117,0.0),0.187,0.036,0x202723,1,10)
+            Draw.pop()
+        }
+    }
+}
+fn charge_sump(g: Game) needs { Draw } {
+    if g.seal == 0.0 || g.player.p.distance(xyz(-238.0,0.0,-753.0)) > 76.0 { return }
+    if g.player.p.y < 5.6 { light_chase(g,sump_line(false)) }
+    light_chase(g,sump_line(true))
+}
+fn light_chase(g: Game, line: [V3]) needs { Draw } {
+    let travel = 0.0
+    for j in 1..line.len() {
+        let a = line[j-1]
+        let b = line[j]
+        let dist = b.distance(a)
+        let count = 1+(dist*0.351).to_i64()
+        for i in 0..count {
+            let t = i.to_f64()/count.to_f64()
+            let p = between(a,b,t).up(0.136)
+            let u = travel+t*dist
+            if u > g.seal*75.0 { return }
+            let pressure = sat(1.89*sin(g.clock*5.7-u*0.63)-0.79)
+            let c: i64 = if g.stage == 6 { 0xffce79 } else { 0x5fffe4 }
+            orb(p.x,p.y,p.z,0.151,0.043+0.038*pressure,0.151,c,5)
+            if pressure > 0.12 {
+                light(p.up(0.19),c,3.41,pressure*1.51)
+                stem(p,p.up(0.39*pressure),0.025,0.003,c,5)
+            }
+        }
+        travel = travel+dist
+    }
+}
+fn cage(i: i64) -> V3 {
+    match i {
+        0 => xyz(93.0,49.0,-759.0), 1 => xyz(111.0,45.4,-759.0),
+        2 => xyz(111.0,45.4,-709.0), _ => xyz(93.0,49.0,-709.0)
+    }
+}
+fn Land.catwalk(mut land: Land) {
+    land.deck(waypoint(48),xyz(93.0,49.0,-737.85),7.0,48)
+    land.deck(xyz(93.0,49.0,-728.15),waypoint(49),7.0,48)
+    // Butt the ramps against the *edge* of each platform. A centre-to-
+    // centre ramp dives under the wider deck and leaves a knee-high lip.
+    land.runway(cage(1),cage(2),4.8,75)
+    for i in [1i64,2i64] {
+        let low = cage(i)
+        land.landing(low,4.8,61)
+        land.runway(xyz(100.0,49.0,low.z),low.sub(floor_at(4.8,0.0)),4.8,75)
+    }
+    // A chain hammock below the jump catches a mistimed dash. Only the east
+    // end is open, onto the caged line. No teleport or repeating the fight.
+    land.deck(xyz(86.0,45.4,-733.0),xyz(111.0,45.4,-733.0),7.8,61)
+}
+@derive(Copy)
+struct Guard { p: V3, axis: V3, half: f64 }
+fn guard(a: V3, b: V3) -> Guard {
+    let d = b.sub(a)
+    Guard { p:a.add(d.mul(0.5)),axis:d.unit(),half:0.5*d.len() }
+}
+// Cut only the two stair mouths and the net's exit out of the handrails.
+// All three gaps are centred on the actual joining slabs, not on the span.
+fn spill_rails() -> [Guard;14] {
+    let near = cage(1).z
+    let far = cage(2).z
+    let inner = 106.24
+    let outer = 115.76
+    let rim = 99.96
+    let west = 86.04
+    let r = 4.76
+    let low = 45.4
+    let high = 49.0
+    [guard(xyz(rim,high,-767.9),xyz(rim,high,near-r)),
+     guard(xyz(rim,high,near+r),xyz(rim,high,-737.89)),
+     guard(xyz(rim,high,-728.11),xyz(rim,high,far-r)),
+     guard(xyz(rim,high,far+r),xyz(rim,high,-698.01)),
+     guard(xyz(west,high,-757.83),xyz(west,high,-737.89)),
+     guard(xyz(west,high,-728.11),xyz(west,high,-704.13)),
+     guard(xyz(outer,low,near-r),xyz(outer,low,far+r)),
+     guard(xyz(inner,low,near-r),xyz(outer,low,near-r)),
+     guard(xyz(inner,low,far+r),xyz(outer,low,far+r)),
+     guard(xyz(inner,low,near+r),xyz(inner,low,-740.75)),
+     guard(xyz(inner,low,-725.25),xyz(inner,low,far-r)),
+     guard(xyz(rim,low,-740.75),xyz(inner,low,-740.75)),
+     guard(xyz(rim,low,-725.25),xyz(inner,low,-725.25)),
+     guard(xyz(west,low,-740.75),xyz(west,low,-725.25))]
+}
+fn spill_iron() needs { Draw } {
+    for pipe in spill_rails() {
+        let r = pipe.half
+        Draw.push(pipe.p.x,pipe.p.y,pipe.p.z,(-pipe.axis.z).atan2(pipe.axis.x),0.0,0.0,1.0)
+        guard_rail(-r,0.0,r,0.0,0.0,0xa3672b,false)
+        for end in [-1.0f64,1.0] {
+            let x = end*r
+            Draw.rod(x,0.92,0.0,x,1.07,0.0,0.086,0.086,0xffad3c,5)
+        }
+        Draw.pop()
+    }
+    for x in [91.0f64,96.0,101.0,106.0] { track_arrow(xyz(x,45.416,-733.0),floor_at(1.0,0.0)) }
+}
+fn draw_span(g: Game) needs { Draw } {
+    let p = g.player.p
+    charge_sump(g)
+    if p.x < -30.0 && p.z < -564.0 {
+        let s = g.land.slabs[g.land.hinge]
+        s.visible = true
+        paving(s)
+        let angle = s.rise.atan2(1.0)
+        Draw.push(s.p.x,s.p.y,s.p.z,0.0,0.0,angle,1.0)
+        for side in [-1.0f64,1.0] {
+            let z = side*6.39
+            block(0.0,-0.59,z,28.97,1.13,0.39,0x5b3e35,1)
+            for j in 0..12 {
+                let x = j.to_f64()*2.45-13.61
+                Draw.shape(0,x,0.021,z,0.28,0.043,0.65,0.47,0.0,0.0,0xdda341,2)
+                Draw.shape(0,x+0.39,0.021,z,0.28,0.043,0.65,0.47,0.0,0.0,0xdda341,2)
+                if j%3 == 0 { Draw.rod(x,-0.46,z,x,-0.46,z+side*0.29,0.13,0.11,0x9e6643,2) }
+            }
+        }
+        Draw.pop()
+        for side in [-1.0f64,1.0] {
+            let z = -762.0+side*6.75
+            let q = s.p.add(xyz(s.run,s.rise*s.run,side*6.73))
+            Draw.sweep(-238.0,36.1,z,-223.0,18.8+q.y*0.44,z+side*0.56,q.x,q.y,q.z,0.11,0.12,12,0x634431,1)
+            Draw.rod(-236.0,3.75,z-side*0.68,-236.0,3.75,z+side*1.15,0.94,0.91,0xb27b4e,2)
+        }
+        if g.seal > 0.0 && g.seal < 0.73 {
+            let brightness = 1.0-sat(g.seal*1.37)
+            light(xyz(-221.0,1.5,-761.0),0xff3213,11.1,7.7*brightness)
+        }
+    }
+    if p.distance(cage(0)) < 110.0 {
+        for side in [-1.0f64,1.0] {
+            let z = -733.0+side*5.0
+            for k in 0..14 {
+                let n = k.to_f64()
+                let x = 86.5+n
+                let size = 0.54+0.44*sin(n*3.75)
+                Draw.rod(x,48.8,z,x+0.15,48.22-size,z-side*size,0.053,0.047,0x753a24,1)
+                Draw.shape(0,x,49.017,z+side*0.55,0.503,0.034,0.92,-0.48,0.0,0.0,0xea9e42,2)
+                if g.stage < 6 {
+                    let flake = g.clock*0.51+n*0.147
+                    let u = flake-flake.floor()
+                    Draw.shape(10,x+u,48.72-6.6*u*u,z-side*0.88,0.11,0.27,0.15,n,u*7.36,n,0xead0af,20)
+                }
+            }
+        }
+    }
+}
+fn Game.gantry(g: Game) -> V3 {
+    let p = g.player.p
+    let outward = g.stage != 6
+    if p.y < 42.0 {
+        return relief_jet(if outward { 9 } else { 8 }).base
+    }
+    if p.x > 99.6 || p.y < 48.7 {
+        if p.x < 107.0 && (p.z+733.0).abs() < 18.0 { return xyz(111.0,45.4,-733.0) }
+        if outward && p.z < -712.1 { return cage(2) }
+        if !outward && p.z > -755.9 { return cage(1) }
+        return cage(if outward { 3 } else { 0 })
+    }
+    waypoint(g.next)
+}
+fn Game.dry_side(g: Game) -> V3 {
+    let p = g.player.p
+    if p.z < -755.5 { return xyz(-212.0,0.0,-751.0) }
+    if p.x > -209.0 { return xyz(-213.0,0.0,-751.0) }
+    xyz(-245.0,4.0,-751.0)
+}
