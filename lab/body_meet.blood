@@ -180,11 +180,6 @@ fn keep_deepest(mut all: Vec<Meet>, m: Meet) {
     }
     all.push(m)
 }
-fn Meets.deepest(s: Meets, pair: bool) -> f64 {
-    let d: f64 = 0.0
-    for m in s.all { if m.pair == pair { d = d.max(m.deep) } }
-    d
-}
 fn Meets.report(mut s: Meets) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("meet poses ${s.bodies} hinge ${s.shots}")
     for w in s.went { std.sys.Stdio.eprintln("went ${w.kind} strikes ${w.strikes} hits ${w.hits}") }

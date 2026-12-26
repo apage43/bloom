@@ -19,7 +19,5 @@ const RACK_DROP: f64 = 35.0/116.0
 fn track_bed(u: f64, across: f64) -> V3 {
     xyz(-420.0+across,61.0-RACK_DROP*clamp(u,0.0,116.0),-24.0-u)
 }
-fn track_u(p: V3) -> f64 { -24.0-p.z }
-fn track_v(p: V3) -> f64 { p.x+420.0 }
 fn rail_height(x: f64) -> f64 { mix(26.0,38.0,sat((-x-326.0)/27.0)) }
 fn kiln_height(z: f64) -> f64 { mix(38.0,61.0,sat((z+78.0)/55.0)) }

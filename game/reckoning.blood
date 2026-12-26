@@ -11,7 +11,6 @@ const FALL_RATE: f64 = 0.66   // e.death per second; it was 0.82
 const TOUCHDOWN: f64 = 0.21     // seconds from the shot to the body's weight arriving
 const ROOTING: f64 = 0.3
 const STAGGER: f64 = 0.54     // it was 0.39; the next attack still waits the same 0.64 s
-const ROOTED: f64 = 0.21       // e.death then; a thrown body waits at 0.209 until it lands
 
 fn Mob.fallen(e: Mob) -> f64 { e.death/FALL_RATE }
 // Gravity, not an ease: slow to let go, fastest at the floor, one small lift.

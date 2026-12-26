@@ -332,33 +332,3 @@ fn Mob.contact(e: Mob, home: V3, step: V3, lift: f64, level: f64) -> V3 {
 }
 @derive(Copy)
 struct Leg { hip: V3, knee: V3, ankle: V3, foot: V3, size: f64, side: f64, curl: f64, slope: V3 = V3 {}, splay: f64 = 0.13 }
-
-// Knuckles bear the weight; the thumb locks across the index.
-fn fist(p: V3, s: f64, scale: f64, roll: f64, mat: i64, lod: i64) needs { Draw } {
-    if lod == 0 { return }
-    Draw.push(p.x,p.y,p.z,0.095*s,0.069,roll,scale)
-    for j in 0..4 {
-        let u = j.to_f64()-1.5
-        let r = 0.069-u*0.006
-        let x = u*s*0.112
-        let y = -0.056+0.012*u*u
-        let z = 0.181-0.022*u*u
-        let top = xyz(x*0.89,0.107,0.073)
-        let joint = xyz(x,y,z)
-        let tip = xyz(x-0.024*s,-0.153+0.012*u*u,z-0.086)
-        sinew(top,xyz(x*1.11,0.024,z+0.043),joint,r,r*1.17,6,0x69463e,mat)
-        orb(x,y,z,r*1.13,r*1.26,r*1.24,0x774d40,mat)
-        sinew(joint,xyz(x*1.12,-0.184,z+0.032),tip,r*1.12,r*0.87,6,0x563638,mat)
-        if lod >= 2 {
-            orb(tip.x,tip.y,tip.z,r*0.92,r*0.91,r*1.28,0x654338,mat)
-            welt(xyz(x*0.44,0.16,-0.173),top.add(xyz(0.0,0.049,0.019)),joint.up(r*0.56),0.016,0x815849,mat)
-            for k in 0..2 {
-                let yy = y+0.012-0.029*k.to_f64()
-                ridge(xyz(x-r*0.83,yy,z+0.035),xyz(x,yy-0.011,z+r*1.21),xyz(x+r*0.89,yy+0.013,z+0.03),0.0059,0.002,0x502d32,mat)
-            }
-        }
-    }
-    sinew(xyz(-s*0.153,0.079,-0.046),xyz(-s*0.326,-0.001,0.161),xyz(-s*0.122,-0.082,0.189),0.103,0.059,9,0x84544b,mat)
-    if lod >= 2 { Draw.shape(1,-s*0.152,-0.082,0.236,0.044,0.031,0.018,0.0,0.28,-s*0.48,0x72574b,3) }
-    Draw.pop()
-}

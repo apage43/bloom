@@ -3,48 +3,6 @@ namespace bloom
 // Local +Z is the outward surface normal. +Y is the projection of world up
 // onto the tangent plane. The flower heads rise against the animal's back
 // and drag on the underside of a swinging arm instead of facing the camera.
-fn rent_edge(a: f64, seed: f64, snap: f64, bow: f64) -> V3 {
-    let r = 0.927-0.069*bow+0.053*cos(7.0*a+seed)+0.046*sin(11.0*a)
-    let u = sin(a*4.0+seed)
-    let x = 1.223*r*cos(a)
-    xyz(x,0.808*r*sin(a)-0.202*x*x,-0.11-0.173*bow+0.133*u+snap*(0.21+0.23*u))
-}
-fn frayed_hide(seed: f64, age: f64, lod: i64, bow: f64) needs { Draw } {
-    if lod == 0 { return }
-    let snap = 1.0-beat_in(age,0.02,0.22)
-    let count: i64 = if lod == 3 { 17 } else { 9 }
-    let from = rent_edge(0.0,seed,snap,bow)
-    for i in 1..=count {
-        let a = 6.283185*i.to_f64()/count.to_f64()
-        let to = rent_edge(a,seed,snap,bow)
-        let slip = 0.5+0.5*cos(31.4*a+seed)
-        let m = between(from,to,0.48).mul(0.89+0.27*slip)
-        m.z = m.z+0.24*slip-0.053
-        let r = 0.041+0.082*slip
-        sinew(from,m,to,r,r*0.65,6,if i%4 == 0 { 0xf33728 } else { 0xb60819 },31)
-        if lod > 1 {
-            // One cut end curls back over the skin. The neighbouring end
-            // stays caught in the socket while the tendon pulls free.
-            let skin = from.mul(1.11+0.161*slip)
-            skin.z = skin.z+0.374*slip+snap*0.245
-            let tag = between(m,to,0.41)
-            tag.z = tag.z+0.061
-            web(from,to,skin,tag,0.116+0.072*snap,if i%3 == 1 { 0xf1c9a6 } else { 0xc98d74 },32)
-            let inside = xyz(m.x*0.53,m.y*0.53,-0.58)
-            let tail = xyz(-m.y,m.x,-0.018).mul(0.247*slip)
-            let bone = i%6 == 1
-            let color: i64 = if bone { 0xf6c398 } else if i%3 == 0 { 0xf24a42 } else { 0x33020a }
-            let thick = if bone { 0.073 } else { 0.115 }
-            sinew(from,between(m,inside,0.43).add(tail),inside,thick,thick*0.39,6,color,if bone { 32 } else { 31 })
-            if lod == 3 {
-                let fray = between(from,inside,0.7).add(tail)
-                fray.z = fray.z+(0.26+0.52*snap)*slip
-                sinew(from,m.add(tail),fray,0.039,0.007,6,if i%3 == 0 { 0xffc7a9 } else { 0xef1021 },31)
-            }
-        }
-        from = to
-    }
-}
 
 fn oxeye(t: f64, open: f64, lod: i64) needs { Draw } {
     let rays: i64 = if lod >= 2 { 13 } else { 8 }
@@ -162,21 +120,6 @@ fn colonize(phase: f64, time: f64, age: f64, lod: i64, up: f64) needs { Draw } {
         else { oxeye(time+k,open,lod) }
         Draw.pop()
     }
-}
-fn wound_garden(h: Hide, f: Tissue, s: Scar) needs { Draw } {
-    let n = s.axis(f)
-    let p = s.mouth(f,n)
-    let age = h.time-s.born
-    let yaw = n.x.atan2(n.z)
-    let up = n.flat().len()
-    let r = s.radius*(1.0+0.144*(beat_in(age,0.0,0.051)-beat_in(age,0.051,0.193)))
-    let seed = s.normal.x*5.434+s.normal.y*16.173+3.471*s.side+s.u*4.293
-    let bow = sat(s.radius/s.span)
-    Draw.push(p.x,p.y,p.z,yaw,(-n.y).atan2(up),0.618*seed,r)
-    Draw.cavity(bow)
-    frayed_hide(seed,age,h.lod,bow)
-    Draw.pop()
-    wound_growth(h,f,s)
 }
 // What comes up out of the hole. Skinned animals bring their own hole.
 fn wound_growth(h: Hide, f: Tissue, s: Scar) needs { Draw } {

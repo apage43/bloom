@@ -4,7 +4,6 @@ namespace bloom
 // a low rump, eight columns, and a neck like a bull's let down between the
 // inner two. Laid in an order the skin and the scars both rely on: group 1 the
 // trunk, 2 to 9 the limbs, 10 the head, 12 and 13 the heels.
-const TRUNK: u64 = 14
 fn breach_body(p: Breach) -> [Tissue; 14] {
     let c = dam_carrier(p)
     let breath = 0.5*p.breath

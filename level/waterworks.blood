@@ -42,8 +42,6 @@ fn in_works(p: V3) -> bool {
 }
 // What a part older than the kit is made of, here and elsewhere.
 fn lime_at(here: bool, mat: i64) -> i64 { if here { if mat == 22 || mat == 26 { LIME } else if mat == 23 { PLATING } else if mat == 1 || mat == 2 || mat == 11 { IRON } else { mat } } else { mat } }
-fn lime_tone(here: bool, tone: i64) -> i64 { if here { LIME_PIER } else { tone } }
-fn iron_tone(here: bool, tone: i64) -> i64 { if here { IRON_TONE } else { tone } }
 
 // A battered pier against the face at +x: its toe is out on the face, its
 // head has leaned back to the panel. Y runs from `foot` up to `head`.

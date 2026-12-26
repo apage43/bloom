@@ -266,7 +266,6 @@ fn intake_front() needs { Draw } {
 // The headgear over the pool's gate. Five tall slots between six ribs, a
 // weight to each slot, and the sheaves they hang from under one heavy cap.
 // It stands on the two jambs; its face is the face of the old lintel.
-const HEADGEAR: f64 = -665.4
 fn headgear() needs { Draw } {
     let c = -174.0
     for k in 0..6i64 {

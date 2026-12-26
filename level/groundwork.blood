@@ -8,15 +8,12 @@ namespace bloom
 //   g.land.pose(id,slab)        a machine moves its floor. Registered with
 //                               add_moving; everything on it rides, tips
 //                               off, is scraped off at a lip or falls.
-//   g.land.disturb(p,radius)    slabs in this circle were edited, shrunk,
-//                               taken away or added. Call after the edit.
-//                               Whatever still has a floor there stays.
-//   g.land.take_out(id)         a whole slab is gone. Does both steps.
+//   g.land.take_out(id)         a whole slab is gone.
 //   g.floor_gone(p,radius)      the picture has a hole here, whether or not
 //                               a slab was changed. What grew in the circle
 //                               falls in, and nothing new settles there.
 //
-// All four only make a note. Game.settle_floors acts on the notes once, at the
+// All three only make a note. Game.settle_floors acts on the notes once, at the
 // end of the same tick, so the order of the calls in a tick does not matter
 // and a tick in which nothing moved costs two empty checks.
 //
@@ -59,9 +56,6 @@ fn Land.pose(mut land: Land, id: u64, to: Slab) {
     land.slabs[id].moves = true
     for s in land.stirred { if s.slab == id+1 { return } }
     land.stirred.push(Stir { slab:id+1,was })
-}
-fn Land.disturb(mut land: Land, p: V3, radius: f64) {
-    land.stirred.push(Stir { was:slab(p.x,p.y,p.z,0.0,0.0,0.0,0,0),p,reach:radius })
 }
 // Its number stays valid and its cells still list it, a long way down.
 fn Land.take_out(mut land: Land, id: u64) {

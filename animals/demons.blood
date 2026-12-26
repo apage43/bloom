@@ -300,22 +300,6 @@ struct Hide {
     pressed: f64 = 0.0, furnace: V3 = V3 {},
     quiet: bool = false    // nothing comes up out of the head yet
 }
-fn Hide.skin(h: Hide, group: i64, tissues: [Tissue]) needs { Draw } {
-    for f in tissues {
-        if f.r == 0.0 {
-            Draw.shape(1,f.a.x,f.a.y,f.a.z,f.b.x,f.b.y,f.b.z,0.0,0.0,f.c.x,f.tint,f.mat)
-        } else {
-            let detail: i64 = if h.lod >= 2 && f.r > 0.1 { 9 } else { 6 }
-            sinew(f.a,f.b,f.c,f.r,f.tip,detail,f.tint,f.mat)
-        }
-    }
-    if h.scar.group == 0 { return }
-    if h.quiet && (group == 1 || group == 10) { return }
-    if h.scar.group == group { wound_garden(h,tissues[h.scar.id],h.scar) }
-    for s in h.previous {
-        if s.group == group { wound_garden(h,tissues[s.id],s) }
-    }
-}
 fn demon(g: Game, e: Mob, distance: f64) needs { Draw } {
     let time = g.clock
     let d = distance/e.size

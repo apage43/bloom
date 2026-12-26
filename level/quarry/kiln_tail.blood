@@ -231,23 +231,6 @@ fn tail_foundry() needs { Draw } {
     Draw.pop()
 }
 
-fn tail_arm_face(piece: HaulIron) needs { Draw } {
-    piece.paint()
-    let l = piece.size.x
-    let h = piece.size.y
-    Draw.push(piece.p.x,piece.p.y,0.0,0.0,0.0,piece.roll,1.0)
-    for face in [-1.0f64,1.0] {
-        let z = face*piece.size.z*0.5
-        block(0.0,0.0,z,l*0.93,h*0.73,0.09,0x432e2a,1)
-        block(0.0,0.0,z+face*0.048,l*0.85,h*0.56,0.069,0x85482f,11)
-        block(0.0,h*0.329,z+face*0.057,l*0.89,0.089,0.077,0xc38a52,2)
-        for j in 0..4i64 {
-            let x = (j.to_f64()-1.5)*l*0.216
-            Draw.rod(x,-h*0.32,z,x,-h*0.32,z+face*0.117,0.096,0.079,0xc48f57,2)
-        }
-    }
-    Draw.pop()
-}
 fn tail_grip() needs { Draw } {
     haul_frame(tail_anvil())
     main_arch()

@@ -6,7 +6,6 @@ namespace bloom
 // (dam_ride) goes back on the front of it.
 //
 // Worked out from the seconds since the last shot, like the rest of the fall.
-const BURST_CLEARS: f64 = 0.3
 fn Fall.burst(f: Fall) -> f64 { if f.t <= 0.0 { 0.0 } else { sat(f.t/0.07) } }
 
 // ---- The iron ---------------------------------------------------------------

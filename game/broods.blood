@@ -35,19 +35,6 @@ fn Game.near_room(g: Game, p: V3, radius: f64, height: f64) -> bool {
     true
 }
 fn Game.emerge(mut g: Game, kind: i64, mark: V3, delay: f64) { let _ = g.burst_in(kind,mark,delay,g.door_for(kind,mark)) }
-// The first digit from the right is the leading animal: 1 shoulder,
-// 2 bellows, 3 trip. The vector is the actual spacing on the floor.
-fn Game.clutch(mut g: Game, cast: i64, x: f64, y: f64, z: f64, dx: f64, dz: f64) {
-    let group = cast
-    let point = xyz(x,y,z)
-    let delay = 0.37
-    while group > 0 && g.enemies.len() < 16 {
-        g.emerge(group%10-1,point,delay)
-        group = group/10
-        point = point.add(floor_at(dx,dz))
-        delay = delay+0.29
-    }
-}
 fn Game.overflow_fights(mut g: Game) {
     if g.wake(0,waypoint(0),15.0,4.0) { g.emerge(0,xyz(-1.26,48.0,1.8),0.0) }
 }

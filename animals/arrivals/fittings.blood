@@ -9,7 +9,6 @@ namespace bloom
 // Local space is the level's: +Z runs from the landing into the fitting,
 // so everything is thrown towards -Z.
 const FITS: i64 = 368          // 32 for each staged fight, then the strays
-const WHOLE_YET: f64 = -1.0e6
 const NOT_YET: f64 = 1.0e9
 const WOOD: i64 = 0x6d4a31
 const WOOD_DUST: i64 = 0xb09070

@@ -29,13 +29,7 @@ const MEADOW: u64 = 21
 const JET_STONE: u64 = 22
 const WIND: u64 = 23
 const PRESS: u64 = 24
-const BREACH: u64 = 27
-const COURT: u64 = 28
-const AQUEDUCT: u64 = 29
-const GALLERY: u64 = 30
-const SHOOT: u64 = 31
-const BANK: u64 = 32
-// From PRESS to BANK are older recordings, loaded only when BLOOM_TRACK names one.
+// PRESS and the eight after it are older recordings, loaded only when BLOOM_TRACK names one.
 // PINNED holds one of the score's own files when BLOOM_TRACK names it.
 const PINNED: u64 = 33
 const FX_GIFT: i64 = 34
