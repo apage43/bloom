@@ -369,13 +369,13 @@ def page():
     html = html.replace('<!--version-->', version())
     html = html.replace('<!--files-->', early + f'<script type="application/json" id="files">{json.dumps(files)}</script>').replace('"main.js"', f'"{folder}/main.js"')
     open(f'{DIST}/index.html', 'w').write(html)
-    # In a folder, so that every server answers to the same address, `credits/`.
-    os.makedirs(f'{DIST}/credits')
-    text = open(f'{ROOT}/web/credits.html').read()
+    # In a folder, so that every server answers to the same address, `licences/`.
+    os.makedirs(f'{DIST}/licences')
+    text = open(f'{ROOT}/web/licences.html').read()
     for mark, file in (('<!--letters-->', 'letters/LICENSES.txt'), ('<!--programs-->', 'web/LICENSES.txt')):
         assert mark in text
         text = text.replace(mark, __import__('html').escape(open(f'{ROOT}/{file}').read().replace('\x0c', '').strip(), quote=False))
-    open(f'{DIST}/credits/index.html', 'w').write(text)
+    open(f'{DIST}/licences/index.html', 'w').write(text)
     # What a visitor fetches. Servers pack .wasm, .js and .html on the way.
     sent = lambda path: len(subprocess.run(['brotli', '-q', '5', '-c', path], capture_output=True, check=True).stdout)
     small = {'game': sent(f'{DIST}/{files["bloom"]}'), 'decoder': sent(f'{DIST}/{files["decoder"]}'),
