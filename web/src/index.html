@@ -7,12 +7,23 @@
 html,body{margin:0;height:100%;background:#0b0608;overflow:hidden}
 canvas{display:block;width:100vw;height:100vh;outline:none}
 #note{position:fixed;inset:0;display:grid;place-content:center;gap:.8em;text-align:center;color:#f2dcc4;font:500 17px/1.5 system-ui,sans-serif;pointer-events:none;white-space:pre-line}
-#corner{position:fixed;left:12px;bottom:8px;color:#f2dcc4aa;font:12px system-ui,sans-serif;pointer-events:none}
+#corner{position:fixed;left:12px;bottom:8px;color:#f2dcc4aa;font:12px/1.5 system-ui,sans-serif;pointer-events:none}
+#about{pointer-events:auto;color:#f2dcc470}
+#about a{color:inherit}#about a:hover,#about a:focus{color:#f2dcc4}
+#hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:34em;padding:.5em 1em;background:#0b0608cc;color:#f2dcc4;font:14px/1.5 system-ui,sans-serif;text-align:center;pointer-events:none}
 [hidden]{display:none!important}
 </style>
 <canvas id="screen" tabindex="0"></canvas>
 <div id="note" role="status">Loading</div>
-<div id="corner"><div id="progress" role="status" hidden></div></div>
+<div id="hint" role="status" hidden></div>
+<div id="corner"><div id="progress" role="status" hidden></div>
+<div id="about" data-version="<!--version-->"><!--version--> · <a href="credits/" target="_blank">Credits and licences</a></div></div>
 <!--files-->
-<script type="module" src="main.js"></script>
+<script>
+// WebGPU is only there on a secure page. And a page kept from before a new
+// release may ask for files that are gone.
+if (!isSecureContext && location.protocol === 'http:') location.protocol = 'https:';
+</script>
+<noscript><style>#note{display:none}</style>The game needs JavaScript.</noscript>
+<script type="module" src="main.js" onerror="document.getElementById('note').textContent='A part of the game could not be loaded.\nPlease reload the page.'"></script>
 </html>

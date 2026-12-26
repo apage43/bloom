@@ -90,7 +90,7 @@ const server = http.createServer((q, r) => {
         });
         return;
     }
-    const file = path.join(dist, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
+    const file = path.join(dist, path.normalize(url.pathname.replace(/\/$/, '/index.html')));
     if (!file.startsWith(dist) || !fs.existsSync(file)) { r.statusCode = 404; r.end(); return; }
     r.setHeader('content-type', TYPES[file.split('.').pop()] ?? 'application/octet-stream');
     if (!slow) { fs.createReadStream(file).pipe(r); return; }

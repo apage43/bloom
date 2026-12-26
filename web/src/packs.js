@@ -1,4 +1,5 @@
 // Reads the packs of tools/pack.py while they arrive.
+import { there } from './trouble.js';
 const HEAD = 16, ROW = 80, NAME = 56;
 export async function unpack(bytes) {
     return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
@@ -10,7 +11,7 @@ export async function* stream(pack, wanted = () => true) {
     let got = 0, rows, next = 0;
     for (let tries = 0; got < all.length;) {
         try {
-            const r = await fetch(pack.url, got ? { headers: { Range: `bytes=${got}-` } } : {});
+            const r = there(await fetch(pack.url, got ? { headers: { Range: `bytes=${got}-` } } : {}));
             if (!r.ok) throw new Error(`${pack.name}: the server answered ${r.status}`);
             if (got && r.status !== 206) got = 0; // it sends the whole thing again
             for (const reader = r.body.getReader(); ;) {
@@ -34,7 +35,7 @@ export async function* stream(pack, wanted = () => true) {
             }
             if (got < all.length) throw new Error(pack.name + ': cut short');
         } catch (e) {
-            if (++tries > 4) throw e;
+            if (e.gone || ++tries > 4) throw e;
             await new Promise(r => setTimeout(r, 500 * 2 ** tries));
         }
     }

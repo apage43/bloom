@@ -17,13 +17,13 @@ const GROUPS = 16, TILES = 48;
 const TAKE = `
 @group(0) @binding(0) var where_: texture_2d<u32>;
 @group(0) @binding(1) var what: texture_2d<u32>;
-struct Marked { some: array<u32, 8>, tiles: array<u32> }
+struct Marked { some: array<u32, 7>, size: u32, tiles: array<u32> }
 struct Rest { what: vec2u, tried: f32, won: u32 }
 @group(0) @binding(2) var<storage, read> marked: Marked;
 @group(0) @binding(3) var<storage, read_write> page: array<vec4u>;
 @group(0) @binding(4) var<storage, read_write> rests: array<Rest>;
 @compute @workgroup_size(8, 8) fn take(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_id) l: vec3u) {
-    let size = textureDimensions(where_); let t = marked.tiles[g.x]; let wide = (size.x + 31u) / 32u;
+    let size = vec2u(marked.size & 0xffffu, marked.size >> 16u); let t = marked.tiles[g.x]; let wide = (size.x + 31u) / 32u;
     let at = vec2u(t % wide, t / wide) * 32u + vec2u(g.y & 3u, g.y >> 2u) * 8u + l.xy;
     if (any(at >= size)) { return; }
     let i = at.y * size.x + at.x;
@@ -79,9 +79,16 @@ export class Flesh {
         const module = this.card.device.createShaderModule({ label: 'take', code: TAKE });
         sum('flesh-take', null, { layout: 'auto', compute: { module, entryPoint: 'take' } });
     }
+    // What is drawn from now on: all of the sheets, or their corner. Each pixel
+    // is only ever looked up by its number.
+    size(w, h) {
+        this.w = w; this.h = h; this.tiles = Math.ceil(w / TILE) * Math.ceil(h / TILE);
+        this.card.device.queue.writeBuffer(this.head, 28, new Uint32Array([w | h << 16]));
+    }
+    // Room on every sheet for a picture as large as this.
     resize(w, h, depth) {
         const { device } = this.card, tiles = Math.ceil(w / TILE) * Math.ceil(h / TILE);
-        this.w = w; this.h = h; this.tiles = tiles; this.ground = depth;
+        this.wide = w; this.high = h; this.ground = depth;
         for (const [name, size, more] of [['Busy', tiles * 4, B.COPY_DST], ['Marked', (8 + tiles) * 4, B.COPY_DST | B.COPY_SRC], ['Where', w * h * 16], ['Rests', w * h * 16],
             ['Asking', w * h * 4], ['Others', (w * h >> 2) * 32]]) {
             this.buffers[name]?.destroy(); this.buffers[name] = device.createBuffer({ size: Math.max(256, size), usage: B.STORAGE | (more ?? 0) });
@@ -224,7 +231,7 @@ export class Flesh {
     // `cover` in native/flesh.c, where it says what each step is for.
     veil(r) {
         const { encoder } = r, { views } = this, sheet = ([a, b], loadOp) => [{ view: a, loadOp, storeOp: 'store', clearValue: [0, 0, 0, NOBODY] }, { view: b, loadOp, storeOp: 'store' }];
-        const all = { width: this.w, height: this.h }, copy = to => encoder.copyTextureToTexture({ texture: this.ground }, { texture: to }, all);
+        const all = { width: this.wide, height: this.high }, copy = to => encoder.copyTextureToTexture({ texture: this.ground }, { texture: to }, all);
         const depth = (view, more = { depthLoadOp: 'load', depthStoreOp: 'store' }) => ({ view, ...more });
         let pass = r.pass('v:closed', sheet(views.sheets, 'clear'), depth(views.ground));
         pass.setViewport(0, 0, this.w, this.h, 0, .9);
@@ -259,7 +266,7 @@ export class Flesh {
         count(3); solved(2, 0, 0); count(5); solved(4, 0, 0); count(6); solved(3, 0, 0); count(4);
         step('flesh-between', { late: 1 }, TILES); count(1); step('flesh-edge', {}, GROUPS + 16);
         pass.end();
-        pass = r.pass('v:lay', null, depth(views.ground));
+        pass = r.seen(r.pass('v:lay', null, depth(views.ground)));
         this.use(r, pass, 'flesh-lay', { found: 1 }); pass.draw(4, this.tiles); pass.end();
         copy(this.laid);
     }
@@ -291,7 +298,7 @@ export class Flesh {
         let pass = r.pass('shadows', null, { view: this.ground.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' });
         this.shadow(r, pass, 0); pass.end();
         this.veil(r); this.mend(r);
-        pass = r.pass('skin', { view: r.steps[0], loadOp: 'clear', storeOp: 'store' }); this.skin(r, pass); pass.end();
+        pass = r.seen(r.pass('skin', { view: r.steps[0], loadOp: 'clear', storeOp: 'store' })); this.skin(r, pass); pass.end();
         this.bands.fill(0);
     }
     skin(r, pass) {

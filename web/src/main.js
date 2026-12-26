@@ -9,20 +9,25 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Sound } from './sound.js';
 import { stream } from './packs.js';
+import { cannot, there, FULL, SLOW } from './trouble.js';
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
 const canvas = document.getElementById('screen'), note = document.getElementById('note');
-const progress = document.getElementById('progress');
-const report = options.report; // where tools/play.mjs listens, when it runs us
+const progress = document.getElementById('progress'), about = document.getElementById('about');
+const report = location.hostname === '127.0.0.1' && options.report; // where tools/play.mjs listens, when it runs us
+about.addEventListener('mousedown', e => e.stopPropagation()); // not a shot
 let stopped = false, log = [], posts = [];
 const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'POST', body }).catch(() => {}); posts.push(p); return p; };
 function say(line) { console.log(line); if (report) { log.push(line); if (log.length > 400) flushLog(); } }
 function flushLog() { if (log.length) post('log', log.join('\n') + '\n'); log = []; }
 if (report) setInterval(flushLog, 1000); // so that a page that hangs has still said how far it got
+// The line in the middle, or none. Once something went wrong nothing else may
+// take its place there.
+function tell(text) { if (stopped) return; note.textContent = text ?? ''; note.hidden = !text; }
 async function end(why) {
     if (stopped) return;
     stopped = true;
-    if (why) { say('FAILED ' + why); note.textContent = /OUT_OF_\w*MEMORY|out of memory/i.test(why) ? 'The graphics card has no memory left for the game.\nClose other programs that use it, then reload the page.' : why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = false; }
+    if (why) { say('FAILED ' + why); note.textContent = /OUT_OF_\w*MEMORY|out of memory/i.test(why) ? FULL : why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = about.hidden = false; }
     if (report) { flushLog(); await Promise.all(posts); post(why ? 'failed' : 'done', why ?? ''); }
 }
 window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));
@@ -83,16 +88,17 @@ class Host {
         const card = this.renderer.present(texture.createView());
         if (options.BLOOM_PROFILE === 'tally' && this.flesh.present()) this.waits.push(this.flesh.tally(say));
         const sent = performance.now(), beat = this.beat;
+        if (this.replay && this.renderer.pacing && !this.timing) say(`rows ${this.renderer.h}`); // for films under BLOOM_HOLD=1
         if (!this.first) { this.first = sent; say(`first picture after ${sent.toFixed(0)} ms`); }
         if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped && this.renderer.done === this.renderer.all) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
         // BLOOM_REPLAY=video: `every=15` keeps one picture in fifteen, two a second.
         if (snap < 0) { this.film = (this.film ?? -1) + 1; if (this.film % (options.every ?? 1) === 0) await this.photograph(texture, w, h, String(this.film).padStart(4, '0')); }
         if (this.timing) {
-            const { sampled, built } = this, tally = this.renderer.tally;
+            const { sampled, built } = this, tally = this.renderer.tally, rows = this.renderer.h;
             const told = async () => {
                 const c = await card, whole = performance.now() - sampled;
-                say(`frame ${beat} ${whole.toFixed(4)} build ${(built - sampled).toFixed(2)} submit ${(sent - built).toFixed(2)} card ${(c?.card ?? 0).toFixed(2)}`);
+                say(`frame ${beat} ${whole.toFixed(4)} build ${(built - sampled).toFixed(2)} submit ${(sent - built).toFixed(2)} card ${(c?.card ?? 0).toFixed(2)} rows ${rows} pace ${(c?.pace ?? 0).toFixed(2)}`);
                 if (c && options.BLOOM_PROFILE === 'pass') say('laps ' + Object.entries(c.laps).map(([n, t]) => `${n} ${t.toFixed(2)}`).join(' ') + ` batches ${tally.batches} draws ${tally.draws}`);
             };
             // Uncapped, one frame at a time, as native's glFinish has it.
@@ -120,14 +126,14 @@ class Host {
     }
     // Something is to be drawn whose pipelines are still being built.
     async hold(keys) {
-        const { renderer } = this, told = () => { note.textContent = `Preparing ${renderer.done} of ${renderer.all}`; }, again = setInterval(told, 100), from = performance.now();
-        told(); note.hidden = false;
-        try { await renderer.until(keys); } finally { clearInterval(again); note.hidden = true; }
+        const { renderer } = this, told = () => tell(`Preparing ${renderer.done} of ${renderer.all}`), again = setInterval(told, 100), from = performance.now();
+        told();
+        try { await renderer.until(keys); } finally { clearInterval(again); tell(); }
         this.input.take(); // whatever the hand did meanwhile was not meant for the game
         this.then = performance.now(); say(`held for ${(this.then - from).toFixed(0)} ms: ${keys.join(' ')}`);
     }
     imports() {
-        const { renderer, geometry, flesh, letters, input, sound } = this;
+        const { card, renderer, geometry, flesh, letters, input, sound } = this;
         return {
             bl_web_options: (at, n) => {
                 const text = new TextEncoder().encode(Object.entries({ BLOOM_SETTINGS: '/kept/settings.txt', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
@@ -137,18 +143,29 @@ class Host {
             // not keep anything still plays.
             bl_web_kept: (at, n) => { let text; try { text = localStorage[KEPT]; } catch {} const b = new TextEncoder().encode(this.kept = text ?? ''); M.bytes(at, n).set(b.subarray(0, n)); return BigInt(Math.min(n, b.length)); },
             bl_web_keep: (at, n) => { const text = new TextDecoder().decode(M.bytes(at, n)); if (text !== this.kept) { this.kept = text; try { localStorage[KEPT] = text; } catch {} } },
-            bl_open: mode => { this.mode = Number(mode); this.then = performance.now(); },
+            bl_open: mode => {
+                this.mode = Number(mode); this.then = performance.now();
+                if (!this.replay) renderer.watched = () => { const hint = document.getElementById('hint'); hint.textContent = SLOW; hint.hidden = false; renderer.watched = null; say('told the player that the card is slow'); setTimeout(() => { hint.hidden = true; }, 12000); };
+            },
             bl_poll: new WebAssembly.Suspending(at => this.poll(at)),
             bl_present: new WebAssembly.Suspending(snap => this.present(Number(snap))),
             bl_close: new WebAssembly.Suspending(() => this.close()),
-            bl_capture_mouse: grab => { if (!this.replay) input.capture(grab !== 0n); },
+            bl_capture_mouse: grab => { if (!this.replay) { input.capture(grab !== 0n); about.hidden = grab !== 0n; } },
             bl_reset_input: () => { input.reset(); this.then = performance.now(); },
             bl_beat: id => { this.beat = Number(id); },
             bl_materials: (pixels, _n, data) => renderer.materials(pixels, data),
             bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
             bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
-            // The first animal waits until its shaders are there, if it comes that early.
-bl_flesh: (...all) => flesh.upload(...all),
+            // The rule in ui/hold.blood. A card or a browser that has no clock of its own
+            // to read never brings news, and then all of the picture is drawn: how long
+            // things take in the page says more about the rest of the computer.
+            bl_ready: (at, words) => { [renderer.wide, renderer.high] = [this.width, this.height]; const s = M.ints(at, words); renderer.ready(Array.from({ length: words >> 1 }, (_, i) => [s[2 * i], s[2 * i + 1]])); },
+            bl_pace: at => {
+                if (!renderer.pacing) { renderer.pacing = true; if (!card.clock) say('This card does not say how long its work takes: always the whole picture.'); }
+                const v = M.view(), { card: ms, high, turn } = renderer.pace; at >>>= 0;
+                v.setFloat64(at, ms, true); v.setFloat64(at + 8, 0, true); v.setBigInt64(at + 16, BigInt(high), true); v.setBigInt64(at + 24, BigInt(turn), true);
+            },
+            bl_flesh: (...all) => flesh.upload(...all),
             bl_render: new WebAssembly.Suspending((...all) => {
                 const draw = () => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); };
                 const missing = renderer.missing(all[0], all[5], all[6]);
@@ -181,18 +198,18 @@ function system() {
     };
 }
 async function start() {
-    if (!WebAssembly.Suspending) throw new Error('This browser cannot run the game yet.\nIt needs Chrome or Edge 137, Firefox 153 or Safari 27.');
+    const why = cannot(); if (why) throw new Error(why);
     const t0 = performance.now(), took = {}, files = JSON.parse(document.getElementById('files').textContent);
     // A worker counts names from its own folder, so they are made whole here.
     for (const f of files.packs) f.url = new URL(f.url, location).href;
     files.decoder = new URL(files.decoder, location).href;
-    const module = WebAssembly.compileStreaming(fetch(files.bloom)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
-    module.catch(() => {});
+    const module = WebAssembly.compileStreaming(fetch(files.bloom).then(there)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
+    module.catch(e => e.gone && end(String(e.stack ?? e)));
     const opening = openCard(options, new Promise(yes => { files.shaders = yes; }));
     opening.catch(() => {}); // told below, once there is room for it
     for await (const { got, name, bytes } of stream(first)) {
         if (name) { have.set(name, bytes); if (name === 'shaders.json') files.shaders(JSON.parse(text(name))); }
-        else note.textContent = `Loading ${Math.floor(100 * got / first.bytes)}%`;
+        else tell(`Loading ${Math.floor(100 * got / first.bytes)}%`);
     }
     took.pack = performance.now() - t0;
     const sound = new Sound({ options, files, say, post: report && post,
@@ -200,10 +217,10 @@ async function start() {
         progress: (part, failed) => { progress.hidden = part >= 1; progress.textContent = failed ? 'Some sounds could not be loaded.' : `Loading sound ${Math.floor(100 * part)}%`; } });
     if (!options.BLOOM_REPLAY || options.BLOOM_AUDIO_OUT) sound.fetch();
     const card = await opening;
-    const i = card.adapter.info; say(`BLOOM | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
+    const i = card.adapter.info; say(`BLOOM ${about.dataset.version} | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
     took.card = performance.now() - t0 - took.pack;
     const geometry = new Geometry(card), flesh = new Flesh(card), letters = await new Letters(card).load(have.get('letters/letters.png'), text('letters/letters.txt')), renderer = new Renderer(card, geometry, flesh, letters);
-    await renderer.prepare((n, all) => { note.textContent = `Preparing ${n} of ${all}`; });
+    await renderer.prepare((n, all) => tell(`Preparing ${n} of ${all}`));
     took.shaders = performance.now() - t0 - took.pack - took.card;
     have.clear();
     const host = new Host(card, renderer, geometry, flesh, letters, sound), imports = host.imports();
@@ -219,7 +236,8 @@ async function start() {
     if (options.BLOOM_REPLAY && !options.eager || options.only === 'prepare') await whole;
     if (options.only === 'prepare') return end();
     if (options.only === 'built') whole.then(() => stopped || end());
-    note.hidden = true;
+    if (stopped) return;
+    tell();
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
 }
