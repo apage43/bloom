@@ -2035,11 +2035,24 @@ void main() {
             shine=vec3(mix(.008,.09,iron)); power=mix(24.,120.,iron*scum);
 #endif
         } else if (IS(HORN_PLATE)) {
-            // Horn as thick as a door: ridged the way it grew, split and filthy.
-            vec4 grew=texture(mineral,local.xz*vec2(.31,.31)+vec2(local.x*.23,local.y*.041)+albedo.rg),dirt=texture(mineral,local.xy*.23+albedo.gb);
-            float ridge2=smoothstep(.3,.72,.7*grew.r+.3*grew.g),seams=1.-smoothstep(.03,.14,grew.g);
-            base*=(.45+.95*ridge2)*(.55+.75*dirt.r)*(1.-.7*seams);
-            height=.028*ridge2-.02*seams; shine=vec3(.030); power=34.;
+            // A tooth. The colour says which one, and how far along it this
+            // piece begins and ends. Dense and dull, laid down in fine rings
+            // across it, never in a grain along it; brown at the neck, thin
+            // enough at the worn end for light to come through, and in at the
+            // root a wet dark gum that has crept up it.
+            vec3 code=sqrt(albedo);
+            float up_=mix(code.g,code.b,local.y),turn=atan(local.z,local.x)*.31831,face=abs(turn);
+            vec4 cloud_=volume(vec3(local.xz*21.,up_*8.+code.r*40.)),pit=volume(vec3(local.xz*74.,up_*31.+code.r*17.));
+            float ring=volume(vec3(face*3.,code.r*23.,up_*64.+3.*cloud_.r)).r,worn_=smoothstep(.70,1.,up_+.14*(cloud_.a-.5));
+            float stain=clamp(smoothstep(.66,.10,up_+.55*(cloud_.r-.5))+.30*smoothstep(.50,.80,cloud_.g),0.,1.);
+            base=mix(vec3(.47,.425,.335),vec3(.150,.090,.050),stain)*(.80+.26*ring+.18*pit.r);
+            base=mix(base,vec3(.50,.495,.455),.75*worn_);
+            base*=1.-.40*smoothstep(.62,.80,pit.a);
+            transmit=.55*worn_; wrap=.12+.22*worn_;
+            shine=vec3(.040); power=46.+60.*worn_; height=.0035*ring+.006*pit.r;
+            float gum=1.-smoothstep(.0,.05,up_-.13-.13*(cloud_.a-.35)-.05*(pit.r-.5));
+            base=mix(base,mix(vec3(.060,.005,.009),vec3(.17,.017,.020),pit.r)*(.7+.6*cloud_.r),gum);
+            height=mix(height,.030+.012*pit.r,gum); power=mix(power,340.,gum); shine=mix(shine,vec3(.075),gum); wet=gum;
         } else if (IS(EYE)) {
             // One wet eye. local is the ball itself, looking down +z.
             float r=length(local.xy)/max(.001,length(local));
@@ -2134,13 +2147,15 @@ void main() {
                     // Green for how much of it is missing. A joined sheet knows
                     // its own column and row as well (dam_lake), since where it
                     // turns side on, down is no longer down.
-                    float mass=1.-albedo.g;
-                    if (albedo.g<.99 && albedo.b>.4) {
+                    float mass=1.-albedo.g,rim=0.; bool joined=albedo.g<.99 && albedo.b>.4;
+                    if (joined) {
                         vec2 at=floor(sqrt(albedo.gb)*255.+.5);
                         float thin=(225.-7.5*mod(at.x,13.))/255.;
                         float row=floor(at.x/13.)+local.x;
                         u=(at.y-200.+local.y)*2.9; fallen=time*1.15-.185*row; far=smoothstep(2.,16.,row);
                         mass=albedo.r>.996?1.-thin*thin:0.;
+                        // Over the crest, against the sky, it is only spray.
+                        rim=(1.-smoothstep(.04,.42,abs(dot(N,V))))*(1.-smoothstep(3.,9.,row));
                     }
                     float bend=texture(mineral,vec2(u*.061,fallen*.30)).r-.5,kink=texture(mineral,vec2(u*.23+.3*bend,fallen*.83)).a-.5;
                     float w=u+2.6*bend+.75*kink;
@@ -2148,11 +2163,11 @@ void main() {
                     float hair=texture(mineral,vec2(w*1.13+.12*rope,fallen*1.31)).r,drip=texture(mineral,vec2(w*3.3,fallen*3.4)).a;
                     float body2=.36*clot+.30*rope+.21*hair+.13*drip;
                     float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-                    float cut=.372+.055*far+(mass>0.?0.:.34*pow(side,5.))+(albedo.b<.4?(mass>0.?.30+.42*local.x:.42)*local.x*local.x:0.)-.42*mass;
-                    if (body2+.045*(grain-.5)<cut) discard;
+                    float cut=.372+.055*far+(mass>0.?0.:.34*pow(side,5.))+(albedo.b<.4?(mass>0.?.30+.42*local.x:.42)*local.x*local.x:0.)-.42*mass+.38*rim;
+                    if (body2+.022*(grain-.5)<cut) discard;
                     float thick=smoothstep(0.,.17,body2-cut),air=smoothstep(.10,.75,thick*(.35+.9*hair)+.35*(drip-.5));
                     if (mass>0.) air=mix(air,smoothstep(.36,.66,body2+.25*(drip-.5)),.85);
-                    base=mix(vec3(.085,.115,.130),vec3(.62,.70,.72),air); glow=vec3(.010,.014,.016)+vec3(.105,.125,.132)*air*air;
+                    base=mix(vec3(.085,.115,.130),vec3(.62,.70,.72),air)*(joined?vec3(.56,.68,.75):vec3(1.)); glow=vec3(.010,.014,.016)+vec3(.105,.125,.132)*air*air;
                     n=normalize(n+vec3(1.5*(hair-.5)+.8*(rope-.5),.5*(drip-.5),0.));
                     height=.03*hair+.012*drip; shine=vec3(.05); power=90.;
                 }
@@ -2274,9 +2289,26 @@ void main() {
         } else if (IS(BARK)) {
             // On the spillway's one old root the bark follows the wood.
             if ((mesh==SWEEP || mesh==ARCH) && P.z<-640. && P.z>-712.) uv=vec2(atan(local.z,local.x)*.62*max(radius,.2)+.31*sin(P.x*.7),P.x);
-            vec4 bark=texture(mineral,uv*vec2(1.16,.14));
-            height=(bark.r+bark.g*.42)*.071+.014*b.g;
-            base*=.13+1.03*bark.r+.37*bark.g;
+            // No blue: the great roots over the dam's crest. Furrowed the way they
+            // grow, mossed on the back, and the sap in their veins gives light.
+            if (albedo.b==0. && (mesh==SWEEP || mesh==ARCH)) {
+                vec2 code=sqrt(albedo.rg);
+                float thick=max(radius,.12),s=P.x+.45*P.y,coil=atan(local.z,local.x)*.15915+.021*s*sign(code.r-.5)+code.r*7.;
+                vec4 broad=texture(mineral,vec2(coil*2.,s*.052)),grain=texture(mineral,vec2(coil*8.+.30*broad.a,s*.24+code.r)),nap=grain.barg;
+                float plate=smoothstep(.30,.66,.52*grain.r+.30*broad.a+.18*nap.r);
+                base=mix(vec3(.018,.011,.007),mix(vec3(.105,.066,.036),vec3(.23,.175,.115),nap.r),plate)*(.62+.7*broad.r);
+                float moss=smoothstep(.35,.95,n.y)*smoothstep(.40,.62,broad.g+.35*(nap.g-.5));
+                base=mix(base,vec3(.052,.085,.016)*(.45+1.2*nap.g),.8*moss);
+                float a_=abs(fract(coil*3.+.13*(broad.r-.5)+.07*sin(s*.8))-.5)*2.09*thick,b_=abs(fract(coil*2.+.17*s+.15*(grain.a-.5))-.5)*3.14*thick;
+                float w_=.006+.024*broad.a,vein=max(1.-smoothstep(w_*.4,w_+fwidth(a_),a_),.7*(1.-smoothstep(w_*.2,w_*.7+fwidth(b_),b_)));
+                float beat=.5+.5*cos(6.2832*(abs(P.x-180.)*.10+time*.42+.3*code.r)),run=beat*beat*beat*beat;
+                glow=vec3(.52,.74,.13)*vein*(.09+.80*run)*code.g;
+                height=.055*plate+.012*nap.r-.03*vein; shine=vec3(.03); power=36.; wrap=.12;
+            } else {
+                vec4 bark=texture(mineral,uv*vec2(1.16,.14));
+                height=(bark.r+bark.g*.42)*.071+.014*b.g;
+                base*=.13+1.03*bark.r+.37*bark.g;
+            }
         } else if (IS(TORN_MUSCLE) || IS(BARE_FIBRE)) {
             vec3 pos=local*vec3(2.63,1.12,2.33);
             vec4 curd=volume(pos);

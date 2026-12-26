@@ -1,0 +1,232 @@
+namespace bloom
+
+// Under the crossing at the foot of the wash, seen from the lower road. Four
+// ways meet twelve metres up with nothing standing below, so the two ramps
+// are its legs: riveted girders that rise out of the ground, meet in an iron
+// ring and carry it on four pins. The trough comes in over the ring on two
+// rockers, and what its channel lets down leaves by a pipe at the corner.
+fn wash_crossing() -> V3 { xyz(-188.0,12.0,-356.0) }
+const NODE_HALF: f64 = 5.45      // from the middle to each of the ring's girders
+const NODE_DEEP: f64 = 1.45
+const SOFFIT: f64 = 0.93    // from the road's surface to the bottom of its slab
+
+// A lamp in a cage, hung from iron. It lies close under the road and lights
+// along it, so every beam between the two throws its edge forward.
+fn soffit_lamp(p: V3) needs { Draw } {
+    block(p.x,p.y+0.17,p.z,0.52,0.14,0.52,IRON_DARK,DULL_IRON)
+    Draw.rod(p.x,p.y+0.2,p.z,p.x,p.y+0.95,p.z,0.07,0.07,IRON_DARK,DULL_IRON)
+    Draw.rod(p.x,p.y-0.2,p.z,p.x,p.y+0.12,p.z,0.15,0.17,0xffc887,GLOWING)
+    for k in 0..4i64 {
+        let d = facing(1.5707963*k.to_f64()+0.785).mul(0.21)
+        Draw.rod(p.x+d.x,p.y-0.24,p.z+d.z,p.x+d.x,p.y+0.12,p.z+d.z,0.022,0.022,IRON_DARK,DULL_IRON)
+    }
+    Draw.rod(p.x,p.y-0.26,p.z,p.x,p.y-0.22,p.z,0.23,0.23,IRON_DARK,DULL_IRON)
+}
+// Two girders and their cross beams under a run of road from its foot `a` to
+// its head `b`. They thin out towards the foot, where people stand under them.
+fn leg_girders(a: V3, b: V3, half: f64, deep: f64) needs { Draw } {
+    let v = b.sub(a)
+    let long = v.flat().len()
+    let n = 1+(long/4.6).to_i64()
+    let grade = v.y/long
+    let lie = grade.atan2(1.0)
+    Draw.push(a.x,a.y,a.z,(-v.z).atan2(v.x),0.0,0.0,1.0)
+    for j in 0..n {
+        let x = long*j.to_f64()/n.to_f64()
+        let u = long*(j+1).to_f64()/n.to_f64()
+        let top = x*grade+a.y-SOFFIT
+        let next = u*grade+a.y-SOFFIT
+        let d = clamp(top-2.9,0.0,deep)
+        let e = clamp(next-2.9,0.0,deep)
+        if e < 0.2 { continue }
+        for side in [-1.0f64,1.0] {
+            let z = side*(half-0.5)
+            web(xyz(x,top-a.y+0.05,z),xyz(u,next-a.y+0.05,z),xyz(x,top-a.y-d,z),xyz(u,next-a.y-e,z),0.0,IRON_TONE,DULL_IRON)
+            // The bottom flange is where hands, hooks and weather have been.
+            ashBeam(x,top-a.y-d,u,next-a.y-e,z,0.13,0.62,IRON_WORN,DULL_IRON)
+            // A stiffener at every cross beam, and one between.
+            let m = 0.5*(x+u)
+            let f = 0.5*(d+e)
+            for s in [xyz(u,next-a.y,e),xyz(m,0.5*(top+next)-a.y,f)] {
+                block(s.x,s.y-0.5*s.z,z,0.13,s.z,0.4,IRON_DARK,DULL_IRON)
+            }
+        }
+        let h = 0.62*e
+        block(u,next-a.y-0.5*h,0.0,0.24,h,2.0*half-1.1,IRON_TONE,DULL_IRON)
+        block(u,next-a.y-h,0.0,0.52,0.1,2.0*half-1.1,IRON_WORN,DULL_IRON)
+        // Wind braces from beam to beam, flat under the slab.
+        if d > 0.5 {
+            let z = half-0.8
+            Draw.rod(x,top-a.y-0.3,-z,u,next-a.y-0.3,z,0.07,0.07,IRON_DARK,DULL_IRON)
+            Draw.rod(x,top-a.y-0.3,z,u,next-a.y-0.3,-z,0.07,0.07,IRON_DARK,DULL_IRON)
+        }
+    }
+    Draw.pop()
+}
+// A pin in a cast saddle: the shoe above, the shoe below, the bright pin that
+// lets one turn on the other. Along the pin is local x; y is the pin's middle.
+fn pin_bearing(p: V3, yaw: f64, up: f64, down: f64, long: f64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
+    Draw.shape(WEDGE,0.0,-0.5*down,0.0,long*0.86,down,1.5,0.0,0.0,0.0,IRON_TONE,DULL_IRON)
+    Draw.shape(WEDGE,0.0,0.5*up,0.0,long*0.86,up,1.5,0.0,0.0,3.14159265,IRON_TONE,DULL_IRON)
+    block(0.0,up-0.06,0.0,long+0.3,0.14,1.7,IRON_WORN,DULL_IRON)
+    block(0.0,0.06-down,0.0,long+0.3,0.14,1.7,IRON_WORN,DULL_IRON)
+    Draw.rod(-0.5*long-0.12,0.0,0.0,0.5*long+0.12,0.0,0.0,0.32,0.32,STEEL_TONE,DULL_IRON)
+    for side in [-1.0f64,1.0] {
+        Draw.rod(side*(0.5*long+0.1),0.0,0.0,side*(0.5*long+0.24),0.0,0.0,0.44,0.40,IRON_DARK,DULL_IRON)
+        for z in [-0.66f64,0.66] {
+            Draw.rod(side*0.5*long,0.10-down,z,side*0.5*long,0.24-down,z,0.09,0.08,STEEL_TONE,DULL_IRON)
+        }
+    }
+    Draw.pop()
+}
+// The trough's belly: half round, plated between ribs, hung from the slab.
+fn trough_belly() needs { Draw } {
+    let a = fork_head()
+    let b = fork_toe()
+    let v = b.sub(a)
+    let long = v.len()
+    let n = 11i64
+    let r = 3.5
+    let deep = 1.75
+    Draw.push(a.x,a.y,a.z,(-v.z).atan2(v.x),0.0,(v.y).atan2(v.flat().len()),1.0)
+    // Local x runs down the trough.
+    for j in 0..n {
+        let x = long*j.to_f64()/n.to_f64()
+        let u = long*(j+1).to_f64()/n.to_f64()
+        for k in 0..6i64 {
+            let s = 3.14159265*(k.to_f64()/6.0-0.5)
+            let t = 3.14159265*((k+1).to_f64()/6.0-0.5)
+            let p = xyz(x,-SOFFIT-deep*cos(s),r*sin(s))
+            let q = xyz(x,-SOFFIT-deep*cos(t),r*sin(t))
+            web(p,xyz(u,p.y,p.z),q,xyz(u,q.y,q.z),0.0,if (j+k)%3 == 0 { 0x4c3b34 } else { IRON_TONE },DULL_IRON)
+            // The rib stands out of the plates and shows its thickness.
+            let m = between(p,q,0.5)
+            let w = q.sub(p)
+            Draw.shape(BOX,m.x,m.y-0.05*cos(0.5*(s+t)),m.z+0.05*sin(0.5*(s+t)),0.26,0.2,w.len()+0.1,0.0,(-w.y).atan2(w.z),0.0,IRON_WORN,DULL_IRON)
+        }
+        for side in [-1.0f64,1.0] { block(x,-SOFFIT-0.1,side*(r+0.3),0.4,0.5,0.8,IRON_DARK,DULL_IRON) }
+    }
+    for side in [-1.0f64,1.0] { block(0.5*long,-SOFFIT-0.08,side*(r+0.42),long-0.3,0.34,0.3,IRON_WORN,DULL_IRON) }
+    Draw.pop()
+}
+fn crossing_iron() needs { Draw } {
+    let c = wash_crossing()
+    trough_belly()
+    leg_girders(xyz(-123.9,0.0,c.z),xyz(-181.1,12.0,c.z),6.28,NODE_DEEP)
+    leg_girders(west_foot(),c.add(floor_at(-6.02,0.0)),5.42,NODE_DEEP)
+    // The ring, and two girders through the middle of it under the channel.
+    let y = c.y-SOFFIT-0.5*NODE_DEEP
+    for side in [-1.0f64,1.0] {
+        for z in [side*NODE_HALF,side*1.7] {
+            block(c.x,y,c.z+z,2.0*NODE_HALF+1.4,NODE_DEEP,0.2,IRON_TONE,DULL_IRON)
+            block(c.x,y-0.5*NODE_DEEP,c.z+z,2.0*NODE_HALF+1.4,0.14,0.66,IRON_WORN,DULL_IRON)
+        }
+        block(c.x+side*NODE_HALF,y,c.z,0.2,NODE_DEEP,2.0*NODE_HALF,IRON_TONE,DULL_IRON)
+        block(c.x+side*NODE_HALF,y-0.5*NODE_DEEP,c.z,0.66,0.14,2.0*NODE_HALF,IRON_WORN,DULL_IRON)
+        for k in 0..5i64 {
+            let u = (k.to_f64()-2.0)*2.4
+            block(c.x+u,y,c.z+side*NODE_HALF,0.14,NODE_DEEP-0.1,0.5,IRON_DARK,DULL_IRON)
+            block(c.x+side*NODE_HALF,y,c.z+u,0.5,NODE_DEEP-0.1,0.14,IRON_DARK,DULL_IRON)
+        }
+        // A pin under each corner, in line with the leg it hands its load to.
+        for z in [-1.0f64,1.0] {
+            let q = c.add(xyz(side*(NODE_HALF+0.1),-SOFFIT-NODE_DEEP-0.62,z*(if side > 0.0 { 5.78 } else { 4.92 })))
+            pin_bearing(q,1.5707963,0.55,0.5,1.5)
+            // The end of the leg is a cast knee the saddle is bolted to.
+            ashBeam(q.x+side*0.5,q.y-0.62,q.x+side*3.4,q.y-0.62-(if side > 0.0 { 0.61 } else { 0.99 })+0.9,q.z,0.9,0.7,IRON_DARK,DULL_IRON)
+        }
+    }
+    // The crosshead the trough comes down on, with a rocker at each end of it.
+    let head = xyz(c.x,c.y-SOFFIT-NODE_DEEP-0.55,c.z+NODE_HALF+0.75)
+    block(head.x,head.y,head.z,11.6,1.0,1.15,LIME_PIER,LIME)
+    block(head.x,head.y+0.55,head.z,11.9,0.2,1.35,LIME_COPE,LIME)
+    corner_drain()
+    // One under the flume in the cut, over the low lane: it rakes the wall too.
+    for z in [-468.5f64,-482.5,-494.5] {
+        let p = xyz(-176.6,mix(16.0,0.0,(-457.0-z)/66.0)-2.35,z)
+        soffit_lamp(p)
+        light(p.up(-0.25),0xffb066,17.0,2.7)
+    }
+    pressure_main()
+    for p in [xyz(-193.1,9.2,-351.5),xyz(-182.9,9.2,-351.5),xyz(-188.0,8.9,-361.2)] {
+        soffit_lamp(p)
+        light(p.up(-0.25),0xffb066,15.0,1.7)
+    }
+}
+// The channel on the crossing ends in a drain. Under it is a hopper, and a
+// pipe that goes round under the ramp and lets go beside the lower channel.
+fn drain_mouth() -> V3 { xyz(-201.4,6.55,-348.8) }
+fn corner_drain() needs { Draw } {
+    let m = drain_mouth()
+    let y = 8.35
+    Draw.shape(WEDGE,-188.0,10.0,-362.4,2.6,1.7,1.7,0.0,0.0,3.14159265,IRON_TONE,DULL_IRON)
+    block(-188.0,10.9,-362.4,3.0,0.2,2.1,IRON_WORN,DULL_IRON)
+    let path = [xyz(-188.0,9.4,-362.4),xyz(-188.0,y,-363.0),xyz(-194.9,y,-363.0),xyz(-194.9,y,m.z),xyz(m.x,m.y+0.55,m.z),m]
+    for i in 1..path.len() {
+        let a = path[i-1]
+        let b = path[i]
+        stem(a,b,0.42,0.42,0x5a3527,DULL_IRON)
+        orb(a.x,a.y,a.z,0.44,0.44,0.44,0x5a3527,DULL_IRON)
+        let n = 1+(b.distance(a)/4.0).to_i64()
+        for k in 0..n {
+            let p = between(a,b,(k.to_f64()+0.5)/n.to_f64())
+            let d = b.sub(a).unit().mul(0.11)
+            stem(p.sub(d),p.add(d),0.56,0.56,IRON_DARK,DULL_IRON)
+            if n > 1 { Draw.rod(p.x,p.y+0.4,p.z,p.x,p.y+1.9,if i == 4 { p.z-1.5 } else { p.z },0.05,0.05,IRON_WORN,DULL_IRON) }
+        }
+    }
+    Draw.rod(m.x,m.y-0.05,m.z,m.x,m.y+0.2,m.z,0.6,0.56,IRON_WORN,DULL_IRON)
+    // The gully it falls in, flush with the ground, runs to the channel.
+    block(m.x,0.02,m.z+0.35,2.2,0.05,1.7,0x080505,DULL_IRON)
+    block(m.x,0.018,m.z+1.4,0.8,0.05,1.0,0x080505,DULL_IRON)
+    for side in [-1.0f64,1.0] { block(m.x+side*1.15,0.035,m.z+0.35,0.2,0.08,1.9,IRON_WORN,DULL_IRON) }
+    for k in 0..6i64 { block(m.x-0.9+0.36*k.to_f64(),0.045,m.z+0.35,0.1,0.06,1.7,IRON_TONE,DULL_IRON) }
+}
+// It narrows as it falls, and two strands have come away from it.
+fn corner_fall(garden: bool) needs { Draw } {
+    let m = drain_mouth()
+    let mat = if garden { FALLING_WATER } else { FALLING_BLOOD }
+    let tint = if garden { 0xa6dce9 } else { 0x9e0b18 }
+    Draw.sweep(m.x,m.y+0.1,m.z,m.x-0.05,m.y-1.4,m.z+0.22,m.x-0.05,0.03,m.z+0.35,0.17,0.055,12,tint,mat)
+    Draw.sweep(m.x+0.1,m.y-0.2,m.z,m.x+0.27,m.y-2.4,m.z+0.24,m.x+0.16,0.03,m.z+0.5,0.085,0.025,10,tint,mat)
+    Draw.sweep(m.x-0.12,m.y-0.1,m.z+0.05,m.x-0.33,m.y-3.0,m.z+0.32,m.x-0.24,0.03,m.z+0.24,0.07,0.028,10,tint,mat)
+    for k in 0..7i64 {
+        let a = 2.39996*k.to_f64()
+        let r = 0.2+0.11*k.to_f64()
+        Draw.shape(BOULDER,m.x+r*sin(a),0.06,m.z+0.35+r*cos(a),0.24-0.02*k.to_f64(),0.035,0.2,a,0.0,0.0,if garden { 0xd8f0f2 } else { 0x7a0d14 },if garden { WATER_MIST } else { POOLED_BLOOD })
+    }
+}
+// What stands between a trestle's cap and the girders it carries.
+fn trestle_rockers(s: Slab) needs { Draw } {
+    if s.half < 2.0 || s.run == s.half { return }
+    let deep = 1.7f64.min((s.p.y-s.rise.abs()*s.run+1.2).max(0.7))
+    let low = s.p.y-3.66
+    let high = s.p.y-0.42-deep
+    if high-low < 0.5 { return }
+    let yaw = s.side.x.atan2(s.side.z)-1.5707963
+    let mid = 0.5*(low+high)
+    for side in [-1.0f64,1.0] {
+        let p = s.p.add(s.side.mul(side*(s.half-0.62).min(6.6)))
+        pin_bearing(xyz(p.x,mid,p.z),yaw,high-mid,mid-low,0.95)
+    }
+}
+// The wheel's own feed, along the wall of the cut and in through it. It hangs
+// over the heads of whoever wades below.
+fn pressure_main() needs { Draw } {
+    let x = -166.85
+    let y = 4.35
+    stem(xyz(x,y,-459.8),xyz(x,y,-503.4),0.3,0.3,0x5a3527,DULL_IRON)
+    for z in [-459.8f64,-503.4] {
+        orb(x,y,z,0.31,0.31,0.31,0x5a3527,DULL_IRON)
+        stem(xyz(x,y,z),xyz(x+1.6,y,z),0.3,0.3,0x5a3527,DULL_IRON)
+        stem(xyz(x+0.48,y,z),xyz(x+0.62,y,z),0.52,0.52,IRON_DARK,DULL_IRON)
+    }
+    for k in 0..11i64 {
+        let z = -462.6-3.8*k.to_f64()
+        stem(xyz(x,y,z-0.1),xyz(x,y,z+0.1),0.42,0.42,IRON_DARK,DULL_IRON)
+        block(x+0.35,y-0.42,z+1.5,1.1,0.16,0.3,IRON_DARK,DULL_IRON)
+        Draw.rod(x-0.1,y-0.45,z+1.5,x+0.75,y-1.35,z+1.5,0.07,0.07,IRON_WORN,DULL_IRON)
+        ashRing(x,y,z+1.5,0.33,0.05,0.12,12,IRON_WORN,DULL_IRON)
+    }
+}

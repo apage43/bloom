@@ -402,6 +402,7 @@ fn tailrace(m: RaceMouth, garden: bool) needs { Draw } {
 }
 fn overflow_streams(garden: bool) needs { Draw } {
     head_cascade(garden)
+    corner_fall(garden)
     for mouth in race_mouths() { tailrace(mouth,garden) }
 }
 fn beacon(p: V3, r: f64, yaw: f64) needs { Draw } {

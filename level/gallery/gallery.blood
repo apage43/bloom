@@ -456,16 +456,20 @@ fn valve_jet(p: V3, time: f64, x: f64) needs { Draw } {
     let d = source.sub(p).len()
     if d > 65.0 { return }
     let strength = sat((65.0-d)*0.0625)*(0.6+0.39*sin(time*1.83))
-    let n: i64 = if d < 37.0 { 13 } else { 9 }
+    // One jet, laid along its own path: every length of it is three times as long
+    // as the step to the next, so none can be told from its neighbours, and it
+    // thins out where it is widest (steam.frag, a tint with no blue in it).
+    let n: i64 = if d < 37.0 { 12 } else { 9 }
     for j in 0..n {
-        let angle = j.to_f64()*2.39996
-        let phase = j.to_f64()/n.to_f64()+time*0.87
-        let t = phase-phase.floor()
-        // Longer than they are apart, so that it is one plume and no beads.
-        let r = (0.21+t*1.75)*strength*(1.0-t*t*t)
-        let dx = t*(1.01*sin(angle+time*0.9)+0.65*cos(t*4.4))
-        let dy = t*(1.28*cos(angle)+3.07*t)
-        Draw.shape(BOULDER,x+dx,8.14+dy,-770.45+7.18*t,r*0.9,r*0.82,(r*2.6).max(1.35*strength*(1.0-t*t*t)),angle,0.41,angle+time,0xf6d2b4,WATER_MIST)
+        let phase = (j.to_f64()+(time*1.4)-(time*1.4).floor())/n.to_f64()
+        let step = 1.0/n.to_f64()
+        let a = jet_path(x,(phase-step).max(0.0),time)
+        let b = jet_path(x,phase+step,time)
+        let v = b.sub(a)
+        let c = between(a,b,0.5)
+        let r = (0.17+1.15*phase)*(0.7+0.3*strength)
+        let thin = strength*(1.0-phase)*(1.0-0.45*phase)*sat(phase*9.0)
+        Draw.shape(BOULDER,c.x,c.y,c.z,r,r,0.75*v.len()+0.35*r,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,0xff0000+256*(255.0*sat(thin)).to_i64(),WATER_MIST)
     }
 }
 
@@ -495,4 +499,8 @@ fn pump_motion(p: V3, time: f64, stopped: bool) needs { Draw } {
         }
         if !stopped { valve_jet(p,time+side*0.89,seat_x(side)) }
     }
+}
+// Where the valve's jet has got to, 0 at the valve to 1 where it is gone.
+fn jet_path(x: f64, t: f64, time: f64) -> V3 {
+    xyz(x+t*0.75*sin(2.2*t+0.31*time)+0.22*t*sin(5.0*t-1.7*time),8.14+3.2*t*t+0.18*t*sin(6.0*t-2.1*time),-770.5+7.4*t)
 }

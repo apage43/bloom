@@ -33,6 +33,15 @@ void main() {
         float v=.5*w+.3*textureLod(field,(q*2.7+2.*w)/64.*3.,0.).r+.2*textureLod(field,(q*vec3(9.,5.,9.)+3.*w)/64.*3.,0.).r;
         opacity=1.-exp(-1.15*path*chord*chord*smoothstep(.40,.74,v));
     }
+    // A jet: no blue in its tint, and how much steam is left of it in the green.
+    vec3 body=albedo;
+    if (albedo.b==0.) {
+        vec3 q=vec3(P.x*.62,P.y*.62-time*.25,P.z*.34-time*1.1);
+        float w=textureLod(field,q/64.*3.,0.).r;
+        float v=.5*w+.3*textureLod(field,(q*2.6+w)/64.*3.,0.).r+.2*textureLod(field,(q*6.1+2.*w)/64.*3.,0.).r;
+        opacity=1.-exp(-1.9*sqrt(albedo.g)*path*chord*chord*(.25+smoothstep(.30,.72,v)));
+        body=vec3(.80,.66,.55);
+    }
     float sun=1.;
     for (int i=0;i<3;i++) {
         int j=i==2 && front>0.?3:i;
@@ -44,5 +53,5 @@ void main() {
     }
     float forward=pow(max(0.,dot(ray,solar[2])),5.);
     vec3 light=vec3(.36,.49,.61)+sun*vec3(.82,.77,.64)*(.71+forward);
-    color=vec4(albedo*light,opacity);
+    color=vec4(body*light,opacity);
 }

@@ -14,6 +14,7 @@ fn build_level(land: Land, seed: u64) needs { Draw } {
     kiln_sluice()
     headrace_detail()
     cleft_iron(land)
+    crossing_iron()
     overshot_frame()
     guyline_iron(land)
     salt_soundings(seed)
@@ -221,6 +222,7 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     basin_water(g,time)
     if !title && g.stage < RESTORED { bell_fire(time,eye); stove_lamps(eye); landing_lights(time,eye) }
     if !title { weir_lights(eye,time,g.stage == RESTORED) }
+    if !title && button(g.opened,1i64<<SHUTTERS) && eye.x < -60.0 && eye.x > -110.0 { weir_creepers(eye,time) }
     if g.pour > 0.0 { draw_quench(POUR_TIME-g.pour,eye) }
     swallow_motion(g,eye,time)
     lantern_motion(g,eye,time)

@@ -382,13 +382,17 @@ void main() {
     }
     // Bone, horn, and the wet red lining.
     if (s.bone>0.) {
-        float stain=smoothstep(.36,.80,.5*cloud.r+.5*mott.g+.55*crease);
-        vec3 ivory=mix(vec3(.62,.48,.30),vec3(.27,.12,.065),stain)*(.80+.32*fibre.b);
-        ivory*=1.-.35*smoothstep(.62,.82,fibre.r);
+        // Dense and dull. No grain runs along it (the same tooth stands in
+        // lit.frag, HORN_PLATE): it is clouded, pitted, thin at its worn edge,
+        // and dark and wet where the flesh has hold of it.
+        float stain=smoothstep(.36,.80,.5*cloud.r+.5*mott.g+.55*crease),gum=1.-smoothstep(.55,.98,s.bone);
+        vec3 ivory=mix(vec3(.55,.49,.375),vec3(.21,.115,.068),stain)*(.84+.22*mott.r);
+        ivory*=1.-.30*smoothstep(.66,.82,mott.a);
+        ivory=mix(ivory,vec3(.115,.010,.014),.85*gum);
         base=mix(base,ivory,s.bone);
-        height=mix(height,unit*(.0010*fibre.r+.0007*mott.r),s.bone);
-        power=mix(power,58.+70.*mott.a,s.bone); wrap=mix(wrap,.16,s.bone);
-        film=mix(film,.34,s.bone);
+        height=mix(height,unit*(.0004*fibre.r+.0009*mott.r),s.bone);
+        power=mix(power,mix(44.+30.*mott.a,300.,gum),s.bone); wrap=mix(wrap,.22,s.bone);
+        film=mix(film,mix(.24,.9,gum),s.bone); thin=mix(thin,max(thin,.30),s.bone);
     }
     if (s.raw>0.) {
         vec3 lining=mix(vec3(.105,.006,.014),vec3(.40,.036,.040),smoothstep(.22,.86,.55*fibre.r+.45*mott.r+.45*open1-.30))*(1.-.55*slip);
