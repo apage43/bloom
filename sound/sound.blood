@@ -86,7 +86,7 @@ fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
     if AudioDevice.open(if recording { 1 } else { 0 },if audible { 1 } else { 0 }) == 0 { return }
     // Probe the selected files together so the decoder can fill one contiguous
     // sample pool, with no reallocation or sample pointer on the callback path.
-    let files: [AudioFile;1241] = [AudioFile {};1241] // PER to a sound, then the score
+    let files: [AudioFile;1253] = [AudioFile {};1253] // PER to a sound, then the score
     assert files.len() == EFFECTS*PER+PARTS
     for i in 0..EFFECTS {
         let sound = SOUNDS[i]

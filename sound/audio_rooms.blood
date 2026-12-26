@@ -54,7 +54,7 @@ fn Bed.mix(mut b: Bed, bank: [AudioBank], id: u64, ear: Ear, gain: f32, side: f3
     b.level = target
 }
 
-fn Mixer.atmosphere(mut m: Mixer, data: [f32], mut out: [f32], n: i64) {
+fn Mixer.atmosphere(mut m: Mixer, data: [f32], mut out: [f32], n: i64, water: f32) {
     let e = m.ear
     let restored = e.stage == RESTORED
     let menu = e.mode == 0 || e.mode == 3
@@ -70,7 +70,7 @@ fn Mixer.atmosphere(mut m: Mixer, data: [f32], mut out: [f32], n: i64) {
     m.works.mix(m.bank,WORKS,e,fx*works,0.0,data,mut out,n)
     m.wind.mix(m.bank,WIND,e,fx*wind,0.0,data,mut out,n)
 
-    m.run_water(data,mut out,n)
+    m.run_water(data,mut out,n,water)
     // After the breach leave a hole round the detonation. The birds come up
     // as the runner climbs away from the apron.
     let field: f32 = 0.0
