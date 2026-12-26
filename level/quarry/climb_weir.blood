@@ -59,6 +59,7 @@ fn weir_stair(side: f64) needs { Draw } {
         }
         if 0.5*WEIR_WIDE-0.44-at > 0.08 { block(x+0.5*(at+0.5*WEIR_WIDE-0.44),y+0.06,z-0.26,0.5*WEIR_WIDE-0.44-at,0.36,0.58,LIME_PIER,LIME) }
         weir_overflow(side,i)
+        if side < 0.0 && i == WASHED { weir_stopped(y,z) }
         // On the dry side, what the red water left when it stopped.
         if side > 0.0 {
             block(x-0.25,y-0.42,z-0.5*WEIR_STEP,WEIR_WIDE-0.96,0.06,WEIR_STEP-0.7,0x3c2019,LIME)
@@ -79,6 +80,21 @@ fn weir_stair(side: f64) needs { Draw } {
     block(x,sill+0.5+up,face+0.1,2.24,1.35,0.16,LEAF_RED,DULL_IRON)
     for h in [0.1f64,0.9] { block(x,sill+h+up,face+0.2,2.24,0.12,0.12,IRON_DARK,DULL_IRON) }
 }
+// The third pool up from the sluice is stopped: somebody dropped boards in
+// front of its lip. So nothing falls from it to the last pool but one leak, and
+// what comes down goes over its side wall, across the road.
+const WASHED: i64 = 1
+fn weir_stopped(y: f64, z: f64) needs { Draw } {
+    for k in 0..3i64 {
+        let n = k.to_f64()
+        block(WEIR_WEST+0.05*sin(5.0*n),y+0.02+0.27*n,z+0.12,WEIR_WIDE-0.5+0.12*sin(3.0*n),0.25,0.12,if k == 1 { 0x6d5540 } else { 0x55412f },BARK)
+    }
+    for e in [-1.0f64,1.0] { block(WEIR_WEST+e*1.18,y+0.22,z+0.24,0.16,1.15,0.14,IRON_DARK,DULL_IRON) }
+    // The coping of the side wall has gone where it runs over.
+    let q = weir_joint(WASHED)
+    block(WEIR_WEST+0.5*WEIR_WIDE-0.24,y+0.36,q,0.60,0.24,2.1,0x2a1512,LIME)
+    for e in [-1.0f64,1.0] { Draw.shape(BOULDER,WEIR_WEST+0.5*WEIR_WIDE-0.2,y+0.42,q+e*1.06,0.30,0.16,0.24,1.3*e,0.2,0.0,0x6e6157,LIME) }
+}
 struct Notch { u: f64, half: f64 }
 fn weir_notches(i: i64) -> [Notch; 2] {
     match i {
@@ -90,29 +106,148 @@ fn weir_notches(i: i64) -> [Notch; 2] {
 }
 // How high the road is beside the stair.
 fn weir_road(z: f64) -> f64 { 55.0+11.0*sat((-788.3-z)/23.05) }
-// Each pool has a spout through its wall, over the kerb. What comes out of it
-// has cut a joint across the road, and that is where things take root.
-fn weir_joint(i: i64) -> f64 { weir_front(i)-1.55 }
+// One main feeds the road side: out of the sluice, down behind the kerb rail,
+// with an outlet at each of three joints it has cut across the road, no two the
+// same way apart or as long. That is where things take root.
+fn weir_joint(i: i64) -> f64 { weir_front(i)-(match i { 0 => 1.2, 1 => 2.3, 2 => 0.9, 3 => 3.1, _ => 1.55 }) }
+// How far out over the road it runs.
+fn weir_reach(i: i64) -> f64 { match i { 0 => 5.2, 1 => 2.0, 2 => 10.4, 3 => 6.6, _ => 7.0 } }
+// It doesn't run straight.
+fn weir_crack(i: i64, x: f64) -> f64 {
+    let u = (x+92.4).max(0.0)
+    weir_joint(i)+0.42*sat(0.4*u)*sin(0.62*u+1.9*i.to_f64())+0.10*sin(2.3*u)
+}
+fn main_at(z: f64) -> V3 { xyz(WEIR_WEST+0.5*WEIR_WIDE+0.33,weir_road(z)+0.62,z) }
+fn weir_main() needs { Draw } {
+    let top = main_at(-805.9)
+    let foot = main_at(-789.0)
+    let way = foot.sub(top).unit()
+    stem(top,foot,0.24,0.24,IRON_WORN,DULL_IRON)
+    // Out of the headwall by an elbow; at the bottom a blind flange.
+    let bend = top.sub(way.mul(0.75))
+    Draw.sweep(top.x,top.y,top.z,bend.x,bend.y,bend.z,bend.x-1.1,bend.y+0.1,bend.z-0.5,0.24,0.24,9,IRON_WORN,DULL_IRON)
+    stem(foot,foot.add(way.mul(0.14)),0.40,0.40,IRON_DARK,DULL_IRON)
+    for k in 0..6i64 {
+        let q = between(top,foot,(k.to_f64()+0.55)/6.0)
+        stem(q,q.add(way.mul(0.18)),0.36,0.36,IRON_TONE,DULL_IRON)
+        let s = between(top,foot,(k.to_f64()+0.15)/6.0)
+        // A bracket let into the pools' wall.
+        block(s.x-0.18,s.y-0.30,s.z,0.62,0.14,0.30,IRON_DARK,DULL_IRON)
+        block(s.x,s.y,s.z,0.54,0.54,0.10,IRON_DARK,DULL_IRON)
+    }
+    for i in 0..4i64 {
+        if i == WASHED { continue }
+        let q = main_at(weir_joint(i))
+        stem(q,q.add(xyz(0.42,-0.05,0.0)),0.19,0.17,IRON_DARK,DULL_IRON)
+        stem(q.add(xyz(0.36,-0.04,0.0)),q.add(xyz(0.46,-0.05,0.0)),0.27,0.27,IRON_WORN,DULL_IRON)
+        // The hand wheel over it, no two left at the same turn.
+        stem(q.up(0.2),q.up(0.44),0.07,0.07,STEEL_TONE,DULL_IRON)
+        Draw.push(q.x,q.y+0.46,q.z,0.7*i.to_f64(),1.5707963,0.0,1.0)
+        ashRing(0.0,0.0,0.0,0.22,0.05,0.05,12,LEAF_RED,DULL_IRON)
+        block(0.0,0.0,0.0,0.42,0.05,0.04,LEAF_RED,DULL_IRON)
+        Draw.pop()
+    }
+}
+// Where the stopped pool's water goes: out from the wall, then more and more
+// down the slope, to the grating at the foot. u is 0 at the kerb, 1 at the end.
+fn wash_at(u: f64) -> V3 {
+    let z = weir_joint(WASHED)+7.4*u*u.sqrt()+0.22*sin(9.0*u)
+    xyz(-92.75+12.6*u,weir_road(z),z)
+}
+fn wash_half(u: f64) -> f64 { 0.95+0.75*u+0.14*sin(11.0*u) }
+fn weir_washed(x: f64, z: f64, spare: f64) -> bool {
+    let u = (x+92.75)/12.6
+    if u < -0.02 || u > 1.0 { return false }
+    // It is as wide as that across its own run, and wider along the road.
+    (z-wash_at(u.max(0.0)).z).abs() < (wash_half(u)+spare)*(1.0+0.9*u)
+}
+fn wash_edge(u: f64, side: f64, wide: f64, high: f64) -> V3 {
+    let run = wash_at(u+0.02).sub(wash_at((u-0.02).max(0.0))).flat().unit()
+    let q = wash_at(u).add(floor_at(run.z,-run.x).mul(side*wide))
+    xyz(q.x,weir_road(q.z)+high,q.z)
+}
+fn weir_wash() needs { Draw } {
+    let steps: i64 = 9
+    let along = 0.0
+    for k in 0..steps {
+        let a = k.to_f64()/steps.to_f64()
+        let b = (k+1).to_f64()/steps.to_f64()
+        let wa = wash_half(a)
+        let wb = wash_half(b)
+        let long = wash_at(a).distance(wash_at(b))
+        current_strip(wash_edge(a,1.0,0.62*wa,0.036),wash_edge(a,-1.0,0.62*wa,0.036),wash_edge(b,1.0,0.62*wb,0.036),wash_edge(b,-1.0,0.62*wb,0.036),along,2.6,0.12+0.42*a)
+        along = along+long
+    }
+    // The road is scoured clean in streaks that run out to nothing, and grit lies
+    // along both banks.
+    for k in 0..34i64 {
+        let n = k.to_f64()
+        let side = if k%2 == 0 { 1.0 } else { -1.0 }
+        let u = 0.02+0.028*n
+        let v = (u+0.10+0.07*sin(4.1*n)).min(1.0)
+        let off = 0.62+0.55*sin(2.7*n+0.6).abs()
+        let w = 0.11+0.08*sin(5.9*n)
+        let high = 0.014+0.0006*(k%7).to_f64()
+        let p = wash_half(u)*off*side
+        let q = wash_half(v)*(off+0.10*sin(3.7*n))*side
+        let m = 0.5*(u+v)
+        let c = 0.5*(p+q)
+        for part in 0..2i64 {
+            let near = if part == 0 { u } else { v }
+            let at = if part == 0 { p } else { q }
+            // Two halves, widest where they meet.
+            if part == 0 { web(wash_edge(near,1.0,at+0.01,high),wash_edge(near,1.0,at-0.01,high),wash_edge(m,1.0,c+w,high),wash_edge(m,1.0,c-w,high),0.0,0x7d6a5a,LIME) }
+            else { web(wash_edge(m,1.0,c+w,high),wash_edge(m,1.0,c-w,high),wash_edge(near,1.0,at+0.01,high),wash_edge(near,1.0,at-0.01,high),0.0,0x7d6a5a,LIME) }
+        }
+    }
+    for k in 0..46i64 {
+        let n = k.to_f64()
+        let side = if k%2 == 0 { 1.0 } else { -1.0 }
+        let u = 0.04+0.0205*n
+        let q = wash_edge(u,side,wash_half(u)*(1.0+0.16*sin(7.3*n))+0.10,0.0)
+        let r = 0.035+0.04*sin(3.9*n).abs()
+        Draw.shape(PEBBLE,q.x,q.y+0.3*r,q.z,1.5*r,0.6*r,r,2.4*n,0.45,0.0,if k%3 == 0 { 0x5c4c40 } else { 0x3a2a23 },LIME)
+    }
+    // Over the broken coping and down the wall, thrown clear of the main.
+    let z = weir_joint(WASHED)
+    let lip = weir_water(WASHED)+0.50
+    let x = WEIR_WEST+0.5*WEIR_WIDE
+    let road = weir_road(z)
+    let p = [xyz(x-0.62,lip,z),xyz(x+0.12,lip-0.02,z),xyz(x+0.62,lip-0.42*(lip-road),z),xyz(x+0.92,road+0.03,z)]
+    let half = [0.84f64,0.88,0.80,0.96]
+    let fall = 3.0
+    for j in 0..3u64 {
+        current_sheet(p[j].add(floor_at(0.0,-half[j])),p[j].add(floor_at(0.0,half[j])),p[j+1].add(floor_at(0.0,-half[j+1])),p[j+1].add(floor_at(0.0,half[j+1])),fall,3.0,j.to_i64(),3)
+        fall = fall+p[j].distance(p[j+1])
+    }
+}
 fn weir_overflow(side: f64, i: i64) needs { Draw } {
+    if side < 0.0 && i == WASHED { return }
     let z = weir_joint(i)
     let wall = weir_side(side)-side*0.5*WEIR_WIDE
     let y = weir_water(i)-0.12
-    Draw.rod(wall+side*0.3,y+0.05,z,wall-side*0.42,y-0.04,z,0.19,0.19,IRON_DARK,DULL_IRON)
-    Draw.rod(wall-side*0.04,y,z,wall-side*0.12,y-0.01,z,0.31,0.31,IRON_WORN,DULL_IRON)
+    if side > 0.0 {
+        Draw.rod(wall+side*0.3,y+0.05,z,wall-side*0.42,y-0.04,z,0.19,0.19,IRON_DARK,DULL_IRON)
+        Draw.rod(wall-side*0.04,y,z,wall-side*0.12,y-0.01,z,0.31,0.31,IRON_WORN,DULL_IRON)
+    }
     // The joint: open, dark, its two arrises chipped away.
     let slope = 0.4772f64
-    let road = weir_road(z)
-    Draw.push(-85.0,road,z,0.0,slope.atan2(1.0),0.0,1.0)
-    let long = if side < 0.0 { 10.6-1.3*(i%3).to_f64() } else { 3.1+0.7*(i%2).to_f64() }
+    let long = if side < 0.0 { weir_reach(i) } else { 3.1+0.7*(i%2).to_f64() }
     // On the east side it goes in under the iron along the kerb.
     let edge = if side < 0.0 { 7.55 } else { 6.5 }
-    let mid = side*(edge-0.5*long)
-    block(mid,0.012,0.0,long,0.02,0.17,0x120d0c,LIME)
-    for k in 0..6i64 {
-        let u = side*(edge-0.15-long*(k.to_f64()+0.3+0.2*sin(3.7*k.to_f64()+i.to_f64()))/6.0)
-        block(u,0.009,0.08*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.12,0x120d0c,LIME)
+    let parts: i64 = if side < 0.0 { 6 } else { 2 }
+    let each = long/parts.to_f64()
+    for k in 0..parts {
+        let a = -85.0+side*(edge-each*k.to_f64())
+        let b = -85.0+side*(edge-each*(k+1).to_f64())
+        let za = if side < 0.0 { weir_crack(i,a) } else { z }
+        let zb = if side < 0.0 { weir_crack(i,b) } else { z }
+        let mid = 0.5*(za+zb)
+        Draw.push(0.5*(a+b),weir_road(mid),mid,0.0,slope.atan2(1.0),0.0,1.0)
+        Draw.shape(BOX,0.0,0.012,0.0,each+0.06,0.02,0.19-0.012*k.to_f64(),((zb-za)*1.108).atan2(a-b),0.0,0.0,0x120d0c,LIME)
+        block(each*0.3*sin(3.7*k.to_f64()+i.to_f64()),0.009,0.10*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.14,0x120d0c,LIME)
+        Draw.pop()
     }
-    Draw.pop()
 }
 fn climb_weir() needs { Draw } {
     for side in [-1.0f64,1.0] {
@@ -149,10 +284,12 @@ fn climb_weir() needs { Draw } {
         for e in [-0.35f64,0.35] { Draw.rod(x+e,82.2,WEIR_PIER_Z+0.3,x+e,LEAF_TOP-0.2,WEIR_PIER_Z+0.1,0.09,0.09,IRON_DARK,DULL_IRON) }
     }
     block(-85.0,83.0,WEIR_PIER_Z,2.2,1.5,1.9,IRON_TONE,DULL_IRON)
+    weir_main()
+    weir_wash()
     weir_falls()
 }
-// West stair: out of the sluice, and then by every notch in every lip, down the
-// wet face in a boil on the pool below, and across it to the next.
+// West stair: out of the sluice, and then by the notches in each lip that is
+// open, down the wet face in a boil on the pool below, and across it to the next.
 fn weir_falls() needs { Draw } {
     let x = WEIR_WEST
     let w = 0.5*WEIR_WIDE-0.46
@@ -163,7 +300,9 @@ fn weir_falls() needs { Draw } {
         let h = top-low
         let cuts = if i == 4 { [Notch { u:0.0,half:1.08 },Notch { u:0.0,half:0.0 }] } else { weir_notches(i) }
         for n in cuts {
-            if n.half == 0.0 { continue }
+            if n.half == 0.0 || i == WASHED { continue }
+            // The last pool gets only what leaks past the boards.
+            if i < WASHED && n.u < 0.0 { continue }
             let along = 5.0*i.to_f64()+3.7*n.u
             // The wider it is the further it is thrown, and it draws in as it falls.
             let out = 0.16+0.42*n.half
@@ -180,24 +319,28 @@ fn weir_falls() needs { Draw } {
         if i == 4 { continue }
         let far = z-WEIR_STEP+0.35
         current_strip(xyz(x+w,top+0.02,far),xyz(x-w,top+0.02,far),xyz(x+w,top+0.02,z-0.55),xyz(x-w,top+0.02,z-0.55),5.0*i.to_f64(),1.6,0.0)
-        // The spout, a cord of it down to the kerb, and what runs on in the joint.
+        if i == WASHED { continue }
+        // The outlet, a cord of it down to the kerb, and what runs on in the joint.
         let sz = weir_joint(i)
-        let sx = x+0.5*WEIR_WIDE+0.42
+        let from = main_at(sz)
+        let sx = from.x+0.44
         let road = weir_road(sz)
-        let q = [xyz(sx-0.1,top-0.10,sz),xyz(sx+0.10,top-0.17,sz),xyz(sx+0.24,top-0.9,sz),xyz(sx+0.30,road+0.03,sz)]
+        let q = [from.add(xyz(0.34,-0.02,0.0)),from.add(xyz(0.54,-0.09,0.0)),from.add(xyz(0.70,-0.33,0.0)),xyz(from.x+0.78,road+0.03,sz)]
         let run = 2.0*i.to_f64()
         for j in 0..3u64 {
-            let a = 0.13-0.02*j.to_f64()
+            let a = 0.15-0.02*j.to_f64()
             current_sheet(q[j].add(floor_at(0.0,a)),q[j].add(floor_at(0.0,-a)),q[j+1].add(floor_at(0.0,a-0.02)),q[j+1].add(floor_at(0.0,0.02-a)),run,3.4,j.to_i64(),3)
             run = run+q[j].distance(q[j+1])
         }
-        let end = sx+8.6-1.3*(i%3).to_f64()
-        let parts = [sx+0.1,sx+3.4,end]
-        for j in 0..2u64 {
-            let a = 0.17-0.05*j.to_f64()
-            let up = weir_road(sz-a)-road
-            current_strip(xyz(parts[j],road+up+0.03,sz-a),xyz(parts[j],road-up+0.03,sz+a),xyz(parts[j+1],road+0.7*up+0.03,sz-0.7*a),xyz(parts[j+1],road-0.7*up+0.03,sz+0.7*a),run,1.1,0.10+0.34*j.to_f64())
-            run = run+3.4
+        let each = (weir_reach(i)-1.2)/3.0
+        for j in 0..3u64 {
+            let a = 0.17-0.035*j.to_f64()
+            let xa = sx+0.2+each*j.to_f64()
+            let xb = xa+each
+            let za = weir_crack(i,xa)
+            let zb = weir_crack(i,xb)
+            current_strip(xyz(xa,weir_road(za-a)+0.03,za-a),xyz(xa,weir_road(za+a)+0.03,za+a),xyz(xb,weir_road(zb-0.8*a)+0.03,zb-0.8*a),xyz(xb,weir_road(zb+0.8*a)+0.03,zb+0.8*a),run,1.1,0.10+0.22*j.to_f64())
+            run = run+each
         }
     }
 }
