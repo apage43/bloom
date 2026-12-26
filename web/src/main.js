@@ -179,4 +179,4 @@ options.fail = why => {
     Promise.all(posts).then(() => location.reload());
     stopped = true;
 };
-start().catch(e => stopped || end(String(e.stack ?? e)));
+start().catch(e => stopped || (e.name === 'OperationError' ? options.fail : end)(String(e.stack ?? e)));

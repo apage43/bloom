@@ -78,6 +78,7 @@ server.listen(0, '127.0.0.1', async () => {
         if (!env.WAYLAND_DISPLAY) return stop(1, 'no desktop, see sway.log');
         flags.push('--ozone-platform=wayland', '--kiosk', '--enable-webgpu-developer-features');
     }
+    if (process.env.CHROME_FLAGS) flags.push(...process.env.CHROME_FLAGS.split(' '));
     chrome = spawn('/opt/google/chrome/chrome', [...flags, address], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/chrome.log', 'w')] });
     chrome.on('exit', c => stop(1, 'Chrome left with ' + c));
     setTimeout(() => stop(1, `stopped after ${limit} s`), limit * 1000);
