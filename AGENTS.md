@@ -2,3 +2,6 @@ This is a Blood package (`package.blood` + `.blood` files).
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 Run `blood check` and `blood test` after edits (both auto-sync disk).
 During development, periodically compare the project pin with the latest stable Blood release using `blood update --check`. Check the pinned executable directly if the launcher checks its global default. Review release notes for relevant fixes before changing `package.blood`; keep the global default untouched.
+
+This folder is the git repository; `main` is the current game. Work on a branch in its own worktree (`git worktree add ../bloom-<topic> -b <topic>`), commit there, and merge into `main` only with `blood check`, all tests and the six audit runs (`bash tools/audit.sh runs`) passing. Remove the worktree once merged. Merging to `main` never publishes anything.
+Not in git, only on disk: `captures/`, films, and the large masters under `concepts/`.
