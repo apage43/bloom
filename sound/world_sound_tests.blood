@@ -158,7 +158,7 @@ test "flowing water keeps its place in the loop and lets go quietly" {
         m.hear_flows(ear)
         m.ear = ear
         for x in mut out { x = 0.0 }
-        m.run_water(data,mut out,128)
+        m.run_water(data,mut out,128,1.0)
         for k in 0..128u64 {
             // No step anywhere: not at the start, at a wrap or at the end.
             assert (out[k*2]-last).abs() < 0.02
@@ -393,4 +393,20 @@ test "the two sides of the fall stay at the sill as the player leaves" {
         }
         assert found == 2
     }
+}
+
+test "the grille makes room in the moving crest even after the first splash" {
+    let m = Mixer { effects:1.0 }
+    let data = [0.1f32;144000]
+    let out = [0.0f32;256]
+    m.bank[FLOW_FRONT].count = 1
+    m.bank[FLOW_FRONT].takes[0] = Take { frames:144000,channels:1 }
+    let ear = Ear { cosine:1.0, mode:PLAY, volume:1.0 }
+    ear.flows[0] = Current { z:-4.0,gain:1.0,kind:RING,key:460 }
+    m.accept(ear,[])
+    for i in 0..75 { m.render(data,mut out) }
+    let before = m.flows[0].layers[0].gain.l
+    m.start(Trigger { id:FX_SHUT_IRON.to_u64(),gain:1.0 },Take { frames:24000,channels:1 },0)
+    for i in 0..75 { m.render(data,mut out) }
+    assert before > 0.0 && m.flows[0].layers[0].gain.l < 0.25*before
 }

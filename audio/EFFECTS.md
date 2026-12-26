@@ -50,7 +50,7 @@ Three kinds of material go in:
 | ribs | dam-first-breath-1, E7-tendon-snap-3, E2-single-rib-crack-, N3-A7-1, N3-A4-1, E6-level-wet-inhale- | four ribs let go, one breath in |
 | boil | E8-water-sheet-drain-3 slowed, E8-thick-water-heave-5, channel-1, kill-rupture | thick water lifted from below |
 | shed | sluice-break-2, channel-2, E8-water-sheet-drain-1..3 | water running off a back |
-| snap | foley-cord, field-fibre, field-roots | The first end cracks back 45 ms after the pair dies. The other end has its own lower recoil. |
+| snap | world-pluck1–3, field-roots | One 46 ms break at the knot, cued 42 ms after severance. Only damage to a surviving cord rasps. |
 | bolt | E4-grate-drop-stone-2 | one bolt head shears; a single dead knock |
 | claw | A9-knuckle-elbow-cracks-1, A9-claws-iron-grip-1, leg-sweep-3 | elbow goes over, claws take the wall |
 | plank | B3-loaded-wood-settle-1, -2, B3-thorn-hits-6 | boards shouldered twice from behind, a nail starts to draw |
@@ -136,7 +136,7 @@ Every sound is a row of the table in `sound/sound_list.blood`; its number is its
 | dam-step (51), wall-back (162), wash (163) | N D6 1, D6 1; E3 burst 5; N D4 beds, E8 drain | the displaced pool; the far wall answering 0.15–0.25 s later, without its edge; the water climbing the far side from 0.6 s (`great_step`) |
 | dam-wind (52), spike (144) | E7, D7 ribs, E1; N B3 1, 2, 4 | the furnace loading before the rake, then separately the hammer’s stakes in 0.85 s |
 | throat (147), spines (164) | N D4 beds, E8 drain, N A7, D7; D7 ribs, E3 grind, N A4 | before a ring: water drawn in and hide stretched, three different mouthfuls, no voice. Before a salvo: dry plates standing up. Both lower when it is behind the player (`regard`) |
-| ring (143), rake (145), steam (165), bind (54) | E3, N D6, foley-vent, world-flame, A10 hot liquid, N D9, N A7, B2 | Each moving crest keeps its spray through the wrist break. Furnace exhaust follows the first warning threads at LETS_AIR. The lip keeps its first splash and recedes as it passes the player, faster under the open gate. Nearest slag gets flow-burn until the pool puts it out. Vines tighten until 1.05 s. |
+| ring (143), rake (145), steam (165), bind (54) | E3, N D6, foley-vent, dam-first-breath-2/3, world-jet3, field-choke, world-grate1/2/5, A10 hot liquid, N D9, N A7, B2 | Each moving crest keeps its spray through the wrist break. Furnace exhaust follows the first warning threads at LETS_AIR. The lip keeps its first splash and recedes as it passes the player, faster under the open gate. Nearest slag gets flow-burn until the pool puts it out. Vines tighten until 1.05 s. |
 | outlet (35) | field-choke, foley-vent, world-jet3 | Three low 136 ms bursts from the side mains. A short tail leaves the opposite furnace clear without moving the attack. |
 | fluid (63), solar (55), erupt (62), poppy (146) | D4 jets; D9, B2; E3, B1; B4 stem 2 | other outlets, the giant sunflower's dry husks fanning out, the plant through the dam, one stem let go and two folds of paper |
 | paddle (167) | D2 hinge, E3, E4 | the salt wheel on the skyline putting a board into the crust every three seconds; only between fights |
@@ -242,7 +242,7 @@ Rapid shots and room returns keep their first 78 ms and lose 67% of the tail by 
 
 ### The knot, the second stamp and the bridge
 
-Each cue has three variants. Rebuild them and both recoiling ends with `python3 audio/effects.py fray fray-taut fray-last snap recoil second-ring root-wash`.
+Each cue has three variants. Rebuild them and both recoiling ends with `python3 audio/effects.py fray fray-taut fray-last snap twitch recoil second-ring root-wash`.
 
 | Cue | Takes | Source |
 |---|---|---|
@@ -267,24 +267,27 @@ python3 audio/thorn_effects.py thorn-tear thorn-rip thorn-hold
 | unlatch (198) | foley-pawl, field-pawl, field-shunt | One catch as the iron starts to open normally, then the slide of the bars for the rest of the 250 ms. Only a wide opening earns the existing double catch. |
 | touchdown (199) | foley-strike, field-pavers, field-palmstone | At TOUCHDOWN (210 ms), a grounded body rolls onto its shoulder where it fell. Water uses ford. Suspended bodies have no floor hit. |
 
-### Fire over the deck, the ledge and distant iron
+### Severed cords, fire over the deck, the ledge and distant iron
 
-Rebuild these and the revised contacts from the existing takes with
+The Sound recordings in `takes/foley-twang.wav` and `takes/foley-elastic.wav` are rubber bands and straps. `foley-claws.wav` and `foley-scour.wav` are claws and rake teeth on concrete. The full reels preserve the cut points. Rebuild the contacts and furnace with
 
 ```sh
-python3 audio/effects.py heal fan meat fray fray-taut fray-last recoil flare ledge chips-wet chips-dry gate-stop
+python3 audio/effects.py heal fan meat fray fray-taut fray-last snap twitch recoil flare clinker ledge chips-wet chips-dry gate-stop
+python3 audio/world_effects.py rake
 ```
 
 | Cue | Takes | Source |
 |---|---|---|
-| recoil | world-pluck1–3, foley-hemp, field-palmstone | At 205 ms after the break the second end lashes back against the other haunch. Three variants. |
+| twitch | foley-twang, foley-elastic | The short return, 65 ms. The right end is whipping up at 92 ms of the fall. Three variants. |
+| recoil | foley-twang, foley-elastic | The lower return, 91 ms. The long end comes home at the left haunch at 158 ms. Both use the moving pose even when the bodies are lifted by thorns. Three variants. |
+| clinker | field-pavers, dam-fault, dam-crush, E4-iron-grate-rattle-2/3 | Dry shell shedding once 1.65 m along each clot’s flight, including the first fan. Six variants. |
 | flare | world-flame, world-flame2, teeth-spring-fire, dam-fault, dam-crush | Six tongues of fire. The crust breaks as each clot leaves the mouth. Its flame sounds at the lip of the deck. The first fan, the safe lane and lanes past the edge have no front. |
-| ledge | world-grind1–3, dam-fault, dam-crush, field-litter | A scrape when the crouch starts and three cracks as the edge breaks, in three variants. |
+| ledge | foley-claws, foley-scour, dam-fault, dam-crush, field-litter | The claws grip, slip and scrape as the edge cracks in three places over the 950 ms crouch. Three variants. |
 | chips-wet | dam-puddle, field-litter | Three handfuls hit water 300 ms apart. The first falls from the ledge starting 105 ms into the crouch. |
 | chips-dry | field-pavers, field-litter | Same flight onto solid ground. Both materials have three variants. |
 | gate-stop | field-shunt, dam-sink, field-pawl | A low stop at the red gate when the lift finishes. The metal strike carries through the intervening wall. |
 
-A close hand plant leaves room in the reload and gun decay through the shove, recovering by 290 ms. The iron shutter clears the trailing splash and exhaust under its catch. The outlet keeps the first 140 ms of its warning.
+The close rush call opens a gap in the reload and gun decay. The hand plant renews it for 290 ms. The iron shutter clears both the trailing splash and the moving crest under its catch. The outlet keeps the first 140 ms of its warning.
 
 ### Reading a run
 
