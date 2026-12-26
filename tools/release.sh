@@ -87,6 +87,8 @@ files=$(find "$new/site" -type f | wc -l); rules=$(grep -c '^/' "$new/site/_head
 [ "$files" -le 20000 ] || no "$files files, and 20,000 is the most."
 [ "$rules" -le 100 ] || no "$rules rules in _headers, and 100 is the most."
 grep -q "data-version=\"$version\"" "$new/site/index.html" || no "the page does not say its version."
+card=$(sed -n "s|.*og:image\" content=\"https://$SITE/\([^\"]*\)\".*|\1|p" "$new/site/index.html")
+[ -n "$card" ] && [ -f "$new/site/$card" ] || no "the picture beside a link is not where the page says."
 
 mv "$new" "$out"
 size() { echo "$1" | awk '{printf "%.1f MB", $1/1e6}'; }

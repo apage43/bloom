@@ -18,6 +18,7 @@ import concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = f'{ROOT}/.blood/web'
 DIST = f'{ROOT}/web/dist'
+SITE = 'https://bloom.plausiblyreliable.com'
 NAGA = os.environ.get('NAGA') or f'{WORK}/cargo/bin/naga'
 SLIM = os.environ.get('SLIM', '-O')
 BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.21/blood')
@@ -367,6 +368,14 @@ def page():
     early = ''.join(f'<link rel="modulepreload" href="{folder}/{f}">\n' for f in src if f not in ('speaker.js', 'mixer.js', 'decode.js'))
     assert '<!--files-->' in html and '"main.js"' in html
     html = html.replace('<!--version-->', version())
+    # The picture beside a link. It has to be asked for by its whole address.
+    # Made from the title, its menu hidden with F1:
+    #   BLOOM_SIZE=2400x1260 BLOOM_SCRIPT="tap F1;wait 7;shot card.png;quit" ./bloom
+    #   magick card.png -resize 1200x630! -strip -sampling-factor 4:4:4 -quality 90 web/card.jpg
+    card = open(f'{ROOT}/web/card.jpg', 'rb').read()
+    shown = f'card.{name(card)}.jpg'
+    open(f'{DIST}/{shown}', 'wb').write(card)
+    html = html.replace('<!--site-->', SITE).replace('<!--card-->', shown)
     html = html.replace('<!--files-->', early + f'<script type="application/json" id="files">{json.dumps(files)}</script>').replace('"main.js"', f'"{folder}/main.js"')
     open(f'{DIST}/index.html', 'w').write(html)
     # In a folder, so that every server answers to the same address, `licences/`.
