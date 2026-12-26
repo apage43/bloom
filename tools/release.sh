@@ -3,7 +3,9 @@
 #
 #   bash tools/release.sh
 #
-# From the last commit of `main`, with nothing changed or added beside it. The
+# From the last commit of `main`, with nothing changed or added beside it; or, to
+# mend what is published without bringing all of `main` along, from a branch
+# `repair-SOMETHING` that starts at the tag of a published version. The
 # result is releases/VERSION/: `site` is what goes on the server, `wrangler.jsonc`
 # says how, `own.txt` lists the files this version itself asks for.
 # docs/web/RELEASE.md has the whole way, in order.
@@ -19,7 +21,11 @@ KEEP=5 # releases whose files go along, this one counted
 SITE=bloom.plausiblyreliable.com
 no() { echo "No release: $*" >&2; exit 1; }
 
-[ "$(git symbolic-ref --short -q HEAD)" = main ] || no "this is not the branch main."
+case $(git symbolic-ref --short -q HEAD) in
+    main) ;;
+    repair-*) echo "A repair of $(git describe --tags --abbrev=0 --match 'web-*' 2>/dev/null || no "nothing published is in this branch.")" || exit 1;;
+    *) no "this is not the branch main.";;
+esac
 [ -z "$(git status --porcelain)" ] || no "there are changes that are not committed (git status)."
 version=$(git show -s --format=%cd --date=format:%Y-%m-%d)-$(git rev-parse --short=7 HEAD)
 out=releases/$version

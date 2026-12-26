@@ -11,11 +11,13 @@ canvas{display:block;width:100vw;height:100vh;outline:none}
 #about{pointer-events:auto;color:#f2dcc470}
 #about a{color:inherit}#about a:hover,#about a:focus{color:#f2dcc4}
 #hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:34em;padding:.5em 1em;background:#0b0608cc;color:#f2dcc4;font:14px/1.5 system-ui,sans-serif;text-align:center;pointer-events:none}
+#free{position:fixed;bottom:22%;left:50%;transform:translateX(-50%);padding:.4em 1em;background:#0b0608cc;color:#f2dcc4;font:500 17px/1.5 system-ui,sans-serif;pointer-events:none}
 [hidden]{display:none!important}
 </style>
 <canvas id="screen" tabindex="0"></canvas>
 <div id="note" role="status">Loading</div>
 <div id="hint" role="status" hidden></div>
+<div id="free" role="status" hidden>Click to hold the mouse</div>
 <div id="corner"><div id="progress" role="status" hidden></div>
 <div id="about" data-version="<!--version-->"><!--version--> · <a href="licences/" target="_blank">Licences</a></div></div>
 <!--files-->

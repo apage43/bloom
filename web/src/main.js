@@ -129,7 +129,7 @@ class Host {
         const { renderer } = this, told = () => tell(`Preparing ${renderer.done} of ${renderer.all}`), again = setInterval(told, 100), from = performance.now();
         told();
         try { await renderer.until(keys); } finally { clearInterval(again); tell(); }
-        this.input.take(); // whatever the hand did meanwhile was not meant for the game
+        this.input.reset(); this.input.hand.edges = 0; // whatever the hand did meanwhile was not meant for the game, but for Esc
         this.then = performance.now(); say(`held for ${(this.then - from).toFixed(0)} ms: ${keys.join(' ')}`);
     }
     imports() {

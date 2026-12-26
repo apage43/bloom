@@ -26,8 +26,8 @@ function arrow(scale) {
 }
 export class Input {
     constructor(canvas) {
-        canvas.style.cursor = `image-set(${arrow(1)} 1x, ${arrow(2)} 2x) 2 2, default`;
-        this.canvas = canvas; this.down = new Set(); this.wanted = false; this.captured = false; this.asking = false;
+        this.arrow = canvas.style.cursor = `image-set(${arrow(1)} 1x, ${arrow(2)} 2x) 2 2, default`;
+        this.canvas = canvas; this.leaving = false; this.plain = false; this.free = document.getElementById('free'); this.down = new Set(); this.wanted = false; this.captured = false; this.asking = false;
         this.hand = { x: -9999, y: -9999, wheel: 0, held: 0, edges: 0, moved: 0 };
         this.reset();
         const on = (what, name, f) => what.addEventListener(name, f, { passive: false });
@@ -36,16 +36,18 @@ export class Input {
             const k = e.code;
             if (k in EDGES || k in HELD) e.preventDefault();
             this.down.add(k);
+            if (this.wanted) this.lock();
             if (e.repeat) return;
             this.bits |= EDGES[k] ?? 0; this.hand.edges |= PAGES[k] ?? 0;
-            if (this.wanted) this.lock();
         });
         on(window, 'keyup', e => this.down.delete(e.code));
         on(window, 'blur', () => this.left());
+        on(window, 'focus', () => { if (this.wanted) this.lock(); });
         on(document, 'visibilitychange', () => { if (document.hidden) this.left(); });
         on(canvas, 'contextmenu', e => e.preventDefault());
         on(window, 'mousemove', e => {
-            if (this.captured) { this.dx += e.movementX; this.dy += e.movementY; }
+            // In play the mouse turns the head even before the browser hands it over.
+            if (this.captured || this.wanted) { this.dx += e.movementX; this.dy += e.movementY; }
             else { this.at(e); this.hand.moved = 1; }
         });
         on(window, 'wheel', e => { e.preventDefault(); this.hand.wheel -= Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / (e.deltaMode ? 3 : 100)); });
@@ -65,11 +67,11 @@ export class Input {
             this.hand.held &= ~b; this.hand.edges |= b === 2 ? 8 : b * 2;
         });
         on(document, 'pointerlockchange', () => {
-            const had = this.captured;
-            this.captured = document.pointerLockElement === canvas;
+            const had = this.captured, ours = this.leaving;
+            this.captured = document.pointerLockElement === canvas; this.leaving = false; this.told();
             // Esc lets the mouse go and never reaches the page. It means pause.
-            if (had && !this.captured && this.wanted) this.bits |= LOST;
-            if (this.captured && !this.wanted) document.exitPointerLock();
+            if (had && !this.captured && this.wanted) { if (ours) this.lock(); else this.bits |= LOST; }
+            if (this.captured && !this.wanted) this.let();
         });
     }
     left() { if (this.wanted) this.bits |= LOST; this.down.clear(); this.fire = false; this.hand.held = 0; }
@@ -81,22 +83,38 @@ export class Input {
     }
     capture(grab) {
         if (this.wanted === grab) return;
-        this.wanted = grab;
-        if (grab) this.lock(); else if (document.pointerLockElement) document.exitPointerLock();
+        this.wanted = grab; this.canvas.style.cursor = grab ? 'none' : this.arrow; this.told();
+        if (grab) this.lock(); else if (document.pointerLockElement) this.let();
     }
-    // Movement as the mouse sends it, without the desktop's own speed-up. For a
-    // second or so after Esc the browser refuses; the next try or click has it.
+    let() { this.leaving = true; document.exitPointerLock(); }
+    // Playing on without the mouse in hand is worth a word, if it lasts.
+    told() {
+        clearTimeout(this.word); this.free.hidden = true;
+        if (this.wanted && !this.captured) this.word = setTimeout(() => { this.free.hidden = false; }, 700);
+    }
+    // Movement as the mouse sends it, without the desktop's own speed-up, where the
+    // browser can. It gives the mouse only for a key or a click, and Esc is not one,
+    // though it resumes the game; and for a second or so after Esc it refuses even
+    // those. So it is asked again while the last key or click still counts, and at
+    // every new one. Some browsers never answer, some answer nothing: what counts is
+    // whether the mouse is held.
     async lock() {
         if (this.captured || this.asking) return;
         this.asking = true;
-        try { await this.canvas.requestPointerLock({ unadjustedMovement: true }); }
-        catch (why) {
-            if (why.name === 'NotSupportedError') { try { await this.canvas.requestPointerLock(); } catch { /* the next click asks again */ } }
-            else setTimeout(() => { if (this.wanted && !this.captured) this.lock(); }, 400);
-        }
+        const ask = async how => {
+            const answer = this.canvas.requestPointerLock(how);
+            await Promise.race([answer, new Promise(r => setTimeout(r, 1000))]);
+        };
+        try {
+            if (!this.plain) try { await ask({ unadjustedMovement: true }); } catch (why) { if (why.name !== 'NotSupportedError') throw why; this.plain = true; }
+            if (this.plain) await ask();
+        } catch { /* again below, or at the next key or click */ }
         this.asking = false;
+        clearTimeout(this.again);
+        if (navigator.userActivation?.isActive ?? true) this.again = setTimeout(() => { if (this.wanted) this.lock(); }, 300);
     }
-    reset() { this.bits = 0; this.dx = 0; this.dy = 0; this.fire = false; this.down.clear(); }
+    // The mouse let go is not forgotten: it pauses the game as soon as it goes on.
+    reset() { this.bits &= LOST; this.dx = 0; this.dy = 0; this.fire = false; this.down.clear(); }
     // One frame's worth, then a clean slate.
     take() {
         let bits = this.bits;
