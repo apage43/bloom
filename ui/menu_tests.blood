@@ -56,6 +56,21 @@ test "the keys that worked on the title and the pause page still do" {
     p.m.turn(false,SETTINGS_PAGE,p.s)
     assert p.frame(KEY_LEAVE) == NO_ITEM && p.frame(KEY_RETRY) == NO_ITEM && p.m.page == SETTINGS_PAGE
 }
+test "where there is nowhere to quit to, no row and no key ends the game" {
+    for title in [true,false] {
+        let d = desk(title)
+        d.m.stays = true
+        d.m.open(title,0)
+        for item in menu_items(title,ROOT_PAGE,d.m.stays) { assert item != QUIT_ITEM }
+        assert d.frame(KEY_LEAVE) == NO_ITEM
+        // And the rows still go round, with none missing.
+        let last: i64 = if title { 2 } else { 3 }
+        d.arrow(1)
+        assert d.m.row == last
+        d.arrow(2)
+        assert d.m.row == 0 && d.frame(KEY_ENTER) == GO_ITEM
+    }
+}
 test "every row can be changed by keys alone, wrapping at both ends" {
     let d = desk(false)
     d.m.turn(false,SETTINGS_PAGE,d.s)

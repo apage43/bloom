@@ -56,7 +56,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
     g.shells = opts.bonus
     g.prefs = load_settings(opts.settings)
     let kept = g.prefs
-    let menu = Menu {}
+    let menu = Menu { stays:opts.stays }
     menu.open(true,0)
     if playback != 3 {
         Draw.begin()
@@ -97,7 +97,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         let width = input.width
         let height = input.height
         let keys = input.bits
-        if button(keys,KEY_CLOSE) || (button(keys,KEY_LEAVE) && mode == 1 && g.player.health == 0) { break }
+        if button(keys,KEY_CLOSE) || (button(keys,KEY_LEAVE) && !opts.stays && mode == 1 && g.player.health == 0) { break }
         g.volume_keys(keys,input.elapsed)
         if replay && frame >= 90 {
             mode = 1
@@ -124,7 +124,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
                     g.shells = opts.bonus
                 } else { g.retry() }
                 input.bits = 0
-            } else if button(keys,KEY_ESCAPE) { break }
+            } else if button(keys,KEY_ESCAPE) && !opts.stays { break }
         } else if button(keys,KEYS_THAT_PAUSE) { mode = 2; menu.open(false,keys) }
         if button(keys,KEY_HIDE) { hide = !hide }
         if !replay { Host.capture_mouse(if (mode == 1 && g.player.health > 0) || (mode != 1 && menu.looking) { 1 } else { 0 }) }
@@ -197,7 +197,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         if g.failing() { g.stage = AT_DAM; g.victory = 0.0 }
         scene(g,time,mode == 0 && !menu.looking,aspect,mut meadow)
         if after < 0.0 { g.stage = RESTORED; g.victory = after }
-        if mode == 1 { hud(g,time,aspect,hide) } else { menu.draw(g,time,aspect,mode == 0,hide) }
+        if mode == 1 { hud(g,time,aspect,hide,opts.stays) } else { menu.draw(g,time,aspect,mode == 0,hide) }
         Screen.finish()
         let wide = g.prefs.drawn(width)
         let high = g.prefs.drawn(height)

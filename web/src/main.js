@@ -140,7 +140,7 @@ class Host {
         const { card, renderer, geometry, flesh, letters, input, sound } = this;
         return {
             bl_web_options: (at, n) => {
-                const text = new TextEncoder().encode(Object.entries({ BLOOM_SETTINGS: '/kept/settings.txt', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
+                const text = new TextEncoder().encode(Object.entries({ BLOOM_SETTINGS: '/kept/settings.txt', BLOOM_STAYS: '1', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
                 M.bytes(at, n).set(text.subarray(0, n)); return BigInt(Math.min(n, text.length));
             },
             // The settings are native's own text, kept by the browser. A page that may

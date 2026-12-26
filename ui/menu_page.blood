@@ -72,7 +72,7 @@ fn title_card(m: Menu, time: f64, edge: f64, hide: bool) needs { Screen } {
     if hide { return } // only the name: for the picture beside a link, web/card.jpg
     let pulse = 0.88+0.12*cos(time*2.6)
     Screen.flower(x-94.0*scale,m.mark,17.0*scale,1.0,time,0xff2921,pulse)
-    let items = menu_items(true,ROOT_PAGE)
+    let items = menu_items(true,ROOT_PAGE,m.stays)
     for i in 0..4u64 {
         let on = m.row == i.to_i64()
         label(item_name(items[i],true,false),x,menu_y(true,ROOT_PAGE,i.to_i64()),24.0*scale,1,if on { 0xfff8e8 } else { 0xe4cdb4 },if on { 1.0 } else { 0.8 })
@@ -98,7 +98,7 @@ fn Menu.draw(m: Menu, g: Game, time: f64, aspect: f64, title: bool, hide: bool) 
         bar(from+step*i.to_f64(),m.mark,step,46.0,0xd8452a,0.30*u*u)
     }
     Screen.flower(p.x-28.0*p.s,m.mark,14.0*p.s,1.0,m.age,0xff2921,1.0)
-    let items = menu_items(title,m.page)
+    let items = menu_items(title,m.page,m.stays)
     let size = if m.page == ROOT_PAGE { 30.0 } else { 25.0 }
     for i in 0..items.len() {
         let item = items[i]
