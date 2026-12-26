@@ -193,12 +193,20 @@ fn lime_block(w: f64, t: f64, d: f64, ground: f64) needs { Draw } {
 // Cover. Cast cover is a plain block of masonry. The rest are the works' own
 // housings: a cast plinth, a body set well back under a slab of a lid, four
 // corner irons, and on each broad face the one thing the housing is there for.
+// What stands in the water under the winding house: beds and valve chests,
+// not lumps. The bilge pump has its own fittings (scour.blood).
+fn pool_block(s: Slab) -> bool {
+    s.station < 0 && s.rise == 0.0 && s.p.y < 5.0 && s.p.y-s.depth < 0.5 && s.half < 3.2 && s.run < 3.2 &&
+        s.p.x > -50.0 && s.p.x < 0.0 && s.p.z < -686.0 && s.p.z > -737.0 && (s.mat == 22 || s.mat == 26)
+}
 fn works_cover(s: Slab) needs { Draw } {
     let h = s.depth
     let w = 2.0*s.half
     let d = 2.0*s.run
     Draw.push(s.p.x,s.p.y,s.p.z,towards(s.axis),0.0,0.0,1.0)
-    if s.mat == 22 || s.half.max(s.run) > 2.4 { lime_block(w,h,d,0.0) }
+    let below = pool_block(s)
+    if below && h < 1.5 { machine_bed(w,h,d) }
+    else if s.mat == 22 && !below || s.half.max(s.run) > (if below { 3.3 } else { 2.4 }) { lime_block(w,h,d,0.0) }
     else {
         let wide = w >= d
         Draw.push(0.0,0.0,0.0,if wide { 0.0 } else { 1.570796327 },0.0,0.0,1.0)
@@ -206,6 +214,24 @@ fn works_cover(s: Slab) needs { Draw } {
         Draw.pop()
     }
     Draw.pop()
+}
+// What the first winding engine stood on. The engine is gone; the bed plate,
+// the two bearing saddles' feet and the bolts that held them are still there.
+fn machine_bed(w: f64, h: f64, d: f64) needs { Draw } {
+    lime_block(w,h,d,0.0)
+    block(0.0,0.02,0.0,w-0.5,0.06,d-0.5,IRON_DARK,IRON)
+    for side in [-1.0f64,1.0] {
+        let x = side*0.29*w
+        block(x,0.055,0.0,0.62,0.05,d-0.7,IRON_WORN,IRON)
+        block(x,0.075,0.0,0.16,0.03,d-1.1,0x0d0a09,IRON)
+        for z in [-1.0f64,1.0] {
+            let q = z*(0.5*d-0.55)
+            for e in [-0.2f64,0.2] { Draw.rod(x+e,0.05,q,x+e,0.19,q,0.075,0.06,STEEL_TONE,IRON) }
+            // The strap that carries each pair of bolts down the face.
+            block(x,-0.5*h+0.02,z*(0.5*d+0.03),0.34,h-0.12,0.08,IRON_DARK,IRON)
+            Draw.rod(x,-0.62*h,z*(0.5*d+0.05),x,-0.62*h,z*(0.5*d+0.14),0.11,0.09,STEEL_TONE,IRON)
+        }
+    }
 }
 fn housing(w: f64, h: f64, d: f64, job: i64, cast: bool) needs { Draw } {
     let foot = 0.13*h

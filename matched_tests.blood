@@ -1,0 +1,185 @@
+namespace bloom
+
+// Some lists stand twice: here, and in the C or the shader that receives them.
+// Neither compiler sees both, so these tests read the other side as text.
+
+// Read from the project folder, where the tests are run.
+fn beside(path: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text(path) ?? ""
+}
+fn plain_lines(text: str) -> str {
+    let out = ""
+    for line in text.lines() { out.push(line.split("//")[0]); out.push("\n") }
+    out
+}
+fn cut_after(text: str, mark: str) -> str {
+    let parts = text.split(mark)
+    assert parts.len() > 1
+    parts[1].clone()
+}
+// The number that follows `mark`.
+fn number_after(text: str, mark: str) -> u64 {
+    let n = 0u64
+    let any = false
+    for c in cut_after(text,mark).chars() {
+        if c < 48 || c > 57 { break }
+        n = n*10+(c-48).to_u64(); any = true
+    }
+    assert any
+    n
+}
+// Every number in the text, in order.
+fn numbers(text: str) -> Vec<i64> {
+    let found: Vec<i64> = []
+    let n = -1i64
+    for c in text.chars() {
+        if c >= 48 && c <= 57 { n = (if n < 0 { 0 } else { n })*10+(c-48).to_i64() }
+        else { if n >= 0 { found.push(n) }; n = -1 }
+    }
+    if n >= 0 { found.push(n) }
+    found
+}
+// The names in a Blood record, in the order they lie in memory.
+fn blood_fields(text: str, name: str) -> str {
+    let out = ""
+    let word = ""
+    let depth = 0i64
+    let naming = true
+    for c in cut_after(plain_lines(text),"struct $name {").chars() {
+        if c == 125 && depth == 0 { break }
+        if c == 123 || c == 91 { depth = depth+1 } else if c == 125 || c == 93 { depth = depth-1 }
+        else if depth == 0 && c == 44 { naming = true; word = "" }
+        else if depth == 0 && naming && c == 58 { out.push(word.trim()); out.push(" "); naming = false }
+        else if naming { word.push_char(c) }
+    }
+    out
+}
+// The same for a C record: a type, then names, each perhaps with a length.
+fn c_fields(text: str, name: str) -> str {
+    for piece in plain_lines(text).split("typedef struct {") {
+        let halves = piece.split("} $name;")
+        if halves.len() < 2 || halves[0].split("}").len() > 1 { continue }
+        let out = ""
+        for line in halves[0].split(";") {
+            let line = line.trim()
+            if line.len() == 0 { continue }
+            let kind = line.split(" ")[0].clone()
+            let names = line[kind.len()..line.len()].clone()
+            for one in names.split(",") { out.push(one.split("[")[0].trim()); out.push(" ") }
+        }
+        return out
+    }
+    "no C record called $name"
+}
+fn same_record(blood: str, c: str, name: str, theirs: str, size: u64) {
+    let ours = blood_fields(blood,name)
+    let other = c_fields(c,theirs)
+    assert ours.len() > 0
+    assert ours == other
+    assert number_after(c,"_Static_assert(sizeof($theirs)==") == size
+}
+
+test "the C side has as many shapes as there are" {
+    provide { std.sys.Host } {
+        assert number_after(beside("native/counts.h"),"MESHES=") == mesh_count()
+    }
+}
+
+test "drawing records are laid out alike in Blood and C" {
+    provide { std.sys.Host } {
+        let ours = beside("gpu.blood")
+        let c = beside("native/geometry.h")
+        same_record(ours,c,"Instance","Instance",std.mem.size_of<Instance>())
+        same_record(ours,c,"Lamp","Lamp",std.mem.size_of<Lamp>())
+        same_record(ours,c,"Incision","Incision",std.mem.size_of<Incision>())
+        same_record(ours,c,"Exposure","Exposure",std.mem.size_of<Exposure>())
+        same_record(ours,c,"LightCrop","Crop",std.mem.size_of<LightCrop>())
+        same_record(ours,c,"Dispatch","Dispatch",std.mem.size_of<Dispatch>())
+        same_record(ours,c,"Indirect","Command",std.mem.size_of<Indirect>())
+        // C packs the place and the normal into two vectors.
+        assert number_after(c,"_Static_assert(sizeof(Vertex)==") == std.mem.size_of<Vertex>()
+    }
+}
+
+test "input, sound and letter records are laid out alike in Blood and C" {
+    provide { std.sys.Host } {
+        same_record(beside("world.blood"),beside("native/host.c"),"Input","Input",std.mem.size_of<Input>())
+        let c = beside("native/sound.c")
+        let sound = beside("sound.blood")
+        let mixer = beside("audio_mixer.blood")
+        same_record(sound,c,"Take","Take",std.mem.size_of<Take>())
+        same_record(sound,c,"AudioFile","AudioFile",std.mem.size_of<AudioFile>())
+        same_record(sound,c,"Ear","Ear",std.mem.size_of<Ear>())
+        same_record(sound,c,"Trigger","Trigger",std.mem.size_of<Trigger>())
+        same_record(beside("audio_water.blood"),c,"Current","Stream",std.mem.size_of<Current>())
+        same_record(beside("audio_score.blood"),c,"Note","Note",std.mem.size_of<Note>())
+        same_record(mixer,c,"MixStats","MixStats",std.mem.size_of<MixStats>())
+        let ui = beside("native/ui.c")
+        let type = beside("typecase.blood")
+        same_record(type,ui,"Glyph","Glyph",std.mem.size_of<Glyph>())
+        same_record(type,ui,"UIVertex","UI",std.mem.size_of<UIVertex>())
+    }
+}
+
+// Skin goes straight to the shader, which counts in fours of 32 bits.
+fn vec4_names(shader: str, name: str) -> u64 {
+    cut_after(shader,"struct $name {").split("}")[0].split(",").len()
+}
+test "skin records are as long as the shader takes them to be" {
+    provide { std.sys.Host } {
+        let glsl = beside("shaders/flesh.glsl")
+        assert std.mem.size_of<Strand>() == 16*vec4_names(glsl,"Strand")
+        // The last four numbers of a pelt are whole ones, after a second type.
+        assert std.mem.size_of<Pelt>() == 16*(vec4_names(glsl,"Pelt")+1)
+        assert std.mem.size_of<Gash>() == 16*vec4_names(glsl,"Gash")
+        assert std.mem.size_of<Reach>() == 16*vec4_names(glsl,"Reach")
+        assert std.mem.size_of<Patch>() == 4*vec4_names(glsl,"Patch")
+        let c = beside("native/flesh.c")
+        assert number_after(c,"store(0,strands,ns*") == std.mem.size_of<Strand>()/4
+        assert number_after(c,"store(1,pelts,np*") == std.mem.size_of<Pelt>()/4
+        assert number_after(c,"store(2,patches,nq*") == std.mem.size_of<Patch>()/4
+        assert number_after(c,"store(4,gashes,ng*") == std.mem.size_of<Gash>()/4
+        assert number_after(c,"store(5,reaches,nr*") == std.mem.size_of<Reach>()/4
+    }
+}
+
+test "each material goes to the copy of the room shader that can draw it" {
+    provide { std.sys.Host } {
+        let rule = cut_after(beside("shaders/lit.frag"),"#define OWNS(n) (")
+        let owns = rule.split(": \\")[0].split("KIND==")
+        assert owns.len().to_u32() == KINDS.to_u32()
+        for mat in 0..64i64 {
+            let kind = Instance { frame:Basis { a:F3 {},b:F3 {},c:F3 {},p:F3 {} },rgb:F3 {},surface:mat.to_f32(),taper:0.0 }.kind()
+            let theirs = ANYTHING
+            for i in 1..owns.len() {
+                let ids = numbers(owns[i])
+                assert ids[0] == i.to_i64()
+                let mine = false
+                for j in 1..ids.len() { if ids[j] == mat { mine = true } }
+                if owns[i].split("n>").len() > 1 { mine = mat > ids[1] }
+                if mine { assert theirs == ANYTHING; theirs = i.to_u32() }
+            }
+            assert kind == theirs
+        }
+        // What is left over is written out once more, as everything the others own.
+        let rest = numbers(cut_after(rule,"!(").split("))")[0])
+        let named: Vec<i64> = []
+        for i in 1..owns.len() { let ids = numbers(owns[i]); for j in 1..ids.len() { named.push(ids[j]) } }
+        rest.sort(); named.sort()
+        assert rest == named
+    }
+}
+
+test "passes, kinds and lengths agree across the renderer" {
+    provide { std.sys.Host } {
+        let c = beside("native/render.c")
+        let lit = beside("shaders/lit.frag")
+        assert number_after(c,"KINDS=") == KINDS
+        assert number_after(c,"GLOW_PASS=") == GLOW_PASS.to_u64()
+        assert number_after(c,"GLOWS=") == (LOW_PASS-GLOW_PASS).to_u64()+1
+        let stirs = std.mem.size_of<[Dip;24]>()/16
+        assert number_after(lit,"uniform vec4 stirs[") == stirs
+        assert number_after(beside("native/geometry.h"),"float stirs[") == stirs
+        assert number_after(beside("native/flesh.c"),"BANDS=") == skins().bands.len()
+    }
+}

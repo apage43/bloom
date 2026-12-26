@@ -1,0 +1,148 @@
+namespace bloom
+
+// A body at arm's length across the middle of the view is all there is to see.
+// This says how much of the middle one body takes: nine looks, at the crosshair
+// and round it, and the share of them that end in it nearer than ARM.
+const ARM: f64 = 2.3
+fn Mob.covers(e: Mob, eye: V3, yaw: f64, pitch: f64) -> f64 {
+    if e.kind == 3 || (e.birth > 0.0 && !e.entering()) || e.sling > 0.0 { return 0.0 }
+    if e.p.sub(eye).flat().len() > ARM+3.0*e.size { return 0.0 }
+    let f = e.frame()
+    // It sinks as it falls.
+    let tall = if e.hp > 0 || e.snare.hung { 1.0 } else { 1.0-0.62*beat_in(e.fallen(),0.02,TOUCHDOWN) }
+    let n: f64 = 0.0
+    for i in 0..9i64 {
+        let across = 0.24*(i%3-1).to_f64()
+        let up = 0.20*(i/3-1).to_f64()
+        let way = direction(yaw+across,pitch+up)
+        if e.met_by(f,eye,way,tall) { n = n+1.0 }
+    }
+    n/9.0
+}
+// Whether a look from the eye ends in one of its drums within ARM.
+fn Mob.met_by(e: Mob, f: BodyFrame, eye: V3, way: V3, tall: f64) -> bool {
+    let q = eye.sub(f.p)
+    let a = xyz(q.dot(f.x),q.dot(f.y),q.dot(f.z)).mul(1.0/e.size)
+    let d = xyz(way.dot(f.x),way.dot(f.y),way.dot(f.z))
+    for i in 0..e.drum_count() {
+        let c = e.drum(i)
+        let px = a.x-c.x
+        let pz = a.z-c.z
+        let k = d.x*d.x+d.z*d.z
+        if k < 0.0001 { continue }
+        let b = px*d.x+pz*d.z
+        let h = b*b-k*(px*px+pz*pz-c.r*c.r)
+        if h < 0.0 { continue }
+        let near = (-b-h.sqrt())/k
+        let far = (-b+h.sqrt())/k
+        let t = near.max(0.0)
+        if far < 0.0 || t*e.size > ARM { continue }
+        let y0 = a.y+d.y*t
+        let y1 = a.y+d.y*far.min(ARM/e.size)
+        if y0.min(y1) < c.high*tall && y0.max(y1) > c.low { return true }
+    }
+    false
+}
+fn Game.in_the_face(g: Game) -> (i64,f64) {
+    let who: i64 = -1
+    let most: f64 = 0.0
+    if g.enemies.is_empty() { return (who,most) }
+    let eye = g.player.eye()
+    for i in 0..g.enemies.len() {
+        let c = g.enemies[i].covers(eye,g.player.yaw,g.player.pitch)
+        if c > most { most = c; who = i.to_i64() }
+    }
+    (who,most)
+}
+
+// ---- Nobody stands there ---------------------------------------------------
+// A living body that has come to stop across the middle of the view keeps
+// going instead: off round the shoulder, to the side its middle already lies
+// on, on its own feet and with what is left of its rush.
+const PAST: f64 = 6.4
+const ROOM_A: f64 = 0.9
+const ROOM_B: f64 = 0.35
+// `faced` is how long it has been there, and its sign the side it leaves by.
+fn Mob.near_side(e: Mob, eye: V3, yaw: f64) -> f64 {
+    let across = e.core(eye).sub(eye).dot(right(yaw))
+    if across.abs() < 0.08 { if e.temper.lane < 0.0 { -1.0 } else { 1.0 } } else { across.signum() }
+}
+fn Game.makes_way(g: Game, actor: Mob, old: V3, dt: f64) -> Mob {
+    let e = actor
+    if e.kind == 3 || e.hp <= 0 || g.player.health <= 0 { return e }
+    let gap = e.p.sub(g.player.p).flat()
+    if e.faced == 0.0 && gap.len() > ARM+2.0*e.size { return e }
+    let much = e.covers(g.player.eye(),g.player.yaw,g.player.pitch)
+    let hand = if e.faced == 0.0 { e.near_side(g.player.eye(),g.player.yaw) } else { e.faced.signum() }
+    let time = e.faced.abs()
+    time = if much > 0.2 { (time+dt).min(0.5) } else { decay(time,2.2*dt) }
+    e.faced = hand*time
+    let hurry = beat_in(time,0.03,0.2)
+    if hurry <= 0.0 { return e }
+    let away = if gap.len() < 0.1 { facing(g.player.yaw) } else { gap.unit() }
+    // Gathering itself for a blow it draws back, and the fist can be seen.
+    if e.wind > 0.0 {
+        if e.wind > 0.7 || gap.len() > 3.4 { return e }
+        e.p = g.grounded_step(e.p,away.mul(2.7*hurry*dt),e.clearance())
+        e.grade = contact_grade(g.land,e)
+        return e
+    }
+    let left = floor_at(away.z,-away.x)
+    let side = if left.dot(right(g.player.yaw)) < 0.0 { left.mul(-hand) } else { left.mul(hand) }
+    // Whoever turns to keep it in sight would have it there all the way round,
+    // so the longer that lasts, the more it draws off.
+    let way = side.add(away.mul(0.24+3.2*sat((time-0.12)/0.3))).unit()
+    // It goes, but not barging through the ones beside it.
+    let room: f64 = 1.0
+    for o in g.enemies {
+        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
+        let d = o.p.sub(e.p).flat()
+        if d.dot(way) > 0.3 { room = room.min(sat((d.len()-e.broad()-o.broad()-ROOM_A)/0.9)) }
+    }
+    hurry = hurry*(ROOM_B+(1.0-ROOM_B)*room)
+    let going = e.p.sub(old).dot(way)/dt
+    let more = PAST*hurry-going
+    if more <= 0.0 { return e }
+    let from = e.p
+    e.p = g.grounded_step(from,e.yield_space(g.player.p,way.mul(more*dt)),e.clearance())
+    let went = from.distance(e.p)
+    if went < 0.2*more*dt {
+        // A wall on that side. Then the other way round.
+        if time > 0.35 { e.faced = -hand*0.1 }
+        return e
+    }
+    e.travel = e.travel+went
+    e.gait = e.gait+went*(if e.kind == 0 { 2.4 } else if e.kind == 1 { 1.9 } else { 3.2 })/(e.size*e.temper.step)
+    e.stride = e.stride.max(sat(went/(dt*3.8))*hurry)
+    e.stance.brake = e.stance.brake.min(0.5)
+    e.grade = contact_grade(g.land,e)
+    e
+}
+// Killed there, it goes down to that side and not on its feet in front of you.
+fn Mob.falls_aside(mut e: Mob, eye: V3, spot: V3) {
+    if e.kind == 3 || (e.kind == HINGE && e.cling.fall < 1.0) || e.snare.hung { return }
+    let gap = e.p.sub(eye).flat()
+    let near = 1.0-sat((gap.len()-ARM)/(1.4*e.size))
+    if near <= 0.0 { return }
+    let shot = spot.sub(eye).flat()
+    let ahead = if shot.len() < 0.1 { e.front().mul(-1.0) } else { shot.unit() }
+    let left = floor_at(ahead.z,-ahead.x)
+    let across = e.core(eye).sub(eye).dot(left)
+    let hand: f64 = if across.abs() < 0.08 { if e.temper.lane < 0.0 { -1.0 } else { 1.0 } } else { across.signum() }
+    let push = e.knock.add(left.mul(hand*8.6*near/e.size.sqrt()))
+    e.knock = push
+    e.faced = hand
+}
+// Struck from straight above, its legs go and it reels out from under.
+fn Game.reels_from_under(g: Game, mut e: Mob, spot: V3) {
+    if e.kind == 3 || e.kind == HINGE || e.hp <= 0 || g.player.grounded || e.snare.hung || e.snare.hold > 0.0 { return }
+    let eye = g.player.eye()
+    let v = spot.sub(eye)
+    if v.y > -2.6 || v.flat().len() > -0.8*v.y { return }
+    let gap = e.p.sub(g.player.p).flat()
+    if gap.len() > 5.0 { return }
+    let out = if gap.len() < 0.3 { facing(g.player.yaw) } else { gap.unit() }
+    e.knock = out.mul(8.4/e.size.sqrt())
+    e.stagger = e.stagger.max(0.3)
+    e.stance.brake = e.stance.brake.max(0.8)
+}

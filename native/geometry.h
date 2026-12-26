@@ -1,6 +1,7 @@
 #pragma once
 #include <assert.h>
 #include <stdlib.h>
+#include "counts.h"
 
 // Wire layouts from gpu.blood. The GL objects own their storage; never keep
 // a pointer to a borrowed slice after a submit.
@@ -32,9 +33,16 @@ typedef struct {
     size_t length;
     const Command *work;
 } DrawList;
-enum { MESHES=32, LAYERS=6 };
-// What moves: animals, tools and sparks in one layer, plants in the other.
-static bool moves(unsigned slot) { return slot/MESHES==2 || slot/MESHES==5; }
+// The same sizes stand on the Blood side; matched_tests.blood reads these lines.
+_Static_assert(sizeof(Vertex)==32,"");
+_Static_assert(sizeof(Instance)==68,"");
+_Static_assert(sizeof(Lamp)==32,"");
+_Static_assert(sizeof(Incision)==48,"");
+_Static_assert(sizeof(Exposure)==940,"");
+_Static_assert(sizeof(Crop)==80,"");
+_Static_assert(sizeof(Dispatch)==24,"");
+_Static_assert(sizeof(Command)==20,"");
+static bool moves(unsigned slot) { return slot/MESHES==MOVING || slot/MESHES==GROWING; }
 static struct { GLuint vao,buffer; } streams[LAYERS*MESHES];
 
 static void attribute(GLuint loc,int size,int stride,size_t offset,int divisor) {

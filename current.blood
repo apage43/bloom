@@ -10,7 +10,7 @@ const CURRENT: i64 = 38
 // What a run of channel does at its two ends. A bend is the tangent of half
 // the turn, positive towards the run's own right hand; a run that joins
 // nothing gives out in rags.
-struct Knit { before: f64 = 0.0, after: f64 = 0.0, open_start: bool = true, open_end: bool = true, slam: bool = false, under: bool = false }
+struct Knit { before: f64 = 0.0, after: f64 = 0.0, open_start: bool = true, open_end: bool = true, slam: bool = false, under: bool = false, sill: bool = false, bar: bool = false }
 fn Flume.flat_way(r: Flume) -> V3 { r.b.sub(r.a).flat().unit() }
 fn half_turn(a: Flume, b: Flume) -> f64 {
     let u = a.flat_way()
@@ -29,6 +29,9 @@ fn last_run(runs: [Flume], i: u64) -> i64 {
 fn knit(runs: [Flume], i: u64) -> Knit {
     let k = Knit {}
     let run = runs[i]
+    // It comes out from under the crane's own grating, which covers its end.
+    k.bar = i == 23
+    k.sill = i == 20 && runs.len().to_i64() == spillrun_count()
     let next = next_run(runs,i)
     let last = last_run(runs,i)
     if next >= 0 {
@@ -41,7 +44,8 @@ fn knit(runs: [Flume], i: u64) -> Knit {
         k.open_start = false
         k.before = half_turn(from,run)
         // Off a grade on to something flatter the water stands up.
-        k.slam = from.fall() > run.fall()+0.06
+        // It does that at the wheel already; the drain before it takes it smooth.
+        k.slam = from.fall() > run.fall()+0.06 && i != 23
     }
     k
 }
@@ -70,16 +74,26 @@ fn flume_bed(run: Flume, k: Knit) needs { Draw } {
         let z1 = 0.5*d-x*k.after+0.25*k.after.abs()
         block(x,0.055,0.5*(z0+z1),0.5,0.21,z1-z0,LIME_COPE,LIME)
     }
-    // Where a run starts or stops on the road it comes up or goes down through
-    // a grating the width of the bed, so the wet edge is never left to end.
-    if k.open_start { flume_grate(-0.5*d+0.62) }
-    if k.open_end { flume_grate(0.5*d-0.62) }
+    // Where a run starts or stops on the road there is a stone across the end
+    // of it, and a slot in front of the stone that the water runs out of or
+    // down into, with bars over the last stride for whoever is wading.
+    if k.sill { block(0.0,0.07,-0.5*d+0.3,2.0*FLUME_HALF,0.12,0.7,0x050304,IRON) }
+    else if k.open_start { flume_mouth(-0.5*d,1.0) }
+    if k.open_end { flume_mouth(0.5*d,-1.0) }
+    // The bar let into both kerbs where the wash meets the drain: it holds
+    // the bed at the break of the slope, and the water goes over it.
+    if k.bar {
+        let z = FLUME_HALF*k.before
+        Draw.rod(-FLUME_HALF,0.09,-0.5*d-z,FLUME_HALF,0.2,-0.5*d+z,0.12,0.12,WORN_IRON,IRON)
+    }
     Draw.pop()
 }
-fn flume_grate(z: f64) needs { Draw } {
-    block(0.0,0.06,z,2.0*FLUME_HALF,0.12,1.5,0x0e0a0a,IRON)
-    for side in [-1.0f64,1.0] { block(0.0,0.09,z+side*0.75,2.0*FLUME_HALF,0.15,0.17,WORN_IRON,IRON) }
-    for i in 0..11i64 { block((i.to_f64()-5.0)*0.4,0.085,z,0.11,0.13,1.4,BLACK_IRON,IRON) }
+// `way` looks from the end back along the channel.
+fn flume_mouth(z: f64, way: f64) needs { Draw } {
+    block(0.0,0.055,z-way*0.25,2.0*FLUME_HALF+1.0,0.21,0.5,LIME_COPE,LIME)
+    block(0.0,0.07,z+way*0.21,2.0*FLUME_HALF,0.12,0.42,0x050304,IRON)
+    for u in [0.45f64,2.1] { block(0.0,0.095,z+way*u,2.0*FLUME_HALF,0.13,0.15,WORN_IRON,IRON) }
+    for i in 0..9i64 { block((i.to_f64()-4.0)*0.5,0.09,z+way*1.08,0.09,0.12,2.1,BLACK_IRON,IRON) }
 }
 // Its surface lies a hand's breadth under the copings, never proud of them.
 fn flume_water(run: Flume, k: Knit, speed: f64) needs { Draw } {

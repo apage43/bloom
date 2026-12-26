@@ -26,7 +26,7 @@ struct MixStats { samples: u64 = 0, peak: u64 = 0, stolen: u64 = 0, missed: u64 
     scored: u64 = 0, full: u64 = 0, ducked: u64 = 0 }
 @repr(C)
 struct Mixer {
-    bank: [AudioBank;197] = [AudioBank {};197], voices: [Voice;48] = [Voice {};48],
+    bank: [AudioBank;200] = [AudioBank {};200], voices: [Voice;48] = [Voice {};48],
     tip: i64 = 0, // remaining fibre contacts before the grip
     count: u64 = 0, forced: u64 = 0, take_seed: u32 = 0, ear: Ear = Ear {}, ready: bool = false,
     score: Director = Director {}, pinned: Bed = Bed {}, works: Bed = Bed {},
@@ -66,6 +66,12 @@ fn AudioBank.choose(mut bank: AudioBank, mut seed: u32, event: Trigger) -> Take 
     if event.id == RACK {
         if event.gain >= 1.0 || bank.count == 1 { return bank.takes[0] }
         bank.last = 1+bank.last%(bank.count-1)
+        return bank.takes[bank.last]
+    }
+    // These follow the hit they belong to without changing which gun
+    // or warning take the next trigger will draw.
+    if (event.id == FX_TOUCHDOWN.to_u64() || event.id == FX_UNLATCH.to_u64()) && bank.count > 1 {
+        bank.last = (bank.last+1)%bank.count
         return bank.takes[bank.last]
     }
     // Advance by a nonzero stride to avoid repeating a supplied take, including in replay.
@@ -114,6 +120,17 @@ fn Mixer.start(mut m: Mixer, source: Trigger, take: Take, delay: i64) {
         v.strike_side = (0.78*(dx*m.ear.cosine-dz*m.ear.sine)).clamp(-0.87,0.87)
         v.local = true
     }
+    // Mark the whole flurry, including the previous tail. A fresh shot
+    // after a pause gets its full answer again.
+    if minor_hit(source.id) {
+        for i in 0..m.count {
+            let old = m.voices[i]
+            if minor_hit(old.source.id) && old.pos > 0 && old.pos < RATE*2/5 {
+                m.voices[i].rapid = true
+                v.rapid = true
+            }
+        }
+    }
     if source.id == GUN && delay == 0 {
         for i in 0..m.count {
             let old = m.voices[i]
@@ -128,10 +145,8 @@ fn Mixer.start(mut m: Mixer, source: Trigger, take: Take, delay: i64) {
     if source.id == FX_TEAR.to_u64() { m.tip = 2 }
     if source.id == FX_HOLD.to_u64() || source.id == FX_BURST.to_u64() { m.tip = 0 }
     if source.id == FX_SPLINT.to_u64() && m.tip > 0 {
-        // Flex before the middle snap, then the loaded fibre gives
-        // immediately. Keep the path, take order and eruption untouched.
-        if m.tip == 2 { v.pos = -RATE*18/1000 }
-        v.source.gain = source.gain*(if m.tip == 2 { 1.55 } else { 2.06 })
+        // The stones along the path are smaller than the pull at the ankle.
+        v.source.gain = source.gain*0.72
         v.route.priority = 5
         m.tip = m.tip-1
     }
@@ -190,6 +205,16 @@ fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
                 let x = old.x-t.x
                 let z = old.z-t.z
                 if x*x+z*z < 7.3 { m.voices[i].stop = true }
+            }
+        }
+        if t.id == FX_HOLD.to_u64() {
+            // A near cast can catch before the stem finishes flexing.
+            for i in 0..m.count {
+                let old = m.voices[i]
+                let id = old.source.id.to_i64()
+                if id == FX_TEAR || id == FX_RIP || (id == FX_SPLINT && old.route.priority == 5) {
+                    m.voices[i].stop = true
+                }
             }
         }
         if t.id == FX_DAM_FALL.to_u64() {
@@ -273,6 +298,7 @@ fn heave_at(pos: i64) -> f32 {
     (t*250.0).min((0.32-t)*9.0).clamp(0.0,1.0)
 }
 fn contact(id: u64) -> bool { id >= FX_BLUNT.to_u64() && id <= FX_WHIP.to_u64() }
+fn minor_hit(id: u64) -> bool { id == 2 || id == 3 || id == FX_STAGGER.to_u64() }
 fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, share: f32, give: f32, thin: Pair, data: [f32], mut out: [f32], n: i64) -> bool {
     let wait: i64 = 0
     if v.pos < 0 {
@@ -284,10 +310,10 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
     let t = v.source
     let gain = effects*t.gain*v.route.level
     let id = t.id.to_i64()
-    let bite = id == FX_HOLD || id == FX_RIP || (id == FX_SPLINT && v.route.priority == 5)
+    let bite = id == FX_TEAR || id == FX_HOLD || id == FX_RIP || (id == FX_SPLINT && v.route.priority == 5)
     let strand = fraying(id)
     let ledge = id == FX_SCRABBLE && t.gain > 1.5
-    let clear = ledge || contact(t.id) || bite || id == FX_SNAP || id == FX_BREECH || id == FX_SEAT || strand
+    let clear = ledge || id == FX_HEAL || id == FX_UNLATCH || contact(t.id) || bite || id == FX_SNAP || id == FX_BREECH || id == FX_SEAT || strand
     if v.route.priority < 6 && !clear {
         let depth: f32 = if v.echo { 1.6 } else if bears_weight(t.id.to_i64()) { 0.45 }
             else if t.id == GUN { 0.35+0.65*(v.pos.to_f32()/(0.060*RATE.to_f32())).min(1.0) } else { 0.8 }
@@ -313,13 +339,20 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
     if id == FX_HAMMER || id == FX_SPIKE {
         gain = gain*(1.0-0.56*((age-0.073)/0.165).clamp(0.0,1.0))
     }
-    if id == FX_STAGGER { gain = gain*(1.0-0.75*((age-0.054)/0.11).clamp(0.0,1.0)) }
-    // Leave only the puncture and the short crack on a live target.
-    // The killing shot has its own uncut tear and touchdown (FX_KILL).
-    if (t.id == 2 || t.id == 3) && !v.echo && ear.victory == 0.0 {
-        gain = gain*((0.124-age)/0.064).clamp(0.0,1.0)
+    // A live target gives a puncture, a stagger adds one joint. Leave
+    // the long wet tear and touchdown to a body actually falling.
+    if minor_hit(t.id) && ear.victory == 0.0 {
+        let end: f32 = if id == FX_STAGGER { 0.16 } else { 0.114 }
+        let tail = if v.rapid { end*0.74 } else { end }
+        gain = gain*((tail-age)/0.044).clamp(0.0,1.0)*(if v.rapid { 0.73 } else { 0.91 })
     }
-    if v.route.priority < 6 && !is_spring(t.id) && !clear { gain = gain*give }
+    // The floor crack has already sounded. Don't let several flesh
+    // answers or the two sides of the hedge turn into another explosion.
+    if id == FX_PIERCE || id == FX_LODGE || id == FX_BRIAR {
+        gain = gain*(if id == FX_BRIAR { 0.81 } else { 0.65 })*((0.21-age)/0.134).clamp(0.0,1.0)
+    }
+    if id == FX_PLUNGE && v.local { gain = gain*(1.0-0.43*((age-0.10)/0.12).clamp(0.0,1.0)) }
+    if (v.route.priority < 6 && !is_spring(t.id) && !clear) || id == FX_BREECH || id == FX_SEAT { gain = gain*give }
     if v.fading { v.keep = (v.keep-n.to_f32()/(0.09*RATE.to_f32())).max(0.0); gain = gain*v.keep }
     let side = v.strike_side
     let filter: f32 = 1.0
@@ -390,6 +423,9 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     let give: f32 = 1.0
     let hold: f32 = 1.0
     let feet: f32 = 1.0
+    let water: f32 = 1.0
+    let mechanism: f32 = 1.0
+    let snap = false
     for i in 0..m.count {
         let v = m.voices[i]
         if is_spring(v.source.id) && !v.stop && !v.fading && v.pos >= 0 { give = give.min(1.0-(1.0-SPRING_ROOM)*spring_at(v.pos)) }
@@ -402,16 +438,30 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
                 (v.source.id == FX_SPLINT.to_u64() && v.route.priority == 5)
             let id = v.source.id.to_i64()
             if tip && v.pos < RATE/7 { hold = hold.min(0.54) }
-            if id == FX_HOLD { give = give.min(0.45) }
+            if id == FX_HOLD {
+                give = give.min(if v.pos >= RATE*21/100 { 0.22 } else { 0.50 })
+                mechanism = mechanism.min(give)
+            }
+            if id == FX_SNAP { snap = true }
+            if id == FX_HEAL && v.pos < RATE/8 { give = give.min(0.69) }
+            if id == FX_UNLATCH || (id == FX_SPRING_IRON && v.pos < RATE/4) {
+                water = 0.27
+                hold = hold.min(0.56)
+                mechanism = mechanism.min(0.48)
+            }
             if fraying(id) { give = give.min(0.48) }
             if id == FX_RING && v.pos < RATE/8 { hold = hold.min(0.52) }
             if id == FX_SECOND_RING && v.pos < RATE*2/5 { give = give.min(0.66) }
             if id == FX_DROP || (id == FX_LASH && v.source.gain >= 1.0) {
-                if v.pos < RATE/5 { hold = hold.min(0.36); feet = feet.min(0.23) }
+                if v.pos < RATE/5 {
+                    hold = hold.min(0.28)
+                    feet = feet.min(0.23)
+                    mechanism = mechanism.min(0.35)
+                }
             }
             if contact(v.source.id) {
                 feet = feet.min(0.08)
-                if v.pos < RATE/9 { give = give.min(0.40) }
+                if v.pos < RATE/9 { give = give.min(0.40); mechanism = mechanism.min(0.35) }
             }
             if v.local && v.source.id == FX_PLUNGE.to_u64() && v.pos < RATE/5 { hold = hold.min(0.64) }
         }
@@ -453,7 +503,19 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     while i < m.count {
         let id = m.voices[i].source.id.to_i64()
         let pace = id == FX_PALM || id == FX_PAD || id == FX_FORD || id == FX_WADE || id == 6 || id == 18 || is_sole(m.voices[i].source.id)
-        let space = if m.voices[i].source.id == GUN { give.min(hold) } else if pace { give.min(feet) } else { give }
+        let v = m.voices[i]
+        let space = if v.source.id == GUN { give.min(hold) } else if pace { give.min(feet) } else { give }
+        // Keep the first splash intact. Subsequent spray clears as the
+        // gate moves. The moving crest itself still follows the player.
+        if id == FX_RING || id == FX_FRONT || id == FX_ROOT_WASH || id == FX_WET_SLAP {
+            let decay = ((v.pos.to_f32()/RATE.to_f32()-0.095)/0.10).clamp(0.0,1.0)
+            space = space.min(1.0-(1.0-water)*decay)
+        }
+        if v.source.id == GUN && (v.echo || v.pos > RATE*7/100) { space = space.min(mechanism*mechanism) }
+        // With a thorn through the knot the recoiling ends and the
+        // puncture arrive together. Keep both ends clear of the flesh.
+        if snap && id == FX_PIERCE { space = space.min(0.47) }
+        if id == FX_BREECH || id == FX_SEAT { space = mechanism }
         if m.voices[i].shot(m.ear,m.effects,m.focus,room,share,space,thin,data,mut out,n) { i = i+1 }
         else { m.count = m.count-1; m.voices[i] = m.voices[m.count] }
     }

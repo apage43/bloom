@@ -21,6 +21,7 @@
 //   "pick STATE,X,Y,Z,YAW,PITCH U V"   which part a tour picture shows at U V
 //                                      (0..1 from the top left)
 //   "near X Y Z R"                     every part within R
+#include "../native/counts.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -47,7 +48,7 @@ static V vmin(V a,V b){return (V){fminf(a.x,b.x),fminf(a.y,b.y),fminf(a.z,b.z)};
 static V vmax(V a,V b){return (V){fmaxf(a.x,b.x),fmaxf(a.y,b.y),fmaxf(a.z,b.z)};}
 static float get(V a,int i){return i==0?a.x:i==1?a.y:a.z;}
 
-static Vertex *mv[25]; static uint16_t *mi[25]; static int nv[25],ni[25];
+static Vertex *mv[MESHES]; static uint16_t *mi[MESHES]; static int nv[MESHES],ni[MESHES];
 static Inst *I; static int nI,cI; static Box *B; static int nB,cB;
 static Foot *F; static int nF; static Slab *S; static int nS; static int state;
 
@@ -352,12 +353,12 @@ static void inside(void) {
 int main(int argc,char **argv) {
     if(argc<5){fprintf(stderr,"audit DUMP CHART STATE VIEWS [CHECKS]\n");return 1;}
     state=atoi(argv[3]); int per=atoi(argv[4]); uint64_t h[2]; char name[64];
-    for(int k=0;k<25;k++){ sprintf(name,"mesh_%02d.bin",k); char *d=slurp(argv[1],name,h); if(!d) continue; mv[k]=(Vertex*)d;nv[k]=h[0]/sizeof(Vertex);mi[k]=(uint16_t*)(d+h[0]);ni[k]=h[1]/2; }
-    for(int l=0;l<5;l++){ if(l==2||l==3||l==(state==2?0:1)) continue; for(int k=0;k<25;k++){ sprintf(name,"fixed_%d_%02d.bin",l,k); Raw *r=slurp(argv[1],name,h); if(r) add_items(r,h[0]/sizeof(Raw),k,l); free(r);} }
+    for(int k=0;k<MESHES;k++){ sprintf(name,"mesh_%02d.bin",k); char *d=slurp(argv[1],name,h); if(!d) continue; mv[k]=(Vertex*)d;nv[k]=h[0]/sizeof(Vertex);mi[k]=(uint16_t*)(d+h[0]);ni[k]=h[1]/2; }
+    for(int l=0;l<LAYERS;l++){ if(l==MOVING||l==HELD||l==GROWING||l==(state==2?0:1)) continue; for(int k=0;k<MESHES;k++){ sprintf(name,"fixed_%d_%02d.bin",l,k); Raw *r=slurp(argv[1],name,h); if(r) add_items(r,h[0]/sizeof(Raw),k,l); free(r);} }
     int fixed=nI;
     { // The moving layer, gathered over the tour and counted once.
       size_t cap=1<<21; uint64_t *key=calloc(cap,8);
-      for(int v=1;v<=per;v++) for(int k=0;k<25;k++){ sprintf(name,"view%04d_%02d.bin",v,k); Raw *r=slurp(argv[1],name,h); if(!r) continue;
+      for(int v=1;v<=per;v++) for(int l=MOVING;l<=GROWING;l+=GROWING-MOVING) for(int k=0;k<MESHES;k++){ sprintf(name,"view%04d_%d_%02d.bin",v,l,k); Raw *r=slurp(argv[1],name,h); if(!r) continue;
         for(size_t i=0;i<h[0]/sizeof(Raw);i++){ uint64_t x=1469598103934665603ull^k; int32_t q[12]; float *f=(float*)&r[i]; for(int e=0;e<12;e++) q[e]=(int)lrintf(f[e]*500); for(int e=0;e<12;e++){x^=(uint32_t)q[e];x*=1099511628211ull;x^=x>>29;}
           size_t at=x%cap; while(key[at]&&key[at]!=x) at=(at+1)%cap; if(!key[at]){key[at]=x;add_items(&r[i],1,k,2);} } free(r);} free(key); }
     FILE *f=fopen(argv[2],"r"); char *line=NULL; size_t cap=0; int cF=0,cS=0;

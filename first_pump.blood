@@ -223,8 +223,16 @@ fn bell_seat() needs { Draw } {
         let a = std.f64.TAU*(i.to_f64()+0.5)/48.0
         let p = c.add(facing(a).mul(9.0))
         if p.x < -150.1 || p.z < -53.6 { continue }
-        Draw.shape(0,p.x,36.018,p.z,1.24,0.1,1.9,a,0.0,0.0,if i%2 == 0 { 0x8f8174 } else { 0x7d7064 },IRON)
-        Draw.shape(0,p.x,36.05,p.z,1.2,0.03,0.42,a,0.0,0.0,0x171210,IRON)
+        // One ring of black iron, right across the road plates: the groove
+        // the lip drops into, scorched, and inside it the rail it lands on,
+        // which is the only bright thing here because it is hit every time.
+        let on = if i%3 == 0 { 0x3d322c } else { 0x332a26 }
+        Draw.shape(0,p.x,36.05,p.z,1.24,0.09,2.1,a,0.0,0.0,on,IRON)
+        Draw.shape(0,p.x,36.092,p.z,1.24,0.012,0.5,a,0.0,0.0,0x0a0706,IRON)
+        let rail = c.add(facing(a).mul(8.5))
+        Draw.shape(0,rail.x,36.105,rail.z,1.14,0.05,0.24,a,0.0,0.0,if i%5 == 2 { 0x96806a } else { 0xc9b297 },IRON)
+        let bolt = c.add(facing(a).mul(9.82))
+        if i%2 == 0 { Draw.rod(bolt.x,36.08,bolt.z,bolt.x,36.14,bolt.z,0.1,0.09,0x8a7258,IRON) }
         // Horns to centre it as it comes down, bright where the lip has rubbed.
         if i%4 == 0 {
             let q = c.add(facing(a).mul(9.72))

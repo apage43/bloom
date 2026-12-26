@@ -89,7 +89,10 @@ void main() {
     float arc=.72+.28*sin(44.*ray.y+15.*ray.x+2.4*wisps);
     vec3 warmth=mix(vec3(1.,.43,.18),vec3(1.,.84,.62),garden);
     sky+=warmth*(halo+eclipse*arc*(5.6*ring+.51*exp(-31.*abs(d-radius))))*veil;
-    sky=mix(sky,vec3(.018,.01,.014),disc*eclipse*(.37+.63*veil));
+    // Smoke crosses the rim of the disc and thins out over its face: the middle
+    // is always the dark of the disc itself, never a hole in the smoke.
+    float face_=mix(.96,.37+.63*veil,smoothstep(.62,1.,d/radius));
+    sky=mix(sky,vec3(.018,.01,.014),disc*eclipse*face_);
     sky+=warmth*disc*(1.-eclipse)*(5.+8.*through)*veil;
     color=vec4(sky,1.);
 }

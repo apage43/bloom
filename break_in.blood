@@ -518,21 +518,31 @@ fn water_door(o: Break, age: f64) needs { Draw } {
     let high = (if o.kind == 0 { 1.12 } else { 1.35 })*swell*s
     if swell > 0.0 && burst < 1.0 {
         let gone = 1.0-0.55*burst
-        // Three lobes, not a ball: a spine and two shoulders under a skin.
-        for i in 0..5i64 {
-            let a = 1.25664*i.to_f64()+o.seed
-            let r = if i == 0 { 0.0 } else { 0.42*wide*s*swell }
-            let q = p.add(facing(a).mul(r))
-            let h = high*(if i == 0 { 1.0 } else { 0.62+0.14*sin(a*3.0+age*9.0) })*gone
-            Draw.shape(1,q.x,q.y,q.z,wide*s*(0.42+0.24*swell),h,wide*s*(0.38+0.22*swell),a,0.0,0.0,if i%2 == 0 { 0xb00f18 } else { 0x8c0912 },17)
+        // It boils over: a broken heap of water, no two parts at one height,
+        // and torn sheets thrown off its shoulders, as wide as they are high.
+        let sunk = if o.fit >= 0 && fit_opening(o.fit).mount == TANK { 0.3 } else { 0.0 }
+        for i in 0..9i64 {
+            let n = i.to_f64()
+            let a = 2.39996*n+o.seed
+            let k = 0.5+0.5*sin(n*4.7+o.seed)
+            let r = 0.27*n.sqrt()*wide*s*swell
+            let q = p.add(facing(a).mul(r)).up(-sunk)
+            let h = sunk+high*(0.26+0.36*k)*(1.0-0.06*n)*gone*(1.0+0.24*sin(age*17.0+n*2.3))
+            Draw.shape(2,q.x,q.y,q.z,wide*s*(0.24+0.16*k)*(0.4+0.6*swell),h,wide*s*(0.2+0.17*(1.0-k)),a+age*1.7,0.2*sin(n*3.0),0.0,if i%3 == 0 { 0xb00f18 } else { 0x7c0810 },17)
         }
-        // The skin tears along bright seams.
-        for i in 0..8i64 {
-            let a = 0.7854*i.to_f64()+o.seed*2.0
-            let rim = p.add(facing(a).mul(0.86*wide*s*swell)).up(0.05)
-            let mid = p.add(facing(a+0.2).mul(0.5*wide*s)).up(high*0.86*gone)
-            let top = p.add(facing(a+0.35).mul(0.12)).up(high*1.03*gone)
-            sinew(rim,mid.add(mid.sub(rim.add(top).mul(0.5)).mul(0.6)),top,0.05*swell,0.02,6,0xffb0a0,17)
+        for i in 0..13i64 {
+            let n = i.to_f64()
+            let k = 0.5+0.5*sin(n*5.9+o.seed*1.7)
+            let a = 0.4833*n+0.33*sin(n*2.7+o.seed)
+            let up = swell*beat_in(u,0.06+0.08*k,0.22+0.12*k)
+            if up <= 0.0 { continue }
+            // A lick of water: a round back, and an edge that hangs over it.
+            let foot = facing(a).mul(wide*s*(0.2+0.4*sin(n*3.3).abs())*(0.5+0.5*swell))
+            let tall = high*(0.24+0.4*k*k)*up*gone
+            let crown = foot.add(facing(a+0.12*sin(n+age*9.0)).mul(0.2*wide*s*up))
+            let drop = foot.add(facing(a+0.3*sin(n*1.9)).mul((0.34+0.24*(1.0-k))*wide*s*up))
+            let r = s*(0.13+0.1*k)*(0.5+0.5*up)
+            sinew(p.add(foot).up(-sunk),p.add(crown).up(1.35*tall),p.add(drop).up(0.42*tall),1.5*r,0.45*r,6,if i%4 == 1 { 0xd03a34 } else { 0xa30e18 },17)
         }
     }
     // Foam where the swell meets the flat, from the first moment on.

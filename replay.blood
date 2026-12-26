@@ -143,38 +143,12 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
     }
     if !returning && g.next == 10 && g.branch == 0 && driver.lower { goal = culvert(1) }
     if !returning && driver.lower && g.next == 17 && !g.under && g.circuit <= 1 && p.p.x > -162.0 { goal = floor_at(-117.0,-372.0) }
-    if !returning && g.next == 20 && p.p.x > 63.5 {
-        if driver.lower {
-            if p.p.x < 88.0 { goal = floor_at(93.9,-454.9) }
-            else if p.p.x < 98.0 && p.p.z > -462.0 { goal = floor_at(94.8,-464.3) }
-            else if p.p.x < 109.0 { goal = floor_at(117.1,-463.6) }
-        } else if p.p.x < 91.0 { goal = floor_at(94.3,-436.49) }
-        else if p.p.x < 100.42 { goal = xyz(103.61,2.96,-437.3) }
-    }
-    if !returning && g.next == 21 && g.circuit == 0 && !on_outfall(p.p) && !beside_headrace(p.p) {
-        goal = brake_stop(1,driver.lower)
-    }
-    if driver.scenic && driver.lower && !returning && g.next == 23 && p.p.x > 54.0 {
-        goal = floor_at(62.0,-531.5)
-        if p.p.x < 64.0 && p.p.z > -534.1 { goal = floor_at(39.0,-531.5) }
-    }
-    if driver.scenic && !returning && !driver.lower && g.next == 23 && p.p.x > 34.0 {
-        goal = if p.p.x > 61.0 { floor_at(59.8,-542.0) }
-            else if p.p.y < 0.6 && p.p.x < 57.0 { floor_at(60.4,-535.6) }
-            else if p.p.y < 0.6 && p.p.z > -540.4 { floor_at(59.8,-542.0) }
-            else { xyz(34.0,5.5,-542.0) }
-    }
     let plunge = !returning && g.next == 51 && !button(g.opened,DRAINED) &&
         p.p.y > 3.3 && p.p.x > -31.0 && p.p.x < -8.0 && g.scour.cut > 1.2
     if plunge { goal = tray() }
     let dir = goal.sub(p.p).flat().unit()
     let bias = clamp((goal.y-p.p.y)/p.p.distance(goal).max(2.0),-0.32,0.32)
     let f = Focus { goal,aim:p.eye().add(dir.mul(26.0)).up(bias*26.0-2.62) }
-    if !returning && !driver.lower && g.next == 20 && p.p.x > 94.03 && p.p.x < 101.76 &&
-        p.p.z > -442.26 && p.p.z < -432.6 {
-        if p.grounded || (p.jumps == 1 && p.vel.y < 1.04 && p.p.y < 2.57) { f.bits = f.bits | 64 }
-        if !p.grounded || p.p.x < 100.2 { return f }
-    }
     if returning {
         if g.victory < 5.6 { f.walk = false; f.aim = g.center.up(4.65) }
         else if g.victory < 9.4 { f.walk = false; f.aim = xyz(24.0,8.0,-379.0) }
@@ -246,7 +220,7 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
     }
     if g.next == 35 && p.p.z < -730.0 && !f.fire { f.aim = valve_point(6,0).up(13.1) }
     if g.next == 2 && p.p.z < -24.0 && !f.fire { f.aim = xyz(28.0,-3.0,-181.0) }
-    if g.next == 44 && !f.fire && !g.above_screen() { f.aim = xyz(-28.0,83.0,-822.0) }
+    if g.next == 44 && !f.fire && !g.above_screen() { f.aim = wing_jet().base.up(2.4) }
     f
 }
 fn pilot(g: Game, driver: Pilot) -> Input {
@@ -293,7 +267,7 @@ fn capture_moment(g: Game, last: i64) -> i64 {
     if last < 15 && g.stage == 3 && ((g.player.jet > 0.0 && g.player.p.y > 21.0) ||
         (next == 35 && g.player.p.z < -738.0 && g.player.kick < 0.1)) { return 15 }
     if last < 16 && next == 42 && g.player.p.z < -756.0 { return 16 }
-    if last < 17 && next == 44 && g.player.p.x > -51.7 { return 17 }
+    if last < 17 && next == 44 && g.player.p.x > VENT_X-7.6 { return 17 }
     if last < 18 && ((g.in_flight() && g.player.jet < 1.95) ||
         (next == 45 && g.player.hitmark > 0.0 && g.player.kick < 0.35)) { return 18 }
     if last < 19 && next == 49 && g.player.p.z > -737.0 { return 19 }

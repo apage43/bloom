@@ -100,7 +100,6 @@ fn Game.furnace(mut g: Game, e: Mob, before: f64) {
         let at = 0.97-0.08*i.to_f64()
         if i == e.rake_gap() || before < at || e.lunge >= at { continue }
         g.bolts.push(Bolt { p:mouth,vel:e.rake_mark(i).up(0.92).sub(mouth).unit().mul(23.0),size:0.4,start:mouth,slag:true })
-        if i == 0 { g.cue(FX_RAKE,between(mouth,e.rake_mark(i),0.47),1.08) }
     }
 }
 // A clot of furnace slag: black crust riding on a hot heart, tearing as it
@@ -225,8 +224,8 @@ fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64) needs { Draw } {
         // The way through is grown, the rest is iron (safe_road).
         if i == gap { grown_over(from,mark,bridge,on)
             grown_road(e.organ().add(xyz(0.0,-1.72,0.9)),from,mark,if stand.y < eye.y-0.9 { stand.y } else { mark.y },wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) },time); continue }
-        iron_run(from,mark,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on })
-        iron_over(from,mark,i,bridge,on)
+        iron_run(from,mark,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on },iron_width(e))
+        iron_over(from,mark,i,bridge,on,iron_width(e))
     }
 }
 

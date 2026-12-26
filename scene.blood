@@ -17,7 +17,6 @@ fn build_level(land: Land, seed: u64) needs { Draw } {
     overshot_frame()
     guyline_iron(land)
     salt_soundings(seed)
-    filter_detail()
     scour_detail(land)
     for edge in forebay_shoes() { edge.rail() }
     plaza_iron()
@@ -213,7 +212,6 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     works(g,time)
     gates(g,time)
     first_flush(g,eye,time)
-    filter_motion(g)
     scour_motion(g)
     race_motion(g,time)
     headspray(g,time)

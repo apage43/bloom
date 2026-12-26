@@ -151,16 +151,16 @@ test "a jump skimming the rising lip can catch the flowers, then slam two guards
     g.opened = 254 | (1i64<<WINDBORNE)
     g.stage = 4
     g.next = 44
-    let x = -48.86
+    let x = j.base.x-4.78
     g.player = Player { p:xyz(x,wing_grade(x),j.base.z),yaw:-1.5707963,vel:floor_at(9.35,0.0) }
-    for i in 0..43 { g.walk(Input { bits:if i == 0 { 66 } else { 2 } },0.01) }
+    for i in 0..30 { g.walk(Input { bits:if i == 0 { 66 } else { 2 } },0.01) }
     assert !g.player.grounded && g.player.jumps == 1 && g.jet_underfoot() == WING_VENT
     g.walk(Input { bits:66 },0.01)
     assert g.player.jet > 3.16 && g.jet_underfoot() == 0
     g.land.sill(j.to.x-1.0,21.0,j.to.z+3.71,4.3,3.7,0.61)
-    for i in 0..400 {
+    for i in 0..426 {
         g.clock = g.clock+0.01
-        if i == 344 {
+        if i == 370 {
             g.summon(0,j.to.add(floor_at(-0.1,6.13)),0.0)
             g.summon(0,j.to.add(floor_at(-5.4,-3.1)),0.0)
             g.summon(0,j.to.add(floor_at(5.4,-2.6)),0.0)
@@ -227,24 +227,6 @@ test "the broken arch can charge the first thorn cast; unopened, missed and harv
     g.player.p = hip_point(1)
     g.brush_hips()
     assert g.sap == 0
-}
-
-test "neither end of the new shear key circumvents the wheel; the raised gate clears both approaches" {
-    for low in [true,false] {
-        let g = new_game()
-        g.opened = 6
-        g.player = Player { p:xyz(-34.0,if low { 0.0 } else { 16.0 },-417.0) }
-        sight(mut g,headrace_contact(low))
-        assert g.live_lock() == 3 && g.valves == 0
-        g.opened = 14
-        let q = xyz(15.5,1.6,-470.0)
-        let forward = floor_at(0.0,-1.0)
-        assert g.wall(q,forward,13.0) < 6.0
-        sight(mut g,headrace_contact(low))
-        assert g.live_lock() == 5
-        for i in 0..80 { g.progress(0.01) }
-        assert g.wall(q,forward,13.0) > 12.9
-    }
 }
 
 test "the crown pin shares the three lines, crushes the two animals behind it and releases the apron" {

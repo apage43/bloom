@@ -1,8 +1,7 @@
 namespace bloom
 
-// The brake takes a single shot through either end of the spindle. The
-// exposed run is faster. At salt level the nearer port is blind, but the
-// counterweight on the back of the drum has lost its inspection cover.
+// The brake of the big wheel, behind the closed line. Nothing on the way
+// asks for it now: it is what stands there on the skyline.
 fn brake_stop(i: i64, low: bool) -> V3 {
     if low {
         return match i {
@@ -87,70 +86,8 @@ fn Game.bypass_goal(g: Game) -> V3 {
     if g.next == 17 && g.under && g.circuit == 2 && g.player.p.x > -181.0 && g.player.p.z > -387.0 {
         return floor_at(-186.0,-366.0)
     }
-    if g.next == 21 { return brake_stop(g.circuit,g.under) }
     let p = wheel_stop(g.circuit)
     if g.under { p.flat() } else { p }
-}
-fn beside_headrace(p: V3) -> bool {
-    // The eastern brake leaves the wheel nearly parallel to the low
-    // flume. The cleft turns southwest; the salt track does not.
-    p.z < -349.0 && p.z > -540.0 && p.x > -59.0 && (p.x < -19.0 ||
-        (p.x < 23.0 && p.z < -426.0-0.54*(p.x+19.0)) || (p.x < 61.0 && p.z < -478.0))
-}
-fn Game.pass_brake(mut g: Game) {
-    let p = g.player.p
-    if beside_headrace(p) {
-        g.circuit = 0
-        g.under = p.y < 8.0
-        if button(g.opened,16) {
-            g.marker = headrace_goal(p).up(1.2)
-            g.hint = 1
-        } else {
-            g.marker = headrace_contact(g.under)
-            g.locked = true
-            g.shards = 1
-            g.hint = 14
-        }
-        return
-    }
-    if p.x >= -19.0 && p.x < 55.0 && p.z >= -432.0 && !button(g.opened,16) {
-        g.arrive(19)
-        return
-    }
-    if g.circuit <= 1 && on_outfall(p) {
-        g.marker = spill_exit().up(1.1)
-        g.hint = 39
-        return
-    }
-    if g.circuit == 0 {
-        g.marker = brake_stop(1,false).up(1.5)
-        g.hint = 13
-        if p.z < -465.0 { g.under = true; g.circuit = 1 }
-        else if p.x > 132.5 { g.circuit = 1 }
-        else if button(g.opened,16) { g.advance(); return }
-        else { return }
-    }
-    if p.y < 1.1 && p.z < -472.0 && g.circuit < 4 { g.under = true }
-    if p.y > 8.6 { g.under = false }
-    let goal = brake_stop(g.circuit,g.under)
-    let dist = goal.distance(p)
-    let opened = button(g.opened,16)
-    if opened && p.y < 2.0 && p.x < 112.0 && p.z < -516.0 {
-        g.circuit = 0
-        g.under = false
-        g.advance()
-        return
-    }
-    g.marker = goal.up(1.31)
-    g.hint = if opened { 1 } else { 13 }
-    if g.circuit == 3 && !opened {
-        g.lock_marker(4)
-    }
-    let win = opened && g.circuit < 4 && (g.under || (p.z < -537.8 && p.y > 9.0))
-    if win || (dist < (if g.under { 9.1 } else { 5.16 }) && (opened || g.circuit < 3)) {
-        if g.circuit == 4 { g.circuit = 0; g.under = false; g.advance() }
-        else { g.circuit = if win { 4 } else { g.circuit+1 } }
-    }
 }
 fn under_guyline(p: V3) -> bool {
     let q = crane_site().local(p)

@@ -1,7 +1,7 @@
 namespace bloom
 
 // The clutch lets the wheel's own discharge go south. One cut through the
-// scarp replaces the walk round the wheel, the brake and the filter press.
+// scarp replaces the walk round the wheel, the brake and the salt yard.
 // The high lip and the yard each keep a lane; both end at the same salt.
 fn cleft_lip() -> V3 { xyz(-180.4,16.0,-433.7) }
 fn cleft_crest() -> V3 { xyz(-180.4,16.0,-457.0) }
@@ -122,18 +122,21 @@ fn spillrun(i: i64) -> Flume {
         19 => Flume { a:xyz(104.0,16.0,-673.3),b:crane_site().at(119.4,16.0,-656.0) },
         20 => Flume { a:waypoint(53).sub(crane_way().mul(0.1)),b:crane_brow() },
         21 => Flume { a:crane_brow(),b:crane_toe() },
-        _ => Flume { a:crane_toe(),b:waypoint(54).sub(crane_way().mul(3.4)) }
+        22 => Flume { a:crane_toe(),b:waypoint(54).sub(crane_way().mul(3.4)) },
+        // Over the crossing at the foot of the wash, and down a drain where
+        // the road to the wheel begins to rise: it carries as far as the fight.
+        _ => Flume { a:fork_toe(),b:xyz(-188.0,12.0,-362.6) }
     }
 }
-fn spillrun_count() -> i64 { 23 }
+fn spillrun_count() -> i64 { 24 }
 fn spillrun_live(i: i64, opened: i64) -> bool {
-    if (i > 3 && i < 8) || i == 10 || (i > 11 && i < 17) { return true }
+    if i == 23 || (i > 3 && i < 8) || i == 10 || (i > 11 && i < 17) { return true }
     if i > 19 { return button(opened,256) }
     button(opened,1i64<<(if i < 3 || i == 11 { 3 } else { DAYLIGHT }))
 }
 fn spillrun_speed(i: i64) -> f64 { if i == 0 || i == 5 || i == 8 || i == 9 || i == 18 || i == 19 || i == 20 { 8.7 } else { 13.2 } }
-fn spillruns() -> [Flume;23] {
-    let runs = [spillrun(0);23]
+fn spillruns() -> [Flume;24] {
+    let runs = [spillrun(0);24]
     for i in 1..spillrun_count() { runs[i.to_u64()] = spillrun(i) }
     runs
 }

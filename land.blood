@@ -20,7 +20,7 @@ fn Slab.grade(s: Slab, f: f64, u: f64) -> V3 {
 }
 struct Cell { ids: Vec<u64> }
 struct Land {
-    slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0, filter_leaf: u64 = 0,
+    slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0,
     press_index: u64 = 0, cradle_slot: u64 = 0,
     decks_end: u64 = 0, trees: Vec<TreeSite>, bed: Nursery = Nursery {}, reeds: Vec<Reed>,
     stirred: Vec<Stir>
@@ -110,6 +110,8 @@ fn Slab.door_yaw(s: Slab) -> f64 {
     if s.axis.x != 0.0 && s.axis.z != 0.0 { skew(if s.half > s.run { s.side } else { s.axis.mul(-1.0) }) }
     else if s.half > s.run { 0.0 } else { 1.57079633 }
 }
+const HALL_WEST: f64 = -301.0
+const ROOF_END: f64 = -166.0 // where the hall's roof stops, over the ramp
 fn Land.intake(mut land: Land) {
     // The two slots are real skylights. The galleries cross at different elevations.
     land.wall(-301.0,64.0,-737.0,2.0,65.0,134.0)
@@ -121,11 +123,15 @@ fn Land.intake(mut land: Land) {
     land.wall(-85.0,56.0,-803.0,24.0,57.0,2.0)
     land.wall(-68.5,64.0,-803.0,9.0,65.0,2.0)
     land.wall(-182.5,64.0,-690.0,237.0,1.8,38.0)
-    // No roof over the crane landing: it comes up into the sky.
-    land.wall(-199.8,64.0,-745.0,202.4,1.8,36.0)
-    land.wall(-81.3,64.0,-731.0,34.6,1.8,8.0)
-    land.wall(-199.0,64.0,-792.0,204.0,1.8,22.0)
+    // No roof over the crane's end of the hall: the pumps were lifted out
+    // there. The jet carries the player from under the last of the slab up
+    // into the sky, with the eclipse over the north wall.
+    land.wall((HALL_WEST+ROOF_END)*0.5,64.0,-745.0,ROOF_END-HALL_WEST,1.8,36.0)
+    land.wall((ROOF_END-64.0)*0.5,64.0,-731.0,-64.0-ROOF_END,1.8,8.0)
+    land.wall((HALL_WEST+ROOF_END)*0.5,64.0,-792.0,ROOF_END-HALL_WEST,1.8,22.0)
     land.wall(-68.5,64.0,-792.0,9.0,1.8,22.0)
+    // The girder that carries the edge: the way across the skylight up here.
+    land.wall(ROOF_END+0.5,64.1,-765.0,1.7,3.25,76.0)
     land.door(5,-174.0,0.0,-671.0,26.0,1.0)
     land.door(7,-85.0,55.0,-777.0,15.0,1.1)
     for side in [-1.0f64,1.0] {
@@ -206,7 +212,6 @@ fn make_land() -> Land {
     land.intake()
     land.ratchet()
     land.outworks()
-    land.filter_bed()
     land.basin()
     land.scour()
     land.comb()

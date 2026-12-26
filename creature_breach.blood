@@ -185,9 +185,10 @@ fn dam_step(e: Mob, whole: Breach, i: i64) -> DamStep {
     // Folded under it asleep, the knee stays behind the stone.
     crook.y = crook.y.max(5.4*size)
     // An arm that was up when it died comes down with that side: elbow and
-    // wrist end on the bed with the rest, where the water goes over them.
+    // wrist end on the bed with the rest, well inside the last length of the
+    // sheet (dam_lake), so that the water goes over them.
     if down > 0.0 {
-        crook = between(crook,xyz(s*(s*crook.x).min(31.0),crook.y.min(7.4*size),crook.z.min(21.0)),down)
+        crook = between(crook,xyz(s*(s*crook.x).min(30.0),crook.y.min(6.6*size),crook.z.min(9.0)),down)
         wrist.y = mix(wrist.y,wrist.y.min(3.6*size),down)
         if !(grip && e.grip.pinned()) { hand.y = mix(hand.y,hand.y.min(3.6*size),down) }
     }

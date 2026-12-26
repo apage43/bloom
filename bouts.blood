@@ -18,7 +18,7 @@ const FORECOURT: i64 = 9
 const CUT: i64 = 10
 
 @derive(Copy)
-struct Bouts { begun: i64 = 0, sent: [i64;12] = [0i64;12], fed: i64 = 0, gap: f64 = 0.0, quiet: f64 = 0.0 }
+struct Bouts { begun: i64 = 0, sent: [i64;12] = [0i64;12], fed: i64 = 0, gap: f64 = 0.0, quiet: f64 = 0.0, met: f64 = 0.0, used: [i64;2] = [-1,-1] }
 
 // Bounds decide who still belongs to the fight. The floor is the player's
 // own: high and low lanes share a cast but not their doors.
@@ -55,7 +55,8 @@ fn arrival(id: i64, i: i64) -> Arrival {
         4 => match i { 1 => 1, 4 => 1, _ => 0 },
         6 => match i { 2 => HINGE, 4 => HINGE, 6 => HINGE, 3 => 1, _ => 0 },
         7 => match i { 0 => 0, 1 => 1, 2 => 0, 3 => 2, 4 => 0, 5 => 1, 6 => 2, 7 => 0, 8 => 0, _ => 2 },
-        8 => match i { 2 => 1, 3 => 2, 6 => 1, 7 => 2, _ => 0 },
+        // The first out of the floor is a runner: it is the one that goes across.
+        8 => match i { 2 => 1, 4 => 2, 6 => 1, 7 => 2, _ => 0 },
         5 => match i { 0 => 0, 1 => 0, 2 => 1, 3 => 0, 4 => 2, 5 => 0, 6 => 1, 7 => 2, 8 => 0, 9 => 0, 10 => 0, 11 => 1, _ => 0 },
         _ => 0
     }
@@ -73,7 +74,7 @@ fn arrival(id: i64, i: i64) -> Arrival {
         // the floor blown up between them. Then the climbers have the landing,
         // from both its ends, with one on foot to turn the player's back.
         6 => if i < 4 { 0 } else { 3 },
-        7 => match i { 0 => 0, 1 => 0, 2 => 0, 3 => 1, 4 => 1, _ => 3 },
+        7 => match i { 0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 1, 5 => 1, 6 => 2, _ => 2 },
         8 => match i { 0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 1, 5 => 2, 6 => 3, _ => 4 },
         // One, two, then a pack. Each opened bud calls the next group.
         _ => match i { 0 => 0, 1 => 1, 2 => 1, 3 => 3, 4 => 3, 5 => 3, 6 => 4, _ => 6 }
@@ -166,10 +167,44 @@ fn Game.pick_door(g: Game, id: i64, salt: i64, kind: i64) -> i64 {
         let ray = q.up(1.2).sub(eye)
         let open = g.wall(eye,ray.unit(),ray.len()) >= ray.len()-0.3
         let mark = 1.0+0.72*ahead+(if open { 0.52 } else { 0.0 })-(r-14.5).abs()*0.071+
-            0.31*sin((k*7+salt*5).to_f64()*2.399)+first_door(id,salt,k)
+            0.31*sin((k*7+salt*5).to_f64()*2.399)+first_door(id,salt,k)+
+            (if id == LOADED_CORNER { 1.7*g.fresh_angle(id,q)+(if stands_across(salt) && across_the_way(q) { 1.9 } else { 0.0 })-(if g.bouts.used[0] == k || g.bouts.used[1] == k { 1.7 } else { 0.0 }) } else { 0.0 })
         if best < 0 || mark > score { best = k; score = mark }
     }
     best
+}
+// The upper gallery. Two of the runners come out across the way on to the locks,
+// and everybody from a side, and an opening, nobody has just come from.
+fn stands_across(i: i64) -> bool { i == 4 || i == 7 }
+fn across_the_way(q: V3) -> bool { q.z < -765.0 }
+fn Game.fresh_angle(g: Game, id: i64, q: V3) -> f64 {
+    let p = g.player.p
+    let way = q.sub(p).flat().unit()
+    let same: f64 = -1.0
+    for e in g.enemies { if e.bout == id { same = same.max(e.p.sub(p).flat().unit().dot(way)) } }
+    sat(1.0-same.max(0.0))
+}
+// Whoever is due behind the pair waits until the runner has taken it on: shot
+// it, gone up to it or been gone for by it. Then a breath, and in they come.
+const TAKEN_ON: f64 = 0.55
+const PAIR_WAITS: f64 = 7.0
+fn Game.holds_for_pair(g: Game, id: i64, sent: i64) -> bool {
+    if id != LOADED_CORNER || sent == 0 || arrival(id,sent-1).kind != 2 { return false }
+    for e in g.enemies {
+        if e.bout == id && e.kind == 2 && e.hp > 0 { return e.birth > 0.0 || (g.bouts.met < TAKEN_ON && g.bouts.met > -PAIR_WAITS) }
+    }
+    false
+}
+fn Game.meets_pair(mut g: Game, dt: f64) {
+    let on = false
+    let there = false
+    for e in g.enemies {
+        if e.bout != LOADED_CORNER || e.kind != 2 || e.hp <= 0 || e.birth > 0.0 { continue }
+        there = true
+        if e.hp < e.max_hp || e.wind > 0.0 || e.action > 0 || e.p.sub(g.player.p).len() < 7.5 { on = true }
+    }
+    // Counts down while it is ignored, and up once it is not.
+    g.bouts.met = if !there { 0.0 } else if on { g.bouts.met.max(0.0)+dt } else if g.bouts.met <= 0.0 { g.bouts.met-dt } else { g.bouts.met+dt }
 }
 fn Game.run_bout(mut g: Game, id: i64) {
     let a = arena(id)
@@ -180,7 +215,7 @@ fn Game.run_bout(mut g: Game, id: i64) {
     let next = arrival(id,if sent < a.count { sent } else { 1 })
     // The pool must always be able to finish what its lintel asks for.
     if sent >= a.count && (id != RED_POOL || alive > 1) { return }
-    if g.bouts.gap > 0.0 || g.enemies.len() >= 16 { return }
+    if g.bouts.gap > 0.0 || g.enemies.len() >= 16 || g.holds_for_pair(id,sent) { return }
     let stalled = g.bouts.quiet > 2.6
     if !stalled && (alive >= a.cap || !on_ground(id,sent,g.player.p,g.opened) || sent-alive < next.after) { return }
     let n = g.enemies.len()
@@ -191,12 +226,14 @@ fn Game.run_bout(mut g: Game, id: i64) {
         let kind = if next.kind == HINGE { 0 } else { next.kind }
         let k = g.pick_door(id,sent,kind)
         if k < 0 { return }
+        if id == LOADED_CORNER { g.bouts.used = [k,g.bouts.used[0]] }
         let _ = g.burst_in(kind,bout_door(id,k),0.0,bout_entry(id,k))
     }
     if g.enemies.len() == n { g.bouts.gap = 0.12; return }
     g.enemies[n].bout = id
     g.bouts.sent[slot] = sent+1
-    g.bouts.gap = 0.27
+    // A breath before the pair, while the first three are on their way in.
+    g.bouts.gap = if id == LOADED_CORNER && arrival(id,sent+1).kind == 2 { 1.3 } else { 0.27 }
     g.bouts.quiet = 0.0
 }
 fn Game.stage_fights(mut g: Game, dt: f64) {
@@ -215,6 +252,7 @@ fn Game.stage_fights(mut g: Game, dt: f64) {
     }
     g.enemies.truncate(kept)
     g.hold_plaza()
+    g.meets_pair(dt)
     g.bouts.quiet = if near { 0.0 } else { g.bouts.quiet+dt }
     let falling = !g.player.grounded && (g.player.vel.y < -9.0 || g.player.jet > 0.0)
     for id in 0..=BOUTS {

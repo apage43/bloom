@@ -237,7 +237,7 @@ fn stray_opening(i: i64) -> Opening {
         5 => opening(SLAB,192.53,0.0,-790.0,0.0,0.0,0.0),
         6 => opening(SLAB,167.47,0.0,-790.0,0.0,0.0,0.0),
         // Over the crest of the salt wing.
-        7 => opening(SPOUT,-61.1,68.86,-821.71,0.0,1.0,1.69),
+        7 => opening(SPOUT,-72.4,wing_grade(-72.4),-830.35,0.0,-1.0,1.65),
         // Behind the crane's grille; both use the one ladder.
         8 => crane_lip(),
         9 => crane_lip(),
@@ -327,16 +327,34 @@ fn Opening.housing(o: Opening) needs { Draw } {
                 Draw.rod(side*1.5,-2.8,3.0,side*1.5,-0.9,0.0,0.12,0.12,0x3a3230,1)
             }
             block(0.0,-1.4,3.31,3.3,2.84,0.18,0x5a4236,1)
-            block(0.0,0.02,3.31,3.4,0.12,0.32,0x2f2928,1)
+            // A kerb of black iron with a worn edge: the water stands well
+            // down inside it. The front of it is on the plate that gives.
+            for side in [-1.0f64,1.0] {
+                block(side*1.66,0.1,1.66,0.32,0.28,3.62,BLACK_IRON,IRON)
+                block(side*1.53,0.225,1.66,0.09,0.06,3.4,WORN_IRON,IRON)
+            }
+            block(0.0,0.1,3.4,3.0,0.28,0.34,BLACK_IRON,IRON)
+            block(0.0,0.225,3.27,2.98,0.06,0.09,WORN_IRON,IRON)
+            // It has been over the kerb before, and dried on the deck.
+            for i in 0..9i64 {
+                let n = i.to_f64()
+                let a = -2.1+0.525*n+0.12*sin(n*3.1)
+                let r = 0.62+0.34*sin(n*2.3+o.p.x).abs()
+                Draw.rod(2.05*sin(a),0.004,1.5-2.15*cos(a),2.05*sin(a),0.010+0.001*n,1.5-2.15*cos(a),r,0.96*r,if i%2 == 0 { 0x2c0508 } else { 0x38070b },17)
+            }
             block(0.0,-2.75,1.7,3.2,0.16,3.3,0x40312a,1)
         },
         PIT => {
             if wet {
                 // Standing water already. The pit is a dark place in it.
                 for side in [-1.0f64,1.0] {
-                    block(side*1.62,0.1,0.0,0.24,0.16,3.48,0x5a463c,1)
-                    block(0.0,0.1,side*1.62,3.0,0.16,0.24,0x5a463c,1)
-                    for z in [-0.95f64,0.95] { block(side*1.62,0.19,z,0.34,0.12,0.5,0x7a5136,1) }
+                    // An iron coaming stands out of it on every side, and
+                    // the two leaves of the grate hang from its lugs.
+                    block(side*1.72,0.13,0.0,0.44,0.26,3.88,BLACK_IRON,IRON)
+                    block(0.0,0.13,side*1.72,3.0,0.26,0.44,BLACK_IRON,IRON)
+                    block(side*1.53,0.265,0.0,0.07,0.03,3.1,WORN_IRON,IRON)
+                    block(0.0,0.265,side*1.53,3.1,0.03,0.07,WORN_IRON,IRON)
+                    for z in [-0.95f64,0.95] { for e in [-0.17f64,0.17] { block(side*1.62,0.3,z+e,0.46,0.22,0.09,WORN_IRON,IRON) } }
                 }
                 Draw.rod(0.0,0.07,0.0,0.0,0.1,0.0,1.5,1.4,if in_works(o.p) { 0x100405 } else { 0x0a0203 },if in_works(o.p) { IRON } else { 28 })
             } else {
