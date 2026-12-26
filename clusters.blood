@@ -3,14 +3,54 @@ namespace bloom
 // Keep brush, saplings and towers in separate size bands. Distant stone
 // shouldn't force the flowers under it to the same level of detail.
 @derive(Copy)
-struct MeshCell { center: F3, extent: F3, scale: f32, first: u32 }
+struct MeshCell { center: F3, extent: F3, scale: f32, first: u32, plain: bool, kind: u32 = 0 }
+// Plants fill the view after a fight, and need a small part of what the room
+// shader can do; so do the waterworks' own masonry, water, bare metal and
+// thorns. Each is drawn by a copy of that shader with nothing else in it. The
+// same list stands at the head of lit.frag (`OWNS`); they must agree.
+const ANYTHING: u32 = 0
+const PLANTS: u32 = 1
+const MASONRY: u32 = 2
+const WATER: u32 = 3
+const METAL: u32 = 4
+const THORNS: u32 = 5
+const KINDS: u64 = 6
+@inline(always)
+fn plant(surface: f32) -> bool { surface == 6.0 || surface == 7.0 || surface == 13.0 }
+fn Instance.kind(item: Instance) -> u32 {
+    let mat = item.surface.to_i64()&63
+    if mat == 6 || mat == 7 || mat == 13 { PLANTS } else if mat > 55 { MASONRY }
+    else if mat == 21 || mat == 34 { WATER } else if mat == 1 || mat == 2 || mat == 11 || mat == 40 { METAL }
+    else if mat == 39 { THORNS } else { ANYTHING }
+}
+// What moves is not sorted by place, only set apart by kind, each kind in the
+// order it was built: where two things touch, the later one is seen.
+fn Stream.sift(mut batch: Stream) {
+    batch.groups.clear()
+    let counts = [0u32;6]
+    for item in batch.items { counts[item.kind().to_u64()] = counts[item.kind().to_u64()]+1 }
+    let total = batch.items.len().to_u32()
+    let mixed = !counts.any { n => n == total }
+    let all = Vec.with_capacity<Instance>(if mixed { batch.items.len() } else { 0 })
+    let first: u32 = 0
+    for kind in 0..KINDS {
+        if counts[kind] == 0 { continue }
+        batch.groups.push(MeshCell { center:F3 {},extent:F3 {},scale:0.0,first,plain:false,kind:kind.to_u32() })
+        if mixed { for item in batch.items { if item.kind().to_u64() == kind { all.push(item) } } }
+        first = first+counts[kind]
+    }
+    if mixed { batch.items = move all }
+}
+// The beds of the salt pans are thousands of flat sheets. Two triangles each
+// draw them just as well as the grid a bellied sheet needs.
+fn plain_sheet(item: Instance) -> bool { item.taper == 0.0 && item.surface == 60.0 }
 fn tile_key(item: Instance) -> i32 {
     let m = item.frame
     let sq = m.a.squared()+m.b.squared()+m.c.squared()
     let band: i32 = if sq > 256.0 { 4 } else if sq > 25.0 { 3 } else if sq > 1.6 { 2 } else if sq > 0.16 { 1 } else { 0 }
-    (m.p.x*0.125).floor().to_i32()-1024i32*(m.p.z*0.125).floor().to_i32()+band*1048576
+    (m.p.x*0.125).floor().to_i32()-1024i32*(m.p.z*0.125).floor().to_i32()+(band+(if plain_sheet(item) { 8 } else { 0 })+16*item.kind().to_i32())*1048576
 }
-fn Stream.partition(mut batch: Stream, k: u64) {
+fn Stream.partition(mut batch: Stream, k: u64, garden: bool) {
     batch.items.sort_by_key { item => tile_key(item) }
     batch.groups.clear()
     let first = 0u64
@@ -27,12 +67,12 @@ fn Stream.partition(mut batch: Stream, k: u64) {
             let b = f.b.mag()
             let c = f.c.mag()
             let size = a.squared().max(b.squared()).max(c.squared()).sqrt()
-            if k == ROD || k == TENDON || k == ARCH {
+            if k == ROD || k == DRUM || k == TENDON || k == ARCH {
                 // Bound the control hull rather than the full sweep radius
                 // about the base. A long cable needn't keep every subdivision.
-                let mid = f.p.add(if k == ROD { f.b } else { f.a })
-                let tip = if k == ROD { mid } else { mid.add(f.b) }
-                let r = c.squared().sqrt()*item.taper.max(1.0)*1.22
+                let mid = f.p.add(if k == ROD || k == DRUM { f.b } else { f.a })
+                let tip = if k == ROD || k == DRUM { mid } else { mid.add(f.b) }
+                let r = c.squared().sqrt()*item.thinning(garden).max(1.0)*1.22
                 let pad = f3(r,r,r)
                 low = low.min(f.p.min(mid).min(tip).sub(pad))
                 high = high.max(f.p.max(mid).max(tip).add(pad))
@@ -57,7 +97,8 @@ fn Stream.partition(mut batch: Stream, k: u64) {
             j = j+1
         }
         batch.groups.push(MeshCell { first:first.to_u32(),center:low.add(high).mul(0.5),
-            extent:high.sub(low).mul(0.5).add(f3(0.12,0.12,0.12)),scale })
+            extent:high.sub(low).mul(0.5).add(f3(0.12,0.12,0.12)),scale,plain:k == WEB && plain_sheet(batch.items[first]),
+            kind:batch.items[first].kind() })
         first = j
     }
 }

@@ -2,43 +2,68 @@ namespace bloom
 
 // A single swage holds the running ends of all three shutdown lines. The
 // sheave is above the shutter; its counterweight drops through the far sill.
-fn guyline_pin() -> V3 { xyz(122.23,19.54,-656.0) }
+//
+// The whole gate is laid out square, x along the road and z across it, about
+// the line z = -656, and then turned as one piece to look down the slope.
+const CRANE_YAW: f64 = 0.58628
+fn crane_site() -> SiteFrame {
+    let f = site_frame(V3 {},CRANE_YAW)
+    f.p = xyz(116.83,0.0,-680.09).sub(f.at(124.0,0.0,-656.0))
+    f
+}
+fn SiteFrame.local(f: SiteFrame, p: V3) -> V3 {
+    let d = p.sub(f.p)
+    xyz(d.dot(f.x),d.y,d.dot(f.z))
+}
+fn guyline_pin() -> V3 { crane_site().at(122.23,19.54,-656.0) }
+// Where the road tips over, and where it has reached the yard.
+fn crane_way() -> V3 { waypoint(54).sub(waypoint(53)).flat().unit() }
+fn crane_brow() -> V3 { waypoint(53).add(crane_way().mul(1.3)) }
+fn crane_toe() -> V3 { waypoint(54).sub(crane_way().mul(12.65)) }
+fn crane_lip() -> Opening {
+    let f = crane_site()
+    let p = f.at(128.14,15.95,-660.11)
+    opening(LIP,p.x,p.y,p.z,-f.z.x,-f.z.z,1.65)
+}
 fn guyline_hit(eye: V3, dir: V3, distance: f64) -> f64 {
     let d = eye.sub(guyline_pin())
     if d.dot(d) > 57.0*57.0 { return distance }
+    let f = crane_site()
+    let d = xyz(d.dot(f.x),d.y,d.dot(f.z))
+    let dir = xyz(dir.dot(f.x),dir.y,dir.dot(f.z))
     // The two hot cheeks lie on a 5:12 incline across the face of the gate.
-    let span = clip_span(Interval { lo:0.0,hi:distance.min(55.0) },d.x,dir.x,0.37)
-    span = clip_span(span,(12.0*d.y-5.0*d.z)/13.0,(12.0*dir.y-5.0*dir.z)/13.0,0.69)
+    let span = clip_span(Interval { lo:0.0,hi:distance.min(55.0) },d.x,dir.x,1.1)
+    span = clip_span(span,(12.0*d.y-5.0*d.z)/13.0,(12.0*dir.y-5.0*dir.z)/13.0,1.24)
     span = clip_span(span,(12.0*d.z+5.0*d.y)/13.0,(12.0*dir.z+5.0*dir.y)/13.0,1.86)
     if span.lo <= span.hi { span.lo } else { distance }
 }
-fn guyline_stops() -> [V3;6] {
-    [xyz(113.89,16.0,-656.0),xyz(128.0,16.0,-656.0),xyz(140.0,11.5,-656.0),
-     xyz(148.0,11.5,-656.0),xyz(164.0,16.0,-656.0),xyz(165.08,16.0,-656.0)]
-}
 fn guyline_goal(p: V3, opened: bool) -> V3 {
     if !opened { return guyline_pin() }
-    if p.x < 114.0 && (p.z+656.0).abs() > 5.2 { return xyz(111.0,16.0,-656.0) }
-    if p.x < 124.0 { return xyz(128.0,16.0,-656.0) }
-    if p.x < 138.0 { return xyz(144.0,11.5,-656.0) }
-    if p.x < 157.0 { return xyz(164.0,16.0,-656.0) }
-    waypoint(53)
+    let q = crane_site().local(p)
+    if q.x < 121.0 && (q.z+656.0).abs() > 4.4 { return crane_site().at(120.0,16.0,-656.0) }
+    // Down the slope from the far side of the sill: a mark on the brow itself
+    // would let somebody stop on it.
+    if q.x < 124.0 { return waypoint(53).add(crane_way().mul(2.0)) }
+    waypoint(54)
 }
 fn Land.guyline(mut land: Land) {
-    let road = guyline_stops()
-    for i in 1..road.len() { land.runway(road[i-1],road[i],5.76,64) }
-    land.door(8,124.0,16.0,-656.0,3.44,11.52)
-    land.cover(142.06,11.5,-651.54,3.36,1.32,2.38)
-    land.cover(145.94,11.5,-660.46,3.36,2.07,2.38)
+    let f = crane_site()
+    // Paved like the house it comes out of; the steel starts at the slope.
+    land.runway(f.at(113.0,16.02,-656.0),waypoint(53).up(0.02),5.76,64)
+    land.slabs[land.slabs.len()-1].mat = 26
+    land.slabs[land.slabs.len()-1].color = 0x827470
+    let leaf = f.at(124.0,24.5,-656.0)
+    land.add(Slab { p:leaf,axis:f.z,side:f.x,half:1.72,run:5.76,rise:0.0,depth:8.65,
+        mat:1,color:0x867168,visible:false,gate:8 })
     // The gate supplies its own bearing and two concrete piers. Only the
     // rear guides and axle are extra; keep the two jet arcs outboard clear.
     for side in [-1.0f64,1.0] {
-        land.physical(126.85,24.87,-656.0+side*5.58,2.43,9.02,0.69)
-        land.physical(123.81,30.34,-656.0+side*5.99,2.36,5.66,1.02)
+        land.cast_block(f,126.85,20.36,-656.0+side*5.58,2.43,9.02,0.69)
+        land.cast_block(f,123.81,27.51,-656.0+side*5.99,2.36,5.66,1.02)
     }
-    land.physical(126.85,25.82,-656.0,2.64,1.24,11.96)
-    land.physical(124.66,30.09,-656.0,1.27,1.46,12.83)
-    land.barrel(site_frame(xyz(123.0,29.36,-656.0),-1.57079633),0.0,0.0,0.0,1.29,4.14)
+    land.cast_block(f,126.85,25.2,-656.0,2.64,1.24,11.96)
+    land.cast_block(f,124.66,29.36,-656.0,1.27,1.46,12.83)
+    land.barrel(site_frame(f.at(123.0,29.36,-656.0),CRANE_YAW-1.57079633),0.0,0.0,0.0,1.29,4.14)
 }
 
 // The wide drum pays out faster than the shutter rises. The striker bottoms
@@ -47,21 +72,23 @@ fn striker_top(lift: f64) -> f64 { 16.035+7.35*(1.0-sat(lift/2.94)) }
 fn Game.guyline_shear(mut g: Game) {
     let top = striker_top(g.gate_travel(8))
     if top > 19.57 { return }
+    let f = crane_site()
     if top <= 16.04 {
-        let q = xyz(126.85,16.08,-656.0)
+        let q = f.at(126.85,16.08,-656.0)
         if g.wake(124,q,64.0,14.0) {
             g.cue(6,q,1.33)
             g.shake = g.shake.max(0.75*sat(1.0-q.distance(g.player.p)/66.0))
-            for side in [-1.0f64,1.0] { g.fx.sparks(q.add(floor_at(-1.03,side*4.97)),29,0xffaf45) }
+            for side in [-1.0f64,1.0] { g.fx.sparks(q.add(f.x.mul(-1.03)).add(f.z.mul(side*4.97)),29,0xffaf45) }
         }
         return
     }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.birth > 0.0 || e.kind == 3 || e.sling > 0.0 { continue }
+        if e.hp <= 0 || !e.shows() || e.kind == 3 || e.sling > 0.0 { continue }
         let r = e.clearance()*0.68
-        if (e.p.x-126.85).abs() > 1.1+r || (e.p.z+656.0).abs() > 5.21+r || e.p.y > top { continue }
-        let q = e.chest()
+        let at = f.local(e.p)
+        if (at.x-126.85).abs() > 1.1+r || (at.z+656.0).abs() > 5.21+r || e.p.y > top { continue }
+        let q = if e.entering() { e.p.up(0.8) } else { e.chest() }
         if q.y < top-1.36 { continue }
         g.wound(i,e.hp,q,true,0)
         g.fx.jet(q,q.up(-2.4),1.43*e.size)
@@ -71,37 +98,61 @@ fn Game.guyline_shear(mut g: Game) {
 fn Game.guyline_fights(mut g: Game) {
     let p = g.player.p
     if g.door_id == 8 && g.door_lift < 1.0 { g.guyline_shear() }
-    if p.y < 10.8 || (p.z+656.0).abs() > 11.6 || p.x > 165.0 { return }
+    let f = crane_site()
+    let at = f.local(p)
+    if p.y < 10.8 || p.x < 95.0 || (at.z+656.0).abs() > 11.6 || at.x > 165.0 { return }
     if !button(g.opened,256) {
         // Two shoulders crowd the *back* of the grille. The weight hits
         // whoever is still under it, not a pair of scripted enemy indices.
-        if p.x < 124.0 && g.wake(121,xyz(126.85,16.0,-656.0),64.0,6.1) {
-            g.emerge(0,xyz(126.88,16.0,-658.13),0.0)
-            g.emerge(0,xyz(126.88,16.0,-653.87),0.13)
+        if at.x < 124.0 && g.wake(121,f.at(126.85,16.0,-656.0),64.0,6.1) {
+            g.emerge(0,f.at(126.88,16.0,-658.13),0.0)
+            g.promptly()
+            g.emerge(0,f.at(126.88,16.0,-653.87),0.13)
+            g.promptly()
         }
         return
     }
-    if g.wake(122,xyz(128.0,16.0,-656.0),15.7,6.1) {
-        g.emerge(2,xyz(135.6,13.15,-658.48),0.08)
-        g.emerge(1,xyz(147.1,11.5,-654.08),0.23)
-    }
-    if g.wake(123,xyz(148.0,11.5,-656.0),12.2,6.2) {
-        g.emerge(0,xyz(155.8,13.694,-653.28),0.04)
-        g.emerge(1,xyz(165.72,16.0,-659.12),0.41)
-    }
 }
 
-fn guyline_iron() needs { Draw } {
-    let road = guyline_stops()
+// A drain let into the floor at each end of the channel, so that the water
+// goes down through a grate and not up against a plate.
+fn runnel_drain(p: V3, yaw: f64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
+    block(0.0,0.03,0.0,1.5,0.1,2.0*FLUME_HALF+0.5,0x070505,IRON)
     for side in [-1.0f64,1.0] {
-        // Paired brass skids follow both changes of grade into the cradle.
-        for i in 1..road.len() {
-            let a = road[i-1]
-            let b = road[i]
-            let z = a.z+side*2.71
-            ashBeam(a.x,a.y+0.034,b.x,b.y+0.034,z,0.062,0.31,0x49302a,1)
-            ashBeam(a.x,a.y+0.063,b.x,b.y+0.063,z,0.035,0.15,0xca883e,2)
-        }
+        block(side*0.86,0.1,0.0,0.36,0.24,2.0*FLUME_HALF+1.5,IRON_DARK,IRON)
+        block(0.0,0.1,side*(FLUME_HALF+0.45),1.9,0.24,0.6,IRON_DARK,IRON)
+    }
+    for i in -4i64..=4i64 { block(0.0,0.11,i.to_f64()*0.51,1.5,0.1,0.15,IRON_WORN,IRON) }
+    Draw.pop()
+}
+// What the flood carried down lies in two beds, between the channel and the
+// kerbs of the road. The grass stands in these and nowhere on the steel.
+const BED_IN: f64 = 2.86
+const BED_OUT: f64 = 6.02
+fn crane_beds() needs { Draw } {
+    let a = crane_brow()
+    let b = crane_toe()
+    let v = b.sub(a)
+    let mid = between(a,b,0.5)
+    let n = 0.5*(BED_IN+BED_OUT)
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    for side in [-1.0f64,1.0] {
+        block(side*n,-0.01,0.0,BED_OUT-BED_IN,0.09,v.len(),0x4a3527,12)
+        block(side*(BED_OUT+0.09),0.03,0.0,0.18,0.24,v.len(),IRON_DARK,IRON)
+        for end in [-0.5f64,0.5] { block(side*n,0.03,end*v.len(),BED_OUT-BED_IN+0.3,0.24,0.18,IRON_DARK,IRON) }
+    }
+    Draw.pop()
+}
+
+fn guyline_iron(land: Land) needs { Draw } {
+    let f = crane_site()
+    crane_beds()
+    runnel_drain(f.at(120.2,16.0,-656.0),CRANE_YAW)
+    runnel_drain(waypoint(53).sub(crane_way().mul(0.6)),CRANE_YAW)
+    runnel_drain(waypoint(54).sub(crane_way().mul(2.6)),CRANE_YAW)
+    Draw.push(f.p.x,0.0,f.p.z,CRANE_YAW,0.0,0.0,1.0)
+    for side in [-1.0f64,1.0] {
         let z = -656.0+side*5.58
         block(126.85,20.36,z,2.43,9.02,0.69,0x402c28,1)
         for x in [125.81f64,127.89] {
@@ -141,18 +192,15 @@ fn guyline_iron() needs { Draw } {
         Draw.rod(side*4.83,0.0,0.0,side*4.83,-5.21,0.0,0.18,0.18,0x312323,1)
     }
     Draw.pop()
-    for x in [100.3f64,108.6,111.3,117.2,119.4,167.3] {
-        track_arrow(xyz(x,16.043,-656.0),floor_at(1.0,0.0))
-    }
-    track_arrow(xyz(143.9,11.54,-656.0),floor_at(1.0,0.0))
+    Draw.pop()
+    for x in [109.6f64,117.2,133.0] { track_arrow(land,f.at(x,16.043-(x-130.8).max(0.0)*0.3337,-656.0),f.x) }
 }
 
 fn guyline_swage(lift: f64, live: bool, time: f64) needs { Draw } {
-    let q = guyline_pin()
+    let q = xyz(122.23,19.54,-656.0)
     let draw = beat_in(lift,0.0,0.53)
     let hot = live && lift == 0.0
-    let skin: i64 = if hot { 0xff610c } else { 0x6b4031 }
-    let mat: i64 = if hot { 5 } else { 1 }
+    let skin: i64 = 0x6b4031
     Draw.push(q.x,q.y,q.z,-1.57079633,0.0,0.39479112,1.0)
     for side in [-1.0f64,1.0] {
         let k = draw*5.72
@@ -164,9 +212,9 @@ fn guyline_swage(lift: f64, live: bool, time: f64) needs { Draw } {
                 Draw.rod(a,h,0.15,side*6.53,h,0.15,0.062,0.062,0xb76932,2)
             }
         }
-        block(x,0.0,0.0,1.86,1.38,0.74,skin,mat)
+        block(x,0.0,0.0,1.86,1.38,0.74,skin,1)
         block(x,0.0,0.385,1.57,0.61,0.072,0x432020,1)
-        block(x,0.0,0.43,1.46,0.29,0.063,if hot { 0xffbd46 } else { 0x935133 },mat)
+        block(x,0.0,0.43,1.46,0.29,0.063,0x935133,1)
         for u in [1.63f64,1.89] {
             let b = side*(k+u)
             block(b,0.0,0.0,0.16,1.54,0.93,0x633422,1)
@@ -174,16 +222,22 @@ fn guyline_swage(lift: f64, live: bool, time: f64) needs { Draw } {
         }
     }
     if hot {
-        let strain = sin(time*9.3)+0.41*sin(time*23.67)
-        block(0.0,0.0,0.46,0.34+0.065*strain,1.27,0.08,0xffeb8a,5)
-        light(xyz(0.0,0.0,1.06),0xff6711,5.77,2.1+0.57*strain)
+        light(xyz(0.0,0.0,1.6),0xffa02d,7.0,1.9)
     }
+    // The same round gold lock as on every other gate, over the joint. It
+    // goes out with one of the halves.
+    Draw.push(draw*5.72,0.0,0.62,0.0,0.0,0.0,1.24)
+    pressure_plate(1,0,V3 {},time,live && lift == 0.0,lift > 0.0,0.35*lift)
+    Draw.pop()
     Draw.pop()
 }
 fn guyline_drive(g: Game, time: f64) needs { Draw } {
     let d = g.player.p.sub(guyline_pin())
     if d.dot(d) > 192.0*192.0 { return }
     let lift = g.gate_travel(8)
+    Draw.kit(true)
+    let f = crane_site()
+    Draw.push(f.p.x,0.0,f.p.z,CRANE_YAW,0.0,0.0,1.0)
     guyline_swage(lift,g.live_lock() == 8,time)
     // Inclined spokes run ahead of the hub. One enamelled spoke makes the
     // payout readable even at speed, without a separate signal or dial.
@@ -211,4 +265,6 @@ fn guyline_drive(g: Game, time: f64) needs { Draw } {
         let z = -656.0+0.91*i.to_f64()
         Draw.shape(0,126.85,top+0.012,z,2.21,0.034,0.31,0.27,0.0,0.0,0x372725,1)
     }
+    Draw.pop()
+    Draw.kit(false)
 }

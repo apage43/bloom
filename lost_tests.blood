@@ -1,0 +1,106 @@
+namespace bloom
+
+// Somebody who has lost the way and does the least a person would: hold Tab,
+// go where the petals go, stand still when they stop, and shoot at the marked
+// thing once it can be seen. Nothing hunts them. True once the way is open.
+fn patient(state: i64, from: V3, seconds: i64, done: fn(Game) -> bool) -> str { let g = reach_game(state); g.led(from,seconds,done) }
+fn early(opened: i64, next: i64) -> Game {
+    let g = new_game()
+    g.opened = opened
+    g.next = next
+    g.stage = district(next)
+    g
+}
+fn Game.led(mut g: Game, from: V3, seconds: i64, done: fn(Game) -> bool) -> str { let nav = navigator(); g.led_on(from,seconds,mut nav,done) }
+// The same with a trail already under way.
+fn Game.led_on(mut g: Game, from: V3, seconds: i64, mut nav: Navigator, done: fn(Game) -> bool) -> str {
+    g.player = Player { p:from,ammo:8 }
+    let still: f64 = 0.0
+    for i in 0..seconds*60 {
+        g.enemies.clear()
+        g.player.health = 100
+        g.guide = true
+        if done(g) { return "" }
+        g.wind(mut nav)
+        let p = g.player
+        let bits: i64 = 0
+        let yaw = p.yaw
+        let pitch = p.pitch
+        if g.scent.count > 0 {
+            still = 0.0
+            let (push,press) = g.with_petals()
+            if push.len() > 0.01 { yaw = towards(push); bits = 2 }
+            bits = bits|press
+        } else if p.grounded { still = still+1.0/60.0 }
+        // They have stopped: look at what is marked, and shoot it.
+        if still > 0.3 && g.aims() && shot_from(g,p.p,g.marker) {
+            let d = g.marker.sub(p.eye())
+            yaw = towards(d)
+            pitch = d.y.atan2(d.flat().len())
+            if (i/20)%2 == 0 { bits = bits|32 }
+        }
+        if p.ammo == 0 { bits = bits|256 }
+        g.tick(Input { bits,mx:(p.yaw-yaw)/0.0021,my:(p.pitch-pitch)/0.0021,elapsed:1.0/60.0 },1.0/60.0)
+    }
+    let p = g.player.p
+    "\nfrom ${from.x} ${from.y} ${from.z} still at ${p.x} ${p.y} ${p.z} petals ${g.scent.count} hint ${g.hint} locked ${g.locked} marker ${g.marker.x} ${g.marker.y} ${g.marker.z} sight ${shot_from(g,p,g.marker)} ammo ${g.player.ammo}"
+}
+fn pump_open(g: Game) -> bool { button(g.opened,64) }
+fn below_tray(g: Game) -> bool { g.player.p.y < 9.0 }
+// Where test players were found going round and round.
+test "nobody is stuck under the pump: the petals lead to where its seal can be shot" {
+    let out = ""
+    for at in [xyz(-218.92,0.0,-768.5),xyz(-219.0,0.0,-772.1),xyz(-220.43,0.0,-776.73),xyz(-229.34,0.0,-754.42),xyz(-229.18,0.0,-754.28),
+        xyz(-219.6,0.0,-768.04),xyz(-221.1,0.0,-771.7),xyz(-246.0,0.0,-750.0),xyz(-237.0,0.0,-753.0),xyz(-212.0,0.0,-751.0)] { out = "$out${patient(5,at,25,pump_open)}" }
+    assert out == ""
+}
+test "nobody is stuck on the high walk once the tray is down: the petals lead below it" {
+    let out = ""
+    for at in [xyz(-7.9,33.0,-699.6),xyz(-8.1,33.0,-699.0),xyz(-4.7,33.0,-699.13),xyz(-3.0,33.0,-702.0),xyz(-12.0,33.0,-698.0),xyz(-30.0,33.0,-698.0),xyz(-46.0,33.0,-698.0),xyz(-36.0,21.0,-735.0),xyz(9.5,12.0,-676.0)] { out = "$out${patient(7,at,45,below_tray)}" }
+    assert out == ""
+}
+test "nobody is stuck in the yard: from where test players stood about, the petals lead on" {
+    let ga = early(2,5)
+    let a = ga.led(xyz(-103.6,33.0,-30.0),60,|g| g.next > 5)
+    let gb = early(2,8)
+    let b = gb.led(xyz(-218.7,0.0,-84.9),60,|g| button(g.opened,4))
+    let gc = early(6,10)
+    let c = gc.led(xyz(-245.0,0.0,-138.0),60,|g| g.next > 10)
+    assert "$a$b$c" == ""
+}
+// Knocked off a raised walk with Tab held, and landed right under the next
+// petal: that petal used to count as near enough, and hung overhead for good.
+test "a trail that ends up overhead is found again from the floor below" {
+    let out = ""
+    for at in [xyz(-174.0,0.0,-730.0),xyz(-174.4,0.0,-730.3)] {
+        let g = early(574,29)
+        let nav = navigator()
+        nav.solved = true
+        g.player = Player { p:at,ammo:8 }
+        g.tick(Input {},0.01)
+        nav.gate = g.opened
+        nav.target = g.marker
+        nav.start = at
+        nav.path.push(xyz(-174.0,4.0,-730.0))
+        nav.gaps.push(0)
+        out = "$out${g.led_on(at,60,mut nav,|g| g.next > 29)}"
+    }
+    assert out == ""
+}
+// The same with a drop: the edge it meant was another one, and from the ledge
+// they had landed on there was a wall in between.
+test "a leap that can't be made from where they stand is found again" {
+    let at = xyz(-219.9795,1.265,-96.59)
+    let g = early(2,8)
+    let nav = navigator()
+    nav.solved = true
+    g.player = Player { p:at,ammo:8 }
+    g.tick(Input {},0.01)
+    nav.gate = g.opened
+    nav.target = g.marker
+    nav.shot = true
+    nav.start = xyz(-218.7,0.0,-97.0)
+    nav.path.push(xyz(-227.7244,0.0,-95.1015))
+    nav.gaps.push(STEP_OFF)
+    assert g.led_on(at,40,mut nav,|g| button(g.opened,4)) == ""
+}

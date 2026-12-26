@@ -1,0 +1,375 @@
+namespace bloom
+
+// An average player, for judging fairness. The other pilot knows the course
+// and never misses; this one has to notice an animal, turn to it, and shoot
+// at where it seems to be. It walks on into fights, dodges about half of
+// what it sees coming, and dies. Nothing here writes to the game.
+// Two more share its eyes and hands: one stands where it is and shoots, the
+// other never stops moving and dodges nearly all it sees coming, at the
+// moment it comes.
+const STANDS: i64 = 1
+const MOVES: i64 = 2
+// As the average one, but does not notice the first thing the dam shows them.
+const LOST: i64 = 3
+@derive(Copy)
+struct Sighting { phase: f64 = -1.0, first: f64 = 0.0, last: f64 = -9.0 }
+@derive(Copy)
+struct Novice {
+    random: u64 = 9001, habit: i64 = 0, time: f64 = 0.0, target: f64 = -1.0, wait: f64 = 0.0,
+    drift_x: f64 = 0.0, drift_y: f64 = 0.0, resample: f64 = 0.0, trigger: f64 = 0.0,
+    side: f64 = 1.0, swap: f64 = 0.0, judged: f64 = -1.0, flinch: f64 = -1.0, startle: f64 = -1.0,
+    post: V3 = V3 {}, since: f64 = 0.0, roam: f64 = -1.0, course: f64 = 0.0,
+    camp: V3 = V3 {}, camped: f64 = 0.0, tally: i64 = 0,
+    step: i64 = 0, toll: i64 = 0, moved: f64 = 0.0, quarry: f64 = 0.0,
+    duel: f64 = 0.0, blood: i64 = 0, snub: f64 = -1.0, snubbed: f64 = 0.0,
+    known: [Sighting;24] = [Sighting {};24], struck: f64 = -3.0, ammo: i64 = 8,
+    dam: Heed = Heed {}, shut: f64 = 0.0,
+    shots: i64 = 0, hits: i64 = 0, deaths: i64 = 0, damage: i64 = 0, health: i64 = 100
+}
+const VIEW: f64 = 0.72
+// What this player has made of the dam's last move: which one, whether they
+// read it right, and when their hands get round to it.
+@derive(Copy)
+struct Heed { key: i64 = 0, read: bool = false, at: f64 = 0.0, goal: V3 = V3 {}, off: f64 = 0.0, hopped: f64 = -1.0, next: f64 = 0.0, thorn: bool = false, lane: bool = false }
+// One guess for each thing the dam does, a human moment after it starts. About
+// half are right, nine in ten for the quick one. Wrong means no answer at all.
+fn Novice.takes_in(mut n: Novice, key: i64) -> bool {
+    if n.dam.key != key {
+        let quick = n.habit == MOVES
+        n.dam = Heed { key,read:rand01(mut n.random) < (if n.habit == STANDS { 0.0 } else if quick { 0.9 } else { 0.5 }),
+            at:n.time+0.24+(if quick { 0.1 } else { 0.28 })*rand01(mut n.random),
+            off:(if quick { 0.05 } else { 0.13 })*(2.0*rand01(mut n.random)-1.0),hopped:n.dam.hopped,next:n.dam.next,
+            thorn:rand01(mut n.random) < (if n.habit == STANDS { 0.0 } else if quick { 0.6 } else { 0.3 }) }
+        return true
+    }
+    false
+}
+fn Novice.face_dam(mut n: Novice, g: Game, mut steer: V3, mut bits: i64) {
+    if g.enemies.is_empty() || !g.engaged { return }
+    let p = g.player
+    let e = g.enemies[0]
+    let q = e.grip
+    let act = e.action%3
+    let gust = p.fuel >= 1.0 && p.dash == 0.0
+    // The rings are timed by eye, each on its own.
+    for r in [g.wave,g.echo] {
+        let d = p.p.sub(g.wave_center).flat().len()-r
+        if r <= 0.0 || d < 0.0 || d > 9.0 || n.time < n.dam.next { continue }
+        n.dam.next = n.time+0.5
+        let quick = n.habit == MOVES
+        if n.habit != STANDS && rand01(mut n.random) < (if quick { 0.9 } else { 0.5 }) {
+            let closing = (19.0-p.vel.dot(p.p.sub(g.wave_center).flat().unit())).max(9.0)
+            n.dam.hopped = n.time+(d/closing-0.24+(if quick { 0.07 } else { 0.2 })*(2.0*rand01(mut n.random)-1.0)).max(0.0)
+        }
+    }
+    if n.dam.hopped > 0.0 && n.time >= n.dam.hopped {
+        // Still in the air from the last one: the moment the feet are down.
+        if p.jumps == 2 { bits = bits | 64; n.dam.hopped = -1.0 } else if n.time > n.dam.hopped+0.25 { n.dam.hopped = -1.0 }
+    }
+    if g.spill.active() && g.spill.age < 1.0 {
+        let _ = n.takes_in(-10-g.spill.step)
+        if n.dam.read && n.time > n.dam.at { steer = right(towards(g.spill.origin.sub(p.p))).mul(n.side); if gust && g.spill.penetrates(p.p,g.spill.end,0.5) { bits = bits | 128 } }
+        return
+    }
+    if q.live() && q.caught == 0.0 && q.age > 0.6 && q.age < 4.4 {
+        let _ = n.takes_in(-1000-(g.clock-q.age).round().to_i64())
+        if n.dam.read && n.time > n.dam.at && q.age > 1.2 {
+            let dz = p.p.z-q.lane
+            // Out in front of it, clear of the fingers.
+            if dz < 6.3 && dz > -6.0 { steer = floor_at(0.0,1.0) }
+        }
+        return
+    }
+    if e.wind <= 0.0 && e.lunge <= 0.0 {
+        // They keep to the lane they took until the last clot is by.
+        if g.cast != 3 && n.dam.read && n.dam.lane && !g.bolts.is_empty() { let v = n.dam.goal.sub(p.p).flat(); steer = if v.len() > 0.2 { v } else { V3 {} } }
+        return
+    }
+    if n.takes_in(e.action+1) {
+        n.dam.goal = p.p
+        // Off the line by more than a clot is wide.
+        n.dam.lane = act == 2
+        if act == 2 { n.dam.goal = p.p.add(floor_at(2.1*n.side,0.0)) }
+    }
+    if !n.dam.read || n.time < n.dam.at { return }
+    if act == 0 {
+        let out = p.p.sub(e.target).flat()
+        if out.len() < 7.0 && (e.wind > 0.0) {
+            steer = if out.len() > 0.6 { out.unit() } else { right(p.yaw).mul(n.side) }
+            if walk_probe(g,p.p,steer,4.0).open < 3.0 { steer = floor_at(0.0,1.0) }
+            if e.wind > 0.7+n.dam.off && gust { bits = bits | 128 }
+        }
+    } else if act == 2 {
+        let to = if g.cast == 3 { e.rake_mark(e.rake_gap()) } else { n.dam.goal }
+        let v = to.sub(p.p).flat()
+        steer = if v.len() > 0.2 { v } else { V3 {} }
+    }
+}
+fn angle_off(a: f64, b: f64) -> f64 { sin(a-b).atan2(cos(a-b)) }
+fn Novice.meet(mut n: Novice, phase: f64) {
+    let slot: u64 = 0
+    for i in 0..n.known.len() {
+        if n.known[i].phase == phase {
+            if n.time-n.known[i].last > 4.0 { n.known[i].first = n.time }
+            n.known[i].last = n.time
+            return
+        }
+        if n.known[i].last < n.known[slot].last { slot = i }
+    }
+    n.known[slot] = Sighting { phase,first:n.time,last:n.time }
+}
+fn Novice.sighting(n: Novice, phase: f64) -> Sighting {
+    for s in n.known { if s.phase == phase { return s } }
+    Sighting {}
+}
+fn Game.in_view(g: Game, e: Mob) -> bool {
+    let p = g.player
+    let d = e.organ().sub(p.eye())
+    let r = d.len()
+    r < 60.0 && angle_off(towards(d),p.yaw).abs() < VIEW && g.wall(p.eye(),d.unit(),r) >= r-0.4
+}
+fn novice(mut g: Game, driver: Pilot, mut n: Novice, mut nav: Navigator) -> Input {
+    let dt: f64 = 1.0/60.0
+    n.time = n.time+dt
+    let p = g.player
+    // Steering and switches are the course pilot's. It is not shown the animals.
+    let dam = g.stage == 5
+    let held = move g.enemies
+    let f = Focus { aim:p.eye(),goal:p.p }
+    if dam { g.enemies = move held; f = pilot_breach(g,Pilot { slow:true,..driver }) }
+    else {
+        // What hangs on the chain is part of the machine.
+        g.enemies = Vec.new<Mob>()
+        for e in held { if e.sling > 0.0 { g.enemies.push(e) } }
+        f = crossing(g,driver)
+        g.enemies = move held
+    }
+    if g.stage == 6 { return pilot(g,driver) }
+    if g.next != n.step || g.kills != n.toll || g.stage == 5 { n.step = g.next; n.toll = g.kills; n.moved = n.time }
+    n.wait = decay(n.wait,dt)
+    n.trigger = decay(n.trigger,dt)
+    if n.time > n.resample {
+        n.resample = n.time+0.31+0.2*rand01(mut n.random)
+        let a = 6.28318*rand01(mut n.random)
+        let r = 0.36*rand01(mut n.random).sqrt()
+        n.drift_x = r*cos(a)
+        n.drift_y = 0.55*r*sin(a)
+    }
+    if n.time > n.swap { n.swap = n.time+0.7+0.9*rand01(mut n.random); n.side = -n.side }
+    // Being hit from out of sight makes anyone look round, a little late.
+    if p.struck_at != n.struck { n.struck = p.struck_at; if p.struck_at > 0.0 { n.startle = n.time+0.33 } }
+    let startled = n.startle > 0.0 && n.time > n.startle
+    let best: i64 = -1
+    let score: f64 = 1.0e9
+    let close: i64 = 0
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.kind == 3 || e.birth > 0.0 || e.sling > 0.0 || (e.phase == n.snub && n.time < n.snubbed) { continue }
+        let range = e.p.sub(p.p).len()
+        let seen = g.in_view(e)
+        if seen { n.meet(e.phase) }
+        if range < 13.0 { close = close+1 }
+        if !seen && !(range < 5.0 || (startled && range < 16.0)) { continue }
+        let mark = range-(if e.phase == n.target { 6.0 } else { 0.0 })+(if seen { 0.0 } else { 5.0 })
+        if mark < score { score = mark; best = i.to_i64() }
+        // One guess per wind-up, made only if it can be seen coming.
+        if seen && e.wind > 0.0 && range < 12.0 && e.kind != 1 && n.judged != e.phase+e.action.to_f64() {
+            n.judged = e.phase+e.action.to_f64()
+            if rand01(mut n.random) < (if n.habit == MOVES { 0.9 } else { 0.5 }) { n.flinch = n.time+0.24+0.16*rand01(mut n.random) }
+            // Or waits for the coil and goes as it goes.
+            if n.habit == MOVES && n.flinch > n.time { n.flinch = n.flinch.max(n.time+(1.0-e.wind)*e.tell_time()-0.1+0.16*rand01(mut n.random)) }
+        }
+    }
+    let bits: i64 = 0
+    if best >= 0 { n.quarry = n.time }
+    let aim = f.aim
+    let fire = f.fire
+    let walk = f.walk
+    let goal = f.goal
+    let at_lock = false
+    if best >= 0 {
+        let e = g.enemies[best.to_u64()]
+        let range = e.p.sub(p.p).len()
+        // Seven seconds of shooting at a grating is enough. Leave it be.
+        if g.in_view(e) || e.phase != n.target || e.hp != n.blood { n.duel = n.time; n.blood = e.hp }
+        if n.time-n.duel > 7.0 && n.wait == 0.0 { n.snub = e.phase; n.snubbed = n.time+12.0; n.duel = n.time }
+        if e.phase != n.target { n.target = e.phase; n.wait = 0.27+0.2*rand01(mut n.random); n.startle = -1.0 }
+        if n.wait == 0.0 {
+            aim = if e.kind == 0 && range > 4.4 { e.chest() } else { e.organ() }
+            fire = range < 27.0
+        } else { fire = false }
+    } else if !dam && close > 0 { fire = false }
+    // The petals stop where the thing they lead to can be shot. So shoot it.
+    else if !dam && n.time-n.moved > 40.0 && g.locked && shot_from(g,p.p,g.marker) { aim = g.marker; fire = true; walk = false; at_lock = true }
+    if dam && g.engaged && g.enemies[0].grip.loose && g.enemies[0].grip.bare() && n.dam.key < -900 && n.dam.read && n.time > n.dam.at+0.3 { aim = g.enemies[0].grip.eye(); fire = true }
+    // Thorns where the fist is going to land.
+    let bait = dam && g.engaged && n.dam.thorn && g.sap == 3 && g.thorny() && g.briar_time == 0.0 && n.time > n.dam.at && g.enemies[0].action%3 == 0 && g.enemies[0].wind > 0.05 && g.enemies[0].wind < 0.86
+    if bait { aim = g.enemies[0].target.up(0.1); fire = false }
+    // Shut teeth are plain to see. Most stop shooting and load; not all, not at once.
+    n.shut = if dam && g.engaged && g.enemies[0].lid > 0.4 { n.shut+dt } else { 0.0 }
+    let nail = dam && g.engaged && g.enemies[0].grip.loose && g.enemies[0].grip.bare() && aim.distance(g.enemies[0].grip.eye()) < 0.1
+    if best < 0 && !nail && n.shut > (if n.habit == MOVES { 0.15 } else { 0.3 }) && n.habit != STANDS { fire = false }
+    if n.habit == LOST && dam && g.engaged && g.drill.lessons == 0 && g.enemies[0].lid < 0.0 { fire = false }
+    let d = aim.sub(p.eye())
+    let slop = if best >= 0 || dam { 1.0 } else { 0.13 }
+    let want_yaw = towards(d)+n.drift_x*slop
+    let want_pitch = d.y.atan2(d.flat().len())+n.drift_y*slop
+    let yaw = p.yaw+clamp(angle_off(want_yaw,p.yaw)*0.17,-0.062,0.062)
+    let pitch = p.pitch+clamp((want_pitch-p.pitch)*0.17,-0.045,0.045)
+    if fire && n.trigger == 0.0 && angle_off(want_yaw,yaw).abs() < 0.034 && (want_pitch-pitch).abs() < 0.034 {
+        bits = bits | 32
+        n.trigger = 0.06
+    }
+    if bait && angle_off(want_yaw,yaw).abs() < 0.15 && (want_pitch-pitch).abs() < 0.15 { bits = bits | 512; n.dam.thorn = false }
+    if best < 0 || p.ammo == 0 { if p.ammo < 5 { bits = bits | 256 } }
+    if g.sap == 3 && close >= 3 && g.briar_time == 0.0 && best >= 0 && !dam { bits = bits | 512 }
+    // Vents, ledges and puzzle jumps still need their button.
+    bits = bits | (f.bits & (64|128|(if dam { 512 } else { 0 })))
+    let steer = V3 {}
+    if walk || (best >= 0 && !dam) {
+        steer = (if survey_jump(g,f) || p.jet > 0.0 { goal } else { approach(g,goal) }).sub(p.p).flat().unit()
+        if best >= 0 && !dam {
+            let e = g.enemies[best.to_u64()]
+            let v = e.p.sub(p.p).flat()
+            let across = floor_at(v.z,-v.x).unit().mul(n.side)
+            // Forward into it, then sidestepping once it is close.
+            let near = if n.habit == MOVES { sat((20.0-v.len())/6.0) } else { sat((14.0-v.len())/6.0) }
+            steer = between(steer,across,near)
+            let next = walk_probe(g,p.p,steer.unit(),2.4)
+            if next.open < 2.4 { n.side = -n.side; steer = across.mul(-1.0) }
+        } else if survey_jump(g,f) { bits = bits | 64 }
+    }
+    if n.habit == STANDS && best >= 0 && !dam && n.time-n.moved < 30.0 { steer = V3 {} }
+    if n.flinch > 0.0 && n.time > n.flinch {
+        n.flinch = -1.0
+        let hop = right(p.yaw).mul(n.side)
+        if walk_probe(g,p.p,hop,4.2).open >= 4.2 { steer = hop; if p.fuel >= 1.0 { bits = bits | 128 } else { bits = bits | 64 } }
+    }
+    if dam { n.face_dam(g,mut steer,mut bits) }
+    if n.habit == MOVES && p.jumps == 2 {
+        for b in g.bolts { let d = p.p.sub(b.p); if b.wave && d.dot(b.vel) > 0.0 && d.len() < 4.8 { bits = bits | 64 } }
+    }
+    // Standing about with nothing to shoot: look round, then try another way.
+    if p.p.distance(n.post) > 2.2 || (best >= 0 && n.wait == 0.0) { n.post = p.p; n.since = n.time }
+    let idle = n.time-n.since
+    if best < 0 && !dam && !at_lock && idle > (if f.fire { 5.0 } else { 1.3 }) {
+        yaw = p.yaw+0.034
+        pitch = p.pitch*0.9
+        bits = bits & ~32
+        if idle > 5.4 && n.roam < n.time { n.roam = n.time+9.0; n.course = 6.28318*rand01(mut n.random) }
+    }
+    // Or milling about in one place without getting anything done. A spell
+    // of looking for a way runs its course, wandering at the end of it,
+    // before the next one starts, whatever is making a noise out of reach.
+    if p.p.distance(n.camp) > 13.0 || g.kills > n.tally || dam { n.camp = p.p; n.camped = n.time; n.tally = g.kills }
+    // Going to and fro over the same ground counts as well.
+    let adrift = n.time-n.moved > 30.0 && n.time-n.quarry > 25.0
+    if (n.time-n.camped > 17.0 || adrift) && n.time > n.roam { n.roam = n.time+26.0; n.camped = n.time; n.course = 6.28318*rand01(mut n.random) }
+    // Something is calling close by and is not in sight: go and find it.
+    let heard: i64 = -1
+    let lost = (n.time-n.quarry)%27.0
+    if best < 0 && !dam && !at_lock && p.jet == 0.0 && lost > 1.6 && lost < 9.0 {
+        let near: f64 = 30.0
+        for i in 0..g.enemies.len() {
+            let e = g.enemies[i]
+            let r = e.p.sub(p.p).len()
+            if (e.p.y-p.p.y).abs() < 2.6 && e.hp > 0 && e.sling == 0.0 && e.kind != 3 && r < near { near = r; heard = i.to_i64() }
+        }
+        if heard >= 0 {
+            bits = bits & ~32
+            steer = approach(g,g.enemies[heard.to_u64()].p).sub(p.p).flat()
+            yaw = p.yaw+clamp(angle_off(towards(steer),p.yaw)*0.17,-0.062,0.062)
+        }
+    }
+    // Lost: hold Tab and follow the petals. With no petals, wander and hop.
+    g.guide = n.time < n.roam && !dam && !at_lock && p.jet == 0.0 && heard < 0 && (best < 0 || g.enemies[best.to_u64()].p.sub(p.p).len() > 9.0)
+    if g.guide {
+        g.wind(mut nav)
+        if g.scent.count > 0 {
+            // Nobody lets go of Tab half way along the trail.
+            n.roam = n.roam.max(n.time+2.5)
+            let (push,press) = g.with_petals()
+            steer = push
+            // Look a petal or two ahead, but never past a jump.
+            for k in 1..g.scent.count {
+                if steer.len() >= 1.1 || g.scent.leaps[k] != 0 || g.scent.leaps[0] != 0 { break }
+                steer = g.scent.pins[k].sub(p.p).flat()
+            }
+            if steer.len() > 0.01 { yaw = p.yaw+clamp(angle_off(towards(steer),p.yaw)*0.17,-0.062,0.062) }
+            // They look where they are going before they jump.
+            if press != 0 && (!p.grounded || g.scent.vent != 0 || angle_off(towards(steer),p.yaw).abs() < 0.3) { bits = bits | press }
+            if g.jet_underfoot() > 0 && p.grounded { bits = bits | 64 }
+        } else if n.roam-n.time < 4.0 {
+            steer = facing(n.course)
+            if n.time > n.swap-0.02 { bits = bits | 64 }
+        } else { steer = V3 {} }
+    }
+    if steer.dot(steer) > 0.01 {
+        let dir = steer.unit()
+        let forward = dir.dot(facing(yaw))
+        let side = dir.dot(right(yaw))
+        if forward > 0.38 { bits = bits | 2 }
+        if forward < -0.38 { bits = bits | 4 }
+        if side < -0.38 { bits = bits | 8 }
+        if side > 0.38 { bits = bits | 16 }
+    }
+    Input { bits, mx:(p.yaw-yaw)/0.0021, my:(p.pitch-pitch)/0.0021, elapsed:dt }
+}
+// Before the first wrist, until the second flower is spent, and the open gate.
+fn Game.dam_act(g: Game) -> i64 { if g.stage < 5 { 0 } else if g.cast == 3 { 3 } else if g.braces != 0 { 2 } else { 1 } }
+// Which cast this is: that of the nearest one alive, or else whose ground it is.
+fn Game.fight_here(g: Game) -> i64 {
+    if g.stage >= 5 { return 20 }
+    let p = g.player.p
+    let best: i64 = -1
+    let near: f64 = 45.0
+    for e in g.enemies {
+        if e.hp <= 0 || e.kind == 3 || e.bout < 0 { continue }
+        let r = e.p.sub(p).len()
+        if r < near { near = r; best = e.bout }
+    }
+    best
+}
+// One line per hit taken, naming what did it and how long it had been in view.
+fn Novice.score(mut n: Novice, g: Game, before: i64) needs { std.sys.Stdio } {
+    let p = g.player
+    if p.ammo < n.ammo && g.stage < 6 { n.shots = n.shots+1; if p.hitmark > 0.8 { n.hits = n.hits+1 } }
+    n.ammo = p.ammo
+    if p.health >= before { return }
+    n.damage = n.damage+before-p.health
+    let kind: i64 = -1
+    let range: f64 = 0.0
+    let off = angle_off(p.last_hit,p.yaw).abs()
+    let seen: f64 = -1.0
+    let nearest: f64 = 0.34
+    for e in g.enemies {
+        if e.hp <= 0 { continue }
+        let v = e.p.sub(p.p)
+        let miss = if e.bit_at == p.struck_at { -1.0 } else { angle_off(towards(v),p.last_hit).abs() }
+        if miss < nearest {
+            nearest = miss
+            kind = e.kind
+            range = v.len()
+            let s = n.sighting(e.phase)
+            seen = if e.kind == 3 { 9.0 } else if s.last < 0.0 || n.time-s.last > 4.0 { -1.0 } else { n.time-s.first }
+        }
+    }
+    let loose: i64 = 0
+    for e in g.enemies { if e.hp > 0 && e.p.sub(p.p).len() < 20.0 { loose = loose+1 } }
+    if p.health <= 0 { n.deaths = n.deaths+1 }
+    std.sys.Stdio.eprintln("H ${n.time} lock ${g.live_lock()} next ${g.next} dmg ${before-p.health} hp ${p.health} kind $kind range $range off $off seen $seen near $loose deaths ${n.deaths} act ${g.dam_act()} bout ${g.fight_here()}")
+}
+fn Novice.trace(n: Novice, g: Game) needs { std.sys.Stdio } {
+    let near: i64 = 0
+    for e in g.enemies { if e.hp > 0 && e.kind != 3 && e.sling == 0.0 && e.p.sub(g.player.p).len() < 34.0 { near = near+1 } }
+    let p = g.player.p
+    // What the dam is doing: h hammer, r ring, v volley, g its hand, o hung open.
+    let doing = "-"
+    if g.stage == 5 && !g.enemies.is_empty() {
+        let e = g.enemies[0]
+        if e.wind > 0.0 || e.lunge > 0.0 { doing = match e.action%3 { 0 => "h", 1 => "r", _ => "v" } } else if g.drill.open > 0.0 { doing = "o" }
+        if e.grip.live() && e.grip.caught == 0.0 { doing = "${doing}g" }
+        if e.grip.live() && e.grip.caught > 0.0 { doing = "${doing}c" }
+    }
+    std.sys.Stdio.eprintln("N ${n.time} ${g.clock} ${g.stage} ${g.next} ${g.live_lock()} $near ${g.player.health} ${g.kills} ${n.shots} ${n.hits} ${n.damage} ${n.deaths} ${p.x} ${p.y} ${p.z} $doing ${g.dam_act()} ${g.fight_here()} ${if g.enemies.is_empty() { 0.0 } else { g.enemies[0].lid }}")
+}

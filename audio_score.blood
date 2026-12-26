@@ -1,0 +1,562 @@
+namespace bloom
+
+// ---- The table ----------------------------------------------------------
+// One piece of music in eleven files. Everything that describes them is here:
+// to swap the piece, replace the files and copy their numbers into score_part,
+// score_exits and the constants below. Positions are 48 kHz samples from the
+// start of a file. All of them share a tempo, so a beat is a beat in any of them.
+const FIGHT: u64 = 0
+const CALM: u64 = 1
+const IN_A: u64 = 2     // a bar, then the fight from its top
+const IN_B: u64 = 3     // two beats, for a fight that restarts soon
+const OUT_A: u64 = 4
+const OUT_B: u64 = 5
+const TURN: u64 = 6     // only stands in if the low one is missing
+const TURN_LOW: u64 = 7 // victory, every time
+const LOW: u64 = 8      // the fight, sample for sample, with the lead resting
+const DAM: u64 = 9      // the wall awake: both wrists
+const GATE: u64 = 10    // the gate torn open, to the last shot
+const PARTS: u64 = 11
+// The four arrangements a fight can be played on.
+fn is_band(part: u64) -> bool { part == FIGHT || part >= LOW }
+
+const BEAT_LENGTH: f64 = 22857.142857142855
+const BAR_BEATS: i64 = 4
+const FIGHT_TOP: i64 = 0
+const FIGHT_CROWN: i64 = 2377143
+// A fight within this of the last one's end takes the short door to the crown.
+const SOON: i64 = 6*RATE
+
+// The one knob for all music against effects, on top of each file's gain.
+const SCORE_TRIM: f32 = 1.41
+
+@repr(C) @derive(Copy)
+struct Part {
+    take: Take = Take {}, gain: f32 = 0.0,
+    // Plays to loop_out, then loop_in is the very next sample. 0 = plays once.
+    loop_in: i64 = 0, loop_out: i64 = 0,
+    // Doors only: the sample where the piece on the other side begins.
+    over: i64 = 0
+}
+fn score_file(i: u64) -> str {
+    match i { 0 => "bud", 1 => "bud-quiet", 2 => "bud-in-a", 3 => "bud-in-b", 4 => "bud-out", 5 => "bud-out-b",
+        6 => "bud-turn", 7 => "bud-turn-low", 8 => "bud-low", 9 => "bud-dam", _ => "bud-dam-gate" }
+}
+fn score_part(i: u64) -> Part {
+    let p = Part { gain:0.5957*SCORE_TRIM }
+    // The Big mix, fight and doors, measures half a dB under the one it replaced.
+    if is_band(i) || i >= IN_A && i <= OUT_B { p.gain = p.gain*1.059 }
+    if is_band(i) || i == CALM { p.loop_in = 365714; p.loop_out = 4205714 }
+    if i == DAM { p.loop_out = 2925714 }
+    if i == GATE { p.loop_out = 2285714 }
+    if i == IN_A { p.over = 91429 }
+    if i == IN_B { p.over = 45714 }
+    if i == OUT_A || i == OUT_B { p.over = 182857 }
+    p
+}
+// Where the fight may be left. Strong ones finish a phrase.
+@derive(Copy)
+struct Exit { at: i64, strong: bool = false }
+fn score_exits() -> [Exit;10] {
+    [Exit { at:731429 },Exit { at:1097143 },Exit { at:1462857 },Exit { at:1828571,strong:true },
+        Exit { at:2377143,strong:true },Exit { at:2742857 },Exit { at:3108571,strong:true },
+        Exit { at:3474286,strong:true },Exit { at:3840000,strong:true },Exit { at:4205714,strong:true }]
+}
+// Where the quiet piece may begin. It takes them in turn, so neither the walk
+// after a fight nor a retry hears the same introduction each time.
+fn calm_start(turn: i64) -> i64 { match turn%3 { 0 => 0, 1 => 731429, _ => 2377143 } }
+
+// Quiet entries for the two traversals, carried in Ear.why.
+const PUMP_WALK: i64 = 9
+const DAM_WALK: i64 = 10
+fn walking(why: i64) -> bool { why == PUMP_WALK || why == DAM_WALK }
+
+// ---- The slots ----------------------------------------------------------
+// Where the player has got to. Most of the climb simply follows the fighting;
+// a hush stops the music and holds the silence for `delay`. Every silence is
+// finite: anyone still there afterwards hears music return.
+const FOLLOW: i64 = 0   // quiet or fight, whichever it is
+const RETURNS: i64 = 1  // straight into the fight, from its loop
+const TURNS: i64 = 2    // the victory piece
+@repr(C) @derive(Copy)
+struct Slot {
+    delay: i64 = 0, then: i64 = 0, hush: bool = false,
+    cut: bool = false,  // can't wait for the end of a bar
+    held: bool = false  // not even a fight breaks this silence
+}
+const OPENING: i64 = 0
+const GROWTH: i64 = 1
+const CROSSING: i64 = 5
+const DESCENT: i64 = 6
+const BREAKING: i64 = 7
+const ARRIVAL: i64 = 8
+const HOLE: i64 = 9
+const HOME: i64 = 10
+const REST: i64 = 50*RATE // of water and birds, between turns on the walk home
+fn score_slot(cue: i64) -> Slot {
+    match cue {
+        1 => Slot { delay:RATE*58/100 },             // first growth
+        5 => Slot { hush:true, delay:60*RATE },      // wind crossing
+        6 => Slot { delay:RATE*4 },                  // descent, scour, intake
+        // The wall wakes: silence for its breath and both footfalls, then Bud
+        // comes back in at full strength under the first blow.
+        8 => Slot { then:RETURNS, hush:true, cut:true, held:true, delay:RATE*47/10 },
+        // The second cast tears the gate open half a second in. One breath, and
+        // then Bud from a bar line at full strength, to the last shot.
+        9 => Slot { then:RETURNS, hush:true, cut:true, held:true, delay:RATE*35/10 },
+        10 => Slot { then:TURNS, hush:true, cut:true, held:true, delay:RATE*191/10 }, // failure, flood, then meadow
+        _ => Slot {}
+    }
+}
+
+// ---- Playing ------------------------------------------------------------
+// A deck plays one file. Its start and stop are fixed to the sample when they
+// are decided, so files meet on a beat whatever the device's block size.
+const NEVER: i64 = 4611686018427387904
+const LONG_AGO: i64 = -4611686018427387904
+const CROSS: i64 = 1440
+const DECKS: u64 = 10
+@repr(C) @derive(Copy)
+struct Deck {
+    live: bool = false, part: u64 = 0, pos: i64 = 0,
+    start: i64 = 0, stop: i64 = 0, // on the director's clock
+    rise: i64 = 0, fall: i64 = 0, env: f32 = 0.0
+}
+// What happened, for BLOOM_PROFILE.
+const DOOR_A: i64 = 1
+const DOOR_B: i64 = 2
+const WAY_OUT: i64 = 3
+const WAY_OUT_B: i64 = 4
+const STAYED: i64 = 5
+const QUIET: i64 = 6
+const HUSHED: i64 = 7
+const BACK_IN: i64 = 8
+const TURNED_LOW: i64 = 10
+const DIED: i64 = 11
+const LEAD_OUT: i64 = 12
+const LEAD_IN: i64 = 13
+@repr(C) @derive(Copy)
+struct Note { at: i64 = 0, wait: i64 = 0, kind: i64 = 0, why: i64 = 0, bar: i64 = 0, cue: i64 = 0 }
+const NOTES: u64 = 96
+
+const SILENT: i64 = 0
+const CALMED: i64 = 1
+const FOUGHT: i64 = 2
+const TURNING: i64 = 3
+@repr(C) @derive(Copy)
+struct Director {
+    parts: [Part;11] = [Part {};11], decks: [Deck;10] = [Deck {};10],
+    now: i64 = 0, state: i64 = 0,
+    // Samples of play left in a silence; -1 while nothing has asked for music.
+    hush: i64 = -1, then: i64 = 0, held: bool = false,
+    owed: bool = false, // a silence this place wants as soon as the fight is over
+    cue: i64 = 0, planned: i64 = 0, // when the change in progress lands
+    left: i64 = LONG_AGO, fought: bool = false, // when and what last played
+    outs: i64 = 0, calms: i64 = 0,
+    last_calm: i64 = -1, resume: i64 = -1,
+    lean: bool = false, swap: i64 = LONG_AGO, // where the lead rests, and when it last came or went
+    duck: f32 = 1.0, level: f32 = 1.0, notes: [Note;96] = [Note {};96], noted: u64 = 0
+}
+fn Director.note(mut d: Director, kind: i64, wait: i64, why: i64, pos: i64) {
+    if d.noted == NOTES { return }
+    let bar = (pos.to_f64()/(BEAT_LENGTH*BAR_BEATS.to_f64())+0.001).floor().to_i64()+1
+    d.notes[d.noted] = Note { at:d.now, wait, kind, why, bar, cue:d.cue }
+    d.noted = d.noted+1
+}
+@export("bl_audio_note")
+pub fn audio_note(stream: AudioStream, i: u64, mut note: Note) -> i64 {
+    let d = stream.mixer.score
+    if i >= d.noted { return 0 }
+    note = d.notes[i]
+    1
+}
+
+// Check the table against what actually loaded, before the callback starts.
+// A missing file costs that file, never the game: each role falls back to
+// its nearest relation, and a missing door becomes a crossfade on the bar.
+fn Part.ok(p: Part) -> bool { p.take.frames > 0 }
+fn Part.fit(mut p: Part) -> bool {
+    if !p.ok() { p = Part {}; return true }
+    if p.loop_out > p.take.frames || p.loop_in < 0 || (p.loop_out != 0 && p.loop_in >= p.loop_out) {
+        p.loop_in = 0
+        p.loop_out = p.take.frames
+        return false
+    }
+    if p.over >= p.take.frames { p = Part {}; return false }
+    true
+}
+fn Director.load(mut d: Director, takes: [Take]) -> bool {
+    let good = true
+    for i in 0..PARTS {
+        d.parts[i] = score_part(i)
+        d.parts[i].take = takes[i]
+        if !d.parts[i].fit() { good = false }
+    }
+    for pair in [(IN_A,IN_B),(IN_B,IN_A),(OUT_A,OUT_B),(OUT_B,OUT_A),(TURN,TURN_LOW),(TURN_LOW,TURN),(FIGHT,CALM)] {
+        if !d.parts[pair.0].ok() { d.parts[pair.0] = d.parts[pair.1] }
+    }
+    // The fight standing in for its own quiet steps well back.
+    if !d.parts[CALM].ok() { d.parts[CALM] = d.parts[FIGHT]; d.parts[CALM].gain = d.parts[CALM].gain*0.35 }
+    good
+}
+fn beat_sample(n: i64) -> i64 { (n.to_f64()*BEAT_LENGTH).round().to_i64() }
+// Samples from pos to the next beat, or bar line, of the same file.
+fn Part.until(p: Part, pos: i64, beats: i64) -> i64 {
+    let n = (pos.to_f64()/(BEAT_LENGTH*beats.to_f64())).floor().to_i64()
+    while beat_sample(n*beats) < pos { n = n+1 }
+    let s = beat_sample(n*beats)
+    if p.loop_out != 0 && s > p.loop_out { s = p.loop_out }
+    s-pos
+}
+// A phrase end within three bars, any marked exit within two, or else the
+// next bar line. The room is already empty by now; don't play on for long.
+fn Part.way_out(p: Part, pos: i64) -> i64 {
+    let bar = beat_sample(BAR_BEATS)
+    let marked: i64 = -1
+    let first: i64 = -1
+    let base: i64 = 0
+    let at = pos
+    let exits = score_exits()
+    for k in 0..5 {
+        let d = p.until(at,BAR_BEATS)
+        let s = at+d
+        let wait = base+d
+        if wait > 3*bar+2 { break }
+        if first < 0 { first = wait }
+        for e in exits {
+            if e.at != s { continue }
+            if e.strong { return wait }
+            if marked < 0 && wait <= 2*bar+2 { marked = wait }
+        }
+        base = wait+1
+        at = if p.loop_out != 0 && s == p.loop_out { p.loop_in+1 } else { s+1 }
+    }
+    if marked >= 0 { marked } else { first }
+}
+
+fn Deck.sounding(k: Deck, now: i64) -> bool { k.live && k.start <= now && k.stop > now }
+// What this place fights to: the dam has its own two, and the aqueduct, with
+// one ambush after another of the same sort, has the band without its lead.
+// A missing file leaves the fight as it was.
+fn Director.band(d: Director) -> u64 {
+    if d.cue == ARRIVAL && d.parts[DAM].ok() { return DAM }
+    if d.cue == HOLE && d.parts[GATE].ok() { return GATE }
+    if d.lean && d.parts[LOW].ok() { LOW } else { FIGHT }
+}
+// The lead steps in or out on a bar line, at the same sample of its twin.
+fn Director.trade(mut d: Director) {
+    if d.swap > d.now || d.planned > d.now { return }
+    let .Some(k) = d.leader() else { return }
+    let part = d.band()
+    if k.part == part || (k.part != FIGHT && k.part != LOW) || (part != FIGHT && part != LOW) { return }
+    let wait = d.parts[k.part].until(k.pos,BAR_BEATS)
+    let at = d.now+wait
+    for i in 0..DECKS { if d.decks[i].part == k.part { d.decks[i].clear(at,240) } }
+    let from = k.pos+wait
+    if from >= d.parts[part].loop_out { from = d.parts[part].loop_in }
+    d.play(part,from,at,240)
+    d.swap = at
+    d.note(if part == LOW { LEAD_OUT } else { LEAD_IN },wait,d.cue,from)
+}
+// The deck carrying the beat: a looping piece if one is playing, or its door.
+fn Director.leader(d: Director) -> Option<Deck> {
+    let best = Option<Deck>.None
+    for k in d.decks {
+        if !k.sounding(d.now) { continue }
+        if d.parts[k.part].loop_out != 0 { return .Some(k) }
+        if k.part == OUT_A || k.part == OUT_B { best = .Some(k) }
+    }
+    best
+}
+fn Director.play(mut d: Director, part: u64, pos: i64, start: i64, rise: i64) {
+    if !d.parts[part].ok() { return }
+    let slot: u64 = 0
+    for i in 0..DECKS {
+        if !d.decks[i].live { slot = i; break }
+        // All busy: lose the faintest ring, never a piece that is starting.
+        if d.decks[i].start <= d.now && (d.decks[slot].start > d.now || d.decks[i].env < d.decks[slot].env) { slot = i }
+    }
+    d.decks[slot] = Deck { live:true, part, pos, start, stop:NEVER, rise, env:if rise == 0 { 1.0 } else { 0.0 } }
+}
+// Everything heard at `at` fades from there; anything not yet begun is dropped.
+fn Deck.clear(mut k: Deck, at: i64, fall: i64) {
+    if !k.live { return }
+    if k.start >= at { k.live = false; return }
+    if k.stop > at { k.stop = at; k.fall = fall }
+}
+fn Director.clear(mut d: Director, at: i64, fall: i64) { for i in 0..DECKS { d.decks[i].clear(at,fall) } }
+
+// A door may be interrupted before the quiet deck ever starts. Only a
+// start that made it into the mix counts against the next choice.
+fn Director.quiet_entry(d: Director, why: i64) -> i64 {
+    let turn = if why == PUMP_WALK { 1 } else if why == DAM_WALK { 2 } else { d.calms }
+    if calm_start(turn) == d.last_calm { calm_start(turn+1) } else { calm_start(turn) }
+}
+// Both arrangements share the same grid. Return where the fight would
+// have been, even if the walk went all the way around the loop.
+fn Director.resume_band(mut d: Director, why: i64) {
+    let .Some(k) = d.leader() else { return }
+    let wait = d.parts[k.part].until(k.pos,BAR_BEATS)
+    let at = d.now+wait
+    let f = d.parts[FIGHT]
+    let from = d.resume+(at-d.left)
+    if f.loop_out > f.loop_in && from >= f.loop_out {
+        from = f.loop_in+(from-f.loop_in)%(f.loop_out-f.loop_in)
+    }
+    d.clear(at,CROSS)
+    d.play(FIGHT,from,at,CROSS)
+    d.note(BACK_IN,wait,why,from)
+    d.resume = -1
+    d.state = FOUGHT
+    d.planned = at
+    d.fought = true
+}
+// Quiet to fight: a blow on the next beat, and the fight a bar behind it.
+fn Director.enter(mut d: Director, why: i64) {
+    let wait: i64 = 0
+    if d.leader() is .Some(k) { wait = d.parts[k.part].until(k.pos,1) }
+    let soon = d.now-SOON < d.left
+    let door = if soon { IN_B } else { IN_A }
+    let band = d.band()
+    let from = if soon && (band == FIGHT || band == LOW) { FIGHT_CROWN } else { FIGHT_TOP }
+    let at = d.now+wait
+    let has_door = d.parts[door].ok()
+    d.clear(at,CROSS)
+    d.play(door,0,at,0)
+    d.play(band,from,at+d.parts[door].over,if has_door { 240 } else { CROSS })
+    d.note(if soon { DOOR_B } else { DOOR_A },wait,why,from)
+    d.state = FOUGHT
+    d.planned = at
+    d.fought = true
+}
+// Fight to quiet: finish the bar, and let the quiet piece in under the ring.
+fn Director.leave(mut d: Director, why: i64) {
+    let .Some(k) = d.leader() else { return }
+    // Still coming in through the door: let the fight arrive first.
+    if !is_band(k.part) { return }
+    if walking(why) {
+        let wait = d.parts[k.part].until(k.pos,BAR_BEATS)
+        let at = d.now+wait
+        let from = d.quiet_entry(why)
+        d.clear(at,CROSS)
+        d.play(CALM,from,at,CROSS)
+        d.note(QUIET,wait,why,from)
+        d.resume = k.pos+wait
+        d.state = CALMED
+        d.planned = at
+        d.left = at
+        return
+    }
+    let wait = d.parts[k.part].way_out(k.pos)
+    let at = d.now+wait
+    let door = if d.outs%2 == 0 { OUT_A } else { OUT_B }
+    d.outs = d.outs+1
+    d.calms = d.calms+1
+    d.clear(at,CROSS)
+    d.play(door,0,at,0)
+    d.play(CALM,d.quiet_entry(why),at+d.parts[door].over,CROSS)
+    d.note(if door == OUT_A { WAY_OUT } else { WAY_OUT_B },wait,why,k.pos)
+    d.state = CALMED
+    d.planned = at
+    d.left = at
+}
+// The fight picked up again before the bar ended. Nobody heard a thing.
+fn Director.stay(mut d: Director, why: i64) {
+    d.note(STAYED,0,why,0)
+    for i in 0..DECKS {
+        if !d.decks[i].live { continue }
+        if d.decks[i].start > d.now { d.decks[i].live = false }
+        else if d.decks[i].stop > d.now { d.decks[i].stop = NEVER }
+    }
+    if d.resume < 0 { d.outs = d.outs-1; d.calms = d.calms-1 }
+    d.resume = -1
+    d.state = FOUGHT
+    d.left = LONG_AGO
+}
+fn Director.fall_silent(mut d: Director, s: Slot) {
+    d.resume = -1
+    let wait: i64 = 0
+    if s.cut { d.clear(d.now,RATE*12/100) }
+    else {
+        if d.leader() is .Some(k) { wait = d.parts[k.part].until(k.pos,BAR_BEATS) }
+        let was_fight = false
+        if d.leader() is .Some(k) { was_fight = is_band(k.part) }
+        let at = d.now+wait
+        // A door out that is already ringing ends by itself.
+        for i in 0..DECKS {
+            let k = d.decks[i]
+            if (k.part == OUT_A || k.part == OUT_B) && k.sounding(d.now) && !was_fight { continue }
+            d.decks[i].clear(at,if was_fight { CROSS } else { RATE/2 })
+        }
+        // The composed ending, with nothing under it.
+        if was_fight { d.play(OUT_B,0,at,0) }
+    }
+    if d.state == FOUGHT { d.left = d.now+wait }
+    d.note(HUSHED,wait,d.cue,0)
+    d.state = SILENT
+    d.hush = s.delay
+    d.then = s.then
+    d.held = s.held
+}
+fn Director.go(mut d: Director, cue: i64, fight: bool) {
+    d.cue = cue
+    let s = score_slot(cue)
+    d.owed = s.hush && !s.held && fight && d.state == FOUGHT
+    if d.owed { return }
+    if s.hush { d.fall_silent(s); return }
+    d.held = false
+    d.then = FOLLOW
+    if d.state == SILENT { d.hush = if d.hush < 0 { s.delay } else { std.num.min(d.hush,s.delay) } }
+}
+// The game reports where it is. Within one life the score only moves on, so a
+// sidestep through a doorway changes nothing. The clock runs backwards only on
+// a retry or a new game, and then the score follows the checkpoint back.
+fn Director.listen(mut d: Director, before: Ear, ear: Ear) {
+    if before.stage == RESTORED && ear.stage != RESTORED {
+        d.clear(d.now,RATE*12/100)
+        d.state = SILENT
+        d.hush = -1
+        d.cue = OPENING
+        d.left = LONG_AGO
+        d.fought = false
+        d.outs = 0
+        d.calms = 0
+        d.resume = -1
+        d.last_calm = -1
+    } else if ear.mode == DEAD && before.mode != DEAD {
+        d.clear(d.now,RATE*45/100)
+        d.resume = -1
+        d.note(DIED,0,0,0)
+        if d.state == CALMED || d.state == FOUGHT {
+            if d.state == FOUGHT { d.left = d.now }
+            // Come back at once, further into the music.
+            d.state = SILENT
+            d.hush = 0
+            d.then = FOLLOW
+            d.held = false
+            d.calms = d.calms+1
+        }
+    }
+    let rewound = ear.clock < before.clock
+    // Dying before the first checkpoint keeps the music that already started.
+    if ear.cue > d.cue || (rewound && ear.cue != OPENING && ear.cue != d.cue) { d.go(ear.cue,ear.fight != 0) }
+}
+// Decide once a block. Every decision is placed on a sample ahead of `now`.
+fn Director.decide(mut d: Director, ear: Ear, n: i64) {
+    if ear.mode != PLAY { return }
+    let fight = ear.fight != 0
+    d.lean = ear.stage == 1
+    if d.state == SILENT {
+        if d.hush < 0 { return }
+        if fight && !d.held {
+            d.hush = 0
+            d.owed = score_slot(d.cue).hush
+        }
+        if d.hush >= n { d.hush = d.hush-n; return }
+        // The silence ends inside this block, on its own sample.
+        let at = d.now+d.hush
+        let wait = d.hush
+        d.hush = -1
+        if d.then == TURNS {
+            // Always the low one: the garden is not another fight.
+            d.play(TURN_LOW,0,at,0)
+            d.note(TURNED_LOW,wait,d.cue,0)
+            d.fought = false
+            d.state = TURNING
+        } else if d.then == RETURNS {
+            // The dam's two begin at their first note, on the blow.
+            let band = d.band()
+            let from = if band == FIGHT { d.parts[FIGHT].loop_in } else { 0 }
+            d.play(band,from,at,240)
+            d.note(BACK_IN,wait,d.cue,from)
+            d.fought = true
+            d.state = FOUGHT
+        } else if fight { d.enter(ear.fight) }
+        else {
+            let from = d.quiet_entry(ear.why)
+            d.play(CALM,from,at,240)
+            d.note(QUIET,wait,d.cue,from)
+            d.fought = false
+            d.state = CALMED
+        }
+        return
+    }
+    if d.state == TURNING {
+        for k in d.decks { if k.live { return } }
+        // A long walk home hears it again.
+        d.state = SILENT
+        d.hush = REST
+        return
+    }
+    if d.state == CALMED && fight {
+        // Already heard leaving, or the way out hasn't come round yet?
+        if d.planned > d.now && d.left == d.planned { d.stay(ear.fight) }
+        else if d.resume >= 0 { d.resume_band(ear.fight) }
+        else { d.enter(ear.fight) }
+    } else if d.state == FOUGHT && !fight {
+        if !d.owed { d.leave(ear.why) }
+        else if d.leader() is .Some(k) && is_band(k.part) { d.owed = false; d.fall_silent(score_slot(d.cue)) }
+    }
+    if d.state == FOUGHT && fight { d.trade() }
+    // Once the quiet piece has the room, it is the last thing that played.
+    if d.state == CALMED && d.now > d.left+4*RATE { d.fought = false }
+}
+fn Deck.mix(mut k: Deck, p: Part, now: i64, gain: Pair, data: [f32], mut out: [f32], n: i64) {
+    let i = std.num.max(k.start-now,0)
+    let up = 1.0/std.num.max(k.rise,1).to_f32()
+    let down = 1.0/std.num.max(k.fall,1).to_f32()
+    let stop = k.stop-now
+    while i < n {
+        if p.loop_out != 0 && k.pos == p.loop_out { k.pos = p.loop_in }
+        let end = if p.loop_out != 0 && k.pos < p.loop_out { p.loop_out } else { p.take.frames }
+        if k.pos >= end { k.live = false; return }
+        let falling = i >= stop
+        let count = std.num.min(n-i,end-k.pos)
+        if !falling { count = std.num.min(count,stop-i) }
+        for j in i.to_u64()..(i+count).to_u64() {
+            k.env = if falling { (k.env-down).max(0.0) } else { (k.env+up).min(1.0) }
+            let a = p.take.read(data,k.pos)
+            let g = p.gain*k.env*(gain.l+gain.r*(j+1).to_f32())
+            out[j*2] = out[j*2]+a.l*g
+            out[j*2+1] = out[j*2+1]+a.r*g
+            k.pos = k.pos+1
+        }
+        if falling && k.env == 0.0 { k.live = false; return }
+        i = i+count
+    }
+}
+// Returns whether any music sounded.
+fn Director.mix(mut d: Director, ear: Ear, music: f32, target: f32, data: [f32], mut out: [f32], n: i64) -> bool {
+    d.decide(ear,n)
+    // From where the last block left off, so a level the player drags is a ramp.
+    let gain = Pair { l:d.level, r:(music*target-d.level)/n.to_f32() }
+    d.level = music*target
+    d.duck = target
+    let heard = false
+    for i in 0..DECKS {
+        if !d.decks[i].live || d.decks[i].start >= d.now+n { continue }
+        if d.decks[i].part == CALM && d.decks[i].start >= d.now { d.last_calm = d.decks[i].pos }
+        d.decks[i].mix(d.parts[d.decks[i].part],d.now,gain,data,mut out,n)
+        heard = true
+    }
+    d.now = d.now+n
+    heard
+}
+
+// The score mixes after the rooms, with its own duck. Gunfire dips the room
+// tones; only an attack warning may dip the music.
+fn Mixer.play_score(mut m: Mixer, warning: f32, data: [f32], mut out: [f32], n: i64) {
+    let e = m.ear
+    let target = follow(m.score.duck,warning,n,if warning < m.score.duck { if warning > 0.76 { 0.09 } else { 0.012 } } else if m.landed > RATE { 0.28 } else { 0.75 })
+    if m.forced != 0 {
+        let menu = e.mode == 0 || e.mode == 3
+        let quiet = e.stage == RESTORED || e.space == OVERLOOK
+        let gain = if m.forced == PINNED { score_part(FIGHT).gain } else if menu { 0.27 } else if e.mode == DEAD { 0.10 } else { 0.21+0.15*m.pressure }
+        m.pinned.mix(m.bank,m.forced,e,if quiet { 0.0 } else { m.music*gain*target },0.0,data,mut out,n)
+        m.score.duck = target
+    } else if m.music != 0.0 && m.score.mix(e,m.music,target,data,mut out,n) {
+        m.stats.scored = m.stats.scored+n.to_u64()
+        if m.score.state == FOUGHT { m.stats.full = m.stats.full+n.to_u64() }
+        if target < 0.891 { m.stats.ducked = m.stats.ducked+n.to_u64() }
+    }
+}

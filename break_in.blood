@@ -1,0 +1,730 @@
+namespace bloom
+
+// What an arrival leaves: holes, tipped slabs, torn grates, a dark mouth in
+// a wall. Each is a pure function of its age, so it needs no simulation, and
+// nothing in it is solid or taller than a knee where a player can walk.
+const HOLE_REACH: f64 = 1.06
+const OPENINGS: u64 = 192
+const BITS: u64 = 14
+const RUST_DUST: i64 = 0x8a5c40
+const STONE_DUST: i64 = 0xc89c78
+@derive(Copy)
+struct Break {
+    p: V3, foot: V3, out: V3, way: i64, kind: i64, style: i64, seed: f64, size: f64,
+    born: f64, snap: f64, color: i64, mat: i64, iron: bool = false, bloom: f64 = -1.0,
+    span: f64 = 1.0, heave: f64 = 0.0, rest: [f64;14] = [0.0;14],
+    fit: i64 = -1, pool: f64 = 99.0, wear: Wear = Wear {}
+}
+// A pipe mouth the level fitted before anyone came through it.
+@derive(Copy)
+struct Pipe { p: V3, out: V3, size: f64, used: f64 = 1.0e9, fit: i64 = -1 }
+@derive(Copy)
+struct Puff { p: V3 = V3 {}, born: f64 = -9.0, wet: bool = false, clear: bool = false }
+struct Openings {
+    list: Vec<Break>, pipes: Vec<Pipe>, kept: Vec<Break>, puffs: [Puff;12] = [Puff {};12], next: u64 = 0,
+    // The level's own fittings, and which record in the list each one has.
+    fits: Vec<Opening>, worn: Vec<i64>
+}
+fn new_openings() -> Openings {
+    let o = Openings { list:Vec.with_capacity<Break>(OPENINGS),pipes:Vec.with_capacity<Pipe>(80),kept:Vec.with_capacity<Break>(OPENINGS),
+        fits:Vec.with_capacity<Opening>(FITS.to_u64()),worn:Vec.with_capacity<i64>(FITS.to_u64()) }
+    o.furnish()
+    o
+}
+// A save holds what is finished. Something half way out when it was made is
+// going to come again, so what it was breaking is not broken yet.
+fn Openings.keep(mut o: Openings, time: f64) {
+    o.kept.clear()
+    for h in o.list {
+        let b = h
+        if b.bloom < 0.0 && time < b.born+b.span {
+            if b.fit < 0 || b.wear.two.none() { continue }
+            if b.wear.two.born == b.wear.last.born { b.wear.two = Use {} }
+            b.wear.last = b.wear.one
+            b.born = b.wear.one.born
+            b.snap = b.wear.one.snap
+            b.span = b.wear.one.span
+        }
+        o.kept.push(b)
+    }
+}
+// `hung` is how much of the pump hall's cast the save had already sent: a
+// bracket whose animal is back on it is whole again.
+fn Openings.rewind(mut o: Openings, hung: i64) {
+    o.list.clear()
+    for i in 0..o.worn.len() { o.worn[i] = -1 }
+    for i in 0..o.pipes.len() { o.pipes[i].used = 1.0e9 }
+    for b in o.kept {
+        if b.way == WAY_FIXTURE {
+            let back = false
+            for i in 0..HATCHES { if hung <= hinge_turn(i) && hatch(i).face.sub(b.p).len() < 8.0 { back = true } }
+            if back { continue }
+        }
+        if b.fit >= 0 { o.worn[b.fit.to_u64()] = o.list.len().to_i64() }
+        else if b.way == WAY_PIPE { for i in 0..o.pipes.len() { if o.pipes[i].p.sub(b.p).len() < 0.9 { o.pipes[i].used = b.born+b.snap } } }
+        o.list.push(b)
+    }
+    o.puffs = [Puff {};12]
+}
+fn Openings.fitted(o: Openings, p: V3) -> bool {
+    for q in o.pipes { if q.p.sub(p).len() < 0.9 { return true } }
+    false
+}
+// Level side: call once per pipe when the place is built. `p` is the centre
+// of the mouth, `out` the way it points, level or straight down.
+fn Game.fit_pipe(mut g: Game, p: V3, out: V3) {
+    if g.openings.pipes.len() < 80 && !g.openings.fitted(p) { g.openings.pipes.push(Pipe { p,out:out.unit(),size:1.0 }) }
+}
+fn Openings.wake(mut o: Openings, p: V3, time: f64) {
+    for i in 0..o.list.len() { if o.list[i].born == FOREVER && o.list[i].p.sub(p).len() < 0.05 { o.list[i].born = time } }
+}
+// The top surface under a point: its colour is the colour of the pieces.
+fn Land.crust(land: Land, p: V3) -> (i64,i64,bool) {
+    let best = -100.0
+    let color: i64 = 0x5b565c
+    let mat: i64 = 14
+    for id in land.cells[area_slot(p)].ids {
+        let s = land.slabs[id]
+        if !s.visible { continue }
+        let d = p.sub(s.p)
+        let u = d.dot(s.axis)
+        let v = d.dot(s.side)
+        if u.abs() > s.run || v.abs() > s.half { continue }
+        let top = s.height(u,v)
+        if top < p.y+0.2 && top > best && top > p.y-0.4 { best = top; color = s.color; mat = s.mat }
+    }
+    let iron = mat == 23 || mat == 1 || mat == 2
+    if in_works(p) {
+        // The kit's own floor, or the bare salt where nothing is built.
+        if best < -50.0 { color = SALT_TONE; mat = 20 }
+        else if iron { color = PLATE_TONE; mat = IRON }
+        else { color = FLAG_TONE; mat = FLAG }
+    }
+    (color,mat,iron)
+}
+fn Openings.open(mut o: Openings, e: Mob, born: f64, land: Land) {
+    let c = e.come
+    if c.fit >= 0 { o.spend(e,born,land); return }
+    if o.list.len() >= OPENINGS { return }
+    let (color,mat,iron) = land.crust(e.p)
+    if c.entry.way == WAY_WALL { color = 0x716a64; mat = 14; iron = false }
+    let one = Break { p:c.entry.from,foot:e.p,out:c.entry.out,way:c.entry.way,kind:e.kind,style:c.style,seed:e.phase,size:e.size,
+        born,snap:c.span*first_limb(e.kind,c.entry.way,c.style),color,mat,iron,span:c.span }
+    // The slabs a rising back carries are the last to go.
+    one.heave = if e.kind == 0 && one.way == WAY_FLOOR && c.style == 0 { 0.5*c.span } else { one.snap+0.03 }
+    // Every stone is given the floor it will really come to rest on.
+    for i in 0..BITS {
+        let q = one.landing(i)
+        let floor = support(land,q,e.p.y+0.7,0.0)
+        one.rest[i] = if floor < e.p.y-9.0 { e.p.y-9.0 } else { floor }
+    }
+    if one.way == WAY_PIPE {
+        for i in 0..o.pipes.len() { if o.pipes[i].p.sub(one.p).len() < 0.9 { o.pipes[i].used = born+one.snap } }
+    }
+    o.list.push(one)
+}
+// The same for something the level put there: the fitting itself is worn.
+fn Openings.spend(mut o: Openings, e: Mob, born: f64, land: Land) {
+    let c = e.come
+    let id = c.fit.to_u64()
+    let f = o.fits[id]
+    let now = Use { born,snap:c.span*first_limb(e.kind,c.entry.way,c.style),span:c.span,kind:e.kind,style:c.style,lead:c.lead,pre:c.pre,view:c.view,grip:c.grip }
+    if o.worn[id] >= 0 {
+        let i = o.worn[id].to_u64()
+        let b = o.list[i]
+        if b.wear.two.none() { b.wear.two = now }
+        b.wear.last = now
+        b.born = born
+        b.snap = now.snap
+        b.span = now.span
+        b.kind = e.kind
+        b.style = c.style
+        b.size = e.size
+        o.list[i] = b
+        return
+    }
+    if o.list.len() >= OPENINGS { return }
+    let w = Wear { one:now,last:now,lead:c.lead }
+    let q = f.foot()
+    for i in 0..14u64 {
+        let r = f.rest(i.to_i64(),c.lead+f.p.x)
+        let floor = support(land,f.spot(r.x,r.z),q.y+0.8,0.0)
+        w.floor[i] = if floor < q.y-9.0 { q.y-9.0 } else { floor }
+    }
+    let pool = if f.mount == TANK { 1.35 } else if f.mount == PIT && boot_water(f.p) <= 0.0 { 1.5 } else { 99.0 }
+    o.worn[id] = o.list.len().to_i64()
+    o.list.push(Break { p:c.entry.from,foot:if f.mount == TANK { f.p.up(-0.09) } else { f.p },out:c.entry.out,way:c.entry.way,kind:e.kind,style:c.style,seed:e.phase,size:e.size,
+        born,snap:now.snap,color:0x74665f,mat:14,span:c.span,fit:c.fit,pool,wear:w })
+}
+// Out into the room from a wall, all round from a floor.
+fn Break.landing(o: Break, i: u64) -> V3 {
+    let n = i.to_f64()
+    let k = 0.5+0.5*sin(n*7.7+o.seed*3.0)
+    let a = n*2.39996+o.seed
+    let base = xyz(o.p.x,o.foot.y,o.p.z)
+    if o.way == WAY_WALL || o.way == WAY_FIXTURE {
+        base.add(o.out.mul(1.1+4.3*k)).add(floor_at(o.out.z,-o.out.x).mul((0.8+1.5*k)*sin(a)))
+    } else { base.add(facing(a).mul((1.5+2.2*k)*o.size)) }
+}
+fn Openings.puff(mut o: Openings, p: V3, time: f64) { o.puffs[o.next%12] = Puff { p,born:time }; o.next = o.next+1 }
+fn Openings.slop(mut o: Openings, p: V3, time: f64) { o.puffs[o.next%12] = Puff { p,born:time,wet:true }; o.next = o.next+1 }
+fn Openings.splash(mut o: Openings, p: V3, time: f64) { o.puffs[o.next%12] = Puff { p,born:time,wet:true,clear:true }; o.next = o.next+1 }
+fn Openings.seed(mut o: Openings, p: V3, time: f64) {
+    let i = o.list.len()
+    while i > 0 {
+        i = i-1
+        if o.list[i].p.sub(p).len() < 0.05 { o.list[i].bloom = time+0.55; return }
+    }
+}
+fn tone(color: i64, k: f64) -> i64 {
+    let r = (((color >> 16) & 255).to_f64()*k).min(255.0).to_i64()
+    let g = (((color >> 8) & 255).to_f64()*k).min(255.0).to_i64()
+    let b = ((color & 255).to_f64()*k).min(255.0).to_i64()
+    (r << 16) | (g << 8) | b
+}
+// Pieces thrown when it gives: up, over, down, and there they stay. The
+// broken side of each is paler than the weathered one.
+fn thrown_bits(o: Break, t: f64, at: V3, count: i64) needs { Draw } {
+    if t <= 0.0 { return }
+    for i in 0..count {
+        let j = i.to_u64()
+        let n = i.to_f64()
+        let k = 0.5+0.5*sin(n*7.7+o.seed*3.0)
+        let r = (0.07+0.13*k*k)*(if i%5 == 0 { 1.6 } else { 1.0 })
+        let end = o.landing(j)
+        end.y = o.rest[j]+0.55*r
+        let time = 0.42+0.4*k
+        let u = sat(t/time)
+        // A short skid after it lands, then nothing moves again.
+        let skid = 1.0-0.13*(1.0-beat_in(t,time,time+0.3))
+        let p = between(at,end,u*skid)
+        p.y = mix(at.y,end.y,u*u)+(if u < 1.0 { (2.2+1.9*k)*u*(1.0-u) } else { 0.0 })
+        let turn = u*(5.0+7.0*k)
+        Draw.shape(10,p.x,p.y,p.z,r*1.5,r,r*1.15,n+0.6*turn,turn,n,tone(o.color,if i%3 == 0 { 2.3 } else { 1.1+0.5*k }),if o.iron { 1 } else { 15 })
+    }
+}
+// Stone dust, pale enough to be caught from the corner of an eye. It goes
+// out along the ground, climbs a little, thins and is gone in two seconds.
+fn dust(p: V3, t: f64, seed: f64, scale: f64, color: i64) needs { Draw } {
+    if t <= 0.0 || t > 1.45 { return }
+    let u = t/1.45
+    let go = 1.0-(1.0-u)*(1.0-u)*(1.0-u)
+    for i in 0..8i64 {
+        let a = i.to_f64()*2.39996+seed
+        let k = 0.5+0.5*sin(a*3.1)
+        let r = (0.5+(1.5+1.3*k)*go)*scale
+        let q = p.add(facing(a).mul(r)).up((0.08+(0.08+0.3*k*k)*go)*scale)
+        let w = (0.24+0.5*go)*scale*(1.0-beat_in(u,0.35,1.0))
+        if w > 0.03 { Draw.shape(2,q.x,q.y,q.z,w*1.7,w*(0.6+0.3*k),w*1.2,a,0.2*sin(a),0.3,color,27) }
+    }
+}
+// The same, driven out of a hole in a wall or a pipe along a direction.
+fn blast(p: V3, out: V3, t: f64, seed: f64, scale: f64, color: i64) needs { Draw } {
+    if t <= 0.0 || t > 1.15 { return }
+    let u = t/1.15
+    let go = 1.0-(1.0-u)*(1.0-u)*(1.0-u)
+    let side = if out.y.abs() > 0.5 { xyz(1.0,0.0,0.0) } else { floor_at(out.z,-out.x) }
+    for i in 0..9i64 {
+        let n = i.to_f64()
+        let k = 0.5+0.5*sin(n*4.7+seed)
+        let q = p.add(out.mul((0.1+(0.4+2.0*k)*go)*scale)).add(side.mul((0.65+1.25*go)*sin(n*2.4+seed)*scale)).up(((0.6+0.9*go)*cos(n*2.4+seed)-0.3*u*u)*scale)
+        let w = (0.25+0.48*go)*scale*(1.0-beat_in(u,0.35,1.0))
+        if w > 0.03 { Draw.shape(2,q.x,q.y,q.z,w*1.2,w,w*1.2,n,0.3,0.2,color,27) }
+    }
+}
+// What a hole shows of its own depth. The far side of a pit is its near
+// wall, so the dark is laid towards the eye and leaves a crescent of broken
+// section behind it; further down again something still burns.
+fn pit(at: V3, eye: V3, r: f64, color: i64, seed: f64, heat: f64) needs { Draw } {
+    let v = eye.sub(at)
+    let flat = v.flat().len()
+    let n = v.flat().mul(1.0/flat.max(0.01))
+    let k = sat(flat/(1.5*v.y.max(0.3)))
+    for i in 0..5i64 {
+        let a = 1.25664*i.to_f64()+seed
+        let j = 0.29*r
+        let w = r*(0.7+0.1*sin(a*3.0))
+        let q = at.add(facing(a).mul(j))
+        Draw.shape(1,q.x,q.y+0.012,q.z,w,0.014,w*0.97,a,0.0,0.0,tone(color,1.5),14)
+        let d = at.add(n.mul(0.19*r*k)).add(facing(a).mul(j*0.8))
+        Draw.shape(1,d.x,d.y+0.02,d.z,w*0.84,0.016,w*0.8,a,0.0,0.0,0x1b0c0a,14)
+        let e = at.add(n.mul(0.33*r*k)).add(facing(a).mul(j*0.55))
+        Draw.shape(1,e.x,e.y+0.03,e.z,w*0.66,0.017,w*0.63,a,0.0,0.0,0x070405,28)
+    }
+    // Strata in the crescent: two broken courses, following the far edge.
+    for i in 0..9i64 {
+        let a = towards(n)+3.14159+(i.to_f64()-4.0)*0.24
+        let out = facing(a)
+        for c in 0..2i64 {
+            let q = at.add(out.mul(r*(0.97-0.13*c.to_f64()))).up(0.03)
+            slab_bit(q,0.2*r,0.05,0.05*r,a,tone(color,if c == 0 { 2.6 } else { 0.8 }+0.3*sin(a*9.0)))
+        }
+    }
+    if heat > 0.0 {
+        let q = at.add(n.mul(0.45*r*k)).up(0.05)
+        Draw.shape(1,q.x,q.y,q.z,0.3*r,0.012,0.26*r,seed,0.0,0.0,tone(0x4a1206,heat),5)
+    }
+}
+fn slab_bit(p: V3, w: f64, h: f64, d: f64, yaw: f64, color: i64) needs { Draw } {
+    Draw.shape(0,p.x,p.y,p.z,w,h,d,yaw,0.0,0.0,color,14)
+}
+fn slab_piece(o: Break, p: V3, w: f64, h: f64, d: f64, yaw: f64, pitch: f64, roll: f64, k: f64) needs { Draw } {
+    Draw.shape(0,p.x,p.y,p.z,w,if o.iron { 0.05 } else { h },d,yaw,pitch,roll,tone(o.color,k),if o.iron { 1 } else { o.mat })
+    if o.iron { return }
+    // The face that has just been broken: pale, rough, set into the end
+    // nearest the hole.
+    Draw.push(p.x,p.y,p.z,yaw,pitch,roll,1.0)
+    block(0.03*w,-0.16*h,0.5*d,0.9*w,0.7*h,0.05,tone(o.color,1.9),15)
+    block(-0.5*w,-0.13*h,0.04*d,0.04,0.66*h,0.86*d,tone(o.color,1.6),15)
+    Draw.pop()
+}
+fn floor_hole(o: Break, age: f64, d2: f64, eye: V3) needs { Draw } {
+    let s = o.size*(if o.kind == 1 { 0.78 } else { 1.0 })
+    let bulge = beat_in(age,0.0,o.snap*0.9)
+    let t = age-o.snap
+    let open = sat(t/0.09)
+    let floor = o.foot.y
+    let at = xyz(o.p.x,floor,o.p.z)
+    let hot = beat_in(age,0.0,o.snap)*(1.0-beat_in(age,1.6*o.span,2.6*o.span))
+    if open > 0.0 { pit(at,eye,HOLE_REACH*s*open,o.color,o.seed,0.35+0.65*hot) }
+    if hot > 0.02 { light(at.up(0.5),0xff5a22,3.4*s,2.2*hot) }
+    let n: i64 = if d2 > 1600.0 { 6 } else { 10 }
+    let rattle = if t < 0.0 { 0.035*sin(age*61.0+o.seed)*bulge } else { 0.0 }
+    for i in 0..n {
+        let j = i.to_f64()
+        let a = j*6.28318/n.to_f64()+o.seed+0.21*sin(j*2.7+o.seed)
+        let k = 0.5+0.5*sin(j*5.1+o.seed*2.0)
+        // Slow to let go, quick to fall, and it lands on its own back.
+        // Every other one is held up by what is underneath until it stands.
+        let held = i%2 == 1 && o.heave > o.snap+0.05
+        let ride = if held { beat_in(age,o.snap,o.snap+0.1) } else { 0.0 }
+        let late = if held { sat((age-o.heave-0.02*j)/0.36) } else { sat((t-0.012*j)/0.3) }
+        let swing = late*(1.0+0.35*sin(3.1416*late))
+        let closed = 0.43*s
+        let far = mix(closed+0.2*ride,(1.12+0.26*k)*s,late)
+        let tilt = -(0.17+0.3*k)*bulge*(1.0-open)-0.42*ride*(1.0-late)-swing*(0.31+0.42*k)
+        let len = (0.74+0.3*k)*s
+        let lift = 0.05+(0.2*bulge+0.34*ride)*(1.0-late)+0.5*len*sin(tilt.abs())+(0.35+0.95*k)*sin(3.1416*late)+rattle
+        let q = at.add(facing(a).mul(far)).up(lift*(if t < 0.0 { 0.75 } else { 1.0 }))
+        // The last one lands by itself and bounces once.
+        if i == n-1 { let b = age-(if o.heave > o.snap+0.05 { o.heave } else { o.snap })-0.54; if b > 0.0 { q = q.up((0.34*sin(3.1416*sat(b/0.15))*sat(b/0.15).min(1.0)+0.06*sin(3.1416*sat((b-0.15)/0.1)))*s) } }
+        slab_piece(o,q,(0.56+0.3*k)*s,0.15,len,a,tilt,0.16*sin(j*3.3)*swing,1.02+0.4*k)
+    }
+    // Hairline cracks run out past the hole before anything opens.
+    if d2 < 1225.0 {
+        for i in 0..6i64 {
+            let a = 1.0472*i.to_f64()+o.seed*1.7
+            let run = (0.8+0.9*(0.5+0.5*sin(a*5.0)))*s*beat_in(age,0.02,o.snap)
+            let m = at.add(facing(a).mul(0.9*s)).up(0.012)
+            let e = m.add(facing(a+0.33*sin(a*3.0)).mul(run)).up(0.0)
+            stem(m,e,0.022,0.004,0x120b0c,28)
+        }
+    }
+    if o.kind == 1 && !o.iron { grate(o,at,t,s) }
+    thrown_bits(o,t,at.up(0.3),if d2 > 900.0 { 7 } else { 14 })
+    let pale = if o.iron { RUST_DUST } else { STONE_DUST }
+    dust(at,age-0.25*o.snap,o.seed,0.42*s,pale)
+    dust(at,t,o.seed+1.0,1.05*s,pale)
+    if o.heave > o.snap+0.05 { dust(at.up(0.35),age-o.heave,o.seed+2.0,1.1*s,pale) }
+}
+// A drain cover: hops in its seat, then goes over and lies beside the hole.
+fn grate(o: Break, at: V3, t: f64, s: f64) needs { Draw } {
+    let fly = sat(t/0.42)
+    let side = floor_at(o.out.z,-o.out.x)
+    let hop = if t < 0.0 { 0.06*sin((t+o.snap)*47.0).abs() } else { 0.0 }
+    let p = at.add(side.mul(1.62*s*fly)).up(0.12+hop+1.5*fly*(1.0-fly)+0.1*fly)
+    Draw.push(p.x,p.y,p.z,o.seed,2.88*fly*(2.0-fly)+0.2*fly,0.21*fly,s)
+    for k in -3i64..=3i64 {
+        let x = 0.2*k.to_f64()
+        let z = (0.5-x*x).max(0.0).sqrt()
+        let bent = 0.16*fly*(1.0-x.abs())
+        sinew(xyz(x,0.0,-z),xyz(x*0.9,bent,0.0),xyz(x,0.0,z),0.032,0.032,6,0x3a2c2a,1)
+    }
+    ring(V3 {},0.7,0.05,0x44322e,1,12)
+    Draw.pop()
+}
+fn wall_hole(o: Break, age: f64, d2: f64, eye: V3) needs { Draw } {
+    let s = o.size*(if o.kind == 1 { 0.72 } else { 1.0 })
+    let bulge = beat_in(age,0.0,o.snap*0.9)
+    let t = age-o.snap
+    let open = sat(t/0.07)
+    let side = floor_at(o.out.z,-o.out.x)
+    let yaw = o.out.x.atan2(o.out.z)
+    let mid = if o.kind == 1 { o.p } else { xyz(o.p.x,o.foot.y+1.2*o.size,o.p.z) }
+    let hot = beat_in(age,0.0,o.snap)*(1.0-beat_in(age,1.7*o.span,2.8*o.span))
+    if open > 0.0 {
+        // The same trick as the floor, turned upright.
+        let v = eye.sub(mid)
+        let deep = v.dot(o.out).max(0.6)
+        let slip = side.mul(clamp(v.dot(side)/deep,-1.1,1.1)*0.21*s).up(clamp(v.y/deep,-0.8,0.8)*0.2*s)
+        for i in 0..5i64 {
+            let a = 1.25664*i.to_f64()+o.seed
+            let u = side.mul(0.27*s*sin(a)).up(0.32*s*cos(a))
+            let q = mid.add(u)
+            // Broken courses, not a rim: blocks at odd angles, no two alike.
+            Draw.shape(0,q.x,q.y,q.z,(1.15+0.35*sin(a*3.7))*s*open,(1.25+0.3*cos(a*2.9))*s*open,0.04,yaw,0.0,a*1.7,tone(o.color,0.55),15)
+            q = mid.add(u.mul(0.8)).add(slip).add(o.out.mul(0.015))
+            Draw.shape(0,q.x,q.y,q.z,(0.98+0.3*sin(a*2.3))*s*open,(1.08+0.28*cos(a*3.1))*s*open,0.04,yaw,0.0,a*2.3,0x1c0d0a,14)
+            q = mid.add(u.mul(0.5)).add(slip.mul(1.6)).add(o.out.mul(0.03))
+            Draw.shape(1,q.x,q.y,q.z,0.53*s*open,0.6*s*open,0.02,yaw,0.0,0.0,0x070405,28)
+        }
+    }
+    // Something behind it is alight, and the broken edge catches that.
+    if hot > 0.02 { light(mid.add(o.out.mul(0.5)).up(-0.7*s),0xff5a22,4.3*s,3.2*hot) }
+    // Cracks run out ahead of the break and leak dust.
+    for i in 0..7i64 {
+        let a = 0.8976*i.to_f64()+o.seed*1.7
+        let u = side.mul(sin(a)).up(cos(a))
+        let run = (0.7+0.8*(0.5+0.5*sin(a*5.0)))*s*beat_in(age,0.02,o.snap)
+        let m = mid.add(u.mul(0.7*s)).add(o.out.mul(0.02))
+        if m.up(run*u.y).y > o.foot.y { stem(m,m.add(u.mul(run)).add(side.mul(0.3*run*sin(a*3.0))),0.03,0.006,tone(o.color,2.4),15) }
+    }
+    let n: i64 = if d2 > 1600.0 { 7 } else { 12 }
+    for i in 0..n {
+        let j = i.to_f64()
+        let a = j*6.28318/n.to_f64()+0.2*sin(j*2.7+o.seed)
+        let k = 0.5+0.5*sin(j*5.1+o.seed*2.0)
+        let u = side.mul(sin(a)).up(cos(a))
+        let near = mid.add(u.mul(mix(0.55,0.98+0.34*k,open)*s))
+        if near.y < o.foot.y+0.1 { continue }
+        let q = near.add(o.out.mul(0.03+0.13*bulge*(1.0-open)+0.07*k*open))
+        // What is left standing round the edge, loosened.
+        slab_piece(o,q,(0.34+0.5*k)*s,(0.22+0.3*sin(j*3.7).abs())*s,0.16+0.1*k,yaw+0.5*open*(k-0.5),0.2*open*sin(j*2.1),-a+0.7*sin(j*1.9),0.4+0.45*k)
+    }
+    // And what is not, on the floor in front, no higher than a shin.
+    if t > 0.0 {
+        let fallen: i64 = if d2 > 900.0 { 5 } else { 11 }
+        for i in 0..fallen {
+            let j = i.to_f64()
+            let k = 0.5+0.5*sin(j*4.3+o.seed)
+            let go = sat(t/(0.22+0.3*k))
+            let rest = xyz(o.p.x,o.foot.y,o.p.z).add(o.out.mul(0.35+1.5*k)).add(side.mul((1.35+0.4*k)*sin(j*2.4+o.seed)))
+            let q = between(mid.up(-0.2),rest,go)
+            q.y = mix(mid.y,rest.y+0.1+0.05*k,go*go)
+            slab_piece(o,q,0.2+0.27*k,0.15+0.12*k,0.2+0.16*k,j+5.0*(1.0-go),3.0*(1.0-go)+0.2*k,j*0.7*(1.0-go),0.6+0.34*k)
+        }
+    }
+    thrown_bits(o,t,mid.add(o.out.mul(0.2)),if d2 > 900.0 { 7 } else { 14 })
+    blast(mid,o.out,age-0.3*o.snap,o.seed,0.4*s,STONE_DUST)
+    blast(mid,o.out,t,o.seed+1.0,1.15*s,STONE_DUST)
+    dust(xyz(o.p.x,o.foot.y,o.p.z).add(o.out.mul(0.8)),t-0.12,o.seed+2.0,1.2*s,STONE_DUST)
+}
+// A real pipe: a length of it standing out of the wall on a bolted flange,
+// there from the start, dripping. What is forced through it later splits
+// the end of it open.
+fn pipe_mouth(o: Pipe, time: f64) needs { Draw } {
+    let age = time-o.used
+    let down = o.out.y < -0.5
+    let yaw = if down { 0.0 } else { o.out.x.atan2(o.out.z) }
+    let shudder = if age > -0.4 && age < 0.5 { 0.03*sin(time*83.0) } else { 0.0 }
+    let torn = beat_in(age,0.0,0.1)
+    Draw.push(o.p.x+shudder,o.p.y,o.p.z,yaw,if down { 1.5708 } else { 0.0 },0.0,o.size)
+    // Local +Z is out. The mouth is at zero and the wall 0.85 behind it.
+    let last = if down { -3.2 } else { -0.85 }
+    Draw.rod(0.0,0.0,last,0.0,0.0,-0.02,0.62,0.62,0x5a4438,1)
+    for z in [-0.8f64,-0.3] {
+        Draw.rod(0.0,0.0,z,0.0,0.0,z+0.11,0.76,0.76,0x6b4c38,1)
+        for i in 0..8i64 { let a = 0.7854*i.to_f64()+0.2; orb(0.69*sin(a),0.69*cos(a),z+0.13,0.055,0.055,0.05,0x9a7a50,2) }
+    }
+    Draw.shape(1,0.0,0.0,0.0,0.53,0.53,0.025,0.0,0.0,0.0,0x120608,28)
+    Draw.shape(1,0.0,-0.27,0.012,0.36,0.24,0.02,0.0,0.0,0.0,0x5a0a10,17)
+    for i in 0..12i64 {
+        let a = 0.5236*i.to_f64()
+        let b = a+0.5236
+        let k = torn*(0.5+0.5*sin(a*3.0+o.p.x))
+        let j = torn*(0.5+0.5*sin(b*3.0+o.p.x))
+        web(xyz(0.58*sin(a),0.58*cos(a),-0.04),xyz(0.58*sin(b),0.58*cos(b),-0.04),
+            xyz((0.6+0.34*k)*sin(a),(0.6+0.34*k)*cos(a),0.2-0.1*k),xyz((0.6+0.34*j)*sin(b),(0.6+0.34*j)*cos(b),0.2-0.1*j),0.02,0x8a6248,1)
+    }
+    if !down {
+        for i in 0..5i64 {
+            let x = 0.15*(i.to_f64()-2.0)
+            let len = (0.25+0.35*(0.5+0.5*sin(i.to_f64()*4.0+o.p.z)))*(1.0+1.1*torn)
+            sinew(xyz(x,-0.5,0.16),xyz(x*1.02,-0.5-0.6*len,0.2),xyz(x,-0.5-len,0.18),0.05,0.012,6,0x7a0c14,18)
+        }
+    }
+    Draw.pop()
+    pipe_gout(o.p,o.out,age,o.size)
+    if age > -0.4 && age < 1.8 { light(o.p.add(o.out.mul(0.5)),0xff5a30,3.6,2.4*beat_in(age,-0.4,0.0)*(1.0-beat_in(age,0.9,1.8))) }
+}
+fn ledge_scars(o: Break, age: f64, d2: f64) needs { Draw } {
+    let t = age-0.17*o.span
+    if t < 0.0 || d2 > 1600.0 { return }
+    let side = floor_at(o.out.z,-o.out.x)
+    let yaw = o.out.x.atan2(o.out.z)
+    let lip = o.p
+    for h in 0..2i64 {
+        let x = (if h == 0 { -0.83 } else { 0.9 })*o.size
+        let at = lip.add(side.mul(x))
+        // Broken edge, crumbs, and four grooves pulled back towards it.
+        Draw.shape(1,at.x,at.y+0.01,at.z,0.3,0.03,0.17,yaw,0.0,0.0,0x1a1213,28)
+        for i in 0..4i64 {
+            let u = side.mul(0.1*(i.to_f64()-1.5))
+            stem(at.add(u).add(o.out.mul(0.5+0.06*(i%2).to_f64())).up(0.012),at.add(u.mul(1.15)).up(0.012),0.012,0.024,0x241819,28)
+        }
+        for i in 0..4i64 {
+            let k = 0.5+0.5*sin(i.to_f64()*3.9+o.seed+x)
+            let q = at.add(o.out.mul(0.22+0.55*k)).add(side.mul(0.35*sin(i.to_f64()*2.4))).up(0.06)
+            slab_piece(o,q,0.1+0.13*k,0.09,0.09+0.1*k,i.to_f64()+yaw,0.2,0.3*k,0.7+0.3*k)
+        }
+    }
+    thrown_bits(o,t,lip.up(0.1),7)
+    dust(lip.add(side.mul(-0.85*o.size)),t,o.seed,0.62,STONE_DUST)
+    dust(lip,t-0.33*o.span,o.seed+1.0,0.95,STONE_DUST)
+}
+// What gives it away: a pale crease on the water that runs to the grate
+// ahead of the body, opens behind it and lies down again.
+fn wake(p: V3, out: V3, k: f64, over: f64) needs { Draw } {
+    if k <= 0.0 || over > 1.1 { return }
+    let s = sat(k)
+    let side = floor_at(out.z,-out.x)
+    let fade = 1.0-beat_in(over,0.2,1.1)
+    for x in [-1.0f64,1.0] {
+        // One broken crest on each side, from the head back. Every point of
+        // it slides outwards from when the head went by.
+        let last = V3 {}
+        let was = 0.0
+        for i in 0..=14i64 {
+            let at = s*(1.0-i.to_f64()/14.0)
+            let since = s-at+over.max(0.0)*0.4
+            let w = 0.09+0.5*since+0.035*sin(at*41.0+x)
+            let q = wake_at(p,out,at).add(side.mul(x*w)).up(-0.02)
+            let r = 0.105*fade*(1.0-0.7*sat(since))*(0.7+0.3*sin(at*67.0+2.0*x))
+            if i > 0 && r > 0.004 && (i%5 != 4 || since < 0.2) { stem(last,q,was,r,0xf2ddd2,3) }
+            last = q
+            was = r
+        }
+    }
+    if k < 1.0 {
+        let q = wake_at(p,out,s)
+        Draw.shape(1,q.x,q.y,q.z,0.4,0.19,0.62,towards(out),0.0,0.0,0x9d0b14,17)
+        for x in [-1.0f64,1.0] { stem(q.add(out.mul(0.66)).up(0.1),q.add(side.mul(0.46*x)).sub(out.mul(0.2)).up(0.06),0.13,0.05,0xf6e6dc,3) }
+    }
+}
+// Red water. The surface swells over the back, stretches until it tears,
+// and comes down as a curtain; then a crown, and rings that go on alone.
+fn water_door(o: Break, age: f64) needs { Draw } {
+    if age > 3.6 { return }
+    if o.fit >= 0 && o.wear.last.pre > 0.0 { wake(o.p.flat().up(o.foot.y+0.1),o.out,(age+o.wear.last.pre)/(o.wear.last.pre+0.22*o.span),age-0.22*o.span) }
+    let u = age/o.span
+    let s = o.size
+    let slide = if o.pool < 9.0 { 0.0 } else if o.kind == 0 { water_slide(u,o.style) } else { beat_in(u,0.5,0.85) }
+    let base = xyz(o.p.x,o.foot.y+0.03,o.p.z)
+    let p = between(base,o.foot.up(0.03),slide)
+    let broad: f64 = if o.kind == 0 { 1.75 } else if o.kind == 2 { 1.5 } else { 1.0 }
+    let wide = broad.min(o.pool*0.62)
+    let swell = 0.32*beat_in(u,0.0,0.14)+0.68*beat_in(u,0.12,0.3)
+    let burst = beat_in(u,0.33,0.41)
+    let high = (if o.kind == 0 { 1.12 } else { 1.35 })*swell*s
+    if swell > 0.0 && burst < 1.0 {
+        let gone = 1.0-0.55*burst
+        // Three lobes, not a ball: a spine and two shoulders under a skin.
+        for i in 0..5i64 {
+            let a = 1.25664*i.to_f64()+o.seed
+            let r = if i == 0 { 0.0 } else { 0.42*wide*s*swell }
+            let q = p.add(facing(a).mul(r))
+            let h = high*(if i == 0 { 1.0 } else { 0.62+0.14*sin(a*3.0+age*9.0) })*gone
+            Draw.shape(1,q.x,q.y,q.z,wide*s*(0.42+0.24*swell),h,wide*s*(0.38+0.22*swell),a,0.0,0.0,if i%2 == 0 { 0xb00f18 } else { 0x8c0912 },17)
+        }
+        // The skin tears along bright seams.
+        for i in 0..8i64 {
+            let a = 0.7854*i.to_f64()+o.seed*2.0
+            let rim = p.add(facing(a).mul(0.86*wide*s*swell)).up(0.05)
+            let mid = p.add(facing(a+0.2).mul(0.5*wide*s)).up(high*0.86*gone)
+            let top = p.add(facing(a+0.35).mul(0.12)).up(high*1.03*gone)
+            sinew(rim,mid.add(mid.sub(rim.add(top).mul(0.5)).mul(0.6)),top,0.05*swell,0.02,6,0xffb0a0,17)
+        }
+    }
+    // Foam where the swell meets the flat, from the first moment on.
+    let foam = beat_in(u,0.0,0.1)*(1.0-beat_in(u,1.2,2.2))
+    if foam > 0.02 {
+        for i in 0..14i64 {
+            let a = 0.4488*i.to_f64()+o.seed
+            let r = (0.55+0.5*swell+0.45*burst+0.16*sin(a*5.0+age*6.0))*wide*s
+            let q = p.add(facing(a).mul(r))
+            let w = (0.11+0.09*sin(a*3.0+age*7.0).abs())*foam
+            orb(q.x,q.y+0.03,q.z,w*1.7,w*0.55,w*1.2,if i%3 == 0 { 0xffd8cc } else { 0xf08a80 },17)
+        }
+    }
+    // Curtain: from the back down to the pool, sliding outward as it falls.
+    let fall = sat((u-0.36)/0.34)
+    if fall > 0.0 && fall < 1.0 {
+        for i in 0..19i64 {
+            let a = 0.3307*i.to_f64()+o.seed
+            let b = a+0.42
+            let k = 0.5+0.5*sin(a*4.1)
+            let f = sat(fall*1.5-0.5*k)
+            let top = high*(1.0-f*f)+0.05
+            let r = wide*s*(0.42+0.5*f)
+            let out = wide*s*(0.72+0.62*f)
+            web(p.add(facing(a).mul(r)).up(top),p.add(facing(b).mul(r)).up(top*0.94),
+                p.add(facing(a).mul(out)).up(0.02),p.add(facing(b).mul(out)).up(0.02),0.24*(1.0-f),if i%3 == 0 { 0xf0584c } else { 0xb01019 },17)
+        }
+    }
+    // Thrown water. The pale drops are what reads against a red channel.
+    let t = age-0.35*o.span
+    if t > 0.0 && t < 1.15 {
+        for i in 0..40i64 {
+            let n = i.to_f64()
+            let k = 0.5+0.5*sin(n*3.3+o.seed)
+            let q = p.add(facing(n*2.39996).mul((0.5+(1.1+2.3*k)*t)*wide*s*0.8)).up(high*0.6+(2.0+3.1*k)*t-8.2*t*t)
+            if q.y < p.y { continue }
+            let r = 0.025+0.05*k*k
+            orb(q.x,q.y,q.z,r,r*1.35,r,if i%3 == 0 { 0xffc4b8 } else { 0xc01420 },17)
+        }
+    }
+    dust(p.up(0.1),t,o.seed,0.7*s,0xd86a58)
+    for i in 0..4i64 {
+        let t = age-0.12*o.span-0.27*i.to_f64()
+        if t <= 0.0 { continue }
+        let r = (0.8+2.1*t)*s
+        if r > o.pool { continue }
+        let fade = 1.0-sat(t/2.1)
+        if fade > 0.0 { ring(base.up(0.02),r,0.085*fade,if i%2 == 0 { 0xf07468 } else { 0x9d0b14 },17,22) }
+    }
+}
+// Growth stands on what is really there: on the backs of the tipped slabs and
+// out of the animal in the hole. Nothing is planted over the gap itself.
+fn hole_garden(o: Break, t: f64) needs { Draw } {
+    if t <= 0.0 { return }
+    let s = o.size
+    let wall = o.way == WAY_WALL || o.way == WAY_PIPE || o.way == WAY_FIXTURE
+    let floor = o.foot.y
+    let side = floor_at(o.out.z,-o.out.x)
+    let root = if wall { o.p.sub(o.out.mul(0.25)) } else { xyz(o.p.x,floor-0.35,o.p.z) }
+    for i in 0..11i64 {
+        let j = i.to_f64()
+        let k = 0.5+0.5*sin(j*5.7+o.seed)
+        let u = beat_in(t,0.06*j,0.55+0.06*j+0.35*k)
+        if u <= 0.0 { continue }
+        let a = j*2.39996+o.seed
+        let h = (0.75+0.95*k)*u*s
+        let lean = if wall { o.out.mul(0.5+0.5*k).add(side.mul(0.9*sin(a))).up(0.5*cos(a)) } else { facing(a).mul(0.35+0.55*k) }
+        let mid = root.add(lean.mul(0.55*h)).up(0.35*h+(if wall { 0.0 } else { 0.3 }))
+        let tip = root.add(lean.mul(h)).up(if wall { 0.3*h } else { 0.35+h })
+        sinew(root.add(lean.mul(0.12)),mid,tip,0.045*s,0.022*s,6,0x4d6e2b,6)
+        let open = beat_in(t,0.4+0.06*j,1.1+0.06*j)
+        if open > 0.0 {
+            let turn = towards(lean)
+            Draw.push(tip.x,tip.y,tip.z,turn,-0.5-0.4*k,0.0,(0.6+0.5*k)*open*s)
+            for m in 0..6i64 {
+                let b = 1.0472*m.to_f64()
+                Draw.push(0.0,0.0,0.0,b,0.0,0.0,1.0)
+                Draw.shape(3,0.0,0.07,-0.19,0.14,0.24,0.05,0.0,-1.05,0.0,petal_color(i),7)
+                Draw.pop()
+            }
+            orb(0.0,0.05,0.0,0.07,0.055,0.07,0xffb21a,7)
+            Draw.pop()
+        }
+    }
+    if wall { return }
+    for i in 0..10i64 {
+        let j = i.to_f64()
+        let a = j*0.628318+o.seed+0.21*sin(j*2.7+o.seed)
+        let k = 0.5+0.5*sin(j*5.1+o.seed*2.0)
+        let u = beat_in(t,0.25+0.05*j,1.0+0.05*j)
+        let q = xyz(o.p.x,floor,o.p.z).add(facing(a).mul((1.08+0.26*k)*s)).up(0.1+0.18*k)
+        wildflower(q.x,q.y,q.z,(0.4+0.35*k)*u.max(0.01),petal_color(i+3),a)
+    }
+}
+fn Openings.draw(o: Openings, time: f64, eye: V3, look: V3) needs { Draw } {
+    for h in o.list {
+        let v = h.p.sub(eye)
+        let d2 = v.dot(v)
+        if d2 > 6400.0 || (d2 > 36.0 && v.dot(look) < -3.0) { continue }
+        let age = time-h.born
+        if h.fit >= 0 {
+            if h.way == WAY_WATER { water_door(h,age) }
+            if h.bloom >= 0.0 { hole_garden(h,time-h.bloom) }
+            continue
+        }
+        if h.way == WAY_FLOOR { floor_hole(h,age,d2,eye) }
+        else if h.way == WAY_WALL { wall_hole(h,age,d2,eye) }
+        else if h.way == WAY_FIXTURE { bracket_work(h,age) }
+        else if h.way == WAY_LEDGE { ledge_scars(h,age,d2) }
+        else if h.way == WAY_WATER { water_door(h,age) }
+        if h.bloom >= 0.0 { hole_garden(h,time-h.bloom) }
+    }
+    o.fittings(time,eye,look)
+    for q in o.pipes {
+        if q.fit >= 0 { continue }
+        let v = q.p.sub(eye)
+        let d2 = v.dot(v)
+        if d2 < 6400.0 && (d2 < 36.0 || v.dot(look) > -3.0) { pipe_mouth(q,time) }
+    }
+    for p in o.puffs {
+        let t = time-p.born
+        if t < 0.0 || t > 1.4 { continue }
+        if !p.wet { dust(p.p,t*1.5,p.born,0.55,STONE_DUST); continue }
+        if p.clear {
+            // A hand through a hand's depth of water: a low crown round the
+            // wrist and two rings, all of it pale.
+            let up = p.p.flat().up(p.p.y+0.1)
+            for i in 0..11i64 {
+                let a = i.to_f64()*0.5712+p.born
+                let k = 0.5+0.5*sin(a*3.3)
+                let q = up.add(facing(a).mul(0.2+(0.7+0.6*k)*t))
+                let h = (2.1+1.1*k)*t-7.6*t*t
+                if h > 0.0 { let q2 = q.up(h); stem(q2,q2.add(facing(a).mul(0.05)).up(0.13*(1.0-t)),0.045,0.012,if i%2 == 0 { 0xf2ddd2 } else { 0xd8786a },if i%2 == 0 { 3 } else { 17 }) }
+            }
+            for i in 0..2i64 {
+                let s = t-0.11*i.to_f64()
+                if s > 0.0 && s < 1.0 { ring(up,0.24+1.1*s,0.045*(1.0-s),0xf2ddd2,3,14) }
+            }
+            continue
+        }
+        for i in 0..14i64 {
+            let a = i.to_f64()*2.39996+p.born
+            let k = 0.5+0.5*sin(a*3.3)
+            let q = p.p.add(facing(a).mul((0.7+(2.2+2.0*k)*t))).up((1.2+2.1*k)*t-7.6*t*t+0.05)
+            if q.y > p.p.y { orb(q.x,q.y,q.z,0.03+0.05*k,0.03+0.03*k,0.03+0.05*k,0x8a0c14,18) }
+        }
+    }
+}
+// Things that ride on the animal: the slab on a rising back, water off it.
+fn arrival_dress(e: Mob, o: Openings) needs { Draw } {
+    let u = e.progress()
+    let way = e.come.entry.way
+    if e.kind == 0 && way == WAY_FLOOR && u > 0.13 && u < 0.86 {
+        let late = if e.come.style == 1 { 0.0 } else { 0.08 }
+        // One big slab over the hump, two smaller ones beside it; each
+        // slides off its own side when it shrugs, and drops. Where the
+        // paving is already broken there is only rubble left to carry.
+        let used = e.come.fit >= 0 && !o.wear(e.come.fit).two.none()
+        for i in 0..3i64 {
+            let j = i.to_f64()
+            let way_off = if i == 1 { -e.come.lead } else { e.come.lead }
+            let slide = beat_in(u,0.44+late+0.05*j,0.66+late+0.05*j)
+            let drop = slide*slide
+            let q = e.body_point(xyz((match i { 0 => -0.15, 1 => -0.55, _ => 0.6 })+1.45*slide*way_off,1.8-0.12*j-1.25*drop,-0.12+0.3*j-0.6*slide))
+            if q.y < e.p.y-0.05 { continue }
+            let w = if used { 0.3+0.07*j } else if i == 0 { 1.1 } else { 0.62 }
+            let roll = way_off*(0.12+1.7*slide)
+            Draw.shape(0,q.x,q.y,q.z,w,0.15,w*0.85,e.yaw+0.3+j,-0.35+0.6*u,roll,0x7d6d64,14)
+            Draw.push(q.x,q.y,q.z,e.yaw+0.3+j,-0.35+0.6*u,roll,1.0)
+            block(0.0,-0.03,0.43*w,0.96*w,0.11,0.05,0xcabba6,15)
+            block(-0.5*w,-0.03,0.0,0.05,0.11,0.8*w,0xb5a590,15)
+            Draw.pop()
+        }
+        dust(e.p.up(0.9),(u-0.55)*e.come.span,e.phase,0.8*e.size,STONE_DUST)
+    }
+    if way == WAY_WATER && e.kind != 2 && u > 0.36 {
+        let run = beat_in(u,0.36,0.46)*(1.0-beat_in(u,0.8,1.0))
+        if run <= 0.0 { return }
+        for i in 0..7i64 {
+            let j = i.to_f64()
+            let a = j*0.8976+e.phase
+            let k = 0.5+0.5*sin(j*3.1+e.phase)
+            let r = if e.kind == 0 { 0.95 } else { 0.62 }
+            let top = e.body_point(xyz(0.55*r*sin(a),(if e.kind == 0 { 1.55 } else { 2.1 })+0.15*k,0.5*r*cos(a)))
+            if top.y < e.p.y { continue }
+            let b = a+0.55
+            let next = e.body_point(xyz(0.55*r*sin(b),(if e.kind == 0 { 1.5 } else { 2.0 }),0.5*r*cos(b)))
+            let foot = top.add(facing(a).mul(0.45*r))
+            let foot2 = next.add(facing(b).mul(0.45*r))
+            foot.y = mix(top.y,e.p.y,run*(0.75+0.25*k))
+            foot2.y = mix(next.y,e.p.y,run)
+            web(top,next,foot,foot2,0.12*run,if i%3 == 0 { 0xe8574c } else { 0xa80e18 },17)
+        }
+    }
+}

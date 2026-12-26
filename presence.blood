@@ -1,0 +1,92 @@
+namespace bloom
+
+// Between arriving and dying. Nothing in here draws or takes random numbers:
+// every rhythm comes from the animal's own phase, so no two share a beat.
+@derive(Copy)
+struct Mood {
+    shock: f64 = -9.0,      // clock time this one noticed
+    side: f64 = 1.0,
+    fallen: V3 = V3 {}
+}
+const SHOCK: f64 = 0.34     // how long a neighbour's death holds it
+fn Mob.shocked(e: Mob) -> f64 { e.anim-e.mood.shock }
+fn Mob.numb(e: Mob) -> bool { let t = e.shocked(); t >= -0.2 && t < SHOCK }
+// A death is seen by whoever is near enough, each a little later than the
+// last. An attack already called goes on: the warning was a promise.
+fn Game.mourn(mut g: Game, dead: u64) {
+    let at = g.enemies[dead].p
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if i == dead || e.hp <= 0 || e.kind == 3 || e.birth > 0.0 { continue }
+        let d = e.p.sub(at)
+        let n = d.len()
+        if n > 12.0 || e.wind > 0.0 || e.lunge > 0.0 || e.stagger > 0.0 { continue }
+        if g.clock-e.mood.shock < 1.4 { continue }
+        let late = 0.03+0.011*n+0.07*(0.5+0.5*sin(e.phase*7.1))
+        let side = if at.sub(e.p).dot(right(e.yaw)) < 0.0 { -1.0 } else { 1.0 }
+        e.mood = Mood { shock:g.clock+late,side,fallen:at }
+        e.timer = e.timer.max(late+SHOCK+0.12)
+        g.enemies[i] = e
+    }
+}
+// It stops where it stands and its head goes to the body, not to you.
+fn Mob.stare(mut e: Mob, dt: f64) {
+    let v = e.mood.fallen.sub(e.p)
+    let want = v.x.atan2(v.z)
+    let err = clamp(sin(want-e.yaw).atan2(cos(want-e.yaw)),-0.7,0.7)
+    e.yaw = e.yaw+clamp(err,-2.6*dt,2.6*dt)
+    e.stride = decay(e.stride,dt*7.0)
+}
+// Out of reach, it searches: a slow sweep, a stop, a sweep back.
+fn Mob.search(mut e: Mob, dt: f64) {
+    let t = e.anim*0.71*e.temper.breath+e.phase
+    let swing = sin(t)*beat_in(sin(t*0.47+e.phase).abs(),0.25,0.6)
+    e.yaw = e.yaw+0.55*swing*dt
+}
+// Each kind leans on you in its own way. The shoulder and the bellows do it
+// in close_in; the pair goes round behind and stands where you would run to.
+fn Game.press(g: Game, e: Mob, run: V3, range: f64) -> V3 {
+    let since = e.shocked()-SHOCK
+    let pace = if e.kind == 0 && since > 0.0 && since < 1.7 { 1.14 } else { 1.0 }
+    if e.kind != 2 || e.turn != 0.0 { return run.mul(pace) }
+    let near = 18.0
+    let from = V3 {}
+    for other in g.enemies {
+        if other.hp <= 0 || other.kind == 2 || other.kind == 3 || other.birth > 0.0 { continue }
+        let d = other.p.sub(g.player.p)
+        if d.y.abs() < 2.0 && d.flat().len() < near { near = d.flat().len(); from = d.flat() }
+    }
+    if near == 18.0 { return run }
+    let away = from.unit().mul(-1.0)
+    let post = g.player.p.add(away.mul(6.4*e.temper.reach))
+    // Round the outside, never through the runner.
+    let me = e.p.sub(g.player.p).flat()
+    let behind = me.unit().dot(away)
+    let round = floor_at(me.z,-me.x).unit()
+    if round.dot(away) < 0.0 { round = round.mul(-1.0) }
+    let go = between(round,post.sub(e.p).flat().unit(),sat(behind))
+    let want = go.mul(run.len().max(4.1*e.temper.pace))
+    between(run,want,0.72*sat((range-4.2)/2.5)*(1.0-0.8*sat((behind-0.7)/0.3)))
+}
+// What the pose reads instead of the bare stance. At rest the weight goes
+// from one support to the other and stays there a while; a shock throws it
+// back off its hands and it comes down again on the far side.
+fn Mob.poised(e: Mob) -> Stance {
+    let s = e.stance
+    if e.hp <= 0 || e.kind == 3 || e.entering() || e.sling > 0.0 { return s }
+    let calm = (1.0-sat(e.stride*1.6))*(1.0-e.effort().weight)*(1.0-sat(e.stagger*4.0))
+    if calm > 0.0 {
+        let t = e.anim*(0.83-0.16*e.temper.heft)+e.phase
+        let hold = sin(t)+0.33*sin(2.7*t+1.9*e.phase)
+        let shift = clamp(hold*1.6,-1.0,1.0)
+        s.bank = s.bank+0.36*calm*shift
+        s.lean = s.lean+0.24*calm*sin(0.57*t+2.3*e.phase)
+    }
+    let u = e.shocked()
+    if u > 0.0 && u < 0.7 {
+        let k = (beat_in(u,0.0,0.08)-beat_in(u,0.2,0.62))*(1.0-e.effort().weight)
+        s.lean = s.lean-0.74*k
+        s.bank = s.bank-0.52*k*e.mood.side
+    }
+    s
+}

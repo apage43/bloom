@@ -1,0 +1,213 @@
+namespace bloom
+
+fn specimen(kind: i64, i: i64) -> Mob {
+    let phase = 0.11+0.313*i.to_f64()+0.07*kind.to_f64()
+    Mob { kind,p:V3 {},size:1.0,hp:100,max_hp:100,phase,timer:9.0,anim:0.37*i.to_f64(),
+        temper:new_temper(kind,phase),stance:Stance { phase:phase/6.28318 } }
+}
+fn pose_of(kind: i64, i: i64, how: i64) -> Mob {
+    let e = specimen(kind,i)
+    match how {
+        1 => { e.wind = 0.55 }
+        2 => { e.wind = 1.0; e.lunge = 0.6 }
+        3 => { e.furl = 1.0 }
+        4 => { e.furl = 1.0; e.freed = 1.5 }
+        5 => { e.death = 0.4; e.hp = 0 }
+        6 => { e.cling = Cling { hung:true,fall:0.0 } }
+        _ => {}
+    }
+    e
+}
+fn Carcass.nearest(c: Carcass, n: u64, p: V3) -> f64 {
+    let d: f64 = 9.0
+    for i in 0..n { if c.parts[i].kind != GROOVE { d = d.min(c.parts[i].gap(p)) } }
+    d
+}
+
+test "old injuries stay on the animal in every pose" {
+    for kind in [0i64,1,2,4] {
+        for i in 0..42i64 {
+            let e = pose_of(kind,i,(i+kind)%7)
+            let body = e.muscles()
+            let c = e.flesh()
+            let n = body.parts.len()
+            assert c.parts.len() > n
+            for j in n..c.parts.len() {
+                let f = c.parts[j]
+                if f.kind == GROOVE { continue }
+                if f.r == 0.0 { assert body.nearest(n,f.a) < f.b.x+0.02 }
+                else {
+                    for u in [0.0f64,0.5,1.0] { assert body.nearest(n,f.at(u)) < f.thickness(u)+0.03 }
+                }
+            }
+        }
+    }
+}
+
+test "a body has the same tissues in every pose so its skin never jumps" {
+    for kind in [0i64,1,2,4] {
+        for i in 0..12i64 {
+            let rest = specimen(kind,i).resting().flesh()
+            for how in 0..7i64 {
+                let c = pose_of(kind,i,how).flesh()
+                assert c.parts.len() == rest.parts.len()
+                for j in 0..c.parts.len() {
+                    assert c.parts[j].group == rest.parts[j].group && c.parts[j].kind == rest.parts[j].kind
+                }
+            }
+        }
+    }
+}
+
+fn Mob.girth(e: Mob) -> f64 {
+    let c = e.muscles()
+    let low = xyz(99.0,99.0,99.0)
+    let high = low.mul(-1.0)
+    for f in c.parts {
+        let p = if f.r == 0.0 { f.a } else { f.b }
+        low = xyz(low.x.min(p.x),low.y.min(p.y),low.z.min(p.z))
+        high = xyz(high.x.max(p.x),high.y.max(p.y),high.z.max(p.z))
+    }
+    high.sub(low).len()
+}
+fn Mob.limb_end(e: Mob, group: i64) -> V3 {
+    match e.kind {
+        0 => {
+            let p = charge_pose(e)
+            match group { 2 => p.high.hand, 3 => p.low.hand, 4 => p.left.foot, _ => p.right.foot }
+        },
+        1 => { let p = bellows_pose(e); if group == 2 { p.left.foot } else { p.right.foot } },
+        2 => { let p = trip_pose(e); if group == 2 { p.left.heel } else { p.right.heel } },
+        _ => climber_pose(e).arm(group-2).palm
+    }
+}
+test "a packed animal is small, and comes apart one limb at a time" {
+    for kind in [0i64,1,2,4] {
+        for i in 0..9i64 {
+            let open = specimen(kind,i)
+            let shut = open
+            shut.furl = 1.0
+            assert shut.girth() < (if kind == 1 { 0.86 } else { 0.7 })*open.girth()
+            // Nothing is out of place once everything is out.
+            shut.freed = 4.0
+            assert shut.packed(3) == 0.0
+            let order = open.limb_order()
+            for rank in 0..4i64 {
+                let group = order[rank.to_u64()]
+                if group < 2 || (kind == 2 && rank%2 == 1) { continue }
+                let out = open
+                out.furl = 1.0
+                out.freed = rank.to_f64()+1.0
+                assert out.limb_end(group).sub(open.limb_end(group)).len() < 0.02
+                out.freed = rank.to_f64()
+                assert out.limb_end(group).sub(open.limb_end(group)).len() > 0.1
+            }
+        }
+    }
+}
+
+test "folding never stretches a bone" {
+    for kind in [1i64,2] {
+        for i in 0..9i64 {
+            let e = specimen(kind,i)
+            let a = if kind == 1 { bellows_pose(e).left } else { trip_pose(e).left.far }
+            for step in 1..=10i64 {
+                e.furl = 0.1*step.to_f64()
+                let b = if kind == 1 { bellows_pose(e).left } else { trip_pose(e).left.far }
+                let was = a.knee.sub(a.hip).len()+a.ankle.sub(a.knee).len()
+                let now = b.knee.sub(b.hip).len()+b.ankle.sub(b.knee).len()
+                assert now < 1.06*was
+            }
+        }
+    }
+}
+
+test "loose flesh settles again and never leaves the bones" {
+    for kind in [0i64,1,2] {
+        let e = specimen(kind,3)
+        let far: f64 = 0.0
+        for frame in 0..240i64 {
+            let old = e
+            if frame < 30 { e.p.z = e.p.z+0.05 }
+            if frame == 30 { e.wind = 0.5 }
+            settle_feet(mut e,old,1.0/60.0)
+            far = far.max(e.stance.sway.p.len())
+        }
+        assert far > 0.01 && far <= 0.171 && e.stance.sway.p.len() < 0.004
+    }
+}
+
+test "no animal cuts through itself or comes apart in a whole fight" {
+    for scene in ["rush","fan","trip","wall","kill","killfan","killtrip","shove"] {
+        let g = new_game()
+        g.lab_begin(scene)
+        let seen = clashes()
+        for n in 0..330i64 {
+            let input = g.lab_input(scene,n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            if n%6 == 0 { seen.watch(g) }
+        }
+        assert seen.poses > 10
+        assert seen.loose.is_empty()
+        let deep: f64 = 0.0
+        for c in seen.found { if c.share > 0.5 { deep = deep.max(c.deep) } }
+        assert deep < 0.4
+    }
+}
+
+test "the Breach never cuts through itself, its stone or the arena in a fight" {
+    for scene in ["arrival","vines","sun","last"] {
+        let g = new_game()
+        g.lab_begin(scene)
+        let seen = dam_clash()
+        for n in 0..330i64 {
+            let input = g.lab_input(scene,n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            if n%6 == 0 { for e in g.enemies { if e.kind == 3 { seen.look(g.land,e,g.clock) } } }
+        }
+        assert seen.poses > 30
+        assert seen.worst() < 0.1
+    }
+}
+test "no blow the Breach can aim puts one part of it through another" {
+    let land = new_game().land
+    for part in 0..=2i64 {
+        let seen = dam_clash()
+        seen.tour(land,part,1)
+        assert seen.poses > 60
+        assert seen.worst() < 0.1
+    }
+}
+test "no broken wrist and no part of its fall puts one part of the Breach through another" {
+    let land = new_game().land
+    for part in 3..=4i64 {
+        let seen = dam_clash()
+        seen.tour(land,part,1)
+        assert seen.poses > 60
+        assert seen.worst() < 0.1
+    }
+}
+test "a part is only left out of a shot that cannot touch it" {
+    let seed: u64 = 77
+    let near: i64 = 0
+    for n in 0..1200i64 {
+        let kind = [0i64,1,2,4][(n%4).to_u64()]
+        let phase = 0.37*(n%50).to_f64()
+        let e = Mob { kind,p:V3 {},size:1.0,hp:200,max_hp:200,phase,timer:9.0,temper:new_temper(kind,phase) }
+        e.wind = if n%3 == 0 { 0.6 } else { 0.0 }
+        let c = e.body()
+        let from = xyz(9.0*(rand01(mut seed)-0.5),4.0*rand01(mut seed),9.0*(rand01(mut seed)-0.5))
+        let to = xyz(4.0*(rand01(mut seed)-0.5),2.2*rand01(mut seed),2.0*(rand01(mut seed)-0.5))
+        let q = Probe { origin:from,dir:to.sub(from).unit() }
+        for f in c.parts {
+            if q.passes(f) {
+                assert (if f.r == 0.0 { q.oval(f) } else { q.cord(f) }) >= 1000.0
+                let (from,to) = q.passage(f)
+                assert to <= from || to < 0.0
+            } else { near = near+1 }
+        }
+    }
+    assert near > 1000
+}

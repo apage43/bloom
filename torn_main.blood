@@ -1,0 +1,203 @@
+namespace bloom
+
+// ---- The torn main. One great water main crossed the road here, level, out
+// of the works on the west and over the wall on a tall pier. It broke over the
+// road. The west run still reaches out, its last length dropped at the joint;
+// the far end is a low stump on a squat pier, turning down to the valley, and
+// the length between them lies below. Solids are Land.torn_line. In the frame
+// of tail_anvil: x across the road, y up.
+const TORN_SHELL: i64 = 0x5a4236
+const TORN_BORE: i64 = 0x120c0b
+const TORN_R: f64 = 1.25
+const TORN_TALL: f64 = -10.0
+fn torn_joint() -> V3 { xyz(-3.4,31.75,0.0) }
+fn torn_tip() -> V3 { xyz(1.7,30.45,0.0) }
+fn torn_stump() -> V3 { xyz(6.5,26.6,0.0) }
+fn torn_turn() -> V3 { xyz(13.4,26.6,0.0) }
+fn torn_lost() -> [V3;2] { [xyz(9.5,16.5,3.1),xyz(18.6,0.9,3.1)] }
+fn torn_piers() -> [HaulIron;6] {
+    // Two legs and a cap; the squat pier, and the footing that catches the
+    // fallen length.
+    [haul_cast(TORN_TALL-0.95,14.4,0.0,1.2,31.0,1.4,0x9d8f7e,LIME),
+     haul_cast(TORN_TALL+0.95,14.4,0.0,1.2,31.0,1.4,0x9d8f7e,LIME),
+     haul_cast(TORN_TALL,30.1,0.0,4.0,0.8,3.0,0xb0a18e,LIME),
+     haul_cast(9.7,11.9,0.0,2.3,25.8,2.4,0x9d8f7e,LIME),
+     haul_cast(9.7,24.9,0.0,2.9,0.6,2.9,0xb0a18e,LIME),
+     haul_cast(9.95,7.0,1.7,2.8,16.4,5.8,0x9d8f7e,LIME)]
+}
+fn Land.torn_line(mut land: Land, f: SiteFrame) {
+    let d = 1.77*TORN_R
+    for piece in torn_piers() { land.haul_iron(f,piece) }
+    let j = torn_joint()
+    let t = torn_tip()
+    land.haul_iron(f,haul_cast(0.5*(j.x-33.0),j.y,0.0,j.x+33.0,d,d,TORN_SHELL,1))
+    land.tail_cheek(f,haul_bar(j.x,j.y,t.x,t.y,0.0,d,d,TORN_SHELL))
+    let a = torn_stump()
+    let b = torn_turn()
+    land.haul_iron(f,haul_cast(0.5*(a.x+b.x+1.1),a.y,0.0,b.x-a.x+1.1,d,d,TORN_SHELL,1))
+    land.haul_iron(f,haul_cast(b.x,12.25,0.0,d,26.5,d,TORN_SHELL,1))
+    let l = torn_lost()
+    land.tail_cheek(f,haul_bar(l[0].x,l[0].y,l[1].x,l[1].y,l[0].z,d,d,TORN_SHELL))
+}
+// Two flanges face to face, with their bolts; and webs under them, down on
+// to the shell, because the weight of the arch goes through here.
+fn main_flange(p: V3, way: V3, r: f64, webs: bool) needs { Draw } {
+    main_joint(p,way,r)
+    if !webs { return }
+    let v = floor_at(0.0,1.0)
+    let u = way.cross(v).unit()
+    for i in 0..8i64 {
+        let a = i.to_f64()*std.f64.TAU/8.0+0.39
+        let d = u.mul(cos(a)).add(v.mul(sin(a)))
+        let foot = p.sub(way.mul(0.19)).add(d.mul(1.2*r))
+        let heel = p.sub(way.mul(0.95)).add(d.mul(1.0*r))
+        stem(foot,heel,0.09,0.05,WORN_IRON,IRON)
+    }
+}
+// Where plate has torn: a ragged collar of it round a black bore, each strip
+// bent its own way, so that you look down inside.
+fn torn_mouth(p: V3, way: V3, r: f64, key: f64) needs { Draw } {
+    let v = floor_at(0.0,1.0)
+    let u = way.cross(v).unit()
+    stem(p.sub(way.mul(0.10)),p.add(way.mul(0.01)),0.985*r,0.97*r,TORN_BORE,IRON)
+    let n: i64 = 14
+    for i in 0..n {
+        let a = i.to_f64()*std.f64.TAU/n.to_f64()
+        let b = (i+1).to_f64()*std.f64.TAU/n.to_f64()
+        let d = u.mul(cos(a)).add(v.mul(sin(a)))
+        let e = u.mul(cos(b)).add(v.mul(sin(b)))
+        let long = 0.42+0.75*grain(key,i.to_f64()*1.7)
+        let curl = 0.05+0.34*grain(key+3.0,i.to_f64()*2.3)
+        let h = p.add(d.mul(r))
+        let k = p.add(e.mul(r))
+        let tip = p.add(d.mul(r+curl)).add(way.mul(long))
+        let end = p.add(e.mul(r+curl)).add(way.mul(long*(0.55+0.7*grain(key+7.0,i.to_f64()))))
+        web(h,k,tip,end,0.0,TORN_SHELL,IRON)
+        web(k,h,end,tip,0.0,0x2a1a15,IRON)
+        // The broken edge is bright.
+        stem(tip,end,0.035,0.035,0x9a8474,IRON)
+    }
+}
+// The plate ends, laps and joints of one straight length.
+fn torn_length(a: V3, b: V3, laps: i64) needs { Draw } {
+    stem(a,b,TORN_R,TORN_R,TORN_SHELL,IRON)
+    let w = b.sub(a).unit()
+    for i in 0..laps {
+        let p = between(a,b,(i.to_f64()+0.5)/laps.to_f64())
+        stem(p.sub(w.mul(0.1)),p.add(w.mul(0.1)),1.025*TORN_R,1.025*TORN_R,0x4a352c,IRON)
+    }
+}
+fn torn_saddle(x: f64, y: f64) needs { Draw } {
+    // A cradle under the pipe, and the strap that holds it down.
+    block(x,y-1.17,0.0,1.0,0.5,2.9,BLACK_IRON,IRON)
+    for z in [-1.0f64,1.0] {
+        block(x,y-0.8,1.18*z,0.8,0.9,0.4,BLACK_IRON,IRON)
+        Draw.rod(x,y-1.0,1.42*z,x,y+0.1,1.42*z,0.08,0.08,WORN_IRON,IRON)
+    }
+    Draw.rod(x-0.22,y,0.0,x+0.22,y,0.0,1.045*TORN_R,1.045*TORN_R,BLACK_IRON,IRON)
+}
+fn main_arch() needs { Draw } {
+    let r = TORN_R
+    let east = xyz(1.0,0.0,0.0)
+    let j = torn_joint()
+    let t = torn_tip()
+    let y = j.y
+    // Up out of the roof of the works, level along the wall top, over the pier.
+    let heel = xyz(-33.0,y,0.0)
+    stem(xyz(-33.0,29.6,0.0),heel,r,r,TORN_SHELL,IRON)
+    orb(heel.x,y,0.0,r,r,r,TORN_SHELL,IRON)
+    for x in [-29.0f64,-22.0,-16.6] { main_flange(xyz(x,y,0.0),east,r,false) }
+    torn_length(heel,xyz(-16.6,y,0.0),5)
+    torn_length(xyz(-16.6,y,0.0),j,3)
+    for x in [-25.5f64,-18.4,TORN_TALL] { torn_saddle(x,y) }
+    for piece in torn_piers() { block(piece.p.x,piece.p.y,piece.p.z,piece.size.x,piece.size.y,piece.size.z,piece.color,LIME) }
+    for h in [24.6f64,18.4] { block(TORN_TALL,h,0.0,1.1,0.8,0.9,LIME_PIER,LIME) }
+    // The joint where it broke its back: flanges sprung open along the top.
+    let way = t.sub(j).unit()
+    main_flange(j.sub(east.mul(0.12)),east,r,true)
+    main_flange(j.add(way.mul(0.34)),way,r,false)
+    torn_length(j,t,1)
+    torn_mouth(t,way,r,2.0)
+    // The far side: a stump on a squat pier, and down to the valley.
+    let a = torn_stump()
+    let b = torn_turn()
+    torn_length(a,b.sub(east.mul(1.6)),2)
+    main_flange(a.add(east.mul(1.6)),east,r,true)
+    main_flange(b.sub(east.mul(1.6)),east,r,false)
+    Draw.sweep(b.x-1.6,b.y,0.0,b.x,b.y,0.0,b.x,b.y-1.6,0.0,r,r,10,TORN_SHELL,IRON)
+    torn_length(b.up(-1.6),xyz(b.x,-1.0,0.0),6)
+    for h in [24.6f64,16.4,8.0] { main_flange(xyz(b.x,h,0.0),xyz(0.0,1.0,0.0),r,false) }
+    torn_mouth(a,east.mul(-1.0),r,5.0)
+    torn_saddle(9.7,a.y)
+    // The length that fell.
+    let l = torn_lost()
+    let run = l[1].sub(l[0]).unit()
+    torn_length(l[0],l[1],5)
+    main_flange(l[0].add(run.mul(5.5)),run,r,false)
+    main_flange(l[0].add(run.mul(12.5)),run,r,false)
+    torn_mouth(l[0],run.mul(-1.0),r,8.0)
+}
+
+// The middle of the road hung from the main on two stays. When the deck goes
+// they take its weight, part high up one after the other, and the ends whip.
+const STAY_IRON: i64 = 0x3a302c
+fn stay_eye(i: i64) -> V3 { if i == 0 { xyz(-4.8,30.45,0.35) } else { xyz(0.0,29.65,0.35) } }
+fn main_stays(gone: f64, time: f64) needs { Draw } {
+    haul_frame(tail_anvil())
+    for i in 0..2i64 {
+        let eye = stay_eye(i)
+        let x = if i == 0 { -4.8 } else { 0.0 }
+        // The band round the main, and its lug.
+        let axis = if i == 0 { xyz(1.0,0.0,0.0) } else { torn_tip().sub(torn_joint()).unit() }
+        let hub = if i == 0 { xyz(x,31.75,0.0) } else { between(torn_joint(),torn_tip(),0.667) }
+        stem(hub.sub(axis.mul(0.24)),hub.add(axis.mul(0.24)),1.07*TORN_R,1.07*TORN_R,BLACK_IRON,IRON)
+        block(eye.x,eye.y+0.05,eye.z,0.34,0.7,0.6,WORN_IRON,IRON)
+        // The slab of deck it holds: the same fall as broken_span.
+        let c = sat(gone*(1.4+0.31*cos(x))-0.11*sin(0.52*x)*gone)
+        let foot = xyz(x,22.05-23.0*c*c,5.43-0.91*c)
+        let snap = 0.13+0.15*i.to_f64()
+        let rest = xyz(x,22.05,5.43).sub(eye)
+        let whole = rest.len()
+        if gone < snap {
+            let way = foot.sub(eye).unit()
+            stem(eye,foot,0.16,0.16,STAY_IRON,IRON)
+            let turn = between(eye,foot,0.3)
+            stem(turn.sub(way.mul(0.6)),turn.add(way.mul(0.6)),0.31,0.31,WORN_IRON,IRON)
+            block(foot.x,foot.y+0.1,foot.z,0.8,0.5,0.8,BLACK_IRON,IRON)
+            continue
+        }
+        let since = gone-snap
+        let ease = 1.0-sat(since*1.6)
+        // What stays up: it swings in from the slant and curls as it goes.
+        let lean = 0.56*cos(since*13.0)*(0.08+0.92*ease)*(if gone < 1.0 { 1.0 } else { 0.0 })+0.05*sin(time*1.3+x)
+        let p = eye
+        // Two links of it, torn off short: what is left holds nothing.
+        let left: i64 = if gone < 1.0 { 5 } else { 2 }
+        for k in 0..left {
+            let a = lean+0.30*k.to_f64()*ease*sin(since*21.0)
+            let q = p.add(xyz(0.10*k.to_f64()*ease*sin(since*17.0),-0.58*cos(a),0.58*sin(a)))
+            stem(p,q,if k == 4 { 0.25 } else { 0.13 },if k == 4 { 0.21 } else if k == left-1 { 0.04 } else { 0.13 },if k == 4 { WORN_IRON } else { STAY_IRON },IRON)
+            p = q
+        }
+        if gone < 1.0 { orb(p.x,p.y,p.z,0.17,0.17,0.17,if since < 0.5 { 0xffb060 } else { 0x9a8474 },if since < 0.5 { 5 } else { IRON }) }
+        if gone >= 1.0 { continue }
+        // What goes down with the deck.
+        let up = rest.mul(-1.0/whole)
+        let tip = foot.add(up.add(xyz(0.5*sin(since*9.0),0.0,1.3*since)).unit().mul(0.66*whole))
+        stem(foot,tip,0.13,0.12,STAY_IRON,IRON)
+        orb(tip.x,tip.y,tip.z,0.17,0.17,0.17,0xffb060,5)
+        // Sparks from the break.
+        let burn = 1.0-since/0.42
+        if burn <= 0.0 { continue }
+        let origin = xyz(x,eye.y+rest.y*0.33,eye.z+rest.z*0.33)
+        for k in 0..18i64 {
+            let a = 2.4*k.to_f64()
+            let fast = 5.0+11.0*grain(k.to_f64(),x+3.0)
+            let d = xyz(cos(a),0.9*sin(1.7*a),sin(a)).mul(fast)
+            let s = origin.add(d.mul(since)).up(-9.0*since*since)
+            stem(s,s.add(d.mul(0.045)),0.045*burn,0.005,0xffc070,5)
+        }
+        Draw.light(origin.x,origin.y,origin.z,0xffa040,13.0,9.0*burn*burn)
+    }
+    Draw.pop()
+}

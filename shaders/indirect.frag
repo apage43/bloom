@@ -11,6 +11,10 @@ uniform mat3 solar,cam;
 uniform float focal,aspect,garden,time;
 in vec2 uv;
 out vec4 indirect;
+// This pass is half size, so its pixel centres fall on the corners between
+// four depth texels. Read from the middle of one, or rounding picks a side and
+// prints stripes on every plain wall.
+vec2 middle(vec2 p) { vec2 size=vec2(textureSize(depth,0)); return (floor(p*size)+.5)/size; }
 
 float noise(vec2 p) { return fract(52.982 * fract(dot(p,vec2(.06711056,.00583715)))); }
 float distanceAt(float d) {
@@ -21,7 +25,7 @@ vec3 reconstruct(vec2 p,float raw) {
     return vec3((2.*p-1.)*scale,-1.)*distanceAt(raw);
 }
 vec3 position(vec2 p) { return reconstruct(p,textureLod(depth,p,0.).r); }
-vec3 slope(vec3 p, vec2 pixel) {
+vec3 slope(vec3 p, vec2 uv, vec2 pixel) {
     vec3 a=position(uv+pixel)-p,b=p-position(uv-pixel);
     return abs(a.z)<abs(b.z)?a:b;
 }
@@ -37,6 +41,7 @@ uint sectors(float a,float b) {
     return bitfieldInsert(0u,0xffffffffu,int(lo),int(hi-lo));
 }
 void main() {
+    vec2 uv=middle(uv-.25/vec2(textureSize(depth,0)));
     float centerDepth=textureLod(depth,uv,0.).r;
     vec3 p=reconstruct(uv,centerDepth);
     float z=-p.z;
@@ -47,7 +52,7 @@ void main() {
     float amount=0.;
     if (z<46.) {
         vec3 V=normalize(-p);
-        vec3 N=normalize(cross(slope(p,vec2(dp.x,0.)),slope(p,vec2(0.,dp.y))));
+        vec3 N=normalize(cross(slope(p,uv,vec2(dp.x,0.)),slope(p,uv,vec2(0.,dp.y))));
         float radius=gun?.15:1.25;
         float thickness=gun?.028:.135+.009*z;
         float rotation=j*1.570796;
@@ -63,7 +68,7 @@ void main() {
             for (int side=-1;side<=1;side+=2) {
                 for (int k=0;k<5;k++) {
                     float t=(float(k)+.64+.53*fract(j*3.57))/5.3;
-                    vec2 st=uv+float(side)*(reach*t*t+dir*dp*1.2);
+                    vec2 st=middle(uv+float(side)*(reach*t*t+dir*dp*1.2));
                     float raw=textureLod(depth,st,0.).r;
                     if ((raw>=.90)!=gun) continue;
                     vec3 D=reconstruct(st,raw)-p;

@@ -10,11 +10,13 @@ fn bud(i: i64) -> V3 {
     xyz(-174.0+side*3.8,3.95+0.52*side.abs(),-669.8)
 }
 fn Game.root_food(mut g: Game, p: V3) {
-    if g.stage >= 5 { return }
-    g.sap = std.num.min(3,g.sap+1)
+    if g.stage > 5 { return }
+    g.fill_bud(p.up(0.9))
     if g.live_lock() != 5 || g.intake >= 5 { return }
     let gate = valve_point(5,0)
-    if gate.distance(p) > 67.0 && gate.distance(g.player.p) > 64.0 { return }
+    if !button(g.bouts.begun,1i64<<RED_POOL) || !arena(RED_POOL).holds(p) { return }
+    g.bouts.fed = g.bouts.fed+1
+    if pool_buds(g.bouts.fed) <= g.intake { return }
     let here = bud(g.intake)
     g.feeds[g.intake.to_u64()] = RootFeed { source:p.up(0.91), start:g.clock }
     g.intake = g.intake+1
@@ -24,27 +26,6 @@ fn Game.root_food(mut g: Game, p: V3) {
         g.open_gate(5,gate)
         g.shake = 0.93
         for side in [-1.0f64,1.0] { g.fx.plant(gate.flat().add(floor_at(11.1*side,1.56)),2.27) }
-    }
-}
-fn Game.feed_room(mut g: Game, dt: f64) {
-    if g.live_lock() != 5 { return }
-    let p = g.player.p
-    if p.y > 10.0 || p.distance(valve_point(5,0)) > 63.0 { return }
-    if g.wake(12,floor_at(-174.0,-643.0),35.5,10.5) {
-        g.clutch(21,-188.6,0.0,-640.6,5.7,-7.1)
-        g.clutch(11,-163.5,0.0,-642.8,-6.7,-8.2)
-        g.nest = 3.75
-    }
-    g.nest = decay(g.nest,dt)
-    if g.nest > 0.0 { return }
-    let nearby: i64 = 0
-    for e in g.enemies { if e.hp > 0 && e.p.distance(p) < 41.0 && (e.p.y-p.y).abs() < 5.5 { nearby = nearby+1 } }
-    if nearby < 3 && g.enemies.len() < 12 {
-        let left = p.x > -174.0
-        let x = if left { -189.7 } else { -158.7 }
-        let z = if p.z < -641.0 { -628.2 } else { -654.4 }
-        g.clutch(if g.intake < 2 { 211 } else { 31 },x,0.0,z,if left { 4.2 } else { -4.2 },-4.16)
-        g.nest = 3.3
     }
 }
 // Trim both ends of the same quadratic. The thick leading drop reaches the
@@ -93,6 +74,64 @@ fn root_flower(base: V3, slot: f64, open: f64, time: f64) needs { Draw } {
     Draw.pop()
 }
 
+// One bolt to a flower. The bolt goes down through a staple on the gate into
+// the root's clamp; its rope goes up the back of the slot, over a sheave and
+// down to the weight that wants it up. A shut bud grips the bolt's tail.
+// Opened, it lets go: the weight comes down and the bolt goes up clear.
+fn latch(base: V3, rise: f64, open: f64) needs { Draw } {
+    let z = base.z+0.12
+    let run = 2.9*open
+    let tail = base.y-0.9+run
+    let head = 10.4+rise+run
+    block(base.x,0.5*(tail+head),z,0.62,head-tail,0.26,IRON_WORN,IRON)
+    block(base.x,head-0.2,z,1.0,0.7,0.5,IRON_DARK,IRON)
+    Draw.rod(base.x,head,z,base.x,38.3,z,0.11,0.11,IRON_DARK,IRON)
+    // The weight: a cast block as tall as two men, a strap round it, an eye.
+    let w = 24.9-2.0*run
+    let q = -666.85
+    let cast = 0x6a4f42
+    block(base.x,w,q,2.0,5.6,1.8,cast,LIME)
+    Draw.shape(6,base.x,w-3.65,q,1.42,1.7,1.35,0.0,0.0,3.14159265,cast,LIME)
+    for y in [-1.9f64,1.9] { block(base.x,w+y,q,2.14,0.4,1.94,IRON_DARK,IRON) }
+    block(base.x,w+3.0,q,1.2,0.44,1.0,IRON_DARK,IRON)
+    Draw.rod(base.x,w+3.1,q,base.x,38.3,q,0.13,0.13,IRON_DARK,IRON)
+    // The staple and its keeper stay on the gate.
+    for side in [-1.0f64,1.0] { block(base.x+side*0.56,8.15+rise,z-0.1,0.42,1.25,0.7,IRON_DARK,IRON) }
+    block(base.x,8.15+rise,z+0.26,1.6,0.5,0.18,IRON_TONE,IRON)
+}
+// One old root across the whole gate, as thick as a man, held at both ends in
+// iron shoes that slide in the guides, and strapped where each bolt goes in.
+fn intake_root(rise: f64) needs { Draw } {
+    let z = bud(2).z+0.62
+    let last = xyz(-187.3,6.75+rise,z)
+    let thin = last.up(0.5)
+    for i in 0..=6i64 {
+        let n = i.to_f64()
+        let q = xyz(-187.3+26.6*(n+1.0)/7.0,6.75+rise+0.26*sin(n*2.3+0.6),z+0.1*cos(n*1.7))
+        let mid = between(last,q,0.5).up(0.2*cos(n*2.9))
+        Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.6-0.05*cos(n*2.0),0.6-0.05*cos(n*2.0+2.0),12,0x5a4430,12)
+        // A younger stem wound about it.
+        let r = xyz(q.x,q.y+0.52*cos(n*2.6+2.6),q.z+0.5*sin(n*2.6+2.6).abs())
+        let turn = between(thin,r,0.5).up(-0.5*cos(n*2.6)).add(xyz(0.0,0.0,0.34))
+        Draw.sweep(thin.x,thin.y,thin.z,turn.x,turn.y,turn.z,r.x,r.y,r.z,0.2,0.19,12,0x5f5233,12)
+        last = q
+        thin = r
+    }
+    for side in [-1.0f64,1.0] {
+        let x = -174.0+side*13.2
+        Draw.rod(x-side*0.75,6.75+rise,z,x+side*0.55,6.75+rise,z,0.98,0.98,IRON_TONE,IRON)
+        Draw.rod(x-side*0.95,6.75+rise,z,x-side*0.6,6.75+rise,z,1.16,1.16,IRON_DARK,IRON)
+        block(x+side*0.9,6.75+rise,z+0.9,1.3,1.7,2.6,IRON_DARK,IRON)
+    }
+    for i in 0..5i64 {
+        let b = bud(i).up(rise)
+        let y = 6.75+rise
+        block(b.x,y,z+0.62,0.66,1.5,0.16,IRON_TONE,IRON)
+        for s in [-1.0f64,1.0] { block(b.x,y+s*0.72,z+0.1,0.66,0.16,1.2,IRON_TONE,IRON) }
+        Draw.sweep(b.x+0.3,y-0.5,z+0.3,b.x+0.62,b.y+1.2,z+0.1,b.x,b.y+0.35,b.z+0.2,0.22,0.15,10,0x4f4a2b,12)
+    }
+}
+
 fn intake_growth(g: Game, time: f64) needs { Draw } {
     let origin = valve_point(5,0)
     if origin.distance(g.player.p) > 131.0 { return }
@@ -100,12 +139,6 @@ fn intake_growth(g: Game, time: f64) needs { Draw } {
     for i in 0..5i64 {
         let slot = i.to_f64()
         let base = bud(i).up(rise)
-        let side = if i < 2 { -1.0 } else { 1.0 }
-        // The stems wrap the two crossbars, not a circular target housing.
-        Draw.sweep(base.x-side*0.93,7.6+rise,base.z-1.2,base.x+side*1.36,base.y+0.72,base.z,
-            base.x,base.y,base.z+0.22,0.38,0.22,12,0x513827,12)
-        Draw.sweep(base.x+side*0.68,2.16+rise,base.z-1.2,base.x-side*0.92,base.y-1.28,base.z+0.52,
-            base.x,base.y,base.z+0.34,0.24,0.42,12,0x47582b,6)
         let open = 0.0
         if i < g.intake {
             let feed = g.feeds[i.to_u64()]
@@ -118,15 +151,14 @@ fn intake_growth(g: Game, time: f64) needs { Draw } {
             let flush = open*sat(1.0-(age-travel)*0.68)
             if flush > 0.0 { light(base.add(xyz(0.0,0.4,2.27)),0xff995b,5.4,5.1*flush) }
         }
+        latch(base,rise,open)
         root_flower(base,slot,open,time)
     }
+    intake_root(rise)
     if rise > 0.0 {
         light(origin.add(xyz(0.0,0.36,-3.36)),0xd3ff97,12.0,4.6*rise/7.448)
     }
 }
-@derive(Copy)
-struct Cane { knuckle: V3 = V3 {}, end: V3 = V3 {}, run: f64 = 0.0 }
-
 // A long shot over a ledge should open at the last bit of soil or mesh
 // under the sight. Never hang an entire thicket in space beyond the deck.
 fn Game.root_cast(g: Game) -> Option<V3> {
@@ -150,76 +182,6 @@ fn Game.root_cast(g: Game) -> Option<V3> {
     .None
 }
 
-// Lay out the root crown once, against the live surfaces. Constrain each
-// runner to the side of a wall and stop it at the lip of a floor.
-fn Game.runner(g: Game, origin: V3, u: f64) -> Cane {
-    let angle = 2.399963*u+0.14*sin(u*8.14)
-    let axis = facing(angle)
-    let each = 0.82+0.22*cos(u*3.63)
-    let normal = right(angle).mul(0.75*sin(u*2.94))
-    let end = origin
-    let knuckle = origin
-    for k in 1..=10i64 {
-        let p = origin.add(axis.mul(k.to_f64()*each)).add(normal.mul(sin(k.to_f64()*0.314159)))
-        p.y = support(g.land,p,end.y+0.69,0.0)
-        if p.y < end.y-0.82 { break }
-        let ray = p.sub(end)
-        let d = ray.len()
-        if g.wall(end.up(0.28),ray.unit(),d) < d-0.02 { break }
-        end = p
-        if k == 5 { knuckle = end }
-    }
-    let run = end.distance(origin)
-    if run <= 5.5*each { knuckle = between(origin,end,0.51) }
-    Cane { knuckle,end,run }
-}
-
-// A close-up kill leaves a useful place in the room. Every third kill
-// primes the flower in the stock. Cast into a group to break a wind-up;
-// walls, floors and the body of the press intercept it just like a shot.
-fn Game.briar(mut g: Game, bits: i64, dt: f64) {
-    g.seed_miss = decay(g.seed_miss,dt)
-    if g.briar_time == 0.0 && g.sap == 3 && button(bits,512) {
-        let .Some(point) = g.root_cast() else { g.seed_miss = 0.82; return }
-        g.seed_miss = 0.0
-        for k in 0..g.canes.len() { g.canes[k] = g.runner(point,k.to_f64()) }
-        g.sap = 0
-        g.briar_origin = point.up(0.42)
-        g.briar_time = 1.27
-        g.cue(14,point,0.97)
-        g.shake = 0.45
-        g.fx.spray(point,127,1.43)
-        g.fx.plant(point,1.65)
-    }
-    if g.briar_time == 0.0 { return }
-    let before = g.briar_time
-    g.briar_time = decay(g.briar_time,dt)
-    for t in [1.27f64,0.92,0.46] {
-        if before < t || g.briar_time >= t { continue }
-        let width = if t > 0.94 { 6.31 } else if t > 0.64 { 8.51 } else { 10.73 }
-        if t < 1.27 {
-            for j in 0..g.canes.len() {
-                let cane = g.canes[j]
-                if cane.run > 1.2 && j%3 == (if t > 0.64 { 1 } else { 0 }) {
-                    g.fx.spray(if t > 0.64 { cane.knuckle } else { cane.end },9,0.64)
-                }
-            }
-        }
-        for i in 0..g.enemies.len() {
-            let e = g.enemies[i]
-            if e.hp <= 0 || e.birth > 0.0 { continue }
-            let at = e.chest()
-            let v = at.sub(g.briar_origin)
-            if v.dot(v) > width*width { continue }
-            let d = v.len()
-            if g.wall(g.briar_origin,v.unit(),d) < d-0.1 { continue }
-            g.strike(i,if t > 1.0 { 85 } else { 58 },at,false,0)
-            g.enemies[i].stagger = 0.56
-            g.enemies[i].wind = 0.0
-            g.enemies[i].lunge = 0.0
-        }
-    }
-}
 // Rose prickles break away from the wood at a broad, low heel. The
 // green tips are still folded when the older leaves start to unfurl.
 fn brier_node(base: V3, yaw: f64, grow: f64, phase: f64, eye: V3, flower: bool) needs { Draw } {
@@ -250,65 +212,4 @@ fn brier_node(base: V3, yaw: f64, grow: f64, phase: f64, eye: V3, flower: bool) 
         bind_bud(head,phase,0.66,cos(phase))
     }
     Draw.pop()
-}
-
-fn briar_art(g: Game, time: f64) needs { Draw } {
-    let at = g.briar_origin.up(-0.4)
-    let eye = g.player.eye()
-    let age = 1.27-g.briar_time
-    let size = sat(g.briar_time*4.9)
-    let kick = (1.0-age*5.63).max(0.0)
-    light(at.up(1.46),0xffbb4b,12.8,(3.71+6.4*kick)*size)
-    for i in 0..g.canes.len() {
-        let cane = g.canes[i]
-        if cane.run < 0.66 { continue }
-        let u = i.to_f64()
-        let angle = 2.399963*u
-        let t = age-0.106*(1.0+sin(u*0.64))
-        if t <= 0.0 { continue }
-        let tape = sat(3.25*t)
-        let shove = swale(sat(2.96*t-0.47),0.0,1.0)
-        let a = between(at,cane.knuckle,sat(2.0*tape))
-        let b = between(a,cane.end,sat(tape*2.0-1.0))
-        let dir = facing(angle)
-        let side = right(angle)
-        let arch = side.mul(0.42*sin(4.13*u)*tape)
-        let height = size*(1.22+0.72*cos(2.61*u)+0.33*sin(u*4.71))
-        let w = size*shove
-        let r = size*sat(t*20.0)*(0.059+0.024*sin(u*36.4))
-        let color: i64 = if i%3 == 2 { 0x5d5524 } else { 0x4c4920 }
-        let n = between(at,a,0.53).add(arch).up(0.39*tape+0.32*kick)
-        let knee = a.up(0.072)
-        ridge(at,n,knee,r*1.79,r,color,6)
-        if tape > 0.39 {
-            let foot = arch_point(at,n,knee,0.54+0.14*sin(4.62*u))
-            brier_node(foot,angle+0.79,size*beat_in(t,0.142,0.344),u*1.787,eye,i%3 == 2)
-        }
-        if tape <= 0.5 { continue }
-        let elbow = between(knee,b,0.59).sub(arch).up(0.37+0.15*sin(u))
-        ridge(knee,elbow,b.up(0.046),r,r*0.65,0x516922,6)
-        brier_node(knee,angle+2.166,size*beat_in(t,0.199,0.427),u+1.57,eye,i%3 != 0)
-        if tape > 0.91 {
-            let foot = arch_point(knee,elbow,b.up(0.046),0.619)
-            brier_node(foot,angle-1.899,size*beat_in(t,0.316,0.524),u*4.76,eye,i%2 != 0)
-        }
-        let hook = side.mul(0.59*sin(2.63*u)+0.104*sin(u+time*6.3))
-        let tip = b.add(hook.mul(w)).up(height*shove+0.056)
-        let bow = between(b,tip,0.73).add(dir.mul(0.44*w)).up(0.18*w)
-        ridge(b,bow,tip,r*0.85,0.009*w,0x79913d,6)
-        if w < 0.02 { continue }
-        for j in 0..4i64 {
-            let v = j.to_f64()
-            let yaw = angle+v*2.4
-            let foot = arch_point(b,bow,tip,0.19+0.18*v)
-            let spread = 0.47+0.31*sin(2.43*u+v-0.34*w)
-            Draw.push(foot.x,foot.y,foot.z,yaw,0.0,0.0,w)
-            bind_leaf(0.24,spread+0.33,-0.37-0.61*spread,0.67+0.15*sin(u),
-                if j%2 == 1 { 0x91af37 } else { 0x446827 },0)
-            ridge(V3 {},xyz(-0.16,0.099,-0.19),xyz(-0.12,0.249,-0.155),0.061,0.0,0xe27842,3)
-            Draw.pop()
-        }
-        let flower: i64 = if i%3 == 1 { 0xff900d } else if i%3 == 0 { 0xff2e3a } else { 0xfff8db }
-        wildflower(tip.x,tip.y-0.092*w,tip.z,(0.74+0.36*sin(u))*w,flower,u+0.22*time)
-    }
 }

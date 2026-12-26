@@ -25,7 +25,7 @@ vec4 resolveLight(float z) {
         vec2 pixel=center+vec2(i,j);
         vec2 d=pixel-uv*size;
         vec2 at=pixel/size;
-        float dz=(linearDepth(at)-z)/(.023+.046*z);
+        float dz=(linearDepth(at-.25/size)-z)/(.023+.046*z);
         float w=exp2(-dot(d,d)*.85)/(1.+dz*dz);
         sum+=textureLod(lighting,at,0.)*w;
         weights+=w;
@@ -113,8 +113,8 @@ vec3 liquid(vec4 source,float z) {
 vec3 river(vec3 c,float encoded,float z) {
     vec3 p=vec3((2.*uv-1.)*vec2(aspect,1.)/focal,-1.)*z;
     vec3 ray=normalize(cam*p);
-    float bits=(encoded-2.)*512.;
-    vec2 slope=(vec2(mod(bits,32.),floor(bits/32.))-16.)/72.;
+    uint bits=packHalf2x16(vec2(encoded,0.))-0x4000u;
+    vec2 slope=(vec2(bits&63u,bits>>6)-32.)/144.;
     vec3 up=normalize(vec3(slope.x,1.,slope.y));
     vec3 r=reflect(ray,up);
     r.y=max(.017,r.y);
@@ -148,7 +148,16 @@ vec3 river(vec3 c,float encoded,float z) {
         }
         vec3 reflected=textureLod(hdr,st,.69+min(1.15,.019*hi+length(slope)*2.7)).rgb;
         float f=(1.-smoothstep(.412,.50,edge))*(.27+.69*fresnel);
-        return mix(c,reflected,f*mix(.245,1.,garden));
+        // Bright stone comes back from it red and never white.
+        reflected/=1.+.9*max(reflected.r,reflected.g);
+        reflected*=mix(vec3(1.,.55,.44),vec3(1.),garden);
+        // Down on the spillway the liquid is a dark mirror: near the feet you
+        // look into it, far off it throws back bars of lit wall, gone red.
+        // The arena keeps its own.
+        float here=smoothstep(-712.,-690.,(eye+cam*p).z)*(1.-garden);
+        reflected*=mix(vec3(1.),vec3(.74,.38,.27),here);
+        f=mix(f,(1.-smoothstep(.412,.50,edge))*(.022+.72*pow(fresnel,1.25)),here);
+        return mix(c,reflected,f*mix(mix(.245,1.,here),1.,garden));
     }
     return c;
 }

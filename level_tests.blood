@@ -1,0 +1,138 @@
+namespace bloom
+
+test "the ground the works no longer use is shut: no gap for a boot, a dash, a double jump or a sight line" {
+    let g = new_game()
+    for wall in 0..3i64 {
+        let (x,z0,z1,way) = match wall {
+            0 => (-305.2f64,-109.0f64,-57.0f64,-1.0f64),
+            1 => (-303.0f64,-340.0f64,-121.0f64,-1.0f64),
+            _ => (-108.9f64,-466.0f64,-139.0f64,1.0f64)
+        }
+        let z = z0+0.4
+        while z < z1-0.4 {
+            for h in [0.8f64,1.65f64,4.0f64,7.0f64,11.0f64] {
+                let from = xyz(x-way*2.6,h,z)
+                let hit = g.wall(from,floor_at(way,0.0),18.0)
+                assert hit < 17.9
+            }
+            // Straight at it from its own floor, dashing, with both jumps.
+            let start = floor_at(x-way*9.0,z)
+            g.player = Player { p:start.up(floor_level(g.land,start.up(3.0))),yaw:towards(floor_at(way,0.0)) }
+            for i in 0..220 {
+                let bits: i64 = 2|(if i%90 == 6 { 128 } else { 0 })|(if i%90 == 24 || i%90 == 52 { 64 } else { 0 })
+                g.walk(Input { bits },0.01)
+                assert (g.player.p.x-x)*way < 0.0
+            }
+            z = z+3.7
+        }
+    }
+}
+
+test "the red channel can be died in and run again, and always reaches the dam's own yard" {
+    let g = new_game()
+    let driver = Pilot {}
+    for i in 0..60000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.flood > 25.0 { break }
+    }
+    assert g.flood > 25.0 && button(g.save.opened,DRAINED)
+    g.player.health = 0
+    g.retry()
+    assert g.flood == 0.0 && g.next == 51 && g.stage == 4
+    assert (floor_level(g.land,g.player.p)-g.player.p.y).abs() < 0.05
+    let head: f64 = 0.0
+    for i in 0..9000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.stage == 5 { break }
+        // The front only ever runs on. It never turns back past the player.
+        assert g.flood >= head && g.player.health > 0
+        head = g.flood
+    }
+    assert g.stage == 5 && head > flood_length(9)
+}
+
+test "clearing the gate is kept, and so is the landing after the lift" {
+    let g = new_game()
+    let driver = Pilot {}
+    for i in 0..6000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.save.next >= 5 { break }
+    }
+    assert g.save.next >= 5 && g.save.next <= 7 && g.live_lock() == 2
+    assert g.save.bouts.sent[PLAZA.to_u64()] == arena(PLAZA).count
+    assert reach_peak(mut g,driver,LOADED_CORNER,4)
+    g.player.health = 0
+    g.retry()
+    assert g.player.p.y > 54.0 && button(g.opened,64) && g.live_lock() == 7
+}
+
+test "dying under the scour's roof hangs the load again, so the way in can still be opened" {
+    let g = new_game()
+    let driver = Pilot {}
+    let load = false
+    for i in 0..60000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        load = false
+        for e in g.enemies { if e.sling > 0.0 { load = true } }
+        if load && in_winding_house(g.player.p) && g.player.grounded && g.save.next == 51 { break }
+        assert g.stage < 5
+    }
+    assert load && !button(g.opened,TRAY_SPLIT)
+    g.player.health = 0
+    g.retry()
+    assert g.enemies.is_empty() && !button(g.opened,TRAY_SPLIT)
+    simulate(mut g,pilot(g,driver))
+    load = false
+    for e in g.enemies { if e.sling > 0.0 { load = true } }
+    assert load && finish_run(mut g,driver,30000)
+}
+
+test "whoever climbs over a rim into the closed ground finds a service door standing open and a trail to it" {
+    for p in [floor_at(0.0,-380.0),floor_at(-60.0,-300.0),floor_at(-340.0,-150.0),floor_at(-309.0,-90.0)] {
+        let g = new_game()
+        g.opened = 6
+        g.next = 12
+        g.stage = district(12)
+        g.guide = true
+        g.player = Player { p:p.up(floor_level(g.land,p.up(2.0))) }
+        let nav = navigator()
+        let out = false
+        for i in 0..4200 {
+            g.progress(0.01)
+            assert g.enemies.is_empty() && g.next == 12
+            g.wind(mut nav)
+            // With no petals they walk at the marker, as anybody would.
+            let to = if g.scent.count == 0 { g.marker } else { g.scent.pins[0] }
+            let yaw = towards(to.sub(g.player.p))
+            g.walk(Input { bits:2,mx:(g.player.yaw-yaw)/0.0021 },0.01)
+            if !behind_the_line(g.player.p,g.opened) { out = true; break }
+        }
+        assert out
+        // It shuts again once they are clear of it, and stays shut.
+        g.player.p = floor_at(-188.0,-356.0)
+        g.progress(0.01)
+        assert !button(g.opened,1i64<<STRAY)
+    }
+}
+
+test "the hill beside the start is not a trap: a vent at its foot puts a stray back where the run begins" {
+    let g = new_game()
+    g.guide = true
+    g.player.p = floor_at(47.0,-182.0)
+    assert outside_the_works(g.player.p)
+    assert follow_petals(mut g,relief_jet(5).base,2400)
+    assert g.jet_underfoot() == 5
+    g.walk(Input { bits:64 },0.01)
+    for i in 0..500 { g.walk(Input {},0.01); if g.player.grounded { break } }
+    assert g.player.grounded && g.player.p.y > 46.0 && g.player.p.distance(relief_jet(5).to) < 3.0
+    g.progress(0.01)
+    assert g.hint != 54
+}

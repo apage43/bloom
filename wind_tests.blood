@@ -10,8 +10,10 @@ fn follow_petals(mut g: Game, goal: V3, frames: i64) -> bool {
         g.progress(0.01)
         g.wind(mut nav)
         if g.scent.count == 0 { continue }
-        let yaw = towards(g.scent.pins[0].sub(g.player.p))
-        g.walk(Input { bits:2,mx:(g.player.yaw-yaw)/0.0021 },0.01)
+        let (push,button) = g.with_petals()
+        let yaw = if push.len() < 0.01 { g.player.yaw } else { towards(push) }
+        let bits = button|(if push.len() < 0.01 { 0 } else { 2 })
+        g.walk(Input { bits,mx:(g.player.yaw-yaw)/0.0021 },0.01)
     }
     false
 }

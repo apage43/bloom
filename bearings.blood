@@ -4,7 +4,9 @@ namespace bloom
 // obstacle doesn't: dying mustn't drop a hint on the new spawn point.
 @derive(Copy)
 struct Familiar {
-    places: i64 = 0, traced: bool = false, launched: bool = false, cast: bool = false
+    places: i64 = 0, traced: bool = false, launched: bool = false, cast: bool = false,
+    // Has once shot into teeth that a missed fist had torn open.
+    fist: bool = false
 }
 @derive(Copy)
 struct Bearings {
@@ -12,11 +14,15 @@ struct Bearings {
     place: f64 = 0.0, vent: f64 = 0.0, previous: i64 = 0,
     previous_hp: i64 = 3000,
     stopped: bool = false, spent: bool = false, gust: f64 = 0.0,
-    stall: Stall = Stall {}
+    stall: Stall = Stall {},
+    // The floor last stood on, and whether they have just come off it.
+    floor: f64 = -1.0e6, fell: bool = false
 }
 // The key reminder. Everything here only ever moves forward, so circling a
 // courtyard or crossing the same bend twice can't keep putting it off.
 const STALL_LIMIT: f64 = 60.0
+// A drop nobody takes for a step on the way.
+const FALLEN: f64 = 8.0
 const REMINDER_TIME: f64 = 5.5
 @derive(Copy)
 struct Stall {
@@ -74,6 +80,19 @@ fn Game.read_ground(mut g: Game, dt: f64) {
     let changed = b.previous != g.next || near.dot(near) > 25.0 || b.stopped != misplaced
     let struck = g.engaged && g.boss_hp < b.previous_hp
     b.previous_hp = g.boss_hp
+    // Over the edge: they have lost the road, so the wind shows it again as
+    // soon as they have looked round, and the key follows if that is no help.
+    if p.grounded {
+        if p.p.y < b.floor-FALLEN && !g.engaged {
+            b.closest = distance
+            b.still = 0.0
+            b.gust = 0.0
+            b.spent = false
+            b.fell = true
+            b.stall.idle = b.stall.idle.max(STALL_LIMIT-15.0)
+        }
+        b.floor = p.p.y
+    }
     if changed || struck || distance < b.closest-2.2 || g.socket_age < 0.08 || g.guide || p.jet > 0.0 {
         b.previous = g.next
         b.point = g.marker
@@ -82,8 +101,9 @@ fn Game.read_ground(mut g: Game, dt: f64) {
         b.still = 0.0
         b.gust = 0.0
         b.spent = g.guide
+        b.fell = false
     } else if !b.spent && p.grounded {
-        let delay = if misplaced { 0.86 } else if g.engaged { 5.4 }
+        let delay = if misplaced { 0.86 } else if b.fell { 2.4 } else if g.engaged { 5.4 }
             else if g.locked && distance < 24.0 { 5.7 } else { 11.5 }
         if b.gust > 0.0 {
             b.gust = decay(b.gust,dt)

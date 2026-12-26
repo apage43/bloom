@@ -63,12 +63,16 @@ fn shore_trestle(p: V3, half: f64, massive: bool) needs { Draw } {
 
 // Only the pieces that stand proud of the gate deck need a haunch. The
 // stationary jambs and moving doors themselves are part of the lock system.
+fn skew_trestle(p: V3, half: f64, massive: bool, yaw: f64) needs { Draw } {
+    Draw.push(p.x,0.0,p.z,yaw,0.0,0.0,1.0)
+    shore_trestle(xyz(0.0,p.y,0.0),half,massive)
+    Draw.pop()
+}
 fn gate_bearing(s: Slab) needs { Draw } {
     let h = s.p.y-s.depth
     if h < 1.0 || s.gate == 1 { return }
     let w = s.half.max(s.run)+0.23
-    let yaw = if s.half > s.run { 0.0 } else { 1.57079633 }
-    Draw.push(s.p.x,0.0,s.p.z,yaw,0.0,0.0,1.0)
+    Draw.push(s.p.x,0.0,s.p.z,s.door_yaw(),0.0,0.0,1.0)
     block(0.0,h-1.32,0.0,2.0*w+3.73,1.22,3.33,0x58443a,22)
     block(0.0,h-1.95,0.0,2.0*w+3.44,0.22,3.46,0x362c2b,1)
     for side in [-1.0f64,1.0] {

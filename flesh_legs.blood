@@ -1,0 +1,65 @@
+namespace bloom
+
+// Legs that could carry the animal: a haunch, two heads of muscle over the
+// thigh, a kneecap under thin skin, a calf that ends in a long cord, and a
+// foot that spreads when it takes weight.
+fn Leg.step_frame(l: Leg) -> CrossSection {
+    let yaw = l.splay*l.side
+    let pitch = 0.79*l.curl
+    let tangent = xyz(sin(yaw)*cos(pitch),-sin(pitch)+l.slope.x*sin(yaw)+l.slope.z*cos(yaw),cos(yaw)*cos(pitch)).unit()
+    let side = right(yaw).up(l.slope.x).unit()
+    CrossSection { side,outer:side.cross(tangent).mul(-1.0).unit(),tangent }
+}
+fn runner_flesh(l: Leg, blood: f64, claws: bool, mut c: Carcass) {
+    let s = l.size
+    let out = l.side*s
+    let f = l.step_frame()
+    let shin = l.ankle.sub(l.knee)
+    let thigh = l.knee.sub(l.hip)
+    // Behind the knee, whichever way the joint is folded this frame.
+    let back = f.tangent.mul(-1.0).sub(shin.unit().mul(-shin.unit().dot(f.tangent))).unit()
+    let front = back.mul(-1.0)
+    let bend = sat(1.0-thigh.unit().dot(shin.unit()))
+    c.lay(band(l.hip,between(l.hip,l.knee,0.48).add(front.mul(0.05*s)).add(xyz(0.035*out,0.0,0.0)),l.knee,0.185*s,0.09*s,0.09*s,blood,0.05))
+    c.lay(lump(l.knee.add(front.mul(0.03*s)),xyz(0.072*s,0.09*s,0.07*s),xyz(-0.11*l.side,0.0,0.0),0.05*s,blood-0.24,0.75).boned(0.7))
+    c.lay(band(l.knee,between(l.knee,l.ankle,0.45).add(front.mul(0.045*s)),l.ankle,0.088*s,0.046*s,0.07*s,blood-0.1,0.4).boned(0.42))
+    c.lay(band(l.ankle,between(l.ankle,l.foot,0.4).add(front.mul(0.03*s)),l.foot,0.054*s,0.078*s,0.06*s,blood-0.06,0.42).pleated(0.55).boned(0.4))
+    c.lay(lump(l.foot,xyz(0.105*s,0.062*s,0.125*s),xyz(0.0,0.0,0.13*l.side),0.07*s,blood+0.03,0.2).boned(0.3))
+    // Two heads over the front of the thigh meet above the kneecap. The
+    // hamstring swells as the joint closes on it.
+    let quad = between(l.hip,l.knee,0.44)
+    c.dress(strap(l.hip.add(xyz(0.07*out,0.02*s,0.02*s)),quad.add(front.mul(0.125*s)).add(xyz(0.085*out,0.0,0.0)),l.knee.add(front.mul(0.05*s)).add(xyz(0.04*out,0.05*s,0.0)),0.104*s,0.034*s,0.04*s,blood+0.12,0.0).hidden())
+    c.dress(strap(l.hip.add(xyz(-0.04*out,-0.02*s,0.03*s)),quad.add(front.mul(0.115*s)).add(xyz(-0.075*out,-0.05*s,0.0)),l.knee.add(front.mul(0.045*s)).add(xyz(-0.045*out,0.03*s,0.0)),0.09*s,0.036*s,0.04*s,blood+0.05,0.0).hidden())
+    c.dress(strap(l.hip.add(back.mul(0.07*s)),between(l.hip,l.knee,0.52).add(back.mul((0.098+0.05*bend)*s)),l.knee.add(back.mul(0.06*s)).add(xyz(0.045*out,-0.02*s,0.0)),0.115*s,0.03*s,0.045*s,blood+0.16,0.0))
+    // Calf, then the bare cord to the heel.
+    let belly = between(l.knee,l.ankle,0.27)
+    let heel = l.ankle.add(back.mul(0.048*s))
+    c.dress(strap(l.knee.add(back.mul(0.045*s)),belly.add(back.mul((0.105+0.03*bend)*s)).add(xyz(0.022*out,0.0,0.0)),between(l.knee,l.ankle,0.66).add(back.mul(0.062*s)),0.082*s,0.028*s,0.035*s,blood+0.10,0.0))
+    c.dress(band(between(l.knee,l.ankle,0.5).add(back.mul(0.082*s)),between(l.knee,l.ankle,0.8).add(back.mul(0.078*s)),heel,0.027*s,0.022*s,0.022*s,blood-0.3,0.9))
+    c.dress(lump(heel,xyz(0.047*s,0.056*s,0.045*s),V3 {},0.04*s,blood+0.02,0.55).boned(0.6))
+    // The shin blade, just under the skin.
+    c.dress(band(l.knee.add(front.mul(0.07*s)),between(l.knee,l.ankle,0.5).add(front.mul(0.092*s)),l.ankle.add(front.mul(0.03*s)),0.026*s,0.02*s,0.035*s,blood-0.22,0.85).hidden())
+    let count: i64 = if claws { 4 } else { 5 }
+    let ground = -0.045*s
+    for j in 0..count {
+        let v = 2.0*j.to_f64()/(count-1).to_f64()-1.0
+        let u = v*l.side
+        let long = if claws { 0.215-0.035*v-0.045*v*v } else { 0.165-0.04*v-0.03*v*v }
+        let r = (if claws { 0.043-0.004*v } else { 0.036-0.008*v })*s
+        let splay = u*(if claws { 0.52 } else { 0.3 })
+        let dir = f.tangent.mul(cos(splay)).add(f.side.mul(sin(splay)))
+        let root = l.foot.add(f.side.mul(u*0.068*s)).add(f.tangent.mul(0.045*s))
+        let tip = l.foot.add(f.side.mul(u*0.075*s)).add(dir.mul(long*s)).add(f.outer.mul(ground+r*0.55))
+        let knuckle = between(root,tip,0.55).add(f.outer.mul((0.045+0.02*l.curl)*s))
+        c.dress(strap(root,knuckle,tip,r*1.08,r*0.92,0.03*s,blood-0.02,0.35).pleated(0.7).boned(0.4))
+        c.dress(lump(tip,xyz(r*1.02,r*0.9,r*1.12),V3 {},0.018*s,blood+0.08,0.3))
+        // Cords fan over the instep to each toe.
+        if j != 1 { c.dress(band(between(l.ankle,l.foot,0.2).add(f.outer.mul(0.055*s)),between(l.ankle,root,0.62).add(f.outer.mul(0.068*s)),knuckle.add(f.outer.mul(0.018*s)),0.012*s,0.010*s,0.02*s,blood-0.25,0.8).hidden()) }
+        if claws {
+            let base = tip.add(dir.mul(0.35*r)).add(f.outer.mul(0.42*r))
+            c.dress(band(base,base.add(dir.mul(1.35*r)).add(f.outer.mul(0.42*r)),tip.add(dir.mul(2.5*r)).add(f.outer.mul(-0.55*r)),r*0.62,r*0.1,0.006*s,0.0,0.0).of(HORN))
+        } else {
+            c.dress(lump(tip.add(dir.mul(0.55*r)).add(f.outer.mul(0.5*r)),xyz(r*0.62,r*0.3,r*0.55),V3 {},0.004,0.0,0.0).of(HORN))
+        }
+    }
+}

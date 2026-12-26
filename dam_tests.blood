@@ -1,0 +1,459 @@
+namespace bloom
+
+// Hands that know only what the dam shows and sounds. A quarter of a second
+// after each tell they walk, jump or dash as anyone would, and they never shoot.
+// The lane they picked is kept until the clots have gone by, whatever starts next.
+@derive(Copy)
+struct Lane { to: V3 = V3 {}, key: i64 = -1, hop: f64 = -9.0 }
+fn careful(g: Game, home: V3, mut lane: Lane) -> Input {
+    let p = g.player
+    let e = g.enemies[0]
+    let q = e.grip
+    let act = e.action%3
+    let bits: i64 = 0
+    let to = home
+    // The lanes of the volley and the rake: into the gap, and stay in it.
+    if act == VOLLEY && e.wind > 0.23 && lane.key != e.action {
+        lane.key = e.action
+        lane.to = if g.cast == 3 { e.rake_mark(e.rake_gap()) } else { e.target.add(floor_at(if g.wall(p.p.up(1.0),floor_at(1.0,0.0),4.0) < 3.0 || p.p.x < e.target.x { -2.1 } else { 2.1 },0.0)) }
+    }
+    // The clots first, then out from under the fist: there is time for both.
+    let line = act == VOLLEY && (e.wind > 0.23 || e.lunge > 0.0)
+    if line || !g.bolts.is_empty() { to = lane.to }
+    // The hand: out in front of it.
+    if q.live() && q.caught == 0.0 && q.age > 0.8 && q.age < 4.5 { to = xyz(to.x,p.p.y,to.z.max(q.lane+6.4)) }
+    if act == HAMMER && e.wind > (if g.bolts.is_empty() { 0.18 } else { 0.6 }) {
+        let out = p.p.sub(e.target).flat()
+        if out.len() < 7.2 {
+            let way = if out.len() > 0.4 { out.unit() } else { V3 {} }
+            to = p.p.add(way.add(floor_at(if p.p.x < 180.0 { 0.35 } else { -0.35 },0.9)).unit().mul(4.0))
+            if e.wind > 0.55 && out.len() < 5.0 && p.fuel >= 1.0 && p.dash == 0.0 { bits = bits | 128 }
+        } else { to = p.p }
+    }
+    let reach = p.p.sub(g.wave_center).flat().len()
+    for r in [g.wave,g.echo] {
+        if r > 0.0 && r < reach && (reach-r)/(19.0-p.vel.dot(p.p.sub(g.wave_center).flat().unit())) < 0.24 && p.grounded { bits = bits | 64 }
+        // Not down yet from the last one: the second jump is there for that.
+        else if r > 0.0 && r < reach && (reach-r)/19.0 < 0.2 && !p.grounded && p.p.y < 1.3 && p.vel.y < 0.0 { bits = bits | 64 }
+    }
+    if button(bits,64) { if g.clock-lane.hop < 0.35 { bits = bits & ~64 } else { lane.hop = g.clock } }
+    let v = to.sub(p.p).flat()
+    if v.len() > 0.18 {
+        let ahead = v.dot(facing(p.yaw))
+        let across = v.dot(right(p.yaw))
+        if ahead > 0.38*v.len() { bits = bits | 2 }
+        if ahead < -0.38*v.len() { bits = bits | 4 }
+        if across > 0.38*v.len() { bits = bits | 16 }
+        if across < -0.38*v.len() { bits = bits | 8 }
+    }
+    Input { bits }
+}
+// The fight from one spot in one act, its animals left out: what the wall
+// itself does to somebody who reads it.
+fn in_act(cast: i64, at: V3) -> Game {
+    let g = at_the_breach(cast)
+    g.owned = cast
+    g.braces = cast
+    g.boss_hp = if cast == 0 { 3000 } else if cast == 3 { 1000 } else { 2000 }
+    g.enemies[0].hp = g.boss_hp
+    g.engaged = true
+    g.timer = 9.0
+    g.player.p = g.center.add(at)
+    g.enemies[0].rise = 1.0
+    g
+}
+fn spots() -> [V3;9] { [xyz(-14.5,0.0,10.5),xyz(14.5,0.0,10.5),xyz(-17.0,0.0,16.0),xyz(12.0,0.0,20.0),xyz(0.0,0.0,11.0),xyz(-7.0,0.0,14.0),xyz(8.0,0.0,17.0),xyz(-3.0,0.0,22.0),xyz(5.0,0.0,27.0)] }
+fn reads_it_all(cast: i64) -> str {
+    let notes = ""
+    let total: i64 = 0
+    for at in spots() {
+        let g = in_act(cast,at)
+        let home = g.player.p
+        let lane = Lane {}
+        let seen = [0i64,0,0,0]
+        let was_shut = false
+        let was_wide = false
+        for i in 0..6000 {
+            g.enemies.truncate(1)
+            g.player.yaw = towards(g.center.sub(g.player.p))
+            let before = g.player.health
+            let e = g.enemies[0]
+            let input = careful(g,home,mut lane)
+            // Hurt as if somebody were shooting, so that it clenches too.
+            if i%300 == 0 { g.flinches(200) }
+            g.tick(input,0.01)
+            was_shut = was_shut || g.enemies[0].lid == 1.0
+            was_wide = was_wide || g.enemies[0].lid == -1.0
+            if e.wind == 0.0 && g.enemies[0].wind > 0.0 { let k = (g.enemies[0].action%3).to_u64(); seen[k] = seen[k]+1 }
+            if !e.grip.live() && g.enemies[0].grip.live() { seen[3] = seen[3]+1 }
+            if g.player.health < before {
+                total = total+1
+                let q = g.enemies[0].grip
+                notes = "$notes / hit: cast $cast home ${home.x} ${home.z} t ${i} dmg ${before-g.player.health} act ${e.action%3} wind ${e.wind} lunge ${e.lunge} grip ${q.age} lane ${q.lane} wave ${g.wave} echo ${g.echo} bolts ${g.bolts.len()} p ${g.player.p.x} ${g.player.p.y} ${g.player.p.z} lane ${lane.to.x} ${lane.to.z} next ${g.drill.plan[0]}"
+                g.player.health = 100
+            }
+        }
+        // And it did all it has: hammer, ring, volley or rake, and hand.
+        let all = seen[1] > 0 && (seen[0] > 0) == !button(cast,1) && (seen[2] > 0) == (cast != 2) && (seen[3] > 0) == (cast != 3)
+        // With the wound shut, open and sprung wide.
+        if !all || !was_shut || !was_wide { notes = "$notes / MISSING ${home.x}" }
+    }
+    notes
+}
+test "whoever reads the dam is never hit, wherever they stand: before the first wrist" { assert reads_it_all(0) == "" }
+test "whoever reads the dam is never hit, wherever they stand: the vines cast" { assert reads_it_all(1) == "" }
+test "whoever reads the dam is never hit, wherever they stand: the sun cast" { assert reads_it_all(2) == "" }
+test "whoever reads the dam is never hit, wherever they stand: the open gate" { assert reads_it_all(3) == "" }
+test "the hammer cracks for 1.42 seconds in every act that has it, whatever it is joined to" {
+    for cast in [0i64,2] {
+        let g = in_act(cast,xyz(0.0,0.0,12.0))
+        let at = -1.0
+        let seen: i64 = 0
+        for i in 0..4000 {
+            g.enemies.truncate(1)
+            g.player.health = 100
+            let e = g.enemies[0]
+            g.tick(Input {},0.01)
+            let w = g.enemies[0]
+            if w.action%3 == HAMMER && e.wind == 0.0 && w.wind > 0.0 { at = g.clock }
+            if e.wind > 0.0 && w.lunge == 1.0 && e.action%3 == HAMMER { seen = seen+1; assert (g.clock-at-1.42).abs() < 0.025 }
+        }
+        assert seen > 1
+    }
+}
+test "a fist brought down on thorns is held there, open to shots; anywhere else it is not" {
+    for bait in [true,false] {
+        let g = in_act(0,xyz(0.0,0.0,14.0))
+        let e = g.enemies[0]
+        e.target = g.player.p
+        if bait { g.sap = 3; g.cast_thorns(e.target,0.0); for i in 0..30 { g.briar(0,0.01) } }
+        g.impale(mut e)
+        assert (g.drill.held > 2.5) == bait
+        e.lunge = 1.0
+        g.enemies[0] = e
+        g.sounds.clear()
+        // The catch, then the wound giving way: one after the other. Wide
+        // for as long as any other opening.
+        for i in 0..30 { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01); assert g.bared() < 1.3 && cues(g,FX_SPRING_BONE) == 0 }
+        for i in 0..30 { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01) }
+        assert (g.bared() > 1.3) == bait
+        let freed: i64 = 0
+        for i in 0..225 {
+            g.sounds.clear()
+            let held = g.drill.held > 0.0
+            g.enemies.truncate(1)
+            g.player.health = 100
+            g.tick(Input {},0.01)
+            let n = cues(g,FX_FIST_FREE)
+            assert n == 0 || (held && g.drill.held == 0.0)
+            freed = freed+n
+        }
+        assert freed == (if bait { 1 } else { 0 })
+    }
+}
+// One shot into the wound, whole, as the gun would land it.
+fn shoot_in(mut g: Game) -> i64 {
+    let hp = g.boss_hp
+    let part: i64 = if g.cast == 3 { 3 } else { 1 }
+    g.player.p = g.center.add(xyz(if part == 1 { -10.0 } else { 0.0 },0.0,9.0))
+    g.wound(0,20,if part == 3 { g.enemies[0].organ() } else { brace_organ(part) },false,part)
+    hp-g.boss_hp
+}
+test "what the wound looks like is what a shot is worth: nothing shut, all of it open, half as much again sprung wide" {
+    for cast in [0i64,3] {
+        let g = in_act(cast,xyz(0.0,0.0,14.0))
+        let stop = if cast == 3 { FX_STOP_IRON } else { FX_STOP_BONE }
+        g.enemies[0].lid = 0.0
+        let open = shoot_in(mut g)
+        assert open > 0 && cues(g,stop) == 0
+        g.enemies[0].lid = -1.0
+        let wide = shoot_in(mut g)
+        assert (wide-open*3/2).abs() < 2 && cues(g,stop) == 0
+        g.sounds.clear()
+        g.enemies[0].lid = 1.0
+        // Shut: it clangs once a shot, does nothing, and no wound is heard.
+        g.blocked = 0.0
+        assert shoot_in(mut g) == 0 && cues(g,stop) == 1 && g.sounds.len() == 1
+    }
+}
+test "the wound is never shut for long, never while an opening is owed, and never for the sake of an animal" {
+    for cast in [0i64,1,2,3] {
+        let g = in_act(cast,xyz(-14.5,0.0,10.5))
+        let shut: f64 = 0.0
+        let shuts: i64 = 0
+        let springs: i64 = 0
+        for i in 0..6000 {
+            g.player.health = 100
+            g.sounds.clear()
+            // Shot at without a pause, and never hit back.
+            if i%10 == 0 { g.flinches(30) }
+            let earned = g.drill.open > 0.0 || g.drill.held > 0.0
+            let was = g.enemies[0].lid
+            g.tick(Input {},0.01)
+            let lid = g.enemies[0].lid
+            if earned && g.drill.open > 0.0 { assert lid <= was }
+            shut = if lid > 0.5 { shut+0.01 } else { 0.0 }
+            assert shut < 2.3
+            if was < 1.0 && lid == 1.0 { shuts = shuts+1 }
+            springs = springs+cues(g,FX_SPRING_BONE)+cues(g,FX_SPRING_IRON)
+        }
+        assert shuts > 3
+    }
+    // An animal at the runner's side changes nothing by itself.
+    let g = in_act(2,xyz(0.0,0.0,14.0))
+    g.summon(0,g.player.p.add(floor_at(4.0,0.0)),0.0)
+    assert g.lid_wanted() == 0.0
+}
+test "it is heard to shut and to spring once each time, as the teeth start to move" {
+    let g = in_act(0,xyz(0.0,0.0,14.0))
+    g.enemies[0].timer = 9.0
+    g.drill.ajar = 9.0
+    g.bite(0.5)
+    let shut: i64 = 0
+    let sprung: i64 = 0
+    let at: f64 = -1.0
+    for i in 0..200 {
+        if i == 100 { g.drill.open = 0.9 }
+        g.sounds.clear()
+        g.enemies.truncate(1)
+        g.player.health = 100
+        g.tick(Input {},0.01)
+        shut = shut+cues(g,FX_SHUT_BONE)
+        sprung = sprung+cues(g,FX_SPRING_BONE)
+        if at < 0.0 && g.enemies[0].lid == 1.0 { at = i.to_f64()*0.01 }
+    }
+    assert shut == 1 && sprung == 1
+    // The last tooth seats as it is heard to.
+    assert (at-0.2).abs() < 0.021
+}
+test "the ordinary hand is always heard, and shot it goes home: it costs no wrist and pins nothing" {
+    let g = in_act(0,xyz(0.0,0.0,11.0))
+    let e = g.enemies[0]
+    e.target = g.player.p
+    g.player.yaw = 0.0
+    g.reach_out(mut e)
+    g.enemies[0] = e
+    assert cues(g,FX_HAUL) == 1 && e.grip.loose
+    for i in 0..300 { g.enemies.truncate(1); g.player.health = 100; if g.enemies[0].grip.bare() { break }; g.tick(Input {},0.01) }
+    e = g.enemies[0]
+    let hp = g.boss_hp
+    assert g.snag(mut e,e.grip.eye())
+    assert !e.grip.pinned() && g.braces == 0 && g.boss_hp < hp && g.drill.open > 0.0
+}
+test "its animals hold back while a blow of its own is about to land" {
+    let g = in_act(2,xyz(0.0,0.0,14.0))
+    g.summon(0,g.player.p.add(floor_at(4.0,0.0)),0.0)
+    let a = g.enemies[1]
+    g.enemies[0].timer = 3.0
+    assert g.wall_waits(a)
+    g.enemies[0].wind = 0.9
+    assert !g.wall_waits(a)
+    g.enemies[0].wind = 0.0
+    g.enemies[0].grip = Grip { kind:2,loose:true,age:2.3 }
+    assert !g.wall_waits(a)
+}
+test "a hit ends the phrase and cools it; coming through clean heats it" {
+    let g = in_act(3,xyz(0.0,0.0,14.0))
+    let e = g.enemies[0]
+    g.drill.since = 1.0
+    g.clock = 5.0
+    g.drill.heat = 2
+    g.player.struck_at = 0.5
+    // The end of a ring: a fist that missed has paid for itself already.
+    e.action = RING_OUT
+    g.follow(mut e)
+    assert g.drill.heat == 4 && g.drill.open > 0.0
+    g.clock = 20.0
+    g.player.struck_at = 19.0
+    // With the gate open one hit is not enough to end it; two are.
+    g.drill.landed = 1
+    g.follow(mut e)
+    assert g.drill.heat == 4 && e.timer < 1.0
+    g.drill.landed = 2
+    g.follow(mut e)
+    assert g.drill.heat == 0 && e.timer > 1.1
+}
+// How long the wound stands wide from now, in seconds.
+fn wide_for(mut g: Game) -> f64 {
+    let n = 0.0
+    for i in 0..400 { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01); if g.lid_wanted() == -1.0 { n = n+0.01 } else if n > 0.0 { break } }
+    n
+}
+test "hurt with one wrist gone it sends its hand, the wrist shuts behind it, and a shot in the nail tears it open for as long as any prize" {
+    for cast in [1i64,2] {
+        let g = in_act(cast,xyz(0.0,0.0,11.0))
+        g.flinches(FLINCH)
+        let at = 0
+        for i in 0..400 {
+            g.enemies.truncate(1); g.player.health = 100
+            g.tick(Input {},0.01)
+            if g.enemies[0].grip.age > 1.6 && g.enemies[0].grip.bare() { at = i; break }
+        }
+        let e = g.enemies[0]
+        // It is the hand whose nail hangs on the wrist that is left.
+        assert at > 0 && 3-e.grip.kind == 3-cast && e.lid > 0.9 && g.bared() == 0.0
+        assert g.snag(mut e,e.grip.eye())
+        g.enemies[0] = e
+        assert (wide_for(mut g)-PRIZE).abs() < 0.03
+    }
+}
+test "a hand sent out in the middle of an opening leaves it its full length" {
+    let g = in_act(2,xyz(0.0,0.0,11.0))
+    let e = g.enemies[0]
+    g.drill.open = PRIZE
+    g.reach_out(mut e)
+    g.enemies[0] = e
+    assert (wide_for(mut g)-PRIZE).abs() < 0.03
+}
+test "the open gate teaches one ring and one gap first; the ring has a beat to itself, and the warning after it all its length" {
+    let g = in_act(3,xyz(0.0,0.0,14.0))
+    let rings: i64 = 0
+    let rakes: i64 = 0
+    let paired = false
+    let last = -9.0
+    let from = 0.0
+    for i in 0..3000 {
+        g.enemies.truncate(1); g.player.health = 100
+        g.sounds.clear()
+        let e = g.enemies[0]
+        g.tick(Input {},0.01)
+        let w = g.enemies[0]
+        let n = cues(g,FX_RING)
+        if n > 0 { rings = rings+n; last = g.clock }
+        if w.action%3 == VOLLEY && e.wind == 0.0 && w.wind > 0.0 {
+            if rakes == 0 { assert rings == 1 }
+            assert g.clock-last > 0.5
+            paired = paired || rings-rakes > 1
+            rakes = rakes+1
+            from = g.clock
+        }
+        if e.wind > 0.0 && w.lunge == 1.0 && w.action%3 == VOLLEY { assert (g.clock-from-1.1).abs() < 0.025 }
+    }
+    assert rakes > 2 && paired
+}
+test "the furnace's road is laid on the floor, wherever the runner's feet are when it is called" {
+    let g = in_act(3,xyz(0.0,0.0,14.0))
+    let seen = false
+    for i in 0..1500 {
+        g.enemies.truncate(1); g.player.health = 100
+        g.player.p.y = 2.4
+        g.player.vel.y = 0.0
+        let was = g.enemies[0].wind
+        g.tick(Input {},0.01)
+        let e = g.enemies[0]
+        if e.action%3 == VOLLEY && was == 0.0 && e.wind > 0.0 { seen = true; assert e.target.y < 0.1 && e.rake_mark(e.rake_gap()).y < 0.1 }
+    }
+    assert seen
+}
+
+// The start of the fight, as somebody meets it who has never seen it.
+fn at_first(at: V3) -> Game {
+    let g = in_act(0,at)
+    g.timer = 0.0
+    g.arrive_breach()
+    g
+}
+test "the first fist comes alone and quiet: the teeth shut as it is raised, and torn open by it when it has missed" {
+    for at in spots() {
+        let g = at_first(at)
+        let home = g.player.p
+        let lane = Lane {}
+        let shut = false
+        let down: f64 = -1.0
+        let wide: f64 = -1.0
+        let sagged: f64 = 0.0
+        for i in 0..800 {
+            g.enemies.truncate(1)
+            g.player.yaw = towards(g.center.sub(g.player.p))
+            let e = g.enemies[0]
+            g.tick(careful(g,home,mut lane),0.01)
+            let w = g.enemies[0]
+            // Nothing else is said or thrown until it has been open and closed again.
+            if wide < 0.0 || g.lid_wanted() == -1.0 { assert g.bolts.is_empty() && g.wave == 0.0 && !w.grip.live() && w.action%3 == HAMMER }
+            if w.wind > 0.5 { shut = shut || w.lid == 1.0 }
+            if e.wind > 0.0 && w.lunge == 1.0 { down = g.clock }
+            if down > 0.0 && wide < 0.0 { sagged = sagged.max(w.slump) }
+            if wide < 0.0 && w.lid == -1.0 { wide = g.clock }
+            if wide > 0.0 && g.clock < wide+1.0 { assert w.lunge > 0.7 && g.bared() == WIDE_WORTH }
+        }
+        assert g.player.health == 100 && shut
+        // The weight is all the way down before they give, and both inside 15 seconds.
+        assert sagged > 0.95 && wide-down > 0.3 && wide-down < 0.6 && g.timer < 15.0
+    }
+}
+// What the dam does first, one letter a move, until it has done `n`.
+fn opening_moves(mut g: Game, n: i64, dodges: bool, shoots: bool) -> str {
+    let said = ""
+    let k: i64 = 0
+    let home = g.player.p
+    let lane = Lane {}
+    for i in 0..4000 {
+        if k >= n { break }
+        g.enemies.truncate(1)
+        g.player.health = 100
+        g.player.yaw = towards(g.center.sub(g.player.p))
+        let e = g.enemies[0]
+        g.tick(if dodges { careful(g,home,mut lane) } else { Input {} },0.01)
+        let w = g.enemies[0]
+        if shoots && w.lid == -1.0 { g.flinches(20) }
+        if e.wind == 0.0 && w.wind > 0.0 { said = "$said${match w.action%3 { 0 => "h", 1 => "r", _ => "v" }}"; k = k+1 }
+        if !e.grip.live() && w.grip.live() { said = "${said}g"; k = k+1 }
+    }
+    said
+}
+test "whoever misses the lesson gets it again; whoever has used it goes on, and is not taught twice" {
+    let at = xyz(0.0,0.0,14.0)
+    // Hit by it, or out from under it and not shooting: again, and again, and then the fight.
+    let hit = at_first(at)
+    let a = opening_moves(mut hit,5,false,false)
+    assert a == "hhhvh"
+    let deaf = at_first(at)
+    let b = opening_moves(mut deaf,4,true,false)
+    assert b == "hhhv"
+    // Shot into what it opened: one was enough.
+    let good = at_first(at)
+    let c = opening_moves(mut good,3,true,true)
+    assert c == "hvh" && good.familiar.fist
+    // And it stays learned through a death.
+    good.retry()
+    assert good.familiar.fist
+}
+test "in act one the teeth are shut for the fist and for nothing else, and hurting them raises it" {
+    let g = in_act(0,xyz(0.0,0.0,14.0))
+    g.familiar.fist = true
+    g.enemies[0].timer = 9.0
+    g.flinches(FLINCH)
+    g.tick(Input {},0.01)
+    assert g.enemies[0].wind > 0.0 && g.enemies[0].action%3 == HAMMER
+    for i in 0..5000 {
+        g.enemies.truncate(1)
+        g.player.health = 100
+        if i%40 == 0 { g.flinches(30) }
+        let was = g.enemies[0].lid
+        g.tick(Input {},0.01)
+        let e = g.enemies[0]
+        if was <= 0.0 && e.lid > 0.0 { assert e.action%3 == HAMMER && (e.wind > 0.0 || e.lunge > 0.0) }
+    }
+}
+test "a kill is seen to go into the bud, and the dial on the gun counts shells whatever the bud holds" {
+    let g = at_first(xyz(0.0,0.0,14.0))
+    g.stage = 0
+    g.sap = 2
+    g.root_food(g.player.p.add(floor_at(6.0,0.0)))
+    // Three at once for the hand; the third shows when it has arrived.
+    assert g.sap == 3 && g.thorn_hand().sap == 2
+    g.clock = g.clock+FEEDS+0.01
+    assert g.thorn_hand().sap == 3
+}
+test "the first fist comes down in front of a runner, and once it has been understood where they stood" {
+    for known in [false,true] {
+        let g = at_first(xyz(0.0,0.0,24.0))
+        g.familiar.fist = known
+        g.enemies[0].timer = 0.0
+        g.player.vel = floor_at(0.0,-9.0)
+        let was = g.player.p
+        g.tick(Input {},0.01)
+        let d = g.enemies[0].target.sub(was).flat()
+        assert if known { d.len() < 0.3 } else { d.len() > 3.5 && d.len() < 4.4 && d.z < 0.0 }
+    }
+}

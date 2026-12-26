@@ -7,12 +7,13 @@ namespace bloom
 // Vines come up from the floor, dark and heavy, cross the chest and haul the
 // whole body DOWN at 1.05 s. The sun opens above, bright and silent, and at
 // 0.33 s pours light down the throat until the jaws are forced OPEN.
-// Failure: 2.4 seconds in which the legs give, one side and then the other,
-// and what lands is a hillside. Only then does the old daylight break. It runs
+// Failure: 3.9 seconds. The head bursts and throws the runner back to where it
+// can all be seen (dam_ride); the legs give, one side and then the other, and
+// the lake comes over what lands. Only then does the old daylight break. It runs
 // as negative `victory`, so everything after zero keeps its own timing.
-const FAILING: f64 = 2.4
-const FIRST_LEG: f64 = 0.96       // seconds after the last shot
-const SECOND_LEG: f64 = 1.78
+const FAILING: f64 = 3.9
+const FIRST_LEG: f64 = 1.5        // seconds after the last shot
+const SECOND_LEG: f64 = 2.75
 const HELD_BREATH: f64 = 3.3      // from engagement to the first wind-up
 const CINCH: f64 = 1.05
 const SUNBURST: f64 = 0.33
@@ -30,7 +31,7 @@ fn Game.arrival_weight(mut g: Game, dt: f64) {
         if g.timer >= at && g.timer-dt < at {
             let side = if at < 1.0 { -17.0 } else { 17.0 }
             let foot = plug().add(xyz(side,0.4,9.4))
-            g.cue(FX_DAM_STEP,foot,if at < 1.0 { 0.85 } else { 1.1 })
+            g.great_step(foot,if at < 1.0 { 0.85 } else { 1.1 })
             g.shake = g.shake.max(if at < 1.0 { 0.55 } else { 1.05 })
             g.fx.sparks(foot,34,0xc7a78f)
         }
@@ -50,9 +51,12 @@ fn Game.unleash(mut g: Game, kind: i64) {
 fn Game.power_beats(mut g: Game, dt: f64) {
     if g.spell_time <= 0.0 || g.stage != 5 { return }
     let t = 2.35-g.spell_time
+    // Either flower can be second. The centre bar parts first.
+    let split = gate_parts(0)
+    if g.cast == 3 && t >= split && t-dt < split { g.cue(FX_BARS,g.enemies[0].organ(),1.0) }
     if g.spell == 1 && t >= CINCH && t-dt < CINCH {
         g.shake = g.shake.max(1.25)
-        g.cue(FX_DAM_STEP,g.center,1.02)
+        g.great_step(g.center,1.02)
         for side in [-1.0f64,1.0] {
             for row in 0..2i64 {
                 let heel = plug().add(bind_heel(side,row))
@@ -96,7 +100,7 @@ fn Game.furnace(mut g: Game, e: Mob, before: f64) {
         let at = 0.97-0.08*i.to_f64()
         if i == e.rake_gap() || before < at || e.lunge >= at { continue }
         g.bolts.push(Bolt { p:mouth,vel:e.rake_mark(i).up(0.92).sub(mouth).unit().mul(23.0),size:0.4,start:mouth,slag:true })
-        if i%4 == 0 { g.cue(9,mouth,1.0) }
+        if i == 0 { g.cue(FX_RAKE,between(mouth,e.rake_mark(i),0.47),1.08) }
     }
 }
 // A clot of furnace slag: black crust riding on a hot heart, tearing as it
@@ -141,72 +145,88 @@ fn slag_drawing(b: Bolt, time: f64, eye: V3) needs { Draw } {
     }
 }
 fn Game.ring(mut g: Game, r: f64, hit: bool) -> bool {
-    if hit || (g.player.p.distance(g.wave_center)-r).abs() >= 0.63 || g.player.p.y >= 0.81 { return hit }
+    if hit || (g.player.p.distance(g.wave_center)-r).abs() >= 0.63 { return hit }
+    // Feet over the crest that is drawn there are over it.
+    if g.player.p.y >= wave_cut(g.wave_center.flat(),r,towards(g.player.p.sub(g.wave_center)),1.0).top.y { return hit }
     g.struck(g.wave_center,18,FX_BURN)
     true
 }
+// The grown bridge stands in its way: it breaks up the roots and goes on past
+// under whoever is up there, so that they can see it can't reach them.
+fn Game.ring_breaks(mut g: Game, r: f64, dt: f64) {
+    if g.land.slabs[g.land.cradle_slot+1].p.y < 4.0 || g.ring_stands() < 1.0 { return }
+    for i in -6i64..=6i64 {
+        let x = 2.1*i.to_f64()
+        let root = xyz(180.0+x,0.35,-783.28-3.1)
+        let far = root.sub(g.wave_center).flat().len()
+        if r < far || r-dt*19.0 >= far { continue }
+        let high = cradle(x,1.0).y
+        g.fx.spray(root.up(0.3),16,0.9)
+        g.fx.jet(root,root.add(xyz(0.3*sin(3.0*x),0.72*high,-0.5)),1.3)
+        if i == 0 { g.cue(FX_ROOT_WASH,root.up(0.6),1.0) }
+    }
+}
+// Whether this ring has a second behind it. The first in act three has not.
+fn Game.pairs(g: Game) -> bool { (g.cast == 3 && !g.drill.single) || g.drill.twice }
 fn Game.echo_ring(mut g: Game, dt: f64) {
-    if g.echo == 0.0 {
-        if g.cast == 3 && g.stage == 5 && g.wave >= ECHO_GAP && g.wave-dt*19.0 < ECHO_GAP {
-            g.echo = 0.1
-            g.echo_hit = false
-            g.shake = g.shake.max(0.6)
-            g.cue(FX_SURGE,g.wave_center,1.25)
-        }
+    // Two rings running: by now the last pair is out past the apron.
+    if g.drill.pair && g.stage == 5 && g.wave >= ECHO_GAP && g.wave-dt*19.0 < ECHO_GAP {
+        g.echo = 0.1
+        g.echo_hit = false
+        g.shake = g.shake.max(0.6)
+        g.cue(FX_RING,g.wave_center,0.78)
         return
     }
+    if g.echo == 0.0 { return }
     g.echo = g.echo+dt*19.0
     g.echo_hit = g.ring(g.echo,g.echo_hit)
+    g.ring_breaks(g.echo,dt)
     if g.echo > 87.0 { g.echo = 0.0 }
 }
-// Embers run INTO the mouth, and a pale line on the floor starts at the side
-// the rake will start from.
-fn furnace_tell(e: Mob, time: f64) needs { Draw } {
-    if e.cast != 3 || e.action%3 != 2 || e.wind <= 0.0 { return }
+// It draws breath along the floor: embers run in, low and red, to the two vents
+// in its cheeks, outside the ring. The gate itself is lit only by the fire
+// behind it, so a bright ring is one thing, a gate that stands open. The lanes
+// are laid on the bed, and again on the grown bridge where they cross it.
+fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64) needs { Draw } {
+    // The hole stays marked until the last clot has gone past it.
+    if e.cast != 3 || e.action%3 != 2 || (e.wind <= 0.0 && e.lunge <= 0.0) { return }
     let mouth = e.organ().add(floor_at(0.0,2.4))
-    let load = beat_in(e.wind,0.03,0.7)
-    light(mouth,0xffb03a,15.0,2.0+9.0*load)
-    for i in 0..64i64 {
+    let wind = if e.wind > 0.0 { e.wind } else { 1.0 }
+    let load = if e.wind > 0.0 { beat_in(e.wind,0.03,0.7) } else { 0.0 }
+    for side in [-1.0f64,1.0] {
+        if load > 0.0 { light(xyz(mouth.x+4.3*side,plug().y+0.9,mouth.z+2.6),0xff2a08,9.0,6.0*load) }
+    }
+    for i in 0..(if load > 0.0 { 64i64 } else { 0 }) {
         let k = i.to_f64()
         let a = k*2.39996
         let phase = time*(1.6+0.5*sin(k))+0.31*k
         let u = 1.0-(phase-phase.floor())
-        let out = facing(0.9*sin(a)).mul(1.0+10.5*u).add(xyz(3.2*cos(a)*u,3.4*sin(1.7*a)*u,0.0))
-        let q = mouth.add(out)
-        let r = 0.15*load*(1.2-u)
-        stem(q,q.add(out.unit().mul(0.9*load)),r,0.0,if i%3 == 0 { 0xffefad } else { 0xff7a1f },5)
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let vent = mouth.add(xyz(2.95*side,-0.9,-0.7))
+        let low = xyz(mouth.x+side*(3.6+5.5*u+1.3*cos(a)),plug().y+0.25+0.2*sin(1.7*a),mouth.z+2.0+9.0*u)
+        let q = between(vent,low,u.sqrt())
+        let next = between(vent,low,(u+0.07).min(1.0).sqrt())
+        let r = 0.13*load*(1.2-u)
+        stem(q,next,r,0.0,if i%3 == 0 { 0xff7a30 } else { 0xe03208 },5)
     }
     let gap = e.rake_gap()
-    let yaw = towards(e.rake_mark(10).sub(e.rake_mark(0)))
     for i in 0..11i64 {
-        let on = beat_in(e.wind,0.03+0.05*i.to_f64(),0.12+0.05*i.to_f64())
+        // The hole opens first of all; the scorching then runs across past it.
+        let first = if i == gap { 0.0 } else { 0.03+0.05*i.to_f64() }
+        let on = beat_in(wind,first,first+0.09)
+        if i != gap && e.wind <= 0.0 { on = on*sat((e.lunge-0.8+0.08*i.to_f64())*8.0) }
         if on <= 0.0 { continue }
         // Lanes, not marks at the feet: the runner is looking at the mouth, so
         // each path is scorched on the floor ahead, out to where it lands.
-        let mark = e.rake_mark(i)
+        // Flat on the bed of the apron, whatever the runner is standing on.
+        let stand = e.rake_mark(i)
+        let mark = xyz(stand.x,plug().y,stand.z)
         let from = xyz(mouth.x,mark.y,mouth.z)
-        let along = facing(towards(mark.sub(from)))
-        for s in 0..4i64 {
-            let q = between(from,mark,0.46+0.18*s.to_f64()).up(0.13)
-            if i == gap {
-                // The hole: clean shoots standing where nothing will land.
-                for l in 0..6i64 {
-                    let a = 2.39996*l.to_f64()+s.to_f64()
-                    let b = q.add(facing(a).mul(0.32*l.to_f64().sqrt()))
-                    Draw.shape(3,b.x,b.y+0.5*on,b.z,0.12*on,0.74*on,0.07*on,a,0.34,0.2*cos(a),if l%2 == 0 { 0xb4ffd6 } else { 0x4fae78 },6)
-                }
-                if s%2 == 1 { light(q.up(0.8),0x7dffc0,4.2,3.4*on) }
-                continue
-            }
-            // Scorched skin splitting open: dark scab, a hot seam inside it.
-            let k = sin(3.7*i.to_f64()+2.3*s.to_f64())
-            Draw.shape(2,q.x,q.y,q.z,0.52*on,0.05,1.15*on,towards(along),0.0,0.0,0x2c1013,14)
-            let a = q.sub(along.mul(0.95*on)).up(0.05)
-            let b = q.add(right(yaw).mul(0.16*k)).up(0.09)
-            let c = q.add(along.mul(0.95*on)).up(0.05)
-            stem(a,b,0.02,0.1*on,0xe8560f,5)
-            stem(b,c,0.1*on,0.02,0xc93a08,5)
-        }
+        // The way through is grown, the rest is iron (safe_road).
+        if i == gap { grown_over(from,mark,bridge,on)
+            grown_road(e.organ().add(xyz(0.0,-1.72,0.9)),from,mark,if stand.y < eye.y-0.9 { stand.y } else { mark.y },wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) },time); continue }
+        iron_run(from,mark,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on })
+        iron_over(from,mark,i,bridge,on)
     }
 }
 
@@ -233,16 +253,18 @@ fn yoke(g: Game, t: f64) needs { Draw } {
             let q = arch_point(a,apex,b,u.min(reach))
             let twist = 9.0*u+k
             q = q.add(xyz(0.31*sin(twist),0.24*cos(twist*1.3),0.27*cos(twist)))
-            let r = girth*(1.0-0.55*u)*(0.35+0.65*sat((reach-u)*7.0))
+            // Not across the runner's face: those near the eye stay thin and bare.
+            let near = q.sub(g.player.eye()).len()
+            let r = girth*(1.0-0.55*u)*(0.35+0.65*sat((reach-u)*7.0))*(0.22+0.78*sat((near-9.0)/9.0))
             stem(last,q,r,r*0.96,if i%3 == 0 { 0x39521f } else { 0x4c6a26 },6)
             stem(last.add(xyz(0.0,r*0.5,r*0.8)),q.add(xyz(0.0,r*0.4,r*0.85)),r*0.3,r*0.27,0x8a7440,6)
-            if j%2 == 0 {
+            if j%2 == 0 && near > 14.0 {
                 let n = xyz(cos(twist*2.0),0.7,0.8).unit()
                 let l = q.add(n.mul(r+0.7*(1.0-gone)))
                 Draw.shape(3,l.x,l.y,l.z,0.62*(1.0-gone),1.35*(1.0-gone),0.2,twist,1.1,s*0.5,if j%4 == 0 { 0x7d9f38 } else { 0x55792c },6)
             }
             let flower = beat_in(t,CINCH+0.02*k,CINCH+0.42+0.02*k)*(1.0-gone)
-            if j%5 == 3 && flower > 0.02 { morning_glory(q.add(xyz(0.0,0.2,r+0.2)),0.3*s,2.1*flower,twist) }
+            if j%5 == 3 && flower > 0.02 && near > 27.0 { morning_glory(q.add(xyz(0.0,0.2,r+0.2)),0.3*s,2.1*flower*sat((near-20.0)/18.0),twist) }
             last = q
         }
         if reach < 0.99 { light(last,0x9fe26a,7.0,3.4) }
@@ -277,11 +299,6 @@ fn sunfall(g: Game, t: f64) needs { Draw } {
 }
 
 // ---- Failure --------------------------------------------------------------
-fn Mob.leg(e: Mob, from: f64, to: f64) -> f64 {
-    if e.kind != 3 || e.death <= 0.0 { return 0.0 }
-    drop_in(e.death*FAILING,from,to)
-}
-fn Mob.sinking(e: Mob) -> f64 { 0.41*e.leg(0.42,FIRST_LEG)+0.59*e.leg(1.16,SECOND_LEG) }
 fn Game.fall_apart(mut g: Game, dt: f64) {
     let t = g.victory+FAILING
     if !g.enemies.is_empty() {
@@ -290,13 +307,24 @@ fn Game.fall_apart(mut g: Game, dt: f64) {
         g.enemies[0].wind = 0.0
         g.enemies[0].lunge = 0.0
     }
-    // The runner is never moved: the poppy opens on the very spot they shot
-    // at, and the old framing depends on their own firing position.
+    // Use this tick's fall clock, just like the stone and the five jets.
+    for i in 0..5i64 {
+        let m = burst_plan(i)
+        if t >= m.at && t-dt < m.at { g.cue(FX_MAIN_BURST,plug().add(xyz(m.x,m.y,m.z)),if i == 4 { 1.35 } else { 0.78+0.22*m.girth }) }
+    }
+    for (at,x) in [(0.72f64,-21.0f64),(1.92,21.0)] {
+        if t >= at && t-dt < at { g.cue(FX_LEGS,plug().add(xyz(x,10.0,14.0)),1.0) }
+    }
+    if t >= 1.62 && t-dt < 1.62 {
+        g.cue(FX_LAKE_LEFT,plug().add(xyz(-28.0,19.0,5.0)),1.0)
+        g.cue(FX_LAKE_RIGHT,plug().add(xyz(28.0,19.0,5.0)),1.0)
+    }
     for at in [FIRST_LEG,SECOND_LEG] {
         if t >= at && t-dt < at {
             let side = if at == FIRST_LEG { -1.0 } else { 1.0 }
             let foot = plug().add(xyz(side*21.0,0.5,14.0))
             g.shake = g.shake.max(if at == FIRST_LEG { 1.1 } else { 1.7 })
+            g.cue(if at == FIRST_LEG { FX_LEFT_FALL } else { FX_RIGHT_FALL },foot,1.0)
             g.fx.sparks(foot,90,0xbfa48c)
             g.fx.spray(foot.up(1.0),60,2.1)
         }
@@ -306,14 +334,14 @@ fn Game.fall_apart(mut g: Game, dt: f64) {
 // under pressure, a torn skin along its underside, and a boil of spray where
 // it hits. Each throbs down its own length so it is never a still shape.
 @derive(Copy)
-struct Main { x: f64, y: f64, reach: f64, girth: f64, lean: f64, at: f64 }
+struct Main { x: f64, y: f64, z: f64, reach: f64, girth: f64, lean: f64, at: f64 }
 fn burst_plan(i: i64) -> Main {
     match i {
-        0 => Main { x:-7.4,y:17.0,reach:7.6,girth:0.95,lean:-1.9,at:0.34 },
-        1 => Main { x:9.8,y:24.0,reach:9.4,girth:1.2,lean:2.7,at:0.52 },
-        2 => Main { x:-19.6,y:25.5,reach:6.2,girth:0.8,lean:-3.4,at:0.71 },
-        3 => Main { x:3.1,y:29.0,reach:5.1,girth:0.7,lean:0.9,at:0.88 },
-        _ => Main { x:22.7,y:16.0,reach:8.1,girth:1.05,lean:1.6,at:1.03 }
+        0 => Main { x:-8.6,y:27.4,z:11.0,reach:7.6,girth:0.95,lean:-1.9,at:0.55 },
+        1 => Main { x:10.6,y:25.6,z:10.6,reach:9.4,girth:1.2,lean:2.7,at:0.82 },
+        2 => Main { x:-19.6,y:25.6,z:11.0,reach:6.2,girth:0.8,lean:-3.4,at:1.1 },
+        3 => Main { x:1.0,y:36.5,z:11.0,reach:5.1,girth:0.7,lean:0.9,at:1.36 },
+        _ => Main { x:21.0,y:31.0,z:8.4,reach:8.1,girth:1.05,lean:1.6,at:1.6 }
     }
 }
 fn burst_main(e: Mob, p: Breach, i: i64, t: f64, time: f64, eye: V3) needs { Draw } {
@@ -321,7 +349,8 @@ fn burst_main(e: Mob, p: Breach, i: i64, t: f64, time: f64, eye: V3) needs { Dra
     let k = i.to_f64()
     let on = beat_in(t,m.at,m.at+0.3)
     if on <= 0.0 { return }
-    let head = e.p.add(xyz(m.x,(m.y+0.8*p.rise).max(1.6),12.0-0.09*m.x.abs()))
+    let head = e.p.add(dam_load(p).point(xyz(m.x,m.y,m.z)))
+    head.y = head.y.max(e.p.y+1.6)
     let cough = 0.86+0.14*sin(time*13.0+4.1*k)*sin(time*7.3+k)
     let foot = xyz(head.x+m.lean,0.1,head.z+m.reach*(0.7+0.3*on))
     // Never across the lens: a main that would land on the runner falls short.
@@ -348,7 +377,7 @@ fn burst_main(e: Mob, p: Breach, i: i64, t: f64, time: f64, eye: V3) needs { Dra
             let rag = wide*(0.55+0.3*sin(j.to_f64()*2.7+n*5.3+k))*(1.0-0.55*beat_in(u,short-0.16,short))
             let l = hub.add(along.mul(rag*cos(turn+1.2))).add(xyz(0.0,0.2*rag,0.5*rag*sin(turn+1.2)))
             let r = hub.sub(along.mul(rag*cos(turn+1.2))).sub(xyz(0.0,0.2*rag,0.5*rag*sin(turn+1.2)))
-            if j > 0 { web(a,l,b,r,0.16*wide*sin(n+j.to_f64()),0xbfe3ea,24) }
+            if j > 0 { web(a,l,b,r,0.16*wide*sin(n+j.to_f64()),0xffffff,24) }
             a = l
             b = r
         }
@@ -400,58 +429,18 @@ fn burst_main(e: Mob, p: Breach, i: i64, t: f64, time: f64, eye: V3) needs { Dra
         }
     }
 }
-// The hide splits from the last wound upward; clean water finds the splits;
+// The mains let go in the cracks, the load goes over, the lake comes after it;
 // and as each bank comes to rest the garden closes over it.
 fn dam_failure(e: Mob, time: f64, eye: V3) needs { Draw } {
     if e.kind != 3 || e.death <= 0.0 { return }
     let t = e.death*FAILING
     let p = breach_pose(e)
-    let f = breach_body(p)
-    let base = e.p
-    // The jaw keeps the lean it died with; the splits start in it.
-    let wound = base.add(xyz(0.0,3.1,14.6)).add(e.gape)
-    let heat = 1.0-beat_in(t,1.0,1.9)
-    light(wound.up(4.0),0xfff0cf,42.0,3.0+10.0*beat_in(t,0.0,0.3)*heat)
-    for i in 0..9i64 {
-        let k = i.to_f64()
-        let last = wound
-        let run = beat_in(t,0.02*k,0.34+0.05*k)
-        for j in 1..=11i64 {
-            let u = j.to_f64()/11.0
-            if u > run { break }
-            let spread = (u-0.22).max(0.0)
-            let x = (k-4.0)*(0.42+7.4*spread)+(0.5+2.6*spread)*sin(5.0*k+7.0*u)
-            let q = base.add(xyz(x,3.1+(34.0+p.rise)*u*(1.0-0.06*(k-4.0).abs())+1.4*sin(3.0*k+13.0*u),14.4-2.2*u-0.05*x.abs()))
-                .add(e.gape.mul(1.0-beat_in(u,0.06,0.62)))
-            stem(last,q,0.15*(1.2-u)*(0.2+0.8*heat),0.12*(1.1-u)*(0.2+0.8*heat),if heat > 0.35 { 0xffc577 } else { 0xcfeee9 },if heat > 0.35 { 5 } else { 18 })
-            last = q
-        }
-    }
-    for i in 0..5i64 { burst_main(e,p,i,t,time,eye) }
-    let rows = [4u64,5,0,1,2,3,10,8]
-    for m in 0..8u64 {
-        let bank = f[rows[m]]
-        // The upper banks wear a folded mantle outside their mass.
-        let over = if m >= 2 { 3.4 } else { 1.4 }
-        let late = if bank.a.x > 0.0 { 1.02 } else { 0.62 }
-        for i in 0..42i64 {
-            let k = i.to_f64()
-            let a = k*2.39996
-            let r = ((k+0.5)/42.0).sqrt()*0.97
-            let n = xyz(cos(a)*r,sin(a)*r,(1.0-r*r).max(0.0).sqrt())
-            let c = bank.a
-            let q = base.add(c).add(xyz(n.x*(bank.b.x+over),n.y*(bank.b.y+over),n.z*(bank.b.z+1.4*over)))
-            if q.y < 0.3 || q.y > 46.0 { continue }
-            let grow = beat_in(t,late+0.013*q.sub(wound).len(),late+0.42+0.013*q.sub(wound).len())
-            if grow <= 0.02 { continue }
-            Draw.shape(10,q.x,q.y,q.z,2.3*grow,1.7*grow,0.5*grow,0.7*n.x,0.0,a,if i%3 == 0 { 0x3d5226 } else { 0x2c4320 },6)
-            for j in 0..8i64 {
-                let v = a+0.79*j.to_f64()
-                let l = q.add(xyz(1.7*cos(v),0.9+0.8*sin(v),0.75).mul(grow))
-                Draw.shape(3,l.x,l.y,l.z,0.17*grow,(1.3+0.6*sin(3.0*v))*grow,0.09*grow,v,0.45,0.55*cos(v),if j%3 == 0 { 0x8fae45 } else { 0x4b7230 },6)
-            }
-            if i%2 == 0 { wildflower(q.x-1.1,q.y+0.2,q.z+1.2,3.1*grow,if i%6 == 0 { 0xffe9c9 } else { 0xe5261a },2.0*a) }
-            if i%3 == 1 { wildflower(q.x,q.y+0.5,q.z+0.9,4.3*grow,if i%5 != 1 { 0xf2331f } else { 0xfff0dc },a) }
-        }
-    }
+    // The last of the fire goes out through the wound.
+    light(e.p.add(xyz(0.0,7.1,15.0)).add(e.gape),0xffb070,34.0,8.0*beat_in(t,0.0,0.06)*(1.0-beat_in(t,0.1,0.5)))
+    // Once the lake hides it, what gushes out of it and grows on it is gone too.
+    let seen = t < FAILING+LAKE_COVERS
+    if seen { for i in 0..5i64 { burst_main(e,p,i,t,time,eye) } }
+    dam_flood(e,p,time,eye)
+    dam_lands(e,p,eye)
+    if seen { dam_garden(e,p,time) }
 }

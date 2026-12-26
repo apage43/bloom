@@ -1,0 +1,850 @@
+namespace bloom
+
+// What an animal does to the fitting it comes out of. The level says where
+// the fittings are (openings.blood) and bakes the parts that never move; the
+// parts that can break are drawn here, whole or broken, from one record of
+// when each was first used, used again, and used last. It is all a function
+// of time, so a retry only has to put the records back.
+//
+// Local space is the level's: +Z runs from the landing into the fitting,
+// so everything is thrown towards -Z.
+const FITS: i64 = 368          // 32 for each staged fight, then the strays
+const WHOLE_YET: f64 = -1.0e6
+const NOT_YET: f64 = 1.0e9
+const WOOD: i64 = 0x6d4a31
+const WOOD_DUST: i64 = 0xb09070
+@derive(Copy)
+struct Use { born: f64 = 1.0e9, snap: f64 = 0.0, span: f64 = 1.0, kind: i64 = 0, style: i64 = 0, lead: f64 = 1.0,
+    pre: f64 = 0.0, view: f64 = 1.0, grip: bool = false }
+fn Use.since(u: Use, time: f64) -> f64 { time-u.born-u.snap }
+// Load on it before it gives: nought, rising to one, nought once it has gone.
+fn Use.load(u: Use, time: f64) -> f64 {
+    let age = time-u.born
+    if age > u.snap { 0.0 } else { beat_in(age,0.0,u.snap*0.9) }
+}
+@derive(Copy)
+struct Wear { one: Use = Use {}, two: Use = Use {}, last: Use = Use {}, lead: f64 = 1.0, floor: [f64;14] = [0.0;14] }
+fn fit_count(bank: i64) -> i64 { if bank > BOUTS { STRAYS } else { arena(bank).doors } }
+fn fit_opening(id: i64) -> Opening { if id/32 > BOUTS { stray_opening(id%32) } else { bout_opening(id/32,id%32) } }
+fn Openings.furnish(mut o: Openings) {
+    for id in 0..FITS {
+        o.worn.push(-1)
+        let there = id/32 <= BOUTS+1 && id%32 < fit_count(id/32) && id != (BOUTS+1)*32+9
+        let f = if there { fit_opening(id) } else { Opening { mount:-1 } }
+        o.fits.push(f)
+        if f.mount == SPOUT || f.mount == OUTFALL {
+            let e = f.entry()
+            o.pipes.push(Pipe { p:e.from,out:e.out,size:1.0,fit:id })
+        }
+    }
+}
+// Which fitting an entry belongs to, or -1 for a plain floor or wall.
+fn Openings.fit_at(o: Openings, door: Entry) -> i64 {
+    for i in 0..o.fits.len() {
+        let f = o.fits[i]
+        if f.mount < 0 { continue }
+        let e = f.entry()
+        if e.way != door.way { continue }
+        let d = e.from.sub(door.from)
+        if d.y.abs() < 1.6 && d.flat().len() < 0.6 { return i.to_i64() }
+    }
+    -1
+}
+fn Opening.yaw(o: Opening) -> f64 { let q = o.foot(); if o.gap == 0.0 { q.x+q.z } else { towards(o.d.mul(-1.0)) } }
+fn Opening.spot(o: Opening, x: f64, z: f64) -> V3 {
+    let (s,c) = o.yaw().sin_cos()
+    o.foot().add(floor_at(c*x+s*z,c*z-s*x))
+}
+// Where piece i ends up, in the fitting's own space.
+fn Opening.rest(o: Opening, i: i64, seed: f64) -> V3 {
+    let n = i.to_f64()
+    let k = 0.5+0.5*sin(n*7.7+seed*3.0)
+    match o.mount {
+        PANEL => if i < 7 { floor_at((n-2.0)*0.62*(if i > 4 { 0.4 } else { 1.0 })+0.3*sin(seed+n*2.1),-(1.0+1.7*k)) }
+            else { floor_at(1.9*sin(n*2.4+seed),-(0.7+3.4*k)) },
+        HUTCH | KIOSK => if i == 0 { floor_at(0.85*(if sin(seed*4.7) > 0.0 { 1.0 } else { -1.0 }),-1.85) } else { floor_at(1.8*sin(n*2.4+seed),-(0.7+3.0*k)) },
+        SPOUT | OUTFALL => floor_at((0.6+1.1*k)*sin(n*2.4+seed),-(1.7+2.4*k)),
+        _ => facing(n*2.39996+seed).mul(1.5+2.2*k)
+    }
+}
+fn Use.none(u: Use) -> bool { u.born >= NOT_YET }
+fn Openings.wear(o: Openings, id: i64) -> Wear {
+    let i = o.worn[id.to_u64()]
+    if i < 0 { Wear {} } else { o.list[i.to_u64()].wear }
+}
+fn outward(x: f64) -> f64 { if x < 0.0 { -1.0 } else { 1.0 } }
+// ---- pieces ----------------------------------------------------------------
+// A plank, or half of one, from where it was nailed to where it lies.
+fn plank(from: V3, to: V3, t: f64, dur: f64, long: f64, wide: f64, seed: f64, color: i64) needs { Draw } {
+    let u = sat(t/dur)
+    let p = between(from,to,u*(1.0-0.1*(1.0-beat_in(t,dur,dur+0.26))))
+    p.y = mix(from.y,to.y+0.05,u*u)+2.4*u*(1.0-u)
+    // Flat on its back at the end, having turned over once or not.
+    let spin = if sin(seed*5.0) > 0.0 { 1.5708 } else { -4.7124 }
+    let knock = if t > dur { 0.09*(-(t-dur)*7.0).exp()*sin((t-dur)*31.0).abs() } else { 0.0 }
+    Draw.shape(0,p.x,p.y+0.5*long*knock,p.z,wide,long,0.075,1.9*u*sin(seed*3.0),spin*u+knock,0.7*sin(seed*7.0)*u*(1.0-u),color,12)
+    if u < 1.0 { return }
+    // Two bent nails stand out of it.
+    let turn = 1.9*sin(seed*3.0)
+    let along = floor_at(sin(turn),cos(turn)).mul(0.4*long)
+    for side in [-1.0f64,1.0] { let q = p.add(along.mul(side)).up(0.03); stem(q,q.add(floor_at(0.03*side,0.02)).up(0.09),0.012,0.008,0xa07a58,1) }
+}
+// Broken end of a plank still nailed up: three unequal splinters.
+fn stub(x: f64, y: f64, z: f64, len: f64, wide: f64, up: f64, seed: f64) needs { Draw } {
+    block(x,y+up*0.5*len,z,wide,len,0.075,WOOD,12)
+    for i in 0..3i64 {
+        let j = i.to_f64()-1.0
+        let k = 0.5+0.5*sin(seed*5.3+j*4.1)
+        let long = 0.03+0.24*k*k
+        let lean = 0.07*sin(seed*7.7+j*2.3)
+        block(x+(0.3*j+0.04*lean)*wide,y+up*(len+0.36*long),z,(0.3-0.1*k)*wide,0.72*long+0.04,0.06,WOOD,12)
+        stem(xyz(x+0.3*wide*j,y+up*(len+0.6*long),z),xyz(x+0.3*wide*j+lean,y+up*(len+1.25*long),z-0.03),0.09*wide,0.012,0x7d5a3e,12)
+    }
+}
+// What a doorway shows of its depth, in local space. `slip` is how far the
+// back of it slides behind the front from where the eye is.
+fn hollow(o: Opening, eye: V3, w: f64, h: f64, z: f64) needs { Draw } {
+    let v = eye.sub(o.foot())
+    let deep = v.dot(o.d.mul(-1.0)).max(0.7)
+    let (s,c) = o.yaw().sin_cos()
+    let x = clamp((c*v.x-s*v.z)/deep,-1.2,1.2)
+    let y = clamp((v.y-1.3)/deep,-0.7,0.7)
+    block(0.0,0.5*h,z,w,h,0.03,0x2c1410,14)
+    for i in 1..4i64 {
+        let k = i.to_f64()
+        let a = w*(1.0-0.17*k)
+        let b = h*(1.0-0.13*k)
+        let cx = clamp(-x*0.16*k,-(w-a)*0.5,(w-a)*0.5)
+        let cy = 0.5*h+clamp(-y*0.16*k,-(h-b)*0.5,(h-b)*0.5)
+        block(cx,cy,z-0.012*k,a,b,0.03,match i { 1 => 0x1a0a09, 2 => 0x0d0505, _ => 0x050304 },28)
+    }
+}
+// ---- boards and lockers ------------------------------------------------------
+fn surround(w: Wear, t: f64, second: f64) needs { Draw } {
+    // One jamb is kicked out of true, and the lintel comes down on that side
+    // the next time something comes through.
+    let bent = beat_in(t,0.0,0.09)
+    let down = beat_in(second,0.0,0.22)
+    let shake = if t > 0.0 && t < 0.4 { 0.05*(-t*9.0).exp()*sin(t*70.0) } else { 0.0 }
+    for side in [-1.0f64,1.0] {
+        let k = if side == w.lead { bent } else { 0.35*down }
+        Draw.shape(0,side*(1.46+0.07*k)+shake,1.37,-0.05*k,0.26,2.86,0.3,0.12*k*side,-0.045*k,-0.05*k*side,0x35302e,1)
+    }
+    Draw.shape(0,0.09*down*w.lead,2.72-0.33*down,-0.06*down,3.18,0.28,0.34,0.05*down,0.09*down,-w.lead*0.17*down+shake,0x35302e,1)
+}
+// The middle board of a face before the rest are touched. It bends over a
+// fist, further than a board should, and breaks there.
+fn punched(y: f64, long: f64, age: f64, pre: f64) needs { Draw } {
+    let press = beat_in(age,-pre,-0.03)
+    let snap = beat_in(age,-0.02,0.05)
+    let hit = y+0.22
+    let top = y+0.5*long
+    let foot = y-0.5*long
+    let deep = 0.6*press+0.14*snap
+    let last = xyz(0.0,foot,-0.13)
+    for i in 1..9i64 {
+        let h = mix(foot,top,i.to_f64()/8.0)
+        let k = if h < hit { (h-foot)/(hit-foot) } else { (top-h)/(top-hit) }
+        // A bow while it holds, two straight halves once it does not.
+        let q = xyz(0.0,h,-0.13-deep*mix(1.0-(1.0-k)*(1.0-k),k,snap))
+        let d = q.sub(last)
+        let m = between(last,q,0.5)
+        Draw.shape(0,m.x,m.y,m.z,0.485,d.len()+0.012,0.075,0.0,d.z.atan2(d.y),0.0,if snap > 0.0 { WOOD } else { 0x7d5a3e },12)
+        last = q
+    }
+    // Knuckles through the split, and the pale ends of the grain.
+    if snap <= 0.0 { return }
+    for i in 0..5i64 {
+        let x = 0.1*(i.to_f64()-2.0)
+        let k = 0.5+0.5*sin(i.to_f64()*4.3)
+        stem(xyz(x,hit+0.05,-0.14-deep),xyz(x*1.2,hit+0.1-0.3*k,-0.3-deep-0.16*k),0.04,0.006,0xc79a6a,12)
+    }
+    for i in 0..4i64 { orb(0.13*(i.to_f64()-1.5),hit-0.02,-0.04-deep-0.17*snap,0.085,0.1,0.1,0x6e2a24,18) }
+}
+// The wall beside a boarded hole, on the side the player came from: a strip
+// of its cladding is torn off the jamb and stands out from the wall, broadside
+// to anyone coming along it, for as long as the run lasts.
+fn torn_edge(v: f64, k: f64, t: f64) needs { Draw } {
+    if k <= 0.0 { return }
+    let whip = 0.13*(-t.max(0.0)*4.5).exp()*sin(t.max(0.0)*24.0)
+    let a = xyz(1.6*v,2.62,-0.2)
+    let b = xyz((1.78+0.22*k+whip)*v,2.78,-0.2-0.86*k)
+    let c = xyz(1.6*v,0.5,-0.2)
+    let d = xyz((1.68+0.1*k+whip)*v,0.86,-0.2-0.5*k)
+    let m = between(b,d,0.45).add(xyz(0.1*v,0.0,-0.16*k))
+    let n = between(a,c,0.45)
+    web(a,b,n,m,0.07*v,0x7a4a33,1)
+    web(n,m,c,d,-0.05*v,0x6b4630,1)
+    // Bare metal along the tear, and what was behind the strip.
+    stem(b,m,0.026,0.034,0xd9b08a,1)
+    stem(m,d,0.034,0.02,0xc99a72,1)
+    web(a,xyz(2.2*v,2.5,-0.19),c,xyz(2.02*v,0.7,-0.19),0.0,0x1c0708,28)
+    for i in 0..4i64 {
+        let y = 2.4-0.52*i.to_f64()
+        let q = 0.5+0.5*sin(y*7.0)
+        stem(xyz(1.52*v,y,-0.16),xyz((1.6+0.2*q)*v,y-0.16*q,-0.42-0.4*q*k),0.045,0.006,0xc79a6a,12)
+    }
+}
+fn boarded(o: Opening, w: Wear, time: f64, far: bool, eye: V3) needs { Draw } {
+    let t = w.one.since(time)
+    let second = w.two.since(time)
+    let load = w.one.load(time).max(w.two.load(time))
+    let shut = t < 0.0
+    let age = time-w.last.born
+    surround(w,t,second)
+    if shut { block(0.0,1.35,0.1,2.7,2.6,0.12,0x2a0608,17) }
+    else { hollow(o,eye,2.72,2.66,0.09) }
+    let flex = if shut && w.one.pre > 0.0 { beat_in(time-w.one.born,-w.one.pre,-0.03) } else { 0.0 }
+    torn_edge(w.one.view,beat_in(t,0.0,0.16)+0.25*beat_in(second,0.0,0.2),t)
+    // It is hit from behind twice before it gives.
+    let hits = if shut || second < 0.0 { let a = age/w.last.snap.max(0.01); sin(3.1416*sat(a/0.38))*0.6+sin(3.1416*sat((a-0.46)/0.36)) } else { 0.0 }
+    let q = o.foot()
+    for j in 0..5i64 {
+        let x = j.to_f64()-2.0
+        let push = 0.2-0.045*x*x
+        let late = j == 0 || j == 4
+        // Behind a board that was punched out, the strip on that side is
+        // kicked off after the body.
+        let kicked = late && w.one.pre > 0.0 && outward(x) == w.lead
+        let gone = if kicked { (second-0.02).max(t-LAST_STRIP) } else if late { second-0.02 } else { t-0.022*j.to_f64() }
+        let y = 1.31+0.05*sin(x*5.1)
+        let long = 2.46+0.12*sin(x*3.7)
+        // The boards either side of the one with the fist behind it go along.
+        let bow = push+(0.16-0.03*x*x)*hits*load+(0.3-0.075*x*x).max(0.0)*flex
+        if j == 2 && t < 0.0 && w.one.pre > 0.0 { punched(y,long,time-w.one.born,w.one.pre); continue }
+        if gone < 0.0 {
+            // The outer two are left, sprung off their lower nails.
+            let loose = if late { beat_in(t,0.0,0.1) } else { 0.0 }
+            let swing = if late && t > 0.0 { 0.16*(-t*2.6).exp()*sin(t*13.0) } else { 0.0 }
+            let rattle = 0.02*load*sin(time*57.0+x)
+            Draw.shape(0,x*0.535+outward(x)*0.1*loose,y,-0.03-bow-0.1*loose,0.485,long,0.075,0.09*x+rattle,0.045*cos(x*4.0)-0.1*loose,0.02*sin(x*7.0)-outward(x)*(0.07*loose+swing)+rattle,WOOD,12)
+            continue
+        }
+        let i = j.to_u64()
+        let head = 0.2+0.28*(0.5+0.5*sin(x*4.3+o.p.x))
+        let foot = 0.16+0.25*(0.5+0.5*cos(x*3.1+o.p.z))
+        if !far {
+            stub(x*0.535,y+0.5*long,-0.1,head,0.485,-1.0,x+o.p.x)
+            stub(x*0.535,y-0.5*long,-0.1,foot,0.485,1.0,x+o.p.z)
+        }
+        let to = o.rest(j,w.one.lead+o.p.x)
+        to.y = w.floor[i]-q.y
+        if to.y > -7.0 { plank(xyz(x*0.535,y,-0.1-bow),to.up(if j%2 == 0 { 0.0 } else { 0.07 }),gone,0.36+0.05*x.abs(),long-head-foot,0.485,x+o.p.x,WOOD) }
+    }
+    for b in 0..2i64 {
+        let y = if b == 0 { 0.75 } else { 2.0 }
+        if t < 0.0 {
+            Draw.shape(0,0.0,y,-0.24-0.16*hits*load,2.86,0.17,0.06,0.0,0.0,0.035*sin(y*9.0),0x8b5f3c,1)
+            continue
+        }
+        // Snapped at the middle: one half stays on its bolt, one leaves.
+        let side = if b == 0 { w.lead } else { -w.lead }
+        let hang = beat_in(t,0.0,0.16)
+        let sway = 0.3*(-t*2.2).exp()*sin(t*9.0)*hang
+        let a = 1.15*hang+sway
+        stem(xyz(side*1.36,y,-0.24),xyz(side*(1.36-1.1*cos(a)),y-1.1*sin(a),-0.3),0.075,0.05,0x8b5f3c,1)
+        let i = (5+b).to_u64()
+        let to = o.rest(5+b,w.one.lead+o.p.x)
+        let floor = w.floor[i]-q.y
+        if floor > -7.0 {
+            let u = sat(t/0.46)
+            let p = between(xyz(-side*0.7,y,-0.3),floor_at(to.x,to.z),u)
+            p.y = mix(y,floor+0.08,u*u)+3.0*u*(1.0-u)
+            Draw.shape(0,p.x,p.y,p.z,1.3,0.17,0.06,5.0*u+side,1.5*u,0.1*(1.0-u),0x8b5f3c,1)
+        }
+    }
+}
+// The box itself splits at the front corner the player can see: the roof
+// sheet springs up there and the cheek below it is peeled back.
+fn torn_locker(v: f64, k: f64, load: f64) needs { Draw } {
+    block(-0.9*v,2.98,0.95,1.8,0.18,2.1,0x6b4630,1)
+    Draw.push(0.0,2.98,0.95,0.0,0.1*k+0.03*load,v*(0.2*k+0.03*load),1.0)
+    block(0.9*v,0.0,0.0,1.8,0.18,2.1,0x6b4630,1)
+    Draw.pop()
+    if k <= 0.0 { return }
+    let x = 1.664*v
+    let a = xyz(x,2.82,0.2)
+    let b = xyz(x,2.86,0.35+0.85*k)
+    let c = xyz(x,1.05,0.2)
+    let d = xyz(x,1.25,0.25+0.35*k)
+    web(a,b,c,d,0.0,0x0d0505,28)
+    let e = b.add(xyz(0.62*k*v,0.12,-0.34*k))
+    let f = d.add(xyz(0.34*k*v,-0.16,-0.2*k))
+    web(b,e,d,f,0.09*v,0x7a4a33,1)
+    stem(e,f,0.03,0.022,0xc99a72,1)
+    stem(a,c,0.028,0.04,0xc99a72,1)
+    for i in 0..3i64 { let y = 2.4-0.5*i.to_f64(); stem(xyz(1.6*v,y,0.2),xyz((1.72+0.1*k)*v,y-0.12,0.02),0.03,0.008,0xc99a72,1) }
+}
+// The same at a tank: the rim on that side lifts off and the plate opens.
+fn torn_tank(v: f64, k: f64) needs { Draw } {
+    block(-1.56*v,0.02,1.7,0.32,0.12,3.5,0x2f2928,1)
+    block(1.56*v,0.02,2.6,0.32,0.12,1.7,0x2f2928,1)
+    Draw.push(1.56*v,0.02,1.76,0.0,0.48*k,-0.3*k*v,1.0)
+    block(0.0,0.0,-0.9,0.32,0.12,1.8,0x2f2928,1)
+    if k > 0.0 { block(0.0,-0.08,-0.95,0.2,0.05,1.6,0xc99a72,1) }
+    Draw.pop()
+    if k <= 0.0 { return }
+    let x = 1.662*v
+    let a = xyz(x,-0.02,0.1)
+    let b = xyz(x,-0.02,0.4+0.9*k)
+    let c = xyz(x,-0.95*k,0.1)
+    let d = xyz(x,-0.55*k,0.35+0.3*k)
+    web(a,b,c,d,0.0,0x2a0608,17)
+    let e = a.add(xyz(0.5*k*v,-0.35*k,-0.15))
+    let f = b.add(xyz(0.42*k*v,-0.42*k,0.1))
+    web(c,d,e,f,0.07*v,0x7a5a48,1)
+    stem(e,f,0.03,0.025,0xc99a72,1)
+    for i in 0..3i64 { let z = 0.18+0.16*i.to_f64(); sinew(xyz(x,-0.8*k,z),xyz(x+0.05*v,-1.4,z),xyz(x+0.02*v,-2.0-0.35*i.to_f64(),z),0.05*k,0.012,6,0x7a0c14,17) }
+}
+// A locker has a door: it is forced round on its hinges, tears off them and
+// comes down flat in front.
+fn locker_door(o: Opening, w: Wear, time: f64, eye: V3) needs { Draw } {
+    let t = w.one.since(time)
+    let second = w.two.since(time)
+    let load = w.one.load(time).max(w.two.load(time))
+    let age = time-w.last.born
+    surround(w,t,second)
+    let side = w.lead
+    torn_locker(w.one.view,beat_in(t,0.0,0.13)+0.35*beat_in(second,0.0,0.16),load)
+    if t < 0.0 { block(0.0,1.35,0.1,2.7,2.6,0.12,0x2a0608,17) } else { hollow(o,eye,2.72,2.66,0.09) }
+    // Hinge straps stay on the jamb, wrenched open.
+    for y in [0.62f64,2.08] {
+        let k = beat_in(t,0.0,0.13)
+        let a = 1.75*k+0.22*(-t.max(0.0)*4.0).exp()*sin(t.max(0.0)*17.0)
+        Draw.push(side*1.37,y,-0.2,0.0,0.0,0.0,1.0)
+        orb(0.0,0.0,0.0,0.09,0.15,0.09,0xa9763f,2)
+        stem(V3 {},xyz(-side*0.62*cos(a),0.05*k,-0.62*sin(a)-0.05),0.06,0.035,0x8b5f3c,1)
+        Draw.pop()
+    }
+    let a = age/w.last.snap.max(0.01)
+    let hits = if t < 0.0 { load*(0.6*sin(3.1416*sat(a/0.38))+sin(3.1416*sat((a-0.46)/0.36))) } else { 0.0 }
+    let open = 1.72*sat(t/0.12)*(if t > 0.0 { 1.0 } else { 0.0 })+0.13*hits
+    // Its centre, swung about the hinge.
+    let near = xyz(side*(1.34-1.34*cos(open)),1.35,-0.06-1.34*sin(open))
+    let to = o.rest(0,w.one.lead+o.p.x)
+    to.x = side*0.9
+    let q = o.foot()
+    let floor = w.floor[0]-q.y
+    if t > 0.12 && floor < -7.0 && t > 1.4 { return }
+    let u = sat((t-0.12)/0.4)
+    let p = between(near,floor_at(to.x,to.z),u)
+    p.y = mix(near.y,floor+0.13,u*u)+1.5*u*(1.0-u)
+    let slap = (t-0.52).max(0.0)
+    let bounce = 0.11*(-slap*8.0).exp()*sin(slap*26.0).abs()
+    let kick = beat_in(second,0.0,0.3)
+    p = p.add(xyz(side*0.35*kick,0.5*sin(3.1416*kick),-0.3*kick))
+    Draw.push(p.x,p.y+bounce,p.z,-side*(open*(1.0-u)-0.35*u-0.4*kick),-1.5708*u+bounce,0.0,1.0)
+    for j in 0..5i64 {
+        let x = j.to_f64()-2.0
+        Draw.shape(0,x*0.535,-0.04+0.05*sin(x*5.1),-0.03-(0.2-0.045*x*x)*(1.0-0.7*u),0.485,2.46+0.12*sin(x*3.7),0.075,0.09*x*(1.0-0.7*u),0.045*cos(x*4.0)*(1.0-u),0.02*sin(x*7.0),WOOD,12)
+    }
+    for y in [-0.6f64,0.65] { Draw.shape(0,0.0,y,-0.24+0.13*u,2.86,0.17,0.06,0.0,0.0,0.035*sin(y*9.0),0x8b5f3c,1) }
+    Draw.pop()
+}
+// ---- the ladder at a lip -----------------------------------------------------
+fn lip_side(w: Wear, side: f64, time: f64) needs { Draw } {
+    // The first hand up is the one across from `lead`, seen from in here.
+    let mine = if side == w.lead { w.two } else { w.one }
+    let load = w.last
+    let age = time-load.born
+    // Weight on the rungs first: the rails knock about before any hand shows.
+    let u = age/load.span
+    let shake = if load.none() { 0.0 } else { 0.045*beat_in(age,-0.42,-0.1)*(1.0-beat_in(u,0.1,0.2))*sin(time*51.0+side) }
+    let mark = if mine.grip { 0.47 } else { 0.17 }
+    let t = time-mine.born-mark*mine.span
+    let first = time-w.one.born-0.4*w.one.span
+    // Spread by the body going between them, or pulled over by a hand.
+    let own = (time-mine.born)/mine.span
+    let pull = if mine.none() { 0.0 } else if mine.grip { loop_pull(own) } else { beat_in(own,0.42,0.56) }
+    let spread = if side == w.lead { beat_in(first,0.0,0.2*w.one.span) } else { 0.0 }
+    let torn = if mine.none() { 0.0 } else { beat_in(own,0.36,0.5) }
+    let after = first-0.2*w.one.span
+    let ring = if after > 0.0 { 0.09*(-after*3.0).exp()*sin(after*19.0) } else { 0.0 }
+    let k = mix(LOOSE*spread,1.0,pull)
+    let top = loop_grip(k)
+    let a = xyz(side*top.x+shake,top.y,0.2)
+    let b = xyz(side*(top.x+0.2*k+ring)+shake,top.y-0.1*k,-0.42-0.1*k)
+    let c = xyz(side*(0.52+0.72*torn)+shake*0.3,0.38*torn,-0.42-0.42*torn)
+    Draw.rod(a.x,a.y,a.z,side*0.505,0.0,0.2,0.075,0.075,0xc08a35,2)
+    stem(a,b,0.075,0.075,0xc08a35,2)
+    stem(b,c,0.075,if torn > 0.0 { 0.05 } else { 0.075 },0xc08a35,2)
+    Draw.rod(side*0.52,0.0,-0.42,side*0.52,0.05,-0.42,0.15,0.15,0x35302e,1)
+    // The kerb under its hand: most of the block goes over the edge.
+    if t < 0.0 { block(side*1.02+0.4*shake,0.13,0.02,1.0,0.3,0.26,0x4b403a,1); return }
+    let fall = t*(1.0+t)
+    if t < 1.5 { Draw.shape(0,side*(1.12+0.3*t),0.13-4.9*fall*t.min(1.0),0.05+1.5*sat(t/0.35)*t+0.2*sat(t/0.1),0.74,0.3,0.26,0.4*t*side,3.6*t,side*1.7*t,0x4b403a,1) }
+    Draw.shape(0,side*0.62,0.09,0.03,0.24,0.22,0.24,0.1,0.1,-0.24*side,0x4b403a,1)
+    Draw.shape(0,side*1.44,0.06,0.04,0.16,0.14,0.22,0.3,0.0,0.5*side,0x5d5048,1)
+    for i in 0..3i64 {
+        let j = i.to_f64()
+        Draw.shape(10,side*(0.78+0.27*j),0.035,0.02+0.05*sin(j*2.0),0.14,0.05,0.1,j,0.2,0.1,0x8d7d70,15)
+    }
+}
+// ---- pipes ---------------------------------------------------------------------
+// A mouth closed by a grille of old bars. What is forced through bends them
+// out and apart; the flange lets go of some of its bolts.
+fn grille(o: Opening, w: Wear, time: f64, far: bool) needs { Draw } {
+    let z = if o.mount == OUTFALL { -0.6 } else { 0.0 }
+    let t = w.one.since(time)
+    let second = w.two.since(time)
+    let load = w.one.load(time).max(w.two.load(time))
+    let torn = beat_in(t,0.0,0.1)
+    let more = beat_in(second,0.0,0.14)
+    let shudder = 0.035*load*sin(time*83.0)
+    Draw.push(shudder,1.5-0.05*more,z,0.05*torn*w.lead,0.07*torn+0.07*more,0.0,1.0)
+    Draw.rod(0.0,0.0,-0.03,0.0,0.0,0.2,1.42,1.42,0x2f2928,1)
+    Draw.rod(0.0,0.0,-0.045,0.0,0.0,0.01,1.0,1.0,0x140405,0)
+    for j in 0..10i64 {
+        let a = j.to_f64()*0.628319
+        // Three bolts shoot out and leave their holes.
+        let shot = j%4 == (if w.lead > 0.0 { 1i64 } else { 2i64 })
+        if shot && t > 0.0 {
+            Draw.shape(1,1.29*cos(a),1.29*sin(a),-0.035,0.08,0.08,0.01,0.0,0.0,0.0,0x0a0404,28)
+            if t < 0.6 { let q = xyz((1.29+1.5*t)*cos(a),(1.29+1.5*t)*sin(a)+2.0*t-4.9*t*t,-0.1-6.0*t); orb(q.x,q.y,q.z,0.075,0.075,0.12,0xb0793f,2) }
+            continue
+        }
+        Draw.rod(1.29*cos(a),1.29*sin(a),-0.08,1.29*cos(a),1.29*sin(a),0.24,0.075,0.075,0xb0793f,2)
+    }
+    // Lip of the bore, peeled back where it was forced.
+    if torn > 0.0 && !far {
+        for i in 0..12i64 {
+            let a = 0.5236*i.to_f64()
+            let b = a+0.5236
+            let k = torn*(0.35+0.65*(0.5+0.5*sin(a*3.0+o.p.x)))
+            let j = torn*(0.35+0.65*(0.5+0.5*sin(b*3.0+o.p.x)))
+            web(xyz(1.0*sin(a),1.0*cos(a),-0.04),xyz(1.0*sin(b),1.0*cos(b),-0.04),
+                xyz((1.0+0.24*k)*sin(a),(1.0+0.24*k)*cos(a),-0.08-0.3*k),xyz((1.0+0.24*j)*sin(b),(1.0+0.24*j)*cos(b),-0.08-0.3*j),0.02,0x8a6248,1)
+        }
+    }
+    for i in 0..5i64 {
+        let x = 0.39*(i.to_f64()-2.0)
+        let h = (1.0-x*x).max(0.0).sqrt()
+        let late = i == 0 || i == 4
+        let k = if late { 0.25*torn+0.75*more } else { torn }
+        let bulge = 0.16*load*(1.0-0.6*x.abs())
+        if k < 0.3 && (late || t < 0.0) {
+            sinew(xyz(x,-h,-0.09),xyz(x*(1.0+0.5*k),0.0,-0.09-2.0*bulge-0.5*k),xyz(x,h,-0.09),0.055,0.055,6,0x7a5136,1)
+            continue
+        }
+        // Two ends, bent out and away from the middle.
+        let side = if i < 2 { -1.0 } else if i > 2 { 1.0 } else { w.lead }
+        for end in [-1.0f64,1.0] {
+            let reach = 0.55+0.2*sin(i.to_f64()*2.3+end)
+            sinew(xyz(x,end*h,-0.09),xyz(x+0.1*side*k,end*(h-0.12),-0.09-0.45*k),xyz(x+side*0.42*k,end*(h-0.12+0.3*k*reach),-0.12-0.85*k*reach),0.055,0.03,6,0x7a5136,1)
+        }
+    }
+    for j in 0..5i64 {
+        let x = j.to_f64()-2.0
+        let long = 1.0+0.75*torn+0.4*more
+        Draw.rod(x*0.17,-0.94+0.03*x*x,-0.06,x*0.15,-0.94+0.03*x*x-(0.51-0.11*(x*1.7+1.0).sin().abs())*long,-0.12-0.06*torn,0.1,0.045,0x3c080b,17)
+    }
+    Draw.pop()
+    // Two lengths of bar on the floor in front.
+    if t <= 0.0 || far { return }
+    let q = o.foot()
+    for i in 0..2i64 {
+        let to = o.rest(i,w.one.lead+o.p.x)
+        let floor = w.floor[i.to_u64()]-q.y
+        if floor < -7.0 { continue }
+        let u = sat(t/0.5)
+        let p = between(xyz(0.3*(i.to_f64()*2.0-1.0),1.6,z-0.2),floor_at(to.x,to.z),u)
+        p.y = mix(1.6,floor+0.05,u*u)+2.0*u*(1.0-u)
+        let a = 7.0*u+i.to_f64()*2.0
+        let d = floor_at(cos(a),sin(a)).mul(0.36).up(0.3*(1.0-u))
+        stem(p.sub(d),p.add(d),0.055,0.04,0x7a5136,1)
+    }
+}
+// ---- standing water --------------------------------------------------------------
+fn header_tank(o: Opening, w: Wear, time: f64) needs { Draw } {
+    let t = time-w.one.born-0.36*w.one.span
+    let second = time-w.two.born-0.36*w.two.span
+    let last = time-w.last.born-0.36*w.last.span
+    let gone = beat_in(t,0.0,0.75)
+    let more = beat_in(second,0.0,0.75)
+    let load = if w.last.none() { 0.0 } else { beat_in(time-w.last.born,0.0,0.3*w.last.span)*(1.0-beat_in(last,0.0,0.9)) }
+    let bow = beat_in(t,0.0,0.16)+0.5*beat_in(second,0.0,0.16)
+    torn_tank(w.one.view,beat_in(t,0.0,0.2)+0.3*beat_in(second,0.0,0.2))
+    // The front plate is pushed out from the top and its rim folds.
+    Draw.push(0.0,-2.82,0.09,0.0,-0.085*bow,0.0,1.0)
+    block(0.0,1.42,0.0,3.3,2.84,0.18,0x5a4236,1)
+    for side in [-1.0f64,1.0] {
+        Draw.shape(0,side*0.85,2.84-0.11*bow,-0.05*bow,1.74,0.12,0.32,0.0,0.3*bow,side*0.13*bow,0x2f2928,1)
+        for y in [0.5f64,1.4,2.3] { stem(xyz(side*1.1,y,-0.1),xyz(side*1.1,y,-0.17),0.08,0.06,0x8a6a46,2) }
+    }
+    Draw.pop()
+    let heave = 0.05*load*sin(time*11.0)
+    let level = -0.09-0.55*gone-0.5*more
+    Draw.shape(0,0.0,level,1.7,3.0,0.1,3.0,0.0,heave,0.6*heave,0x7d0c12,17)
+    // A tide line of what stood there, and strings still running off it.
+    if t > 0.0 {
+        for side in [-1.0f64,1.0] { block(side*1.45,-0.3,1.7,0.03,0.4,2.9,0x4a0a0e,17) }
+        for i in 0..6i64 {
+            let x = 0.5*(i.to_f64()-2.5)
+            let k = 0.5+0.5*sin(i.to_f64()*4.1+o.p.x)
+            sinew(xyz(x,0.0,-0.16),xyz(x*1.02,-0.5-0.6*k,-0.2),xyz(x,-1.0-1.2*k*beat_in(t,0.1,1.4),-0.15),0.06,0.012,6,0x7a0c14,17)
+        }
+        // It lies where it was thrown.
+        for i in 0..4i64 {
+            let a = i.to_f64()*1.9+o.p.x
+            let r = (0.5+0.24*sin(a*2.0))*(beat_in(t,0.18,0.8)+0.25*more)
+            if r > 0.02 { Draw.rod(0.62*sin(a),0.012,-1.0-0.38*cos(a)-0.1*i.to_f64(),0.62*sin(a),0.026+0.002*i.to_f64(),-1.0-0.38*cos(a)-0.1*i.to_f64(),1.5*r,1.45*r,0x5a080d,17) }
+        }
+    }
+    // The slop itself: over the rim in one sheet, then in gouts.
+    if last > 0.0 && last < 0.7 {
+        for i in 0..7i64 {
+            let x = -1.5+0.43*i.to_f64()
+            let k = 0.5+0.5*sin(i.to_f64()*2.7+o.p.z)
+            let s = sat(last*(1.7+0.5*k))
+            let far = 0.4+(1.0+0.7*k)*s
+            let lift = 0.5*sin(3.1416*s)*(0.7+0.5*k)
+            web(xyz(x,0.08+0.35*(1.0-s),0.05),xyz(x+0.43,0.08+0.3*(1.0-s),0.05),
+                xyz(x*1.08,0.03+lift*(1.0-s),-far),xyz(x*1.08+0.45,0.03+lift*(1.0-s)*0.8,-far*0.93),0.3*(1.0-s),if i%3 == 0 { 0xe0483e } else { 0xa30e18 },17)
+        }
+    }
+}
+fn flooded_pit(o: Opening, w: Wear, time: f64, wet: bool) needs { Draw } {
+    let t = time-w.one.born-0.33*w.one.span
+    let second = time-w.two.born-0.33*w.two.span
+    let last = time-w.last.born
+    let u = last/w.last.span
+    let swell = if w.last.none() { 0.0 } else { beat_in(u,0.0,0.3)*(1.0-beat_in(u,0.33,0.4)) }
+    let hop = swell*(0.05+0.07*sin(last*43.0).abs())
+    let deck = if wet { 0.1 } else { 0.15 }
+    if !wet && t > 0.0 {
+        // What came up with it, over the kerb and on the floor.
+        for i in 0..6i64 {
+            let a = i.to_f64()*1.0472+o.p.x
+            let r = beat_in(t,0.05,0.6)*(0.7+0.3*sin(a*3.0))+0.2*beat_in(second,0.0,0.5)
+            let q = facing(a).mul(1.75+0.3*sin(a*2.0))
+            Draw.rod(q.x,0.008,q.z,q.x,0.02+0.001*i.to_f64(),q.z,0.95*r,0.9*r,0x5a080d,17)
+        }
+    }
+    for side in [-1.0f64,1.0] {
+        // Two leaves of one grate. The first goes right over on its edge;
+        // the other is left standing off the frame, bent.
+        let whole = side == w.lead
+        let gone = if whole { t } else { second }
+        let up = if whole { 0.0 } else { 0.95*beat_in(t,0.0,0.2)+(if t > 0.0 { 0.2*(-t*4.0).exp()*sin(t*17.0) } else { 0.0 }) }
+        let s = sat(gone/0.44)
+        let a = if gone > 0.0 { mix(up,3.13,s*s*(1.6-0.6*s)) } else { up }
+        let slap = (gone-0.44).max(0.0)
+        let bounce = if gone > 0.44 { 0.1*(-slap*9.0).exp()*sin(slap*29.0).abs() } else { 0.0 }
+        Draw.push(side*(1.5+0.12*s),deck+hop+1.0*s*(1.0-s)+bounce,0.0,0.0,0.05*side*(if gone > 0.0 { s } else { 0.0 }),-side*(a-bounce)+0.03*side*swell*sin(last*37.0),1.0)
+        let bent = if gone > 0.0 { 1.0 } else { beat_in(t,0.0,0.15) }
+        // A drain grate, close-barred, and the two hinges it hangs on.
+        let sag = 0.2*bent
+        for j in 0..8i64 {
+            let x = -side*(0.1+0.185*j.to_f64())
+            for half in [-1.0f64,1.0] { stem(xyz(x,0.0,1.45*half),xyz(x,sag*(1.0-0.08*j.to_f64()),0.0),0.045,0.045,0x5d4032,1) }
+        }
+        for z in [-1.45f64,1.45] { stem(xyz(0.0,0.0,z),xyz(-side*1.46,0.0,z),0.075,0.075,0x453731,1) }
+        for x in [-side*0.02,-side*1.46] { stem(xyz(x,0.0,-1.45),xyz(x,0.0,1.45),0.075,0.075,0x453731,1) }
+        for z in [-0.95f64,0.95] { stem(xyz(0.02*side,0.0,z-0.2),xyz(0.02*side,0.0,z+0.2),0.13,0.13,0x7a5136,1) }
+        Draw.pop()
+    }
+}
+// ---- paving ------------------------------------------------------------------------
+fn paving_ring(o: Opening, w: Wear, time: f64, d2: f64, eye: V3) needs { Draw } {
+    let t = w.one.since(time)
+    let second = w.two.since(time)
+    let load = w.one.load(time).max(w.two.load(time))
+    let open = sat(t/0.09)
+    let age = time-w.last.born
+    let hot = if w.last.none() { 0.0 } else { beat_in(age,0.0,w.last.snap)*(1.0-beat_in(age,1.6*w.last.span,2.6*w.last.span)) }
+    broken_edge(w,t,second,o.p.x+o.p.z)
+    chipped_lip(w.lead,beat_in(t,0.02,0.2),beat_in(second,0.0,0.16),o.p.x-o.p.z)
+    if open < 1.0 { Draw.rod(0.0,0.012,0.0,0.0,0.035,0.0,1.3,1.3,0x5a080d,17) }
+    for j in 0..7i64 {
+        let n = j.to_f64()
+        let a = n*0.897598+0.2*sin(n*2.3)
+        let r = 1.12+0.13*sin(n*4.1)
+        let k = 0.5+0.5*sin(n*5.1+o.p.x)
+        // Every third is propped by what is coming through and only drops
+        // when it stands up; the next animal throws those clear.
+        let held = j%3 == 0
+        let ride = if held && second < 0.0 { beat_in(age,w.last.snap,w.last.snap+0.12)*(1.0-beat_in(age,0.62*w.last.span,0.8*w.last.span)) } else { 0.0 }
+        let go = if held { sat((second-0.012*n)/0.32) } else { sat((t-0.013*n)/0.32) }
+        let part = if held { 0.45*beat_in(time-w.one.born,0.6*w.one.span,0.8*w.one.span) } else { 0.0 }
+        let late = go.max(part)
+        let hop = if second > 0.0 && !held { 0.16*(-second*6.0).exp()*sin(second*23.0).abs() } else { 0.0 }
+        // Only what is still in the hole moves with the next body.
+        let stir = load*(1.0-go)
+        let q = xyz(sin(a),0.0,cos(a)).mul(r+(0.62+0.3*k)*late+0.12*stir)
+        let tilt = 0.17+0.035*sin(n*5.0)
+        // Flips outwards and lies on its back against the next course.
+        let turn = -tilt-0.24*stir-0.55*ride-(if held { 0.45*part*(1.0-go) } else { 0.0 })-go*(2.55+0.35*k)
+        let drop = time-w.last.born-0.8*w.last.span
+        let knock = if j == 6 && drop > 0.0 && w.last.span > 0.0 { 0.17*sin(3.1416*sat(drop/0.15))+0.05*sin(3.1416*sat((drop-0.15)/0.1)) } else { 0.0 }
+        let y = 0.075+0.13*stir+0.34*ride+(0.8+0.7*k)*sin(3.1416*go)+0.16*late+hop+knock+0.02*stir*sin(time*61.0+n)
+        Draw.shape(0,q.x,y,q.z,0.9+0.13*cos(n*3.1),0.17,1.12,a,-turn-0.35*late,0.05*cos(n*2.0)+0.14*late*sin(n*3.0),if j%2 == 0 { 0x8a7a70 } else { 0x74665f },10)
+    }
+}
+// The bed the paving was laid in, broken off round the hole. It is there
+// from the first time on, with a pale face towards the gap, and the second
+// body takes a bite more out of it.
+fn broken_edge(w: Wear, t: f64, second: f64, seed: f64) needs { Draw } {
+    if t <= 0.0 { return }
+    let more = beat_in(second,0.0,0.1)
+    for i in 0..11i64 {
+        let n = i.to_f64()
+        let a = n*0.571199+0.16*sin(n*3.7+seed)
+        let k = 0.5+0.5*sin(n*5.3+seed)
+        let bite = if i%4 == 1 { more } else { 0.0 }
+        let r = 1.2+0.1*k+0.24*bite
+        let h = 0.1+0.09*k-0.05*bite
+        Draw.push(r*sin(a),0.5*h-0.02,r*cos(a),a,0.0,0.0,1.0)
+        Draw.shape(0,0.0,0.0,0.0,0.44+0.24*k,h,0.34,0.2*(k-0.5),-0.08-0.12*k,0.1*sin(n*2.9),if i%2 == 0 { 0x8a7a70 } else { 0x74665f },10)
+        Draw.shape(0,0.0,-0.01,-0.17,0.4+0.2*k,h*0.9,0.05,0.2*(k-0.5),-0.3,0.1*sin(n*2.9),0xcabba6,15)
+        Draw.pop()
+    }
+}
+// On one side three pieces of the lip are pushed up on end and jam there,
+// broken face to the hole. They stay when the rest has been thrown clear.
+fn chipped_lip(lead: f64, k: f64, more: f64, seed: f64) needs { Draw } {
+    if k <= 0.0 { return }
+    for i in -1i64..=1i64 {
+        let n = i.to_f64()
+        let a = lead*1.5708+0.47*n+0.08*sin(seed)
+        let h = (if i == 0 { 0.66 } else { 0.44 })+0.06*sin(seed+n*2.0)
+        let lean = 0.16+0.1*n*sin(seed*1.7)+0.1*more
+        Draw.push(1.74*sin(a),0.0,1.74*cos(a),a,lean*k,0.13*n,1.0)
+        Draw.shape(0,0.0,0.5*h*k-0.06,0.0,0.62-0.08*n*n,h,0.2,0.0,0.0,0.06*n,0x9c8c7e,10)
+        Draw.shape(0,0.02*n,0.5*h*k-0.03,0.108,0.5-0.08*n*n,h*0.72,0.03,0.0,0.0,0.06*n+0.1,0xcabba6,15)
+        Draw.shape(0,0.0,0.5*h*k-0.06,-0.115,0.56-0.08*n*n,h*0.9,0.035,0.0,0.0,0.06*n,0xd8c9b4,15)
+        Draw.shape(0,0.07*n,h*k-0.05,0.0,0.42,0.07,0.17,0.2,0.0,0.22+0.1*n,0xcabba6,15)
+        Draw.pop()
+    }
+}
+// What is forced out ahead of a body: a spit, the gout, and steam behind it.
+fn pipe_gout(p: V3, out: V3, age: f64, size: f64) needs { Draw } {
+    if age > -0.5 && age < 0.9 {
+        let side = if out.y < -0.5 { xyz(1.0,0.0,0.0) } else { floor_at(out.z,-out.x) }
+        for i in 0..22i64 {
+            let n = i.to_f64()
+            let k = 0.5+0.5*sin(n*3.7)
+            let t = age+(if i < 7 { 0.36-0.03*n } else { 0.0 })-0.01*k
+            if t <= 0.0 || t > 0.8 { continue }
+            let q = p.add(out.mul((1.4+4.2*k)*t)).add(side.mul((0.9*sin(n*2.4))*t)).up((0.9*cos(n*1.9)*t)-4.9*t*t)
+            let r = (0.05+0.07*k)*(1.0-0.5*t)
+            orb(q.x,q.y,q.z,r,r*1.3,r,0xa80d18,18)
+        }
+    }
+    blast(p,out,age+0.4,p.x,0.36*size,0xe6dcd4)
+    blast(p,out,age,p.x+1.0,0.95*size,0xe6d2cc)
+}
+// ---- the standpipe on the plaza ------------------------------------------------------
+// The first thing out of it takes the pressure with it: every seam spits,
+// the riser coughs, and it bleeds from that side for the rest of the run.
+fn Openings.standpipe_show(o: Openings, time: f64, eye: V3) needs { Draw } {
+    let p = standpipe()
+    let v = p.sub(eye)
+    if v.dot(v) > 14400.0 { return }
+    let first = o.tower_first()
+    let quit = NOT_YET
+    for k in [2i64,3,8] {
+        let u = o.wear(PLAZA*32+k).one
+        if !u.none() && u.pre > 0.0 { quit = quit.min(u.born+u.snap+LAST_STRIP) }
+    }
+    let age = time-first
+    // After the first rush the seams go on spitting, lower, until another
+    // body has gone out and let the rest of it down.
+    let after = time-quit
+    if age < -0.6 || age > JETS_RUN || after > 1.4 { return }
+    let gasp = if after > 0.0 { let k = after*(1.0-0.24*after); (if sin(k*27.0) > -0.1 { 0.85 } else { 0.0 })*(1.0-after/1.4) } else { 0.36*(1.0-beat_in(age,0.75*JETS_RUN,JETS_RUN)) }
+    // Seams between the bands, one after another, up the jacket.
+    for i in 0..15i64 {
+        let n = i.to_f64()
+        let row = (i%3).to_f64()
+        let a = n*1.2566+0.5*row
+        let start = -0.42+0.15*row+0.035*(n-3.0*row)
+        let t = age-start
+        if t < 0.0 || (t > 2.6 && i%2 == 1) { continue }
+        let out = facing(a)
+        let from = p.add(out.mul(2.44)).up(1.95+1.4*row)
+        let hard = (1.0-beat_in(t,0.5,2.6)).max(gasp*beat_in(t,0.0,0.4))*(0.75+0.25*sin(time*37.0+n))
+        for j in 0..4i64 {
+            let u = ((time*2.7+0.25*j.to_f64()+0.13*n)%1.0)
+            let q = from.add(out.mul((0.1+2.1*u)*hard)).up(0.5*u*u)
+            let r = (0.07+0.3*u)*hard
+            if r > 0.03 { Draw.shape(2,q.x,q.y,q.z,r*1.3,r,r*1.3,a,0.2,0.1,0xe6dcd4,27) }
+        }
+        if t < 0.8 { stem(from,from.add(out.mul(0.7*hard)).up(-0.1),0.035,0.012,0xc01420,17) }
+    }
+    // The broken riser over it.
+    let top = p.add(riser_end())
+    for i in 0..18i64 {
+        let n = i.to_f64()
+        let k = 0.5+0.5*sin(n*3.7)
+        let t = age-0.12-0.055*n
+        if t < 0.0 || t > 1.7 { continue }
+        let q = top.add(riser_end().flat().unit().mul(2.0+1.6*k).add(floor_at(0.0,0.8*sin(n*2.4))).mul(t)).up((2.4+2.6*k)*t-4.9*t*t)
+        let r = 0.16+0.14*k
+        orb(q.x,q.y,q.z,r,r*1.5,r,if i%3 == 0 { 0xc8323a } else { 0xa80d18 },17)
+    }
+    if age > 0.0 && age < 3.0 { light(p.up(2.0),0xff5a30,9.0,1.6*(1.0-beat_in(age,0.6,3.0))) }
+}
+// ---- one fitting ---------------------------------------------------------------------
+fn Opening.live(o: Opening, w: Wear, time: f64, d2: f64, eye: V3) needs { Draw } {
+    let q = o.foot()
+    let far = d2 > 2500.0
+    Draw.push(q.x,q.y,q.z,o.yaw(),0.0,0.0,1.0)
+    if at_pump(o) { pump_gate(w,time); Draw.pop(); if !w.one.none() { o.pump_burst(w,time) }; return }
+    if at_strainer(o) { strainer_gate(w,time); Draw.pop(); return }
+    match o.mount {
+        LIP => { for side in [-1.0f64,1.0] { lip_side(w,side,time) } },
+        SPOUT | OUTFALL => grille(o,w,time,far),
+        TANK => { header_tank(o,w,time); if at_feed_tank(o) { tank_lids(w,time) } },
+        PIT => flooded_pit(o,w,time,boot_water(o.p) > 0.0),
+        SLAB => paving_ring(o,w,time,d2,eye),
+        HUTCH | KIOSK => locker_door(o,w,time,eye),
+        _ => boarded(o,w,time,far,eye)
+    }
+    Draw.pop()
+    if w.one.none() { return }
+    o.burst(w,time,d2,eye)
+}
+// Small pieces from the first time. They stay where they fell.
+fn Opening.chips(o: Opening, w: Wear, time: f64, at: V3, count: i64, color: i64, mat: i64) needs { Draw } {
+    let t = w.one.since(time)
+    if t <= 0.0 { return }
+    for i in 7..7+count {
+        let n = i.to_f64()
+        let k = 0.5+0.5*sin(n*7.7+o.p.x)
+        let r = o.rest(i,w.one.lead+o.p.x)
+        let end = o.spot(r.x,r.z)
+        end.y = w.floor[i.to_u64()]+0.05
+        let u = sat(t/(0.4+0.35*k))
+        if u >= 1.0 && end.y < o.p.y-7.0 { continue }
+        let p = between(at,end,u)
+        p.y = mix(at.y,end.y,u*u)+2.6*u*(1.0-u)
+        let long = if mat == 12 { 0.26+0.3*k } else { 0.14+0.12*k }
+        Draw.shape(if mat == 12 { 0 } else { 10 },p.x,p.y,p.z,if mat == 12 { 0.07 } else { long*0.8 },if mat == 12 { 0.05 } else { long*0.6 },long,n+6.0*u,5.0*(1.0-u),n*(1.0-u),color,mat)
+    }
+}
+// Dust, chips, water and light, in the world's own space.
+fn Opening.burst(o: Opening, w: Wear, time: f64, d2: f64, eye: V3) needs { Draw } {
+    let q = o.foot()
+    let u = w.last
+    let age = time-u.born
+    let t = u.since(time)
+    let out = o.d.mul(-1.0)
+    let hot = beat_in(age,0.0,u.snap)*(1.0-beat_in(age,1.6*u.span,2.6*u.span))
+    let seed = o.p.x+o.p.z
+    match o.mount {
+        SLAB => {
+            let open = sat(w.one.since(time)/0.09)
+            if open > 0.0 { pit(q,eye,1.12*open,0x74665f,seed,0.3+0.7*hot) }
+            if hot > 0.02 { light(q.up(0.5),0xff5a22,3.6,2.2*hot) }
+            dust(q,age-0.25*u.snap,seed,0.42,STONE_DUST)
+            dust(q,t,seed+1.0,1.1,STONE_DUST)
+            o.chips(w,time,q.up(0.3),7,0xa89a8c,15)
+            dust(q.up(0.3),age-0.6*u.span,seed+2.0,0.9,STONE_DUST)
+        },
+        PANEL | HUTCH | KIOSK => {
+            let mid = q.up(1.25)
+            if hot > 0.02 { light(mid.add(out.mul(0.6)).up(-0.5),0xff5a22,4.4,3.2*hot) }
+            blast(mid,out,age-0.3*u.snap,seed,0.32,WOOD_DUST)
+            blast(mid,out,t,seed+1.0,1.0,WOOD_DUST)
+            if o.mount == PANEL { o.chips(w,time,mid,if d2 > 900.0 { 3 } else { 7 },0xa9794e,12) }
+            if o.mount != PANEL { dust(o.spot(w.lead*0.9,-1.85),w.one.since(time)-0.52,seed+3.0,1.05,WOOD_DUST) }
+            else { dust(q.add(out.mul(1.2)),t-0.28,seed+2.0,0.9,WOOD_DUST) }
+        },
+        SPOUT | OUTFALL => {
+            let from = o.entry().from
+            pipe_gout(from,out,t,1.0)
+            if age > -0.1 && age < 2.0 { light(from.add(out.mul(0.6)),0xff5a30,4.0,2.4*hot) }
+        },
+        LIP => {
+            let mark = if u.grip { 0.47 } else { 0.17 }
+            let hand = age-mark*u.span
+            let side = o.spot(-u.lead*0.95,-0.2)
+            // The edge crumbles under the grip.
+            if hand > 0.0 { o.chips(w,time-(if w.one.grip { 0.47 } else { 0.17 })*w.one.span+w.one.snap,o.spot(-w.lead*0.95,-0.2).up(0.12),if d2 > 900.0 { 3 } else { 6 },0x9a8c80,15) }
+            dust(side,hand,seed,0.62,STONE_DUST)
+            dust(q.add(out.mul(0.3)),hand-0.33*u.span,seed+1.0,0.95,STONE_DUST)
+        },
+        _ => {}
+    }
+}
+// Out of the pump comes steam, and no splinters.
+fn Opening.pump_burst(o: Opening, w: Wear, time: f64) needs { Draw } {
+    let u = w.last
+    let age = time-u.born
+    let t = u.since(time)
+    let mid = o.foot().up(1.1)
+    let out = o.d.mul(-1.0)
+    let hot = beat_in(age,0.0,u.snap)*(1.0-beat_in(age,1.6*u.span,2.6*u.span))
+    if hot > 0.02 { light(mid.add(out.mul(0.6)),0xff5a22,4.4,3.2*hot) }
+    blast(mid.up(-0.8),out,age-0.3*u.snap,o.p.x,0.32,0xe6dcd4)
+    blast(mid,out,t,o.p.x+1.0,1.0,0xe6dcd4)
+}
+// Everything close enough to matter. Past that a board is one block, and the
+// parts that make a silhouette are the ones the level already baked.
+fn Openings.fittings(o: Openings, time: f64, eye: V3, look: V3) needs { Draw } {
+    for i in 0..o.fits.len() {
+        let f = o.fits[i]
+        if f.mount < 0 { continue }
+        let v = f.foot().sub(eye)
+        let d2 = v.dot(v)
+        if d2 > 40000.0 || (d2 > 36.0 && v.dot(look) < -3.0) { continue }
+        let w = o.wear(i.to_i64())
+        Draw.kit(in_works(f.p) || in_upland(f.p))
+        if d2 < 8100.0 { f.live(w,time,d2,eye); continue }
+        if f.mount == PANEL || f.mount == HUTCH || f.mount == KIOSK {
+            let q = f.foot()
+            Draw.push(q.x,q.y,q.z,f.yaw(),0.0,0.0,1.0)
+            block(0.0,1.35,-0.05,2.9,2.8,0.2,if w.one.since(time) > 0.0 { 0x0d0505 } else if at_pump(f) || at_strainer(f) { 0x3a302c } else { WOOD },if at_pump(f) || at_strainer(f) { IRON } else { 12 })
+            if f.mount != PANEL && !at_strainer(f) { block(0.0,2.98,0.95,3.6,0.18,2.1,0x6b4630,1) }
+            Draw.pop()
+        } else if f.mount == TANK {
+            let q = f.foot()
+            Draw.push(q.x,q.y,q.z,f.yaw(),0.0,0.0,1.0)
+            block(0.0,-1.4,0.09,3.3,2.84,0.18,0x5a4236,1)
+            Draw.pop()
+        }
+    }
+    Draw.kit(true)
+    o.standpipe_show(time,eye)
+    Draw.kit(false)
+}
+// ---- calling something in ---------------------------------------------------------------
+// The way in for an animal the level asks for by place alone.
+fn Game.door_for(g: Game, kind: i64, p: V3) -> Entry {
+    let e = stray_entry(kind,p)
+    if g.openings.fit_at(e) >= 0 { e } else { g.way_in(kind,p,p.x+p.z) }
+}
+// Finds it room to stand and sends it. A fitting that lies in the ground has
+// no front: whatever is in it climbs out towards the player, or to one side
+// when that would put it in their lap or bring it up close behind them.
+fn Game.burst_in(mut g: Game, kind: i64, mark: V3, delay: f64, way: Entry) -> bool {
+    let door = way
+    let r = if kind == 2 { 1.34 } else { 0.91 }
+    let flat = door.out.dot(door.out) < 0.01
+    let base = mark
+    if flat {
+        let v = g.player.p.sub(door.from).flat()
+        let out = v.unit()
+        let near = v.len() < 8.6 || out.dot(facing(g.player.yaw)) > 0.0
+        if near { out = floor_at(out.z,-out.x).mul(if sin(door.from.x*3.1+door.from.z) > 0.0 { 1.0 } else { -1.0 }) }
+        door.out = out
+        base = door.from.flat().up(mark.y).add(out.mul(1.45))
+    }
+    for n in 0..9i64 {
+        let j = n.to_f64()
+        let q = base.add(facing(j*2.39996).mul((if flat { 0.6 } else { 1.56 })*j.sqrt()))
+        let floor = support(g.land,q,mark.y+1.15,0.0)
+        if (floor-mark.y).abs() > 1.82 { continue }
+        q.y = floor
+        let p = g.slide(q,q,r)
+        if p.distance(q) > 1.62 || (floor_level(g.land,p)-p.y).abs() > 0.29 { continue }
+        if p.sub(g.player.p).len() < 3.6 { continue }
+        let clear = true
+        for e in g.enemies { if e.hp > 0 && e.p.sub(p).len() < r+1.16 { clear = false; break } }
+        if !clear { continue }
+        if flat { let v = p.sub(door.from).flat(); if v.len() > 0.5 { door.out = v.unit() } }
+        g.enter(kind,p,delay,door)
+        return true
+    }
+    false
+}

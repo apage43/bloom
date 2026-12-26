@@ -107,7 +107,9 @@ fn vesper_pump(spark: i64) needs { Draw } {
 @derive(Copy)
 struct VesperCast {
     sun: bool = false, pull: f64 = 0.0, reach: f64 = 0.0, fan: f64 = 0.0,
-    trace: f64 = 0.0, clasp: f64 = 0.0, pressure: f64 = 0.0
+    trace: f64 = 0.0, clasp: f64 = 0.0, pressure: f64 = 0.0,
+    // The thorn cast moves the hand by keys of its own; see thorns_hand.blood.
+    shift: V3 = V3 {}, fist: f64 = 0.0, thorn: f64 = -1.0, yank: f64 = 0.0, drop: f64 = 0.0
 }
 fn vesper_cast(spell: i64, remain: f64, load: f64, exit: f64) -> VesperCast {
     if spell == 0 || remain <= 0.0 { return VesperCast {} }
@@ -504,15 +506,16 @@ fn vesper_support(load: f64, exit: f64, seated: bool, ammo: i64, slide: f64, rol
     let out = cast.pull * 134.0 + cast.reach * (if cast.sun { 319.0 } else { 366.0 })
     let up = cast.reach * (if cast.sun { 81.0 } else { -26.0 }) - cast.pull * 24.0
     let throw = cast.pull * 104.0 - cast.reach * (if cast.sun { 54.0 } else { 136.0 })
-    Draw.push(-132.0 - 51.0 * grip - loose * 58.0 - out,-49.0 + 14.0 * grip - loose * 45.0 + up,
-        mix(-227.0 + slide,-10.0,grip) + throw, 0.0,0.0,0.0, 1.0)
-    vesper_gauntlet(grip,loose,cycle * (1.0 - grip) + seat + cast.clasp,roll - 0.12 * present,flex,spark,cast)
+    Draw.push(-132.0 - 51.0 * grip - loose * 58.0 - out + cast.shift.x,-49.0 + 14.0 * grip - loose * 45.0 + up + cast.shift.y,
+        mix(-227.0 + slide,-10.0,grip) + throw + cast.shift.z, 0.0,-0.5 * cast.drop,0.35 * cast.fist, 1.0)
+    vesper_gauntlet(grip,loose,cycle * (1.0 - grip) + seat + cast.clasp + cast.fist * 2.2,roll - 0.12 * present,flex,spark,cast)
+    if cast.thorn >= 0.0 { thorn_fist(cast.thorn) }
     Draw.pop()
     Draw.pop()
     Draw.pop()
 }
 
-fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: f64) needs { Draw } {
+fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: f64, thorn: ThornHand) needs { Draw } {
     let sun = spell == 2 && remain > 0.0
     let spark = if sun { 0xffae16i64 } else if power > 0.0 { 0x15d398i64 } else { 0xf15c16i64 }
     let hot = if sun { 0xffef83i64 } else if power > 0.0 { 0x89ffe2i64 } else { 0xffc873i64 }
@@ -540,7 +543,9 @@ fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: 
     let rack = vesper_stroke(load,1.0,1.045,1.049,1.095) * hold
     let lock = vesper_stroke(load,1.083,1.1,1.104,1.15) * hold
     let wind = vesper_stroke(load,0.31,0.684,0.709,0.84) * hold
-    let cast = vesper_cast(spell,remain,load,exit)
+    let cast = if thorn.age < 0.42 { thorn_stroke(thorn.age,load,exit) } else { vesper_cast(spell,remain,load,exit) }
+    // The dial counts shells and nothing else. The bud and the glove are the thorns'.
+    let glove = if thorn.lit(0.16) && !sun { 0x89ffe2i64 } else { spark }
     let snap = vesper_stroke(catch_age,0.0,0.067,0.081,0.226)
     let release = vesper_stroke(catch_age,0.14,0.228,0.24,0.396)
     let strain = cast.pressure * (if sun { 0.62 } else { -0.57 }) + 0.31 * snap - 0.13 * release
@@ -567,10 +572,10 @@ fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: 
     let breath = sin(time * 1.78) + 0.22 * sin(time * 3.56 - 0.67)
     let x = 188.0 + stride * 12.0 + p.sway_x * 9.0 + cos(time * 1.78) * 1.8 + rush * 24.0 -
         bank * 46.0 + seat * 19.0 + drive * 13.0 + compression * 7.0 + brace * 34.0 - fall * 11.0 +
-        cast.pull * 19.0 + cast.reach * 39.0 - cast.clasp * 11.0 - snap * 24.0 + release * 7.0
+        cast.pull * 19.0 + cast.reach * 39.0 - cast.clasp * 11.0 - cast.yank * 15.0 + cast.drop * 9.0 - snap * 24.0 + release * 7.0
     let y = -168.0 + lift * 8.0 - gait * 7.0 + breath * 3.1 + p.sway_y * 8.0 - brace * 24.0 + fall * 10.0 -
         compression * 35.0 + rebound * 8.0 - rush * 31.0 - bank * 57.0 + seat * 24.0 - lock * 15.0 +
-        rise * 17.0 - settle * 7.0 - cast.pull * 16.0 - cast.reach * 18.0 + cast.clasp * 9.0 + snap * 12.0
+        rise * 17.0 - settle * 7.0 - cast.pull * 16.0 - cast.reach * 18.0 + cast.clasp * 9.0 + cast.yank * 13.0 - cast.drop * 15.0 + snap * 12.0
     let z = -490.0 - lock * 21.0 + drive * 104.0 - settle * 12.0 - bank * 17.0 + rack * 14.0 +
         cos(2.0 * p.step) * gait * 5.0 + rush * 36.0 + compression * 39.0 - rebound * 19.0 -
         brace * 52.0 + fall * 18.0 + cast.pull * 37.0 - cast.reach * 43.0 + cast.clasp * 17.0 -
@@ -582,7 +587,7 @@ fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: 
         cast.pull * 0.041 - cast.reach * 0.036 + cast.clasp * 0.021 - snap * 0.043 + release * 0.016
     let roll = -0.113 - bank * 0.465 + seat * 0.085 + stride * 0.037 + p.sway_x * 0.038 -
         drive * 0.107 + lock * 0.05 + settle * 0.029 - rush * 0.27 + brace * 0.194 - fall * 0.076 - compression * 0.11 -
-        cast.pull * 0.17 + cast.reach * (if sun { 0.075 } else { -0.157 }) + cast.clasp * 0.085 +
+        cast.pull * 0.17 - cast.yank * 0.09 + cast.drop * 0.07 + cast.reach * (if sun { 0.075 } else { -0.157 }) + cast.clasp * 0.085 +
         snap * 0.21 - release * 0.061
     Draw.push(x * 0.001,y * 0.001,z * 0.001, yaw,pitch,roll, 0.001)
     Draw.push(0.0,0.0,barrel * 27.0 - settle * 3.0, 0.0,0.0,0.0, 1.0)
@@ -601,7 +606,8 @@ fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: 
     vesper_grip(drive + seat * 0.54 + cast.reach * 0.68 + latch * 0.4)
     vesper_port(unlock)
     vesper_eject(shot,shutter,roll,yaw,pitch,shell)
-    vesper_rose(time,unlock.max(cast.pressure * 0.93).max(snap),turn,drive + cast.clasp,p.ammo,spark,hot)
-    vesper_support(load,exit,seated,p.ammo,slide,roll,flex,cycle.max(rack).max(latch),seat,shell,spark,cast)
+    vesper_rose(time,unlock.max(cast.pressure * 0.93).max(snap),turn,drive + cast.clasp + cast.yank * 0.7,p.ammo,spark,hot)
+    if spell == 0 || remain <= 0.0 { thorn_bud(thorn,time) }
+    vesper_support(load,exit,seated,p.ammo,slide,roll,flex,cycle.max(rack).max(latch),seat,shell,glove,cast)
     Draw.pop()
 }

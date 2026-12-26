@@ -1,0 +1,171 @@
+namespace bloom
+
+fn arriving(kind: i64, way: i64, style: i64) -> Game {
+    let g = new_game()
+    g.stage = 2
+    g.opened = 510|DRAINED
+    g.player.p = floor_at(-46.0,-521.0)
+    let p = floor_at(-46.6,-529.2)
+    let from = if way == WAY_PIPE { xyz(-46.6,2.4,-532.0) } else if way == WAY_WALL { xyz(-46.6,1.3,-532.0) } else { floor_at(-46.6,-530.3) }
+    if way == WAY_PIPE { g.fit_pipe(from,floor_at(0.0,1.0)) }
+    g.enter(kind,p,0.0,Entry { way,out:floor_at(0.0,1.0),from })
+    g.enemies[0].come.style = style
+    g
+}
+test "every way in starts at the opening, ends standing on the mark and never jumps" {
+    for kind in 0..3i64 { for way in 0..5i64 { for style in 0..2i64 {
+        if kind == 0 && way == WAY_PIPE { continue }
+        let g = arriving(kind,way,style)
+        let last = V3 {}
+        let first = true
+        let seen: i64 = 0
+        for n in 0..240 {
+            g.think(1.0/120.0)
+            let e = g.enemies[0]
+            if !e.entering() { break }
+            if !e.shows() { continue }
+            seen = seen+1
+            let q = e.chest()
+            // Nothing alive moves that far in a hundred-and-twentieth.
+            if !first { assert q.sub(last).len() < 0.38 }
+            first = false
+            last = q
+        }
+        let e = g.enemies[0]
+        assert !e.entering() && seen > 50
+        assert e.p.distance(floor_at(-46.6,-529.2)) < 0.12 && last.sub(e.chest()).len() < 0.13
+    } } }
+}
+test "the opening gives notice before any flesh, and the first limb can be shot" {
+    for kind in 0..2i64 { for style in 0..2i64 {
+        let g = arriving(kind,WAY_FLOOR,style)
+        let warned: f64 = 0.0
+        while !g.enemies[0].shows() {
+            g.think(0.01)
+            if g.openings.list.len() > 0 { warned = warned+0.01 }
+            assert warned < 2.0
+        }
+        assert warned >= 0.13 && !g.sounds.is_empty()
+        let e = g.enemies[0]
+        assert e.birth > 0.4
+        g.think(0.09)
+        let hit = false
+        for n in 0..14 {
+            g.think(0.02)
+            let to = (if kind == 0 { g.enemies[0].climb().b } else { g.enemies[0].organ().up(0.25) }).sub(g.player.eye())
+            if trace(g,g.player.eye(),to.unit()).index == 0 { hit = true }
+        }
+        assert hit && g.enemies[0].entering()
+    } }
+}
+test "nothing attacks, pushes or touches the player before it is out" {
+    for style in 0..2i64 {
+        let g = arriving(0,WAY_FLOOR,style)
+        g.player.p = g.enemies[0].come.entry.from
+        let stood = g.player.p
+        let out: f64 = 0.0
+        for n in 0..400 {
+            g.think(0.01)
+            let e = g.enemies[0]
+            if e.birth > 0.0 {
+                assert e.wind == 0.0 && e.lunge == 0.0 && g.player.health == 100
+                assert g.player.p.sub(stood).len() < 0.001
+            } else {
+                out = out+0.01
+                if e.wind > 0.0 { assert out >= 0.24; break }
+            }
+        }
+        assert out > 0.0
+    }
+}
+test "a group called on one frame never arrives in step" {
+    let g = new_game()
+    g.player.p = floor_at(-46.0,-521.0)
+    for i in 0..6i64 { g.enter(i%2,floor_at(-56.0+4.0*i.to_f64(),-531.0),0.0,Entry { way:WAY_FLOOR,out:floor_at(0.0,1.0),from:floor_at(-56.0+4.0*i.to_f64(),-532.1) }) }
+    for a in 0..6u64 { for b in 0..a {
+        let one = g.enemies[a]
+        let two = g.enemies[b]
+        assert one.birth <= 1.62 && one.come.span >= 0.9 && one.come.span <= 1.41
+        assert (one.birth-two.birth).abs()+(one.come.span-two.come.span).abs() > 0.008
+    } }
+}
+test "a kill halfway out stays in the hole, and the hole keeps the garden through a retry" {
+    let g = arriving(0,WAY_FLOOR,0)
+    g.fx.checkpoint()
+    g.openings.keep(g.fx.time)
+    while g.enemies[0].progress() < 0.6 { g.think(0.01) }
+    let e = g.enemies[0]
+    g.strike(0,e.hp,e.chest(),false,0)
+    assert g.enemies[0].trapped() && g.openings.list.len() == 1 && g.openings.list[0].bloom > 0.0
+    let u = g.enemies[0].progress()
+    for n in 0..60 { g.think(0.01) }
+    assert g.enemies[0].progress() == u && g.enemies[0].climb().p.y < e.climb().p.y-0.2
+    for n in 0..400 { g.think(0.01) }
+    assert g.enemies.is_empty() && g.openings.list.len() == 1
+    g.openings.keep(g.fx.time)
+    g.openings.rewind(0)
+    assert g.openings.list.len() == 1 && g.openings.list[0].bloom > 0.0
+}
+test "arrivals leave the game's own dice where they were" {
+    let a = new_game()
+    let b = new_game()
+    a.summon(0,floor_at(-46.0,-529.0),0.3)
+    b.enter(0,floor_at(-46.0,-529.0),0.3,Entry { out:floor_at(0.0,1.0),from:floor_at(-46.0,-530.0) })
+    assert a.random == b.random
+    for n in 0..150 { b.think(0.01) }
+    assert a.random == b.random
+}
+// The level's own fittings: each animal breaks the one it came out of, a
+// second use is a second use, and the save decides which of it is still true.
+test "a fitting is broken by what comes out of it, once and again, and a retry puts back what the save had" {
+    for (bout,k) in [(9i64,0i64),(PLAZA,8),(1,2),(3,0),(3,9),(2,0),(7,4)] {
+        let g = new_game()
+        g.player.p = bout_door(bout,k).add(floor_at(0.0,9.0))
+        let id = bout*32+k
+        let kind: i64 = if bout_entry(bout,k).suits(0) { 0 } else { 1 }
+        assert g.openings.fit_at(bout_entry(bout,k)) == id && g.openings.wear(id).one.none()
+        g.openings.keep(g.fx.time)
+        for turn in 0..2i64 {
+            assert g.burst_in(kind,bout_door(bout,k),0.0,bout_entry(bout,k))
+            for n in 0..400 { if !g.enemies[0].entering() { break }; g.fx.time = g.fx.time+0.01; g.think(0.01) }
+            assert !g.enemies[0].entering() && g.enemies[0].come.fit == id
+            g.enemies.clear()
+            let w = g.openings.wear(id)
+            assert !w.one.none() && w.two.none() == (turn == 0) && g.openings.list.len() == 1
+            if turn == 0 {
+                // Dying now undoes it. Saving first does not.
+                let had = g.openings.wear(id).one.born
+                g.openings.rewind(0)
+                assert g.openings.wear(id).one.none() && g.openings.list.is_empty()
+                assert g.burst_in(kind,bout_door(bout,k),0.0,bout_entry(bout,k))
+                for n in 0..400 { if !g.enemies[0].entering() { break }; g.fx.time = g.fx.time+0.01; g.think(0.01) }
+                g.enemies.clear()
+                assert g.openings.wear(id).one.born > had
+                g.openings.keep(g.fx.time)
+            }
+        }
+        g.openings.rewind(0)
+        assert !g.openings.wear(id).one.none() && g.openings.wear(id).two.none()
+        // Saved while something is half out: that one comes again.
+        assert g.burst_in(kind,bout_door(bout,k),0.0,bout_entry(bout,k))
+        for n in 0..200 { if g.enemies[0].progress() > 0.5 { break }; g.fx.time = g.fx.time+0.01; g.think(0.01) }
+        assert !g.openings.wear(id).two.none()
+        g.openings.keep(g.fx.time)
+        g.openings.rewind(0)
+        assert !g.openings.wear(id).one.none() && g.openings.wear(id).two.none()
+    }
+}
+test "a hinge that comes back to its bracket after a retry finds the bracket whole" {
+    let g = new_game()
+    g.player.p = hatch(1).at(-4.8,0.0,5.5)
+    g.wake_hinge(1)
+    let n = g.enemies.len()
+    assert n > 0
+    for i in 0..400 { if !g.enemies[n-1].entering() { break }; g.fx.time = g.fx.time+0.01; g.think(0.01) }
+    assert g.openings.list.len() == 1 && g.openings.list[0].way == WAY_FIXTURE
+    g.openings.keep(g.fx.time)
+    g.openings.rewind(hinge_turn(1)+1)
+    assert g.openings.list.len() == 1
+    g.openings.rewind(hinge_turn(1))
+    assert g.openings.list.is_empty()
+}

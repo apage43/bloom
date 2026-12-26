@@ -1,0 +1,469 @@
+namespace bloom
+
+// The pieces of the dam it wears, cut to shape once and then only moved.
+// Corners are metres in its own standing pose, so the grain, the shutter
+// marks and the salt line are painted on the stone and travel with it.
+//
+// An outline is two edges over x: the lower and the upper. Each corner says
+// how rough the edge is from there on: 0 cast against a shutter, 1 torn.
+const FACE: u64 = 25        // the long face, left of the crack
+const KEEL: u64 = 26        // the lowest piece, over the neck
+const ROAD: u64 = 27        // the last length of carriageway, curb and all
+const SHOULDER: u64 = 28    // torn off on its right
+const STUB: u64 = 29        // a buttress, snapped short
+const BROW: u64 = 30
+const OUTLET: u64 = 31      // the iron drain, its rivets
+fn corners(all: [V3]) -> Vec<V3> {
+    let v = Vec.with_capacity<V3>(all.len())
+    for p in all { v.push(p) }
+    v
+}
+fn slab_low(id: u64) -> Vec<V3> {
+    match id {
+        FACE => corners([xyz(-36.5,30.0,0.8),xyz(-31.0,27.9,1.0),xyz(-26.0,27.2,1.0),xyz(-20.0,25.5,1.0),xyz(-15.5,24.4,1.0),
+            xyz(-12.5,26.4,0.7),xyz(-9.6,27.4,0.25),xyz(-6.0,28.6,0.25),xyz(-2.2,30.2,0.25),xyz(-0.4,33.5,0.25),xyz(1.8,37.0,0.25),xyz(2.9,42.0,0.25),xyz(3.4,46.0,0.25)]),
+        KEEL => corners([xyz(-9.3,27.0,0.5),xyz(-6.0,25.0,1.0),xyz(-1.0,22.4,1.0),xyz(2.0,21.2,1.0),xyz(5.5,21.0,1.0),xyz(8.6,22.6,1.0),
+            xyz(10.5,25.5,0.9),xyz(12.3,29.0,0.9),xyz(13.6,31.5,0.9),xyz(15.6,35.0,0.9),xyz(16.8,38.0,0.9),xyz(19.0,41.2,0.9),xyz(20.5,44.5,0.6)]),
+        ROAD => corners([xyz(-36.5,46.5,0.0),xyz(3.5,46.5,0.0)]),
+        _ => corners([xyz(14.6,30.0,0.7),xyz(20.0,32.6,1.0),xyz(26.0,35.0,1.0),xyz(30.5,36.7,0.7)])
+    }
+}
+fn slab_high(id: u64) -> Vec<V3> {
+    match id {
+        FACE => corners([xyz(-36.5,46.15,0.0),xyz(3.4,46.15,0.0)]),
+        KEEL => corners([xyz(-9.3,27.35,0.25),xyz(-6.0,28.9,0.25),xyz(-2.0,30.5,0.25),xyz(-0.1,33.5,0.25),xyz(2.1,37.0,0.25),xyz(3.2,42.0,0.25),
+            xyz(3.75,46.2,0.3),xyz(4.05,50.2,0.7),xyz(9.0,49.1,0.8),xyz(14.0,47.6,0.8),xyz(20.5,44.7,0.5)]),
+        ROAD => corners([xyz(-36.5,56.0,0.0),xyz(-4.7,53.6,0.0),xyz(-4.3,52.7,1.0),xyz(-1.0,52.2,1.0),xyz(3.5,50.8,0.6)]),
+        _ => corners([xyz(14.6,30.2,0.8),xyz(16.6,34.0,0.8),xyz(18.4,37.6,0.8),xyz(20.6,41.2,0.8),xyz(22.2,43.2,0.8),xyz(26.0,41.0,0.8),xyz(30.5,36.9,0.6)])
+    }
+}
+// Straight runs and corners, never a wave: concrete tears along its stones.
+fn shard(x: f64, seed: f64) -> f64 {
+    let i = x.floor()
+    let f = x-i
+    let a = sin(i*127.1+seed*311.7)*43758.5453
+    let b = sin((i+1.0)*127.1+seed*311.7)*43758.5453
+    mix(a-a.floor(),b-b.floor(),f)*2.0-1.0
+}
+fn torn(x: f64, seed: f64) -> f64 { 0.62*shard(0.43*x,seed)+0.34*shard(1.31*x,seed+3.0)+0.16*shard(3.3*x,seed+7.0) }
+fn edge_at(line: [V3], x: f64) -> V3 {
+    let last = line.len()-1
+    for i in 0..last {
+        let a = line[i]
+        let b = line[i+1]
+        if x <= b.x || i+1 == last {
+            let u = sat((x-a.x)/(b.x-a.x).max(0.0001))
+            return xyz(x,mix(a.y,b.y,u),mix(a.z,b.z,u))
+        }
+    }
+    line[last]
+}
+struct Cast { low: Vec<V3>, high: Vec<V3>, front: f64, back: f64, seed: f64, lip: f64 }
+fn slab_cast(id: u64) -> Cast {
+    let back = if id == SHOULDER { 6.8 } else { 6.6 }
+    let front = match id { FACE => 10.8, KEEL => 10.62, ROAD => 10.7, _ => 10.3 }
+    Cast { low:slab_low(id),high:slab_high(id),front,back,seed:id.to_f64()*1.37,lip:if id == ROAD { 0.34 } else { 0.0 } }
+}
+// u along x, v up the face; w from the front, 0, to the back, 1.
+fn Cast.rim(c: Cast, x: f64, up: bool, w: f64) -> V3 {
+    let e = if up { edge_at(c.high,x) } else { edge_at(c.low,x) }
+    let side = if up { 1.0 } else { -1.0 }
+    // The break leans in towards the back and steps where a course let go.
+    let bite = e.z*(0.55*torn(x+31.0*w,c.seed+5.0*w)+0.9*w*(0.35+0.4*shard(0.7*x+9.0*w,c.seed)))
+    let z = mix(c.front,c.back,w)-if w == 0.0 { 0.16+0.3*e.z*(0.5+0.5*shard(1.7*x,c.seed+2.0)) } else { 0.0 }
+    xyz(x+0.3*e.z*shard(1.1*x+13.0*w,c.seed+11.0),e.y-side*bite,z)
+}
+fn Cast.face(c: Cast, x: f64, t: f64) -> V3 {
+    let a = c.rim(x,false,0.0)
+    let b = c.rim(x,true,0.0)
+    let y = mix(a.y,b.y,t)
+    let rough = edge_at(c.low,x).z
+    let near = (y-a.y).min(b.y-y)
+    // The face is worn flat, not planed; it rolls over at every edge.
+    let worn = 0.05*torn(0.5*x+0.7*y,c.seed+20.0)+0.03*sin(0.31*x+1.7)*sin(0.43*y)
+    let roll = 0.16*(1.0-sat(near/0.16)).max(0.0)+0.3*rough*(1.0-sat((y-a.y)/0.8))*(0.5+0.5*shard(1.7*x,c.seed+2.0))
+    let lip = if c.lip > 0.0 && b.y-y < 0.86 && x < -4.4 { c.lip*sat((0.86-(b.y-y))*20.0) } else { 0.0 }
+    xyz(mix(a.x,b.x,t),y,c.front-roll+worn+lip)
+}
+fn Surface.flat(mut m: Surface, a: V3, b: V3, c: V3, d: V3) {
+    let n = b.sub(a).cross(d.sub(a))
+    let o = c.sub(b).cross(d.sub(b))
+    if n.len() > 0.000001 { m.flat_tri(a,b,d,n.unit()) }
+    if o.len() > 0.000001 { m.flat_tri(b,c,d,o.unit()) }
+}
+fn Surface.flat_tri(mut m: Surface, a: V3, b: V3, c: V3, n: V3) {
+    let base = m.points.len()
+    for p in [a,b,c] { m.uv(p,n,if n.z.abs() > 0.6 { p.x } else { p.z+0.3*p.x },if n.y.abs() > 0.8 { p.z } else { p.y }) }
+    m.tri(base,base+1,base+2)
+}
+fn Surface.slab_mesh(mut m: Surface, id: u64, coarse: bool) {
+    let c = slab_cast(id)
+    let left = c.low[0].x
+    let right = c.low[c.low.len()-1].x
+    let cols: u64 = ((right-left)/(if coarse { 2.4 } else { 0.55 })).ceil().to_u64()
+    // Close rows at both edges, where it breaks; far apart on the plain face.
+    let rows = [0.0f64,0.012,0.04,0.09,0.2,0.36,0.52,0.68,0.82,0.92,0.945,0.955,0.985,1.0]
+    let skip: u64 = if coarse { 13 } else { 1 }
+    let n = 13/skip+1
+    for i in 0..=cols {
+        let x = mix(left,right,i.to_f64()/cols.to_f64())
+        for j in 0..n {
+            let t = rows[j*skip]
+            let p = c.face(x,t)
+            let dx = c.face((x+0.2).min(right),t).sub(c.face((x-0.2).max(left),t))
+            let dy = c.face(x,(t+0.01).min(1.0)).sub(c.face(x,(t-0.01).max(0.0)))
+            let q = dx.cross(dy)
+            m.uv(p,if q.len() > 0.000001 { q.unit() } else { xyz(0.0,0.0,1.0) },p.x,p.y)
+            if i > 0 && j > 0 {
+                let at = m.points.len()-1
+                m.tri(at-n-1,at-1,at)
+                m.tri(at-n-1,at,at-n)
+            }
+        }
+    }
+    let deep: u64 = if coarse { 1 } else { 5 }
+    for i in 0..cols {
+        let x = mix(left,right,i.to_f64()/cols.to_f64())
+        let y = mix(left,right,(i+1).to_f64()/cols.to_f64())
+        for k in 0..deep {
+            let w = k.to_f64()/deep.to_f64()
+            let v = (k+1).to_f64()/deep.to_f64()
+            m.flat(c.rim(x,false,w),c.rim(x,false,v),c.rim(y,false,v),c.rim(y,false,w))
+            m.flat(c.rim(x,true,v),c.rim(x,true,w),c.rim(y,true,w),c.rim(y,true,v))
+        }
+        m.flat(c.rim(y,false,1.0),c.rim(x,false,1.0),c.rim(x,true,1.0),c.rim(y,true,1.0))
+    }
+    // The two ends, where an edge does not come to a point.
+    for end in 0..2i64 {
+        let x = if end == 0 { left } else { right }
+        for k in 0..deep {
+            let w = k.to_f64()/deep.to_f64()
+            let v = (k+1).to_f64()/deep.to_f64()
+            let a = c.rim(x,false,w)
+            let b = c.rim(x,true,w)
+            let d = c.rim(x,true,v)
+            let e = c.rim(x,false,v)
+            if end == 0 { m.flat(e,a,b,d) } else { m.flat(a,e,d,b) }
+        }
+    }
+}
+// A closed section carried along x. Its foot has been snapped off.
+fn Surface.stub_mesh(mut m: Surface, coarse: bool) {
+    let across: u64 = if coarse { 2 } else { 9 }
+    let section = [xyz(0.0,43.4,10.6),xyz(0.0,43.0,11.1),xyz(0.0,38.0,12.6),xyz(0.0,33.0,14.0),xyz(0.0,28.6,15.2),
+        xyz(0.0,27.6,15.0),xyz(0.0,26.9,13.9),xyz(0.0,27.4,12.4),xyz(0.0,27.0,10.6)]
+    for i in 0..across {
+        let u = i.to_f64()/across.to_f64()
+        let v = (i+1).to_f64()/across.to_f64()
+        for j in 0..section.len()-1 {
+            let a = section[j]
+            let b = section[j+1]
+            m.flat(stub_at(u,a.y,a.z),stub_at(u,b.y,b.z),stub_at(v,b.y,b.z),stub_at(v,a.y,a.z))
+        }
+    }
+    for j in 0..section.len()-1 {
+        let a = section[j]
+        let b = section[j+1]
+        for end in [0.0f64,1.0] {
+            let p = stub_at(end,a.y,a.z)
+            let q = stub_at(end,b.y,b.z)
+            let r = xyz(p.x,b.y,10.6)
+            let s = xyz(p.x,a.y,10.6)
+            if end == 0.0 { m.flat(s,r,q,p) } else { m.flat(p,q,r,s) }
+        }
+    }
+}
+fn stub_at(u: f64, y: f64, z: f64) -> V3 {
+    let x = mix(-31.6,-27.4,u)
+    let low = sat((29.0-y)/1.4)
+    xyz(x+0.12*low*shard(2.1*y,3.0),y+low*(0.5*shard(2.3*x+z,1.0)+0.25*shard(5.1*x,2.0)),z+0.4*low*shard(1.9*x+0.7*y,5.0))
+}
+
+// The piece of wall grown into its brow, lying down the slope of the skull:
+// one thick lump, high at the back, that has shed its face in ledges towards
+// the lip. Measured on its bed: x along the lip, y up the slope, z out of it.
+const BROW_THICK: f64 = 1.75
+const BROW_EDGE: [V3; 15] = [xyz(-5.2,0.9,0.0),xyz(-4.7,-0.75,0.0),xyz(-3.5,-1.35,0.0),xyz(-2.5,-0.95,0.0),xyz(-1.9,-0.1,0.0),xyz(-0.5,0.15,0.0),xyz(0.7,0.0,0.0),
+    xyz(2.6,-0.12,0.0),xyz(4.0,0.05,0.0),xyz(5.2,0.55,0.0),xyz(5.3,2.6,0.0),xyz(4.2,4.9,0.0),xyz(1.6,6.3,0.0),xyz(-2.2,5.9,0.0),xyz(-4.8,3.6,0.0)]
+// How far each break runs in from the lip, and how much came away there.
+const BROW_LEDGES: [[f64; 4]; 4] = [[-0.30,0.75,0.42,61.0],[0.34,1.95,0.5,67.0],[-0.62,3.4,0.3,71.0],[1.05,4.4,0.22,73.0]]
+fn brow_height(p: V3, r: f64) -> f64 {
+    let h = 1.5*(1.0-r*r*r)+0.1*shard(1.9*p.x+0.7*p.y,57.0)*(1.0-r)
+    for l in BROW_LEDGES {
+        let (s,c) = l[0].sin_cos()
+        let along = p.x*c+p.y*s
+        let d = p.y*c-p.x*s-l[1]+0.42*shard(0.8*along,l[3])+0.2*shard(2.3*along,l[3]+2.0)
+        h = h-l[2]*(1.0-sat(d/0.14))*(1.0-0.75*r*r)
+    }
+    h+0.05
+}
+// From the stone's own face to the skull it sits on: rolled down to the left.
+fn brow_set(p: V3) -> V3 {
+    let (s,c) = (0.262f64).sin_cos()
+    let (t,d) = (0.76f64).sin_cos()
+    let y = p.y*t+p.z*d
+    xyz(p.x*c-y*s,3.3+p.x*s+y*c,3.35-p.y*d+p.z*t)
+}
+// One point on the torn side of a course, w from its face down through it.
+fn brow_side(edge: [V3], u: f64, top: f64, thick: f64, w: f64, seed: f64) -> V3 {
+    let n = edge.len()
+    let i = u.floor().to_u64()%n
+    let a = edge[i]
+    let b = edge[(i+1)%n]
+    let f = u-u.floor()
+    let q = between(a,b,f)
+    let out = xyz(b.y-a.y,a.x-b.x,0.0).unit()
+    // Snapped along its stones: every facet leans its own way.
+    let bite = 0.2*shard(2.7*u+3.1*w,seed)+0.16*shard(6.1*u-7.0*w,seed+4.0)-0.34*w*(0.6+0.5*shard(1.3*u,seed+9.0))
+    let wedge = if w == 0.0 { -0.1-0.1*shard(3.0*u,seed+2.0) } else { 0.0 }
+    q.add(out.mul(bite+wedge)).add(xyz(0.0,0.0,top-thick*w))
+}
+fn Surface.brow_mesh(mut m: Surface, coarse: bool) {
+    let edge: [V3] = BROW_EDGE
+    let cuts: u64 = if coarse { 1 } else { 6 }
+    let deep: u64 = if coarse { 1 } else { 4 }
+    let n = edge.len()*cuts
+    let step = 1.0/cuts.to_f64()
+    let mid = xyz(-0.2,2.5,0.0)
+    let rings: [f64] = if coarse { [1.0,0.5,0.0] } else { [1.0,0.955,0.9,0.83,0.75,0.66,0.57,0.48,0.38,0.28,0.17,0.0] }
+    for i in 0..n {
+        let u = step*i.to_f64()
+        let v = step*((i+1)%n).to_f64()
+        for k in 0..deep {
+            let w = k.to_f64()/deep.to_f64()
+            let x = (k+1).to_f64()/deep.to_f64()
+            let base = m.points.len()
+            m.flat(brow_set(brow_rim(edge,u,x)),brow_set(brow_rim(edge,v,x)),brow_set(brow_rim(edge,v,w)),brow_set(brow_rim(edge,u,w)))
+            // Paint coordinates far off the wall mark it as torn.
+            for q in base..m.points.len() { m.points[q].u = m.points[q].u+(200.0f64).to_f32() }
+        }
+        for k in 0..rings.len()-1 {
+            let a = brow_top(edge,mid,u,rings[k])
+            let b = brow_top(edge,mid,v,rings[k])
+            let c = brow_top(edge,mid,v,rings[k+1])
+            let d = brow_top(edge,mid,u,rings[k+1])
+            for t in [[a,b,c],[a,c,d]] {
+                let out = t[1].sub(t[0]).cross(t[2].sub(t[0]))
+                if out.len() < 0.000001 { continue }
+                let lie = out.unit().z
+                // What is left of the cast face is only where nothing came off.
+                let gone = lie < 0.88 || t[0].y+0.36*t[0].x < 2.2+0.9*shard(0.9*t[0].x,79.0)
+                let normal = brow_set(out.unit()).sub(brow_set(V3 {})).unit()
+                let base = m.points.len()
+                for q in t { m.uv(brow_set(q),normal,q.x-27.0+if gone { 200.0 } else { 0.0 },q.y+45.0) }
+                m.tri(base,base+1,base+2)
+            }
+        }
+        let a = brow_rim(edge,u,1.0)
+        let b = brow_rim(edge,v,1.0)
+        let normal = brow_set(xyz(0.0,0.0,-1.0)).sub(brow_set(V3 {})).unit()
+        let base = m.points.len()
+        for q in [xyz(mid.x,mid.y,-BROW_THICK),a,b] { m.uv(brow_set(q),normal,q.x+173.0,q.y+45.0) }
+        m.tri(base,base+2,base+1)
+    }
+}
+// Down its torn side, w from the top to the bed.
+fn brow_rim(edge: [V3], u: f64, w: f64) -> V3 {
+    let p = brow_side(edge,u,0.0,BROW_THICK,w,41.0)
+    if w == 0.0 { p.z = brow_height(p,1.0) }
+    p
+}
+fn brow_top(edge: [V3], mid: V3, u: f64, r: f64) -> V3 {
+    let p = brow_rim(edge,u,0.0)
+    if r == 1.0 { return p }
+    let q = between(mid,xyz(p.x,p.y,0.0),r)
+    let loose = 0.16*r*(1.0-r)*4.0
+    let at = xyz(q.x+loose*shard(3.1*u+7.0*r,83.0),q.y+loose*shard(2.7*u-9.0*r,89.0),0.0)
+    at.z = brow_height(at,r)
+    at
+}
+// A drain's mouth: a bolted flange, a bore behind it, twelve rivets.
+const BORE: f64 = 1.95
+const FLANGE: f64 = 2.42
+fn Surface.outlet_mesh(mut m: Surface, coarse: bool) {
+    let sides: u64 = if coarse { 16 } else { 40 }
+    // Radius and depth, from the back of the sleeve round to inside the bore.
+    let profile = [xyz(2.2,-1.5,0.0),xyz(2.2,-0.42,0.0),xyz(2.36,-0.42,0.0),xyz(FLANGE,-0.36,0.0),xyz(FLANGE,-0.07,0.0),xyz(FLANGE-0.07,0.0,0.0),
+        xyz(BORE+0.12,0.0,0.0),xyz(BORE,-0.12,0.0),xyz(BORE-0.03,-0.5,0.0),xyz(BORE+0.02,-1.6,0.0)]
+    for i in 0..sides {
+        let (s,c) = (6.2831853*i.to_f64()/sides.to_f64()).sin_cos()
+        let (t,d) = (6.2831853*(i+1).to_f64()/sides.to_f64()).sin_cos()
+        for j in 0..profile.len()-1 {
+            let a = profile[j]
+            let b = profile[j+1]
+            let nx = -(b.y-a.y)
+            let nz = b.x-a.x
+            let l = (nx*nx+nz*nz).sqrt()
+            let base = m.points.len()
+            // Seen from outside the sleeve, then from the front, then from within.
+            for q in [xyz(c,s,0.0),xyz(d,t,0.0)] {
+                for e in [a,b] { m.uv(xyz(q.x*e.x,q.y*e.x,e.y),xyz(-q.x*nx/l,-q.y*nx/l,-nz/l),q.x*e.x+e.y,q.y*e.x) }
+            }
+            m.tri(base,base+2,base+3)
+            m.tri(base,base+3,base+1)
+        }
+    }
+    if coarse { return }
+    for i in 0..12i64 {
+        let (s,c) = (0.5235988*(i.to_f64()+0.5)).sin_cos()
+        let o = xyz(2.18*c,2.18*s,-0.02)
+        for k in 0..8u64 {
+            let (a,b) = (0.7853982*k.to_f64()).sin_cos()
+            let (d,e) = (0.7853982*(k+1).to_f64()).sin_cos()
+            let foot = o.add(xyz(0.12*b,0.12*a,0.0))
+            let next = o.add(xyz(0.12*e,0.12*d,0.0))
+            let high = o.add(xyz(0.07*b,0.07*a,0.085))
+            let far = o.add(xyz(0.07*e,0.07*d,0.085))
+            m.flat(foot,next,far,high)
+            m.flat_tri(high,far,o.add(xyz(0.0,0.0,0.1)),xyz(0.0,0.0,1.0))
+        }
+    }
+}
+fn Surface.dam_mesh(mut m: Surface, id: u64, coarse: bool) {
+    match id {
+        STUB => m.stub_mesh(coarse),
+        BROW => m.brow_mesh(coarse),
+        OUTLET => m.outlet_mesh(coarse),
+        _ => m.slab_mesh(id,coarse)
+    }
+}
+
+// ---- Placing them -----------------------------------------------------------
+const CONCRETE: i64 = 39    // painted in the piece's own metres
+const STEEL: i64 = 40
+const EYE: i64 = 41
+const THROAT: i64 = 42    // a lid that shows what lies nine metres behind it
+fn stone(id: u64, tint: i64, mat: i64) needs { Draw } { Draw.shape(id.to_i64(),0.0,0.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0,tint,mat) }
+fn dam_stone(e: Mob, p: Breach) needs { Draw } {
+    let c = dam_load(p)
+    let o = c.point(V3 {})
+    Draw.push(o.x,o.y,o.z,c.turn.z,c.turn.y,c.turn.x,1.0)
+    let r = p.ruin
+    stone(ROAD,0x978878,CONCRETE)
+    dam_rail()
+    slipped_stone(p,KEEL,0x8f8171)
+    Draw.pop()
+    slipped_stone(p,SHOULDER,0x918372)
+    Draw.pop()
+    slipped_stone(p,FACE,0x948574)
+    stone(STUB,0x9a8b79,CONCRETE)
+    for j in 0..5i64 {
+        let k = j.to_f64()
+        let a = xyz(-30.9+0.72*k,27.9,14.1)
+        Draw.sweep(a.x,a.y,a.z,a.x+0.1*sin(2.0*k),26.3,14.9,a.x+0.25*sin(3.1*k),25.2+0.4*sin(2.3*k),14.8+0.3*cos(k),0.07,0.06,6,0x6a3d28,STEEL)
+    }
+    Draw.pop()
+    // Bars drawn out of the break when the shoulder parted from the face.
+    // Once it has gone altogether dam_strands draws them.
+    if r.two <= 0.0 {
+        let s = slab_slip(r,KEEL)
+        for j in 0..3i64 {
+            let y = 31.6+3.7*j.to_f64()
+            let x = 12.6+0.62*(y-30.0)
+            sinew(s.point(xyz(x-0.9,y,8.7)),s.point(xyz(x+0.5,y+0.1,8.8)),s.point(xyz(x+1.0,y-0.5,8.9)),0.08,0.07,6,0x6a3d28,STEEL)
+        }
+    }
+    Draw.pop()
+    dam_pipes(e,p)
+    dam_mask(e,p)
+}
+// The handrail of the road, the one thing on it of a person's size.
+fn dam_rail() needs { Draw } {
+    for j in 0..7i64 {
+        let x = -35.0+4.6*j.to_f64()
+        let y = 56.0-0.0755*(x+36.5)
+        Draw.rod(x,y-0.1,9.6,x,y+1.15,9.6,0.075,0.075,0x4a3128,STEEL)
+        if j == 6 { continue }
+        for h in [0.58f64,1.12] { Draw.rod(x,y+h,9.6,x+4.6,y+h-0.347,9.6,0.06,0.06,0x5a3828,STEEL) }
+    }
+    let x = -7.4
+    let y = 56.0-0.0755*(x+36.5)
+    for h in [0.58f64,1.12] { Draw.sweep(x,y+h,9.6,x+1.2,y+h-0.1,9.6,x+1.9,y+h-0.75,9.2,0.06,0.05,6,0x5a3828,STEEL) }
+}
+// One drain of a side: where it leaves the flesh, which way, and how far.
+struct Drain { root: V3, way: V3, long: f64, turn: f64 }
+fn drain(j: i64, s: f64) -> Drain {
+    let n = j.to_f64()
+    let turn = -0.06*s+0.17*n
+    Drain { root:xyz(0.42*n,(if j%2 == 0 { 0.52 } else { -0.5 })-0.05*n*n+0.12*sin(3.3*n+2.0*s),-2.1),way:xyz(sin(turn),0.0,cos(turn)),long:2.35+0.38*sin(2.7*n+1.4*s),turn }
+}
+// Seven broken drains to a side, splayed the way they will be fired, standing
+// out of the swelling that has closed round them (dam_pockets).
+fn dam_pipes(e: Mob, p: Breach) needs { Draw } {
+    // Swallowed whole when it is not using them.
+    if (p.cast & 2) != 0 || p.spread < 0.02 { return }
+    let heat = beat_in(p.spread,0.25,1.0)
+    for s in [-1.0f64,1.0] {
+        let g = dam_weep(p,s)
+        for j in -3i64..=3i64 {
+            let d = drain(j,s)
+            let turn = d.turn
+            let v = d.way
+            let root = d.root
+            let tip = root.add(v.mul(d.long))
+            let a = g.at(root.x,root.y,root.z)
+            let b = g.at(tip.x,tip.y,tip.z)
+            Draw.rod(a.x,a.y,a.z,b.x,b.y,b.z,0.31,0.29,0x3a2a22,STEEL)
+            // A collar where the casting was, and a lip broken out of true.
+            let h = g.at(tip.x-0.55*v.x,tip.y,tip.z-0.55*v.z)
+            let i = g.at(tip.x-0.38*v.x,tip.y,tip.z-0.38*v.z)
+            Draw.rod(h.x,h.y,h.z,i.x,i.y,i.z,0.38,0.38,0x4a3429,STEEL)
+            let m = g.at(tip.x+0.02*v.x,tip.y,tip.z+0.02*v.z)
+            Draw.shape(1,m.x,m.y,m.z,0.25,0.25,0.01,turn,mix(0.75,0.42,p.spread),0.0,(18.0+130.0*heat*heat).to_i64()*65536,THROAT)
+        }
+        // Only the last of it, as they come up to heat, shows on the blood.
+        let m = g.at(0.0,-1.2,1.0)
+        light(m,0xff6a24,7.0,2.4*heat*heat)
+    }
+}
+// Out, but not at once: it catches twice before it is gone.
+fn gutter(t: f64) -> f64 {
+    if t <= 0.0 { return 1.0 }
+    (1.0-beat_in(t,0.0,0.12)+0.5*(beat_in(t,0.13,0.17)-beat_in(t,0.2,0.26))+0.25*(beat_in(t,0.3,0.33)-beat_in(t,0.36,0.44))).max(0.0)
+}
+fn dam_mask(e: Mob, p: Breach) needs { Draw } {
+    let h = dam_head(e,p)
+    let back = 0.9*h.open
+    let o = h.skull.at(0.0,0.0,-back)
+    Draw.push(o.x,o.y,o.z,h.turn.z,h.turn.y,h.turn.x,1.0)
+    // Knocked up and back off the skull by the burst, and never quite seated again.
+    let kick = beat_in(p.fall.t,0.0,0.1)-0.72*drop_in(p.fall.t,0.16,0.6)
+    // The gate going takes it up and back too: from beside it the mouth shows.
+    let ride = if p.cast == 3 { beat_in(p.ruin.gate,0.0,0.4) } else { 0.0 }
+    Draw.push(0.0,1.1*kick+0.3*ride,-0.1*kick-0.5*ride,0.05*kick,-0.26*kick-0.14*ride,0.1*kick,1.0)
+    stone(BROW,0x948574,CONCRETE)
+    // Bars out of the break, bent when it tore, and one still lying over it.
+    for bar in [[xyz(-3.7,-0.9,-0.5),xyz(-5.0,-2.9,0.2),xyz(-5.7,-2.6,-1.3)],[xyz(-4.7,0.0,-0.7),xyz(-6.6,-0.9,0.1),xyz(-7.0,-1.7,-1.0)],
+        [xyz(-1.0,-0.1,-0.8),xyz(-1.5,-1.5,-0.3),xyz(-2.6,-1.4,-1.0)],[xyz(3.3,1.6,0.5),xyz(3.9,-0.4,0.75),xyz(3.3,-0.45,-0.9)]] {
+        let a = brow_set(bar[0])
+        let b = brow_set(bar[1])
+        let c = brow_set(bar[2])
+        Draw.sweep(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,0.1,0.085,6,0x5c3a2a,STEEL)
+    }
+    Draw.pop()
+    Draw.shape(1,2.46-0.14*h.open,2.66+0.02*h.open,1.36,0.74,0.72,0.74,e.gaze.z,0.07-1.2*beat_in(p.fall.t,0.1,0.42),0.0,0xb39a70,EYE)
+    Draw.pop()
+    let f = h.iron.at(0.0,0.0,2.25)
+    Draw.push(f.x,f.y,f.z,h.tilt.z,h.tilt.y,h.tilt.x,1.0)
+    let burst = p.fall.burst()
+    if burst > 0.0 { burst_iron(burst) } else { stone(OUTLET,0x4a3831,STEEL) }
+    // Banked behind the bars; roused as it takes breath to strike; and with
+    // the gate gone there is nothing in front of it.
+    let banked = 0.16+0.5*p.stroke+0.05*p.breath
+    let heat = mix(banked,1.0,h.open.max(0.75*beat_in(p.ruin.gate,0.0,0.4)))*gutter(p.fall.t)*(if p.cast == 3 { (0.62-0.72*p.lid.max(0.0)-0.30*(-p.lid).max(0.0)).max(0.0) } else { 1.0 })
+    let ember = (255.0*heat.min(1.0)).to_i64()
+    Draw.shape(1,0.0,0.0,-0.52+0.44*h.open,BORE,BORE,0.01,0.0,0.0,0.0,ember*65536+(255.0*(1.0-gutter(p.fall.t))).to_i64(),THROAT)
+    if p.entry > 0.05 {
+        let live = beat_in(p.entry,0.2,0.7)
+        let hush = if p.cast == 3 { 0.62-0.60*p.lid.max(0.0)+1.5*(-p.lid).max(0.0) } else { 1.0 }
+        // Once on the inside of the ring, and once on the blood under it.
+        Draw.light(0.0,-0.5,-0.05,0xff7a2e,4.4,live*(0.5*gutter(p.fall.t)+1.9*heat)*hush)
+        Draw.light(0.0,-2.2,3.0,0xff6a24,13.0,live*(0.7*gutter(p.fall.t)+3.0*heat)*hush)
+    }
+    if burst <= 0.0 && p.cast == 3 && p.fall.t <= 0.0 && p.ruin.gate > GATE_OPEN {
+        // The same heart as in the wrists: a dull coal while the gate is open.
+        hot_core(xyz(0.0,0.06,0.62),V3 {},1.04,xyz(2.20,2.20,-0.36),0.26,0.42,swale((-p.lid).max(0.0),0.0,1.0),0.66*(1.0-p.lid.max(0.0)),e.anim,0.4)
+    }
+    if burst <= 0.0 { dam_bars(p) }
+    Draw.pop()
+}

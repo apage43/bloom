@@ -129,13 +129,18 @@ fn sunflower(g: Game, t: f64, power: f64) needs { Draw } {
     // Rooted beside the runner's line of fire, never on it.
     let axis = g.spell_origin.sub(g.center).flat().unit()
     let bank = if g.spell_origin.x < g.center.x { 1.0 } else { -1.0 }
-    let start = g.center.add(axis.mul(7.5)).add(floor_at(-axis.z,axis.x).mul(bank*10.5)).up(-0.2)
+    // It stands well out to the side and stoops over from behind its own
+    // flower, so no part of the stalk ever comes between the lens and the wall.
+    let start = g.center.add(axis.mul(-1.5)).add(floor_at(-axis.z,axis.x).mul(bank*19.0)).up(-0.2)
     let hot = beat_in(t,0.29,0.86)*power
-    let stalk = start.add(floor_at(-axis.z,axis.x).mul(bank*2.6))
-    let neck = center.add(xyz(-0.72, -5.69,1.32))
+    let back = center.sub(axis.mul(1.1)).up(0.5)
+    let neck = between(start,back,0.62).add(floor_at(-axis.z,axis.x).mul(bank*3.4)).up(6.5)
     let r = 0.58*power*beat_in(t,0.0,0.42)
-    Draw.sweep(start.x,0.08+start.y,start.z,stalk.x,9.6,stalk.z,neck.x,neck.y,neck.z,1.25*r,r,19,0x738328,6)
-    Draw.sweep(neck.x,neck.y,neck.z,neck.x,neck.y+2.53,neck.z+1.01,center.x,center.y,center.z,r,1.2*r,14,0x98a13c,6)
+    // Two halves of one curve: they share a tangent where they meet.
+    let low = between(start.up(9.0),neck,0.35)
+    let high = neck.add(neck.sub(low).mul(0.62))
+    Draw.sweep(start.x,0.08+start.y,start.z,low.x,low.y,low.z,neck.x,neck.y,neck.z,1.25*r,r,19,0x738328,6)
+    Draw.sweep(neck.x,neck.y,neck.z,high.x,high.y,high.z,back.x,back.y,back.z,r,1.2*r,14,0x98a13c,6)
     light(center,0xffac23,37.5,19.0*power)
     let angle = -d.y.atan2(d.flat().len())
     if hot <= 0.0 { return }

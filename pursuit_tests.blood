@@ -1,0 +1,209 @@
+namespace bloom
+
+fn loner(kind: i64, bout: i64, p: V3, phase: f64) -> Mob {
+    let hp: i64 = if kind == 1 { 168 } else { 128 }
+    Mob { kind,p,hp,max_hp:hp,size:1.0,phase,timer:0.6,bout }
+}
+// Every staged fight already sent, so nobody is about but who is put there.
+fn quiet_works(opened: i64, next: i64) -> Game {
+    let g = new_game()
+    g.opened = opened
+    g.next = next
+    g.stage = district(next)
+    for b in 0..BOUTS { g.bouts.begun = g.bouts.begun|(1i64<<b); g.bouts.sent[b.to_u64()] = arena(b).count }
+    g
+}
+fn below(g: Game, x: f64, y: f64, z: f64) -> V3 { let p = xyz(x,y,z); p.y = support(g.land,p,y,0.31); p }
+// How long until one of them stands on the player's floor, near enough to
+// matter. Every step of the way it has to be in the open, on or over a floor.
+fn followed(mut g: Game, seconds: f64) -> f64 {
+    let n = (seconds*60.0).to_i64()
+    for i in 0..n {
+        g.player.health = 100
+        g.tick(Input {},1.0/60.0)
+        g.sounds.clear()
+        for e in g.enemies {
+            if e.hp <= 0 || e.bout >= 0 || !e.loose() { continue }
+            if e.leap > 0.0 { assert g.slide(e.p,e.p,e.clearance()).distance(e.p) < 0.25; continue }
+            let d = e.p.sub(g.player.p)
+            if e.leap == 0.0 && d.y.abs() < 1.9 && d.len() < 14.0 {
+                assert (support(g.land,e.p,e.p.y+0.4,0.31)-e.p.y).abs() < 0.3
+                return i.to_f64()/60.0
+            }
+        }
+    }
+    seconds
+}
+
+test "animals left up on a deck come down after a player who has fallen off it, in good time and one at a time" {
+    // Each: the deck the fight was on, and a place below it: a ledge of the
+    // rim, the ground under the aqueduct, under the crest and the court.
+    for (w,x,z) in [(3i64,-48.0f64,-25.0f64),(14i64,-159.8,-309.8),(41i64,-85.0,-738.0),(2i64,0.0,-53.0)] {
+        let g = quiet_works(254,w)
+        let deck = waypoint(w)
+        g.player = Player { p:below(g,x,deck.y-2.5,z) }
+        for k in 0..3i64 { g.enemies.push(loner(0,-1,deck.add(floor_at(1.2*(k-1).to_f64(),1.6*(k%2).to_f64())),0.31+k.to_f64())) }
+        assert followed(mut g,14.0) < 12.0
+        let most: i64 = 0
+        for i in 0..600 {
+            g.player.health = 100
+            g.tick(Input {},1.0/60.0)
+            g.sounds.clear()
+            let up: i64 = 0
+            for e in g.enemies { if e.leap > 0.0 { up = up+1 } }
+            most = std.num.max(most,up)
+        }
+        assert most <= 1
+    }
+}
+
+test "nobody keeps a watch for ever over a ledge with no room to land on" {
+    let g = new_game()
+    g.opened = 2
+    g.next = 5
+    g.bouts.begun = 1
+    g.bouts.sent[0] = arena(0).count
+    g.player = Player { p:xyz(-102.02,20.78,-34.69) }
+    for k in 0..3i64 { g.enemies.push(loner(0,0,xyz(-112.0+2.4*k.to_f64(),36.0,-42.0),0.31+k.to_f64())) }
+    let i: i64 = 0
+    while !g.enemies.is_empty() && i < 1500 { g.player.health = 100; g.tick(Input {},1.0/60.0); g.sounds.clear(); i = i+1 }
+    assert i < 1200
+    // Kept for when the player is back up there, not written off as fought.
+    assert g.bouts.sent[0] < arena(0).count && g.kills == 0
+}
+
+test "an animal is on its feet before it can strike after a leap" {
+    let g = quiet_works(254,14)
+    g.player = Player { p:floor_at(-159.8,-309.8) }
+    g.enemies.push(loner(0,-1,waypoint(14),0.31))
+    let landed: f64 = -1.0
+    let was: f64 = 0.0
+    for i in 0..1500i64 {
+        g.player.health = 100
+        g.tick(Input {},1.0/60.0)
+        g.sounds.clear()
+        if g.enemies.is_empty() { break }
+        let e = g.enemies[0]
+        if was > 0.0 && e.leap == 0.0 { landed = g.clock }
+        if landed > 0.0 && g.clock < landed+0.8 { assert e.lunge == 0.0 }
+        was = e.leap
+    }
+    assert landed > 0.0
+}
+
+test "an animal with no way to the player goes back in unseen and is sent again, so no fight waits for it" {
+    let g = new_game()
+    g.opened = 62
+    g.next = 31
+    g.stage = district(31)
+    g.bouts.begun = 1i64<<6
+    g.bouts.sent[6] = arena(6).count
+    // On the walk, looking away, and a bellows shut in right underneath.
+    g.player = Player { p:xyz(-233.2,4.018,-767.8),yaw:0.0 }
+    g.enemies.push(loner(1,6,floor_at(-233.4,-764.7),0.7))
+    let gone: f64 = -1.0
+    for i in 0..2400i64 {
+        g.player.health = 100
+        g.player.p = xyz(-233.2,4.018,-767.8)
+        g.tick(Input {},1.0/60.0)
+        g.sounds.clear()
+        let here = false
+        for e in g.enemies { if e.phase == 0.7 { here = true; if (e.p.y-4.0).abs() < 1.5 { gone = g.clock } } }
+        if !here { gone = g.clock }
+        if gone > 0.0 { break }
+    }
+    assert gone > 0.0
+}
+
+test "the pan outside the walls breaks underfoot, in sight of the crack, and puts the run back" {
+    for p in [floor_at(-400.0,-520.0),floor_at(300.0,-500.0),floor_at(-150.0,40.0),floor_at(-200.0,-840.0)] {
+        assert out_on_the_pan(p)
+        let g = new_game()
+        g.opened = 6
+        g.player = Player { p }
+        g.tick(Input {},1.0/60.0)
+        assert g.crust > 0.0 && g.player.health == 100
+        let start = g.player.p
+        let i: i64 = 0
+        while g.player.health > 0 && i < 120 { g.tick(Input { bits:2 },1.0/60.0); i = i+1 }
+        // Long enough to see it go, too short to run anywhere.
+        assert i > 24 && i < 60
+        assert g.player.p.distance(start) < 6.0
+        g.retry()
+        assert g.player.health == 100 && !out_on_the_pan(g.player.p)
+        assert g.crust == 0.0
+    }
+    // On the way home nothing kills. It only sets the walker back on the road.
+    let g = new_game()
+    g.stage = 6
+    g.next = 40
+    g.opened = 510|TRAY_SPLIT|DRAINED|4096|(1i64<<THAW)
+    g.player = Player { p:floor_at(-420.0,-600.0) }
+    for i in 0..120 { g.tick(Input {},1.0/60.0) }
+    assert g.player.health > 0 && !out_on_the_pan(g.player.p)
+}
+
+test "no part of either road is on the pan" {
+    for i in 0..56i64 { assert !out_on_the_pan(waypoint(i)) }
+    // The last vents of the old west road blow out there for nobody.
+    for v in 1..=vent_count() { if v < 15 || v > 17 { assert !out_on_the_pan(relief_jet(v).base) && !out_on_the_pan(relief_jet(v).to) } }
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { assert !out_on_the_pan(bout_door(id,k)) } }
+    for i in 0..4i64 { assert !out_on_the_pan(service_door(i)) }
+}
+
+test "a place handed back never hangs a second animal on a wall that is still held" {
+    let g = new_game()
+    g.opened = 62
+    g.next = 31
+    g.stage = district(31)
+    g.bouts.begun = 1i64<<6
+    g.player = Player { p:floor_at(-229.2,-754.4),yaw:-1.9 }
+    g.wake_hinge(2)
+    g.enemies[0].bout = 6
+    g.bouts.sent[6] = arena(6).count-1
+    for i in 0..600i64 {
+        if g.enemies.len() > 1 { break }
+        g.player.health = 100
+        g.stage_fights(1.0/60.0)
+    }
+    assert g.enemies.len() == 2 && g.enemies[1].kind == 0
+    assert g.bouts.sent[6] == arena(6).count
+}
+
+fn pressed_by(bout: i64, still: bool) -> f64 {
+    let g = new_game()
+    g.player = Player { p:xyz(-125.0,36.0,-42.0) }
+    g.enemies.push(loner(0,bout,xyz(-125.0,36.0,-52.0),0.7))
+    for i in 0..90i64 {
+        g.player.vel = if still { V3 {} } else { facing(g.player.yaw).mul(9.0) }
+        g.read_player(1.0/60.0)
+    }
+    g.drive(g.enemies[0])
+}
+test "a pack leans on whoever stands still, more with every fight, and not at the gate" {
+    assert pressed_by(9,true) == 0.0
+    let last: f64 = 0.0
+    for id in [0i64,1,3,6] { let k = pressed_by(id,true); assert k > last; last = k }
+    for id in [0i64,1,3,4,5,6,7,8] { assert pressed_by(id,false) < 0.4*pressed_by(id,true) }
+}
+test "the front of growth passes the player and runs on along the way out, and changes nothing else" {
+    let g = new_game()
+    g.next = 5
+    g.opened = 6
+    g.stage = district(5)
+    g.player = Player { p:xyz(-117.0,36.0,-45.0),yaw:-1.6 }
+    let start = g.player.p
+    let goal = g.route_goal()
+    let petals = g.fx.petals
+    let random = g.random
+    g.surge_from(xyz(-113.0,36.0,-36.0))
+    let far: f64 = 0.0
+    for i in 0..180i64 { g.hush.quiet = 1.0; g.run_surge(1.0/60.0); g.fx.align(g.land); if g.surge.past { far = far.max(g.surge.head.distance(start)) } }
+    assert far > 20.0 && far < SURGE_LEAD+3.0
+    assert g.surge.head.distance(goal) < start.distance(goal)
+    assert g.fx.ground.len() > 60 && g.fx.petals == petals && g.random == random
+    // Something alive stops it where it is.
+    g.hush.quiet = 0.0
+    g.run_surge(1.0/60.0)
+    assert !g.surge.on
+}

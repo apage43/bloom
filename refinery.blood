@@ -166,7 +166,7 @@ fn exposed_cut(s: Slab) needs { Draw } {
             let phase = wave+bed*2.43
             let y = datum+bed*7.8+1.16*sin(phase)-s.p.y
             let pitch = -strike-1.16*drift*cos(phase)
-            if y > -s.p.y+0.39 && y < -1.04-z*pitch.abs() {
+            if y > -s.p.y+0.39 && y > 0.9-s.depth && y < -1.04-z*pitch.abs() {
                 let shear = sin(phase*1.37+seed)
                 let q = z*0.21*shear
                 let span = z*(0.89-0.22*shear.abs())
@@ -353,7 +353,7 @@ fn headgate(m: RaceMouth) needs { Draw } {
 // Mesh 15 displaces every fall toward world +Z, even on a rotated wall.
 // Instead use the flowing material on two bowed webs with a common knee,
 // and draw the thick, separating strand on the full ballistic curve.
-fn race_finger(a: V3, b: V3, w: f64, phase: f64, garden: bool) needs { Draw } {
+fn race_finger(a: V3, b: V3, w: f64, phase: f64, garden: bool, calm: bool) needs { Draw } {
     let col = if garden { 0xa6dce9 } else { 0xba0c18 }
     let mat = if garden { 24 } else { 30 }
     let k = sin(phase)
@@ -370,6 +370,7 @@ fn race_finger(a: V3, b: V3, w: f64, phase: f64, garden: bool) needs { Draw } {
     // The foot is opaque and churned. Only the rising veil is translucent;
     // a shallow, widening fan of moving water continues along the salt.
     let r = 0.84+0.18*k
+    if calm { Draw.shape(2,b.x,b.y+0.02,b.z+1.1,1.5,0.09,2.6,0.0,0.0,0.0,col,21); return }
     Draw.push(b.x,b.y,b.z,0.29*side,0.0,0.0,r)
     Draw.shape(2,0.0,0.13,0.19,1.19,0.47,1.46,0.15,0.07,0.1*k,col,if garden { 24 } else { 8 })
     Draw.shape(5,0.16,0.33,0.57,0.77,0.24,1.21,0.32*k,0.21,0.19*side,if garden { 0xeaf8eb } else { 0xc15648 },27)
@@ -391,10 +392,10 @@ fn tailrace(m: RaceMouth, garden: bool) needs { Draw } {
         let run = 2.38+0.38*m.lip.y.sqrt()+0.76*cos(phase)
         let b = floor_at(x+0.39*sin(phase),run)
         if i == n-1 && m.apron > 0.0 {
-            race_finger(a,xyz(x,m.apron,1.1),w,phase,garden)
-            race_finger(xyz(x,m.apron+0.17,1.32),b,w*0.81,phase+1.5,garden)
+            race_finger(a,xyz(x,m.apron,1.1),w,phase,garden,in_works(m.lip))
+            race_finger(xyz(x,m.apron+0.17,1.32),b,w*0.81,phase+1.5,garden,in_works(m.lip))
         } else {
-            race_finger(a,b,w,phase,garden)
+            race_finger(a,b,w,phase,garden,in_works(m.lip))
         }
     }
     Draw.pop()
@@ -426,11 +427,6 @@ fn rim_lights() needs { Draw } {
     head_water()
     for mouth in race_mouths() { headgate(mouth) }
     west_underworks()
-    beacon(xyz(-44.0,50.8,-62.3),0.98,0.0)
-    beacon(xyz(-138.5,47.8,-55.1),2.04,0.23)
-    beacon(xyz(-82.5,30.2,-319.9),2.62,0.34)
-    beacon(xyz(-17.2,32.7,-358.7),2.61,1.31)
-    for z in [-451.0f64,-415.0] { beacon(xyz(54.0,23.4,z),2.16,0.43) }
     beacon(xyz(94.0,13.1,-556.35),1.83,0.7)
     beacon(xyz(94.0,14.5,-521.9),1.83,0.7)
     for side in [-1.0f64,1.0] { beacon(xyz(173.0+side*14.84,42.5,-721.0),2.33,0.0) }

@@ -1,0 +1,152 @@
+namespace bloom
+
+// Does a body cut through itself? Skin melts parts together wherever they
+// touch, so an overlap by itself is nothing: every shoulder is one. A fault
+// is two parts that lie apart in the resting body and are inside one another
+// in some pose, or a part that no longer touches anything.
+//
+//   BLOOM_REPLAY=sound BLOOM_CLASH=1 BLOOM_SCENE=rush BLOOM_RANGE=0:6 ./bloom >/dev/null
+//
+// plays any scene and prints the worst of it: which two parts (group/id, or
+// the place in the list for dressing), how deep in metres of the animal, how
+// much of the thinner one is swallowed, and when. body_tests.blood holds
+// every animal to a limit over whole fights.
+@derive(Copy)
+struct Clash {
+    kind: i64, a: i64, b: i64, ga: i64, gb: i64, ia: i64, ib: i64,
+    deep: f64, share: f64, frames: i64 = 1, when: f64, wind: f64, lunge: f64, death: f64
+}
+// Which parts of one animal lie apart when it stands still.
+struct Order { kind: i64, phase: f64, n: u64, apart: Vec<bool> }
+struct Clashes { orders: Vec<Order>, found: Vec<Clash>, loose: Vec<Clash>, dam: DamClash, poses: i64 = 0 }
+fn clashes() -> Clashes { Clashes { orders:Vec.with_capacity<Order>(16),found:Vec.with_capacity<Clash>(64),loose:Vec.with_capacity<Clash>(8),dam:dam_clash() } }
+
+fn Tissue.slim(f: Tissue) -> f64 { if f.r == 0.0 { f.b.x.min(f.b.y).min(f.b.z) } else { f.r.max(f.tip) } }
+// How far the axis of one lies inside the other, its own thickness included,
+// and how much of the thinner of the two that is. Negative: the gap between.
+fn Tissue.into(f: Tissue, g: Tissue) -> (f64,f64) {
+    let deep: f64 = -9.0
+    let share: f64 = -9.0
+    let steps: i64 = if f.r == 0.0 { 1 } else { 5 }
+    for i in 0..steps {
+        let u = 0.25*i.to_f64()
+        let p = if f.r == 0.0 { f.a } else { f.at(u) }
+        let w = if f.r == 0.0 { f.slim() } else { f.thickness(u) }
+        let d = w-g.gap(p)
+        if d > deep { deep = d; share = d/(2.0*w.min(g.slim())).max(0.001) }
+    }
+    (deep,share)
+}
+fn overlap(f: Tissue, g: Tissue) -> (f64,f64) {
+    let (p,r,_) = f.girth()
+    let (q,s,_) = g.girth()
+    let far = p.sub(q).len()-r-s
+    if far > 0.1 { return (-far,-9.0) }
+    let (a,x) = f.into(g)
+    let (b,y) = g.into(f)
+    if a > b { (a,x) } else { (b,y) }
+}
+fn Mob.order(e: Mob) -> Order {
+    let c = e.resting().muscles()
+    let n = c.parts.len()
+    let apart = Vec.with_capacity<bool>(n*n)
+    for i in 0..n {
+        for j in 0..n {
+            let (deep,_) = if j > i { overlap(c.parts[i],c.parts[j]) } else { (0.0f64,0.0f64) }
+            apart.push(j > i && deep < -0.015 && c.parts[i].kind != GROOVE && c.parts[j].kind != GROOVE)
+        }
+    }
+    Order { kind:e.kind,phase:e.phase,n,apart:move apart }
+}
+fn Clash.weight(c: Clash) -> f64 { c.deep.abs()*c.share.min(1.5) }
+fn keep_worst(mut all: Vec<Clash>, c: Clash) {
+    for i in 0..all.len() {
+        let old = all[i]
+        if old.kind != c.kind || old.a != c.a || old.b != c.b { continue }
+        let new = if c.share > old.share { c } else { old }
+        new.frames = old.frames+1
+        all[i] = new
+        return
+    }
+    all.push(c)
+}
+fn Clashes.look(mut s: Clashes, e: Mob, when: f64) {
+    if e.kind == 3 && e.rise < 1.0 { return }
+    let at = s.orders.len()
+    for i in 0..s.orders.len() { if s.orders[i].kind == e.kind && s.orders[i].phase == e.phase { at = i } }
+    if at == s.orders.len() { s.orders.push(e.order()) }
+    s.poses = s.poses+1
+    let c = e.body()
+    let n = c.parts.len()
+    if n != s.orders[at].n { return }
+    // Who hangs together with whom.
+    let kin = Vec.with_capacity<u64>(n)
+    for i in 0..n { kin.push(i) }
+    let unit = if e.kind == 3 { 8.5 } else { 1.0 }
+    for i in 0..n {
+        let f = c.parts[i]
+        if f.kind == GROOVE { continue }
+        for j in i+1..n {
+            let g = c.parts[j]
+            if g.kind == GROOVE { continue }
+            let (deep,share) = overlap(f,g)
+            if deep > -0.25*f.k.max(g.k)-0.004*unit {
+                let a = kin[i]
+                let b = kin[j]
+                if a != b { for q in 0..n { if kin[q] == b { kin[q] = a } } }
+            }
+            if deep < 0.02*unit || share < 0.3 || !s.orders[at].apart[i*n+j] { continue }
+            keep_worst(mut s.found,Clash { kind:e.kind,a:i.to_i64(),b:j.to_i64(),ga:f.group,gb:g.group,ia:f.id,ib:g.id,deep,share,when,wind:e.wind,lunge:e.lunge,death:e.death })
+        }
+    }
+    let first: u64 = 0
+    while c.parts[first].kind == GROOVE { first = first+1 }
+    // Once the cord has parted there are two bodies, each with all of itself.
+    let second = kin[first]
+    if e.kind == 2 && e.hp <= 0 {
+        let most: i64 = 0
+        for i in 0..n {
+            if c.parts[i].kind == GROOVE || kin[i] == kin[first] { continue }
+            let some: i64 = 0
+            for j in 0..n { if c.parts[j].kind != GROOVE && kin[j] == kin[i] { some = some+1 } }
+            if some > most { most = some; second = kin[i] }
+        }
+    }
+    for i in 0..n {
+        let f = c.parts[i]
+        if f.kind == GROOVE || kin[i] == kin[first] || kin[i] == second { continue }
+        let away: f64 = 9.0
+        for j in 0..n { if c.parts[j].kind != GROOVE && kin[j] == kin[first] { let (d,_) = overlap(f,c.parts[j]); away = away.min(-d) } }
+        keep_worst(mut s.loose,Clash { kind:e.kind,a:i.to_i64(),b:0,ga:f.group,gb:0,ia:f.id,ib:0,deep:away,share:away,when,wind:e.wind,lunge:e.lunge,death:e.death })
+    }
+}
+fn Clashes.watch(mut s: Clashes, g: Game) {
+    for e in g.enemies {
+        if e.birth > 0.0 { continue }
+        s.look(e,g.clock)
+        if e.kind == 3 { s.dam.look(g.land,e,g.clock) }
+    }
+}
+fn tidy(x: f64) -> f64 { (x*1000.0).round()/1000.0 }
+fn Clashes.report(mut s: Clashes) needs { std.sys.Stdio } {
+    s.dam.report()
+    std.sys.Stdio.eprintln("clash poses ${s.poses} pairs ${s.found.len()} loose ${s.loose.len()}")
+    for pass in 0..2i64 {
+        let all = if pass == 0 { s.found.clone() } else { s.loose.clone() }
+        let shown: i64 = 0
+        for rank in 0..all.len() {
+            let best = rank
+            for i in rank..all.len() { if all[i].weight() > all[best].weight() { best = i } }
+            let c = all[best]
+            all[best] = all[rank]
+            all[rank] = c
+            // Three for any two limbs are enough to know them by.
+            let alike: i64 = if pass == 1 { -9 } else { 0 }
+            for i in 0..rank { if all[i].ga == c.ga && all[i].gb == c.gb { alike = alike+1 } }
+            if alike >= 3 { continue }
+            shown = shown+1
+            if shown > 20 { break }
+            std.sys.Stdio.eprintln("${if pass == 0 { "clash" } else { "loose" }} kind ${c.kind} ${c.ga}/${c.ia}#${c.a} ${c.gb}/${c.ib}#${c.b} deep ${tidy(c.deep)} share ${tidy(c.share)} frames ${c.frames} t ${tidy(c.when)} wind ${tidy(c.wind)} lunge ${tidy(c.lunge)} death ${tidy(c.death)}")
+        }
+    }
+}

@@ -1,0 +1,207 @@
+namespace bloom
+
+// BLOOM_REPLAY=audit writes the world as the feet know it, for tools/audit.c:
+//   S state id p axis side half run rise depth mat station gate visible hip moves
+//   N state x y z free blocked trap parent firm rise*8
+// S is one slab of the collision world; N is one square metre a player can get
+// to on foot, by falling, by a double jump with a dash, or on a vent. `free` and
+// `blocked` are bit masks over eight headings: a clear metre, or a wall met.
+// `firm` has floor under the middle of the soles, not only under an edge.
+// `trap` marks places with no way on to the basin once everything is open.
+//
+// BLOOM_REPLAY=tour photographs BLOOM_VIEWS="state,x,y,z,yaw,pitch;..." with
+// no pilot and no HUD. State 0 is the plant as found, 1 everything opened and
+// moved, 2 daylight, 3 every machine halfway. 4 is the wheel let go and the Red
+// Pool still shut, 5 the same with two of its five flowers open, 6 the wheel's
+// clutch alive and waiting to be shot. A seventh number stands the four
+// animals of the road in a row that many metres ahead, to see how they read.
+fn Game.put_state(mut g: Game, state: i64) {
+    g.intake = 0
+    if state > 3 {
+        g.put_state(0)
+        g.opened = if state == 6 { 6 } else { 14 }
+        g.intake = if state == 5 { 2 } else { 0 }
+        return
+    }
+    let t: f64 = if state == 0 { 0.0 } else if state == 3 { 0.5 } else { 1.0 }
+    g.opened = if state == 0 { 0 } else if state == 2 { 65535 } else { 4095|(1i64<<STRAY) }
+    g.valves = 0
+    g.door_id = if state == 3 { 7 } else { 0 }
+    g.door_lift = t
+    g.seal = t
+    g.collapse = t
+    g.wash = Wash { stroke:t }
+    g.scour = if state == 0 { Scour {} } else { Scour { cut:if state == 3 { 1.8 } else { 3.15 },part:t } }
+    g.land.set_bridge(t)
+    g.land.set_wash(t)
+    g.land.part_tray(t)
+    g.stage = if state == 2 { 6 } else { 0 }
+    g.victory = if state == 2 { 60.0 } else { 0.0 }
+    g.flood = if state == 2 { flood_length(FLOOD_MARKS) } else if state == 0 { 0.0 } else { flood_length(FLOOD_MARKS) }
+    g.land.stirred.clear()
+}
+fn Game.herd(mut g: Game, ahead: f64) {
+    let at = g.player
+    let slot: f64 = -1.5
+    for kind in [0i64,1,2,HINGE] {
+        let p = at.p.add(right(at.yaw).mul(slot*(1.7+0.045*ahead))).add(facing(at.yaw).mul(ahead))
+        // Along the ground from the eye, up and down the grades between.
+        let far = 1+ahead.to_i64()
+        for i in 1..=far {
+            let q = between(at.p,p,i.to_f64()/far.to_f64()).flat().up(p.y)
+            p.y = floor_level(g.land,q.up(0.5))
+        }
+        let phase = 1.17+1.31*kind.to_f64()
+        g.enemies.push(Mob { kind,p,size:1.0,hp:200,max_hp:200,phase,timer:99.0,
+            temper:new_temper(kind,phase),stance:Stance { phase:phase/6.28318 },yaw:towards_mob(at.yaw) })
+        slot = slot+1.0
+    }
+}
+fn tour(opts: Launch) needs { Host, Draw, Screen, std.sys.Stdio, std.sys.Env } {
+    let views = std.sys.Env.var("BLOOM_VIEWS") ?? ""
+    Host.open(1)
+    let g = new_game()
+    Draw.begin()
+    Screen.begin()
+    build_level(g.land,opts.seed)
+    let input = Input {}
+    let n: i64 = 0
+    let meadow = meadow_book()
+    for text in views.split(";") {
+        let v = [0.0f64,0.0,0.0,0.0,0.0,0.0,0.0]
+        let parts = text.split(",")
+        if parts.len() < 6 { continue }
+        for i in 0..std.num.min(parts.len(),7) { v[i] = std.num.parse_f64(parts[i]) ?? 0.0 }
+        n = n+1
+        g.put_state(v[0].to_i64())
+        g.enemies.clear()
+        g.player = Player { p:xyz(v[1],v[2],v[3]),yaw:v[4],pitch:v[5],health:0 }
+        g.stage = if v[0] == 2.0 { 6 } else { std.num.min(district(nearest_mark(g.player.p)),4) }
+        g.zone = g.stage
+        g.clock = 20.0
+        if v[6] > 0.0 { g.herd(v[6]) }
+        Host.poll(mut input)
+        Host.beat(n)
+        scene(g,g.clock,false,input.aspect,mut meadow)
+        Screen.finish()
+        Draw.finish(input.width,input.height,n)
+        Host.present(n)
+    }
+    Host.close()
+}
+fn nearest_mark(p: V3) -> i64 {
+    let best: i64 = 0
+    for i in 1..=last_point() { if waypoint(i).sub(p).len() < waypoint(best).sub(p).len() { best = i } }
+    best
+}
+
+@derive(Copy)
+struct Foot { p: V3, free: i64 = 0, blocked: i64 = 0, home: bool = false, parent: u64 = 0, rise: [f32;8] = [0.0;8] }
+struct Chart { feet: Vec<Foot>, known: Map<i64,u64>, from: Vec<u64>, to: Vec<u64> }
+// Two metres to a place on the open riverbed, one on everything built.
+fn foot_key(p: V3) -> i64 {
+    if p.y < 0.2 { return ((p.x*0.5+300.0).floor().to_i64()*2048+(p.z*0.5+500.0).floor().to_i64())*512 }
+    ((p.x+600.0).floor().to_i64()*2048+(p.z+1000.0).floor().to_i64())*512+(p.y*2.5+4.0).round().to_i64()
+}
+fn Chart.reach(mut c: Chart, from: u64, p: V3) {
+    let key = foot_key(p)
+    let at = c.feet.len()
+    if c.known.get_cloned(key) is .Some(old) { at = old }
+    else { c.known.insert(key,at); c.feet.push(Foot { p,parent:from }) }
+    if at != from { c.from.push(from); c.to.push(at) }
+}
+fn Chart.step(mut c: Chart, g: Game, i: u64) {
+    let start = c.feet[i].p
+    let edge = false
+    for k in 0..8i64 {
+        let dir = facing(0.785398*k.to_f64())
+        let p = start
+        let fell = false
+        let pace: i64 = if start.y < 0.2 { 8 } else { 4 }
+        for n in 0..pace {
+            let goal = p.add(dir.mul(0.25))
+            let q = g.slide(p,goal,0.39)
+            if q.sub(goal).flat().len() > 0.12 { c.feet[i].blocked = c.feet[i].blocked | (1i64<<k) }
+            let y = support(g.land,q,p.y+0.405,0.31)
+            p = xyz(q.x,if fell || y < p.y-0.405 { p.y } else { y },q.z)
+            fell = fell || y < p.y-0.405
+        }
+        if fell { p.y = support(g.land,p,p.y+0.405,0.31); edge = true }
+        else if button(c.feet[i].blocked,1i64<<k) { edge = true }
+        else { c.feet[i].free = c.feet[i].free | (1i64<<k); c.feet[i].rise[k.to_u64()] = (p.y-start.y).to_f32() }
+        c.reach(i,p)
+    }
+    // Neighbours jump alike. Every other place of a chequerboard is enough.
+    if !edge || (start.x.floor()+start.z.floor()).to_i64()%2 != 0 { return }
+    let top = g.slide(start,start.up(3.1),0.39)
+    for k in 0..8i64 {
+        let dir = facing(0.785398*k.to_f64())
+        let p = top
+        for n in 1..=32i64 {
+            let d = 0.5*n.to_f64()
+            let y = top.y-(if d > 8.0 { 0.1258*(d-8.0)*(d-8.0) } else { 0.0 })
+            let goal = xyz(p.x,y,p.z).add(dir.mul(0.5))
+            let q = g.slide(p,goal,0.39)
+            if q.sub(goal).flat().len() > 0.3 { break }
+            let floor = support(g.land,q,p.y+0.405,0.31)
+            p = xyz(q.x,y,q.z)
+            if floor > y { c.reach(i,xyz(q.x,floor,q.z)); break }
+            if n%2 == 0 { c.reach(i,xyz(q.x,floor,q.z)) }
+        }
+    }
+}
+fn chart() needs { std.sys.Stdio, std.sys.Env } {
+    // One state per process, so that the two can run side by side.
+    let only = std.sys.Env.var("BLOOM_STATE") ?? "1"
+    for state in [if only == "0" { 0i64 } else if only == "2" { 2i64 } else { 1i64 }] {
+        let g = new_game()
+        g.put_state(state)
+        for i in 0..g.land.slabs.len() {
+            let s = g.land.slabs[i]
+            if s.gate != 0 { g.set_aperture(mut s) }
+            let a = if s.visible { 1i64 } else { 0 }
+            let b = if s.hip { 1i64 } else { 0 }
+            let m = if s.moves { 1i64 } else { 0 }
+            std.sys.Stdio.eprintln("S $state $i ${s.p.x} ${s.p.y} ${s.p.z} ${s.axis.x} ${s.axis.z} ${s.side.x} ${s.side.z} ${s.half} ${s.run} ${s.rise} ${s.depth} ${s.mat} ${s.station} ${s.gate} $a $b $m")
+        }
+        let c = Chart { feet:Vec.new<Foot>(),known:Map.new<i64,u64>(),from:Vec.new<u64>(),to:Vec.new<u64>() }
+        for i in 0..=last_point() { c.reach(0,waypoint(i)) }
+        let at: u64 = 0
+        while at < c.feet.len() && at < 900000 {
+            if at%50000 == 49999 { std.sys.Stdio.eprintln("CHART state=$state $at of ${c.feet.len()}") }
+            c.step(g,at)
+            let p = c.feet[at].p
+            if state != 0 {
+                for j in 1..=vent_count() {
+                    let jet = relief_jet(j)
+                    if p.sub(jet.base).len() < 1.5 { c.reach(at,jet.to) }
+                }
+            }
+            at = at+1
+        }
+        let goal = c.known.get_cloned(foot_key(waypoint(55))) ?? 0
+        let first = Vec.filled(c.feet.len()+1,0u64)
+        let after = Vec.filled(c.from.len(),0u64)
+        for e in 0..c.from.len() { after[e] = first[c.to[e]]; first[c.to[e]] = e+1 }
+        let queue = Vec.new<u64>()
+        queue.push(goal)
+        c.feet[goal].home = true
+        let head: u64 = 0
+        while head < queue.len() {
+            let e = first[queue[head]]
+            head = head+1
+            while e != 0 {
+                let f = c.from[e-1]
+                if !c.feet[f].home { c.feet[f].home = true; queue.push(f) }
+                e = after[e-1]
+            }
+        }
+        for f in c.feet {
+            let trap = if f.home { 0i64 } else { 1 }
+            let r = f.rise
+            let firm = if support(g.land,f.p,f.p.y+0.02,0.0) >= f.p.y-0.02 { 1i64 } else { 0 }
+            std.sys.Stdio.eprintln("N $state ${f.p.x} ${f.p.y} ${f.p.z} ${f.free} ${f.blocked} $trap ${f.parent} $firm ${r[0]} ${r[1]} ${r[2]} ${r[3]} ${r[4]} ${r[5]} ${r[6]} ${r[7]}")
+        }
+        std.sys.Stdio.eprintln("CHART state=$state slabs=${g.land.slabs.len()} places=${c.feet.len()} moves=${c.from.len()} stuck=${c.feet.len()-queue.len()}")
+    }
+}

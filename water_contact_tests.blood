@@ -1,0 +1,60 @@
+namespace bloom
+
+fn Game.ford(mut g: Game, scene: str, ticks: i64) {
+    g.lab_begin(scene)
+    for n in 0..ticks {
+        g.player.health = 100
+        let input = g.lab_input(scene,n)
+        simulate(mut g,input)
+    }
+}
+fn Game.rings(g: Game) -> i64 {
+    let k: i64 = 0
+    for m in g.stirred.marks { if m.born >= 0.0 { k = k+1 } }
+    k
+}
+
+test "a heavy animal leaves a ring in the pool at each step, on the water and in reach of a limb" {
+    for kind in ["ford_0","ford_1","ford_2"] {
+        let g = new_game()
+        g.ford(kind,75)
+        assert g.rings() > 0
+        for m in g.stirred.marks {
+            if m.born < 0.0 { continue }
+            assert m.load > 0.0 && (m.p.y-g.water_at(m.p.flat())).abs() < 0.01
+        }
+    }
+}
+test "no ring is left where the floor is dry, and a drained pool has none" {
+    let g = new_game()
+    g.ford("ford_0dry",75)
+    assert g.water_at(sump()) <= 0.0
+    assert g.rings() == 0
+}
+test "a tree waits under the boots on its root and has all its leaves once they are off it" {
+    let g = new_game()
+    g.land.bed.sheltered = 1
+    let folded = g.land.nursed().unfurl
+    g.land.bed.unfurl = 0.5
+    let half = g.land.nursed().unfurl
+    g.land.bed.unfurl = 1.0
+    assert (half-folded-0.5*SEASON-8.0).abs() < 0.001
+    assert (g.land.nursed().unfurl-half-0.5*SEASON).abs() < 0.001
+}
+test "a shoulder killed in the pool goes in once, harder than any step" {
+    let g = new_game()
+    g.lab_begin("ford_0nearkill")
+    let falls: i64 = 0
+    let last = -1.0
+    // One shoulder and a bellows are down by the end of this; a bellows weighs less.
+    for n in 0..160i64 {
+        g.player.health = 100
+        let input = g.lab_input("ford_0nearkill",n)
+        simulate(mut g,input)
+        for m in g.stirred.marks { if m.load > 1.2 && m.born > last { falls = falls+1; last = m.born } }
+    }
+    let down: i64 = 0
+    for e in g.enemies { if e.hp <= 0 && e.kind == 0 { down = down+1 } }
+    assert down == 1
+    assert falls == 1
+}

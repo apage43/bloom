@@ -1,0 +1,197 @@
+namespace bloom
+
+// How each animal is packed, for whoever has to bring one out of a hole.
+//
+//   e.furl    0 as it lives, 1 packed: about as small as its bones allow
+//   e.freed   how many limbs are already out, in the order of limb_order().
+//             Fractions are limbs on their way.
+//
+// So "only the first hand is out" is furl 1, freed 1; to open everything at
+// once, leave freed at 0 and take furl down. Bones keep their
+// length on the way and joints solve again, so any value in between is a
+// pose. Shots, wounds and skin follow, because they all read the pose.
+// With furl 0 nothing here does anything.
+fn Mob.packed(e: Mob, rank: i64) -> f64 {
+    if e.furl <= 0.0 { return 0.0 }
+    sat(e.furl)*(1.0-beat_in(e.freed-rank.to_f64(),0.0,1.0))
+}
+// The groups of its limbs, first one out first. The bellows' two rib fans
+// come third, and are part of group 1. The dam has `rise` for this.
+fn Mob.limb_order(e: Mob) -> [i64;4] {
+    match e.kind {
+        0 => [2i64,3,4,5],
+        1 => if e.temper.lane < 0.0 { [2i64,3,1,1] } else { [3i64,2,1,1] },
+        2 => if e.temper.lane > 0.12 { [3i64,3,2,2] } else { [2i64,2,3,3] },
+        _ => [5i64,2,3,4]
+    }
+}
+// Which limb is this one: its place in that order.
+fn Mob.limb_rank(e: Mob, group: i64) -> i64 {
+    let order = e.limb_order()
+    for i in 0..4i64 { if order[i.to_u64()] == group { return i } }
+    0
+}
+// A leg drawn up without stretching: the foot goes, the knee finds its way.
+fn Leg.drawn(l: Leg, hip: V3, foot: V3, pole: V3, t: f64) -> Leg {
+    let q = l
+    q.hip = hip
+    q.foot = between(l.foot,foot,t)
+    q.ankle = q.foot.add(l.ankle.sub(l.foot))
+    let upper = l.knee.sub(l.hip).len()
+    let lower = l.ankle.sub(l.knee).len()
+    let bent = hinge_joint(q.hip,q.ankle,upper,lower,pole)
+    q.knee = between(l.knee.add(hip.sub(l.hip)),bent,beat_in(t,0.0,0.25))
+    q.curl = mix(l.curl,0.8,t)
+    q.slope = l.slope.mul(1.0-t)
+    q
+}
+// Fists crossed under the breast, elbows along the ribs, knees in the belly.
+fn Charge.packed(p: Charge, e: Mob) -> Charge {
+    if e.furl <= 0.0 { return p }
+    let one = e.packed(0)
+    let two = e.packed(1)
+    let whole = sat(e.furl)*(1.0-0.75*sat(e.freed/4.0))
+    let q = p
+    q.breast = between(p.breast,xyz(0.0,0.62,-0.02),whole)
+    let drop = q.breast.sub(p.breast)
+    q.high = p.high.drawn(p.high.root.add(drop),q.breast.add(xyz(-0.44,0.24,0.1)),q.breast.add(xyz(0.16,-0.36,0.5)),one)
+    q.low = p.low.drawn(p.low.root.add(drop),q.breast.add(xyz(0.45,0.12,0.06)),q.breast.add(xyz(-0.2,-0.2,0.62)),two)
+    q.hollow = p.hollow.add(between(q.breast,q.high.root,0.64).sub(between(p.breast,p.high.root,0.64)))
+    q.gum = p.gum.add(between(q.breast,q.low.root,0.81).sub(between(p.breast,p.low.root,0.81)))
+    q.clench = p.clench.max(whole)
+    let a = e.packed(2)
+    let b = e.packed(3)
+    q.left = p.left.drawn(p.left.hip.add(drop),q.breast.add(xyz(-0.25,-0.47,-0.3)),xyz(-0.7,0.5,0.3),a)
+    q.right = p.right.drawn(p.right.hip.add(drop),q.breast.add(xyz(0.25,-0.47,-0.26)),xyz(0.7,0.5,0.3),b)
+    q
+}
+fn Fist.drawn(f: Fist, root: V3, in_root: V3, hand: V3, t: f64) -> Fist {
+    let q = f
+    q.root = between(root,in_root,t)
+    q.hand = between(f.hand,hand,t)
+    let upper = 0.92*f.elbow.sub(f.root).len()
+    let lower = 0.92*f.hand.sub(f.elbow).len()
+    let bent = hinge_joint(q.root,q.hand,upper.min(0.78),lower.min(0.74),xyz(0.75*f.side,0.05,-0.8))
+    q.elbow = between(f.elbow.add(root.sub(f.root)),bent,beat_in(t,0.0,0.3))
+    q
+}
+// Sat on its heels with its knees up past its ribs, and the book closed.
+fn Bellows.packed(p: Bellows, e: Mob) -> Bellows {
+    if e.furl <= 0.0 { return p }
+    let whole = sat(e.furl)*(1.0-0.8*sat(0.5*e.freed))
+    let q = p
+    q.furl = e.packed(2)
+    let still = 1.0-0.85*q.furl
+    q.intake = p.intake*still
+    q.breath = p.breath*still
+    q.swell = p.swell*still
+    q.twist = p.twist*still
+    let hip = between(p.hip,xyz(0.0,0.56,-0.06),whole)
+    let drop = hip.sub(p.hip)
+    q.hip = hip
+    q.centre = p.centre.add(drop)
+    q.valve = p.valve.add(drop).add(xyz(0.0,0.02,-0.07*q.furl))
+    let first = e.limb_rank(2)
+    let a = e.packed(first)
+    let b = e.packed(1-first)
+    q.left = p.left.drawn(p.left.hip.add(drop),xyz(-0.16,hip.y-0.45,0.15),xyz(-0.28,0.9,0.9),a)
+    q.right = p.right.drawn(p.right.hip.add(drop),xyz(0.17,hip.y-0.45,0.09),xyz(0.28,0.9,0.9),b)
+    q
+}
+// Two rumps drawn together by their own cord, back to back, knees to chest.
+fn Trip.packed(p: Trip, e: Mob) -> Trip {
+    if e.furl <= 0.0 { return p }
+    let first = e.limb_rank(2)
+    let a = if first == 0 { 0i64 } else { 2 }
+    let q = p
+    q.left = p.left.drawn(e.packed(a),e.packed(a+1))
+    q.right = p.right.drawn(e.packed(2-a),e.packed(3-a))
+    let was = p.right.head.sub(p.left.head)
+    let along = p.knot.sub(p.left.head).dot(was)/was.dot(was).max(0.01)
+    let shut = 0.5*(q.left.shut(p.left)+q.right.shut(p.right))
+    let off = p.knot.sub(between(p.left.head,p.right.head,along)).mul(1.0-0.7*shut)
+    q.knot = between(q.left.head,q.right.head,along).add(off).add(xyz(0.0,0.0,0.2*shut))
+    q.slack = p.slack*(1.0-shut)
+    q
+}
+fn Haunch.shut(a: Haunch, was: Haunch) -> f64 { sat(a.hip.sub(was.hip).len()/1.7) }
+fn Haunch.drawn(h: Haunch, outer: f64, inner: f64) -> Haunch {
+    // The body follows its legs: it only leaves the middle when both do.
+    let t = 0.5*(outer+inner)
+    let s = h.side
+    let q = h
+    q.hip = between(h.hip,xyz(0.5*s,0.6+0.06*s,-0.04*s),t)
+    q.head = between(h.head,xyz(0.2*s,0.66,0.06),t)
+    let d = q.hip.sub(h.hip)
+    q.far = h.far.drawn(h.far.hip.add(d),q.hip.add(xyz(0.2*s,-0.46,0.24)),xyz(0.42*s,1.0,0.9),outer)
+    q.near = h.near.drawn(h.near.hip.add(d),q.hip.add(xyz(-0.1*s,-0.48,0.3)),xyz(-0.08*s,1.0,1.0),inner)
+    q.outer = q.far.knee
+    q.inner = q.near.knee
+    q.heel = q.far.foot
+    q.instep = q.near.foot
+    q.crest = h.crest.add(d)
+    q.roll = h.roll*(1.0-t)
+    q
+}
+// Arms shut like a mantis along the trunk, hands on its own chest, and the
+// long face laid down between them.
+fn HingePose.packed(old: HingePose, e: Mob) -> HingePose {
+    if e.furl <= 0.0 { return old }
+    let whole = sat(e.furl)*(1.0-0.75*sat(e.freed/4.0))
+    // On the floor it lies on its folded arms. On the wall it stays put.
+    let down = xyz(0.0,-0.52*whole*e.cling.fall,0.0)
+    let p = old
+    p.ridge = old.ridge.add(down)
+    p.belly = old.belly.add(down)
+    p.root = old.root.add(down)
+    p.neck = old.neck.add(down)
+    p.chin = old.chin.add(down)
+    p.palate = old.palate.add(down)
+    p.upper = old.upper.lowered(down)
+    p.middle = old.middle.lowered(down)
+    p.lower = old.lower.lowered(down)
+    p.reach = old.reach.lowered(down)
+    let q = p
+    let belly = between(p.ridge,p.root,0.5).add(xyz(0.0,0.0,0.24))
+    q.belly = between(p.belly,belly,0.8*whole)
+    let d = q.belly.sub(p.belly)
+    q.neck = p.neck.add(d)
+    q.chin = between(p.chin.add(d),q.neck.add(xyz(0.03*p.side,-0.66,0.12)),whole)
+    q.palate = p.palate.add(q.chin.sub(p.chin))
+    q.open = p.open*(1.0-whole)
+    q.upper = p.upper.drawn(p,e.packed(1))
+    q.middle = p.middle.drawn(p,e.packed(2))
+    q.lower = p.lower.drawn(p,e.packed(3))
+    q.reach = p.reach.drawn(p,e.packed(0))
+    q
+}
+// The shoulder goes down and the hand stays where it holds.
+fn HookArm.lowered(a: HookArm, by: V3) -> HookArm {
+    let q = a
+    q.base = a.base.add(by)
+    let pole = a.elbow.sub(between(a.base,a.wrist,0.5))
+    q.elbow = hinge_joint(q.base,a.wrist,a.elbow.sub(a.base).len(),a.wrist.sub(a.elbow).len(),pole)
+    q
+}
+fn HookArm.drawn(a: HookArm, p: HingePose, t: f64) -> HookArm {
+    if t <= 0.0 { return a }
+    let high = a.index < 2
+    // Upper pair folds down the trunk and back up; the lower pair the reverse.
+    let run = p.root.sub(p.ridge).unit().mul(if high { 1.0 } else { -1.0 })
+    let out = xyz(a.side,0.0,0.0)
+    let q = a
+    let chest = xyz(0.0,0.0,if high { 0.4 } else { 0.34 })
+    let palm = a.base.add(run.mul(0.34+0.05*a.index.to_f64())).add(out.mul(0.1)).add(chest)
+    q.palm = between(a.palm,palm,t)
+    q.normal = between(a.normal,xyz(-0.5*a.side,0.0,-0.85),t).unit()
+    let fingers = between(a.fingers,run.mul(-1.0).add(out.mul(-0.35)),t)
+    q.fingers = fingers.sub(q.normal.mul(fingers.dot(q.normal))).unit()
+    q.wrist = q.palm.sub(q.fingers.mul(0.18*a.scale)).sub(q.normal.mul(0.09*a.scale))
+    let upper = a.elbow.sub(a.base).len().min(1.05)
+    let lower = a.wrist.sub(a.elbow).len().min(0.95)
+    let bent = hinge_joint(a.base,q.wrist,upper,lower,run.add(out.mul(0.42)).add(xyz(0.0,0.0,-0.1)))
+    q.elbow = between(a.elbow,bent,beat_in(t,0.0,0.4))
+    q.tuck = mix(a.tuck,1.0,t)
+    q.cast = a.cast*(1.0-t)
+    q
+}

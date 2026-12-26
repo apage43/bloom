@@ -52,13 +52,12 @@ fn Game.quench(mut g: Game) {
     let pit = catch_pit()
     let origin = pit.up(5.95)
     g.cue(12,pit,1.26)
-    g.cue(13,pit,1.54)
     let reach = sat(1.0-pit.distance(g.player.p)/57.0)
     g.shake = g.shake.max(1.23*reach)
     g.flash = g.flash.max(0.21*reach)
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.birth > 0.0 || !in_draught(e.p,9.8) { continue }
+        if e.hp <= 0 || !e.shows() || !in_draught(e.p,9.8) { continue }
         let d = e.chest().sub(origin)
         let len = d.len()
         let dir = d.mul(1.0/len)

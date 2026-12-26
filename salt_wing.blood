@@ -4,16 +4,12 @@ namespace bloom
 // through an arc on the same pin centres as its two rolled iron ribs.
 @derive(Copy)
 struct WingRib { foot: V3, holes: i64 }
-fn wing_ribs() -> [WingRib;7] {
+fn wing_ribs() -> [WingRib;5] {
     [WingRib { foot:xyz(-38.75,78.44,-830.95),holes:4 },
      WingRib { foot:xyz(-30.71,78.44,-830.95),holes:7 },
      WingRib { foot:xyz(-21.36,78.44,-830.95),holes:9 },
      WingRib { foot:xyz(-11.25,78.44,-830.95),holes:12 },
-     WingRib { foot:xyz(-0.75,78.44,-830.95),holes:7 },
-     // The last, shorn bay stands *behind* the turn, beyond the catch net
-     // and both mouths of the caged walk. Its curve blows out over the drop.
-     WingRib { foot:xyz(90.06,50.48,-692.56),holes:3 },
-     WingRib { foot:xyz(97.68,50.48,-692.56),holes:7 }]
+     WingRib { foot:xyz(-0.75,78.44,-830.95),holes:7 }]
 }
 fn WingRib.pin(r: WingRib, j: i64) -> V3 {
     let a = j.to_f64()*0.104
@@ -75,13 +71,12 @@ fn Land.wing_frame(mut land: Land) {
     // upright of the dam truss. The two low diagonal cheeks shelter the lee.
     land.add(slab(-19.75,78.44,-830.95,38.62,4.02,2.08,0x746254,22))
     land.add(slab(-0.75,74.51,-829.6,0.92,0.85,3.62,0x433633,22))
-    land.add(slab(93.87,50.48,-692.56,8.16,1.72,1.01,0x726456,22))
     for s in wing_banks() { land.add(s) }
     let ribs = wing_ribs()
     for i in 0..ribs.len() {
         let r = ribs[i]
         for j in 0..r.holes { land.wind_bar(r.link(j)) }
-        if i == 4 || i == 6 { continue }
+        if i == 4 { continue }
         let b = ribs[i+1]
         for j in 0..std.num.max(r.holes,b.holes) { land.wind_bar(r.blade(b,j)) }
     }
@@ -231,7 +226,7 @@ fn salt_wing() needs { Draw } {
     for i in 0..ribs.len() {
         let a = ribs[i]
         a.iron()
-        if i == 4 || i == 6 { continue }
+        if i == 4 { continue }
         let b = ribs[i+1]
         for j in 0..std.num.max(a.holes,b.holes) {
             let slat = a.blade(b,j)
@@ -239,7 +234,7 @@ fn salt_wing() needs { Draw } {
         }
         let span = b.foot.x-a.foot.x
         let p = a.foot.add(floor_at(0.5*span,0.0))
-        let w: f64 = if i == 5 { 0.51 } else { 1.04 }
+        let w: f64 = 1.04
         block(p.x,p.y-0.064,p.z,span,0.164,2.0*w+0.048,0x50372a,1)
         for side in [-1.0f64,1.0] {
             let z = p.z+side*w
@@ -273,19 +268,18 @@ fn wing_streamer(p: V3, time: f64, green: bool, size: f64) needs { Draw } {
     }
 }
 fn wing_motion(g: Game, eye: V3, time: f64) needs { Draw } {
-    if eye.y < 30.0 || eye.z > -633.0 || eye.x < -96.0 || eye.x > 157.0 { return }
-    let far = eye.x > 43.0
-    let focus = if far { xyz(93.0,52.0,-697.0) } else { xyz(-21.0,78.0,-822.0) }
+    if eye.y < 30.0 || eye.z > -633.0 || eye.x < -96.0 || eye.x > 43.0 { return }
+    let focus = xyz(-21.0,78.0,-822.0)
     let distance = eye.sub(focus).len()
-    let fade = sat(((if far { 57.0 } else { 64.0 })-distance)/16.0)
+    let fade = sat((64.0-distance)/16.0)
     if fade <= 0.0 { return }
     let green = g.stage == 6
     let ribs = wing_ribs()
-    let tip = ribs[if far { 6 } else { 3 }]
+    let tip = ribs[3]
     wing_streamer(tip.pin(tip.holes),time,green,fade)
-    if !far { wing_streamer(ribs[1].pin(ribs[1].holes),time,green,0.71*fade) }
+    wing_streamer(ribs[1].pin(ribs[1].holes),time,green,0.71*fade)
     let gust = time+0.16*sin(1.73*time)
-    let count: i64 = if far { 32 } else { 76 }
+    let count: i64 = 76
     for i in 0..count {
         let n = i.to_f64()
         let group = (i/4).to_f64()
@@ -295,11 +289,11 @@ fn wing_motion(g: Game, eye: V3, time: f64) needs { Draw } {
         let curl = sin(3.141593*t)
         let turn = n+time*3.23
         let high = i%4 == 0
-        let from = if !far && (i/4)%8 == 0 { -52.3 }
-            else { focus.x+(if far { 4.7 } else { 19.2 })*sin(a) }
+        let from = if (i/4)%8 == 0 { -52.3 }
+            else { focus.x+19.2*sin(a) }
         let x = from+5.6*t+0.82*cos(n*1.77)
         let z = focus.z-5.03+18.7*t+0.49*sin(turn)
-        let ground = if far { 49.02 } else { wing_grade(x) }
+        let ground = wing_grade(x)
         let lift = if high { 3.96+2.16*sin(a)+2.8*curl } else { 0.135+curl*(0.62+0.42*sin(a)+0.17*cos(turn)) }
         let y = ground+lift
         let scale = fade*curl*sat(xyz(x,y,z).sub(eye).len()-0.64)

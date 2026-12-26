@@ -4,11 +4,12 @@ namespace bloom
 struct Haunch {
     hip: V3, head: V3, outer: V3, inner: V3, heel: V3, instep: V3, crest: V3,
     side: f64, roll: f64, haul: bool, bulk: f64, spread: f64, strain: f64,
-    heel_lift: f64, instep_lift: f64, folded: bool, load: f64
+    heel_lift: f64, instep_lift: f64, folded: bool, load: f64,
+    far: Leg, near: Leg
 }
-struct Trip { left: Haunch, right: Haunch, knot: V3, slack: f64, lash: f64 }
-fn trip_heel(s: f64) -> V3 { xyz(2.612*s,0.091,0.142) }
-fn trip_instep(s: f64) -> V3 { xyz(1.792*s,0.091,-0.089) }
+struct Trip { left: Haunch, right: Haunch, knot: V3, slack: f64, lash: f64, fray: f64 = 0.0, parted: f64 = 0.0 }
+fn trip_heel(s: f64) -> V3 { xyz(2.74*s,0.091,0.142) }
+fn trip_instep(s: f64) -> V3 { xyz(1.64*s,0.091,-0.089) }
 fn trip_hoist(e: Mob) -> f64 {
     let a = e.effort()
     a.weight*(beat_in(a.wind,0.04,0.39)-beat_in(a.wind,0.63,0.93))
@@ -42,10 +43,11 @@ fn trip_haunch(e: Mob, s: f64, one: V3, two: V3, taut: f64, lash: f64, r: Recoil
     // play, then springs free first as the line lashes forward.
     let take = if bearing { beat_in(wind,0.026,0.654) } else { beat_in(wind,0.354,0.987) }
     let load = take*(1.0-sat(hit)*(1.0-0.77*taut))*(1.0-fall)
+    // One half stands over its feet, the other is sunk between its knees.
     let high = if folded {
-        if haul { 0.758+0.092*spread+0.268*load-0.159*lash } else { 0.557-0.091*load+0.237*lash }
+        if haul { 1.16+0.09*spread+0.19*load-0.17*lash } else { 0.86-0.05*load+0.2*lash }
     } else {
-        if haul { 1.138+0.135*spread+0.142*load-0.339*lash } else { 0.651+0.135*load+0.088*lash }
+        if haul { 1.42+0.11*spread+0.05*load-0.27*lash } else { 0.89+0.1*load+0.05*lash }
     }
     let draw = 0.274*load*(if haul { 0.47 } else { 1.53 })+0.162*brace
     let heave = (if bearing { 0.139 } else { 0.068 })*e.breathe(0.537,0.17*s)*(1.0-taut)
@@ -54,28 +56,36 @@ fn trip_haunch(e: Mob, s: f64, one: V3, two: V3, taut: f64, lash: f64, r: Recoil
     // Both halves stand up on their heels and carry the line over their
     // heads, where it can be seen. It is back at the shins for the sweep.
     let hoist = trip_hoist(e)
-    let hip = e.on_grade(xyz(s*(2.014+0.243*wind+0.111*roll+0.187*hit)+0.124*lash+0.136*feet.bank+shift,
+    let hip = e.on_grade(xyz(s*(2.13+0.175*wind+0.111*roll+0.187*hit)+0.124*lash+0.136*feet.bank+shift,
         high+heave+0.062*(one.y+two.y)-0.143*hit-0.31*buckle-0.234*beat_in(e.birth,0.0,0.37)-
-            0.136*limp-0.099*brace-0.046*e.temper.heft-0.145*wound.load+0.63*hoist,
+            0.136*limp-0.099*brace-0.046*e.temper.heft-0.145*wound.load+0.53*hoist,
         lead+0.113*roll+0.296*lash-draw-0.284*hit+0.132*feet.lean-0.152*limp+
             0.196*r.chest.z+0.115*wound.load))
-    let head = e.on_grade(xyz(hip.x-0.308*s-0.094*s*hit,0.762+0.058*s*(1.0-taut)+0.051*roll-
+    let head = e.on_grade(xyz(hip.x-0.34*s-0.094*s*hit,0.762+(0.2+0.058*s)*(1.0-taut)+0.051*roll-
         (0.114*hit+0.115*limp+0.087*inside-0.054*r.chest.y)*(1.0-taut)-0.149*buckle+1.17*hoist,
         hip.z+0.038+0.113*lash-0.106*s*feet.drag+0.196*taut*hit))
-    hip = between(hip,e.on_grade(xyz(2.32*s,0.187,-0.152*s)),fall)
+    let tug = e.tug()
+    let up = 0.56*(if s < 0.0 { tug.left } else { tug.right })-0.1*(tug.left+tug.right)-0.3*tug.won
+    hip = hip.up(up)
+    head = head.up(up)
+    hip = between(hip,e.on_grade(xyz(2.3*s,0.23,-0.152*s)),fall)
     head = between(head,e.on_grade(xyz(1.982*s,0.148,0.231-0.273*s)),fall)
+    // The rump comes down where the feet were, so they slide out from under it.
+    if fall > 0.0 {
+        let clear = 0.27*bulk+0.17
+        heel = between(heel,heel.beside(hip,clear,xyz(0.8*s,0.0,0.6)),fall)
+        instep = between(instep,instep.beside(hip,clear,xyz(-0.8*s,0.0,0.6)),fall)
+    }
     let strain = sat(taut+0.24*one.y-0.45*hit)*(1.0-fall)
-    let live = 1.0-fall
-    let brace_z = if haul { -0.218-0.151*spread } else { 0.143+0.103*spread }
-    // A low animal stores the throw in a protruding pair of doubled
-    // hocks. Unfold about the planted heel, not by widening the prints.
-    let elbow = if folded { (0.298-0.271*lash)*live+0.124*load } else { 0.137*load }
-    let crook = if folded { (0.252-0.208*lash)*live } else { 0.0 }
-    let outer = between(hip,heel,0.521).add(xyz((0.164+elbow+0.071*spread+0.186*wound.low+0.137*outside)*s,
-        0.106+0.117*one.y+0.33*elbow-0.069*hit,brace_z-0.164*fall+0.412*elbow-0.157*wound.low))
-    let inner = between(head,instep,0.466).add(xyz(((if haul { 0.076 } else { -0.213 })-crook-
-        0.124*inside+0.134*wound.low)*s,0.032+0.091*two.y+0.137*load+0.58*crook,
-        (if haul { 0.214 } else { -0.126 })+0.202*fall-0.798*crook+0.175*wound.low-0.132*inside))
+    // Real legs: two bones that never change length, a knee that has to go
+    // somewhere. A blow low on the leg knocks that knee sideways.
+    let lean = 0.34*fall
+    let far = haunch_leg(e,hip.add(xyz(0.15*s,-0.07,-0.02)),heel,s,one.y,hoist,bulk,0.12,
+        xyz(s*(0.62+0.9*wound.low.max(0.0)+0.5*outside),lean,0.8-1.4*wound.low-1.1*fall))
+    let near = haunch_leg(e,hip.add(xyz(-0.17*s,-0.1,0.03)),instep,-s,two.y,hoist,bulk*0.95,0.46,
+        xyz(-s*((if haul { 0.34 } else { 0.72 })+0.9*(-wound.low).max(0.0)+0.4*inside),lean,0.86+1.4*wound.low-1.3*fall))
+    let outer = far.knee
+    let inner = near.knee
     let sweep = if folded {
         xyz(s*(0.329-0.218*load),0.033+0.115*load-0.09*lash,0.124+0.141*spread-0.288*load)
     } else if haul {
@@ -89,11 +99,36 @@ fn trip_haunch(e: Mob, s: f64, one: V3, two: V3, taut: f64, lash: f64, r: Recoil
         0.643+0.235*spread+0.418*load-0.766*lash
     } else { -0.316+0.498*strain }
     Haunch { hip,head,outer,inner,heel,instep,crest,side:s,haul,bulk,spread,strain,folded,load,
-        roll:s*(tilt+0.209*roll-0.49*hit+0.26*wound.load+0.59*fall)+0.196*lash,heel_lift:one.y,instep_lift:two.y }
+        roll:s*(tilt+0.209*roll-0.49*hit+0.26*wound.load+0.59*fall)+0.196*lash,heel_lift:one.y,instep_lift:two.y,far,near }
+}
+// The same place on the floor, no nearer to `p` than r. Right under it: `way`.
+fn V3.beside(at: V3, p: V3, r: f64, way: V3) -> V3 {
+    let v = at.sub(p).flat()
+    if v.len() >= r { return at }
+    let out = v.add(way.mul(0.25*r)).unit()
+    // As far along `out` as it takes to stand on the circle.
+    let along = v.dot(out)
+    at.add(out.mul((along*along+r*r-v.dot(v)).max(0.0).sqrt()-along))
+}
+// The knee between two bones of fixed length, on the side the pole points.
+fn hinge_joint(a: V3, b: V3, upper: f64, lower: f64, pole: V3) -> V3 {
+    let v = b.sub(a)
+    let d = v.len().max(0.001)
+    let n = v.mul(1.0/d)
+    if d >= upper+lower { return a.add(n.mul(d*upper/(upper+lower))) }
+    let x = clamp((upper*upper-lower*lower+d*d)/(2.0*d),-upper,upper)
+    let off = pole.sub(n.mul(pole.dot(n))).unit()
+    a.add(n.mul(x)).add(off.mul((upper*upper-x*x).max(0.0).sqrt()))
+}
+fn haunch_leg(e: Mob, hip: V3, foot: V3, side: f64, lift: f64, tiptoe: f64, bulk: f64, splay: f64, pole: V3) -> Leg {
+    let curl = lift*(1.0-beat_in(e.fallen(),0.0,0.15))
+    let ankle = foot.add(xyz(-side*sin(splay)*0.19,0.2+0.15*curl+0.12*tiptoe,-(0.185+0.13*curl-0.04*tiptoe)*cos(splay)))
+    let knee = hinge_joint(hip,ankle,0.755,0.735,pole)
+    Leg { hip,knee,ankle,foot,size:1.36*bulk,side,curl,slope:e.grade,splay }
 }
 fn trip_pose(e: Mob) -> Trip {
     let act = e.effort()
-    let f = e.stance
+    let f = e.poised()
     // The two anchors take up the slack before the knot whips through.
     // Keep the line low and nearly straight for the entire jump window.
     let taut = act.weight*(beat_in(act.wind,0.038,0.69+0.071*e.temper.heft)+beat_in(act.lunge,0.0,0.16))
@@ -101,183 +136,24 @@ fn trip_pose(e: Mob) -> Trip {
     let r = e.recoil()
     let a = trip_haunch(e,-1.0,f.a,f.b,taut,lash,r)
     let b = trip_haunch(e,1.0,f.c,f.d,taut,lash,r)
+    if e.entering() {
+        let w = e.twine()
+        a = a.flung(w.left)
+        b = b.flung(w.right)
+        let slack = 0.081+0.5*w.slack
+        return Trip { left:a,right:b,knot:e.tether(between(a.head,b.head,0.55).up(-slack),w),slack,lash }
+    }
     let flinch = r.core*(1.0-taut)
     let drag = beat_in(e.stagger,0.0,0.25)-beat_in(e.stagger,STAGGER-0.08,STAGGER)+2.32*f.brake*(1.0-f.brake)
     let slack = (1.0-taut)*(0.081+0.042*(f.a.y+f.b.y)+0.034*e.temper.heft+
         0.076*(r.left.load+r.right.load))+0.194*drag+0.132*flinch
+    // Shot half through it no longer draws straight, and jumps when it is hit.
+    slack = slack+e.frayed*(0.30-0.13*taut)+0.09*e.hurt*e.frayed*sin(43.0*e.anim)
     let recoil = e.temper.lane*(0.13*lash-0.23*drag)-0.097*f.bank+0.139*r.chest.x*(1.0-taut)
     let knot = between(a.head,b.head,0.619-0.075*lash-0.036*flinch).add(
         xyz(recoil,-slack,0.153*lash-0.392*flinch-0.168*drag-0.116*f.lean))
     let drop = drop_in(e.fallen(),0.0,0.15)
     knot = between(knot,e.on_grade(xyz(knot.x,0.072,0.398)),drop)
-    Trip { left:a,right:b,knot,slack:slack*(1.0-drop),lash }
-}
-// The feed forks at the load: one slip runs up the shoulder and the
-// returning one catches behind the inside knee. Both narrow into the
-// actual hit strand, not a second, higher sweep.
-fn trip_feed(a: Haunch, f: Tissue) -> Tissue {
-    let origin = between(a.hip,a.crest,0.536).add(xyz(0.0,0.043,0.117*a.bulk))
-    let bow = a.head.add(xyz(-0.059*a.side,0.139-0.092*a.strain,0.137-0.088*a.load))
-    let u = if a.haul { 0.275 } else { 0.341 }
-    bundle(origin,bow,f.at(u+0.053*a.strain),(0.158+0.033*a.load)*a.bulk,0.037,0x91423c,4)
-}
-fn trip_return(a: Haunch, f: Tissue) -> Tissue {
-    let bow = a.head.add(xyz(-0.118*a.side,-0.101+0.109*a.strain,-0.083+0.126*a.load))
-    bundle(a.inner,bow,f.at(0.285+0.061*a.spread),(0.102+0.053*a.load)*a.bulk,0.032,0x79343c,4)
-}
-fn trip_cord(p: Trip) -> [Tissue; 7] {
-    let a = p.left.head
-    let b = p.right.head
-    let root = p.knot
-    let hang = xyz(0.0,-0.57*p.slack,0.054*p.lash)
-    let left = bundle(a,between(a,root,0.237).add(hang),root,0.069,0.035,0x9e3035,4)
-    let right = bundle(b,between(b,root,0.284).add(hang),root,0.075,0.038,0x942435,4)
-    let knot = mass(root,xyz(0.154,0.091,0.097),-0.081+0.142*p.lash,0xffdaae,4)
-    [left,right,vital(knot,0),trip_feed(p.left,left),trip_feed(p.right,right),
-        trip_return(p.left,left),trip_return(p.right,right)]
-}
-fn trip_body(a: Haunch) -> [Tissue; 13] {
-    let s = a.side
-    let k = a.bulk
-    let deep = if a.haul { 0.276 } else { 0.382 }
-    let radius = if a.folded {
-        xyz(0.457+0.063*a.spread-0.106*a.load,0.192+0.117*a.load,deep+0.036)
-    } else if a.haul {
-        xyz(0.348+0.077*a.load,0.236+0.061*a.spread,deep+0.084*a.load)
-    } else {
-        xyz(0.398+0.095*a.spread,0.196+0.054*a.strain,deep-0.073*a.strain)
-    }
-    let arch = if a.folded { 0.126-0.168*a.load } else { 0.103 }
-    let bend = between(a.crest,a.outer,0.48).add(xyz(0.158*s,arch,if a.haul { -0.037 } else { 0.119 }))
-    let belly = between(a.crest,a.head,0.46).add(xyz(-0.075*s,0.084,deep+0.093*a.load))
-    [mass(a.hip,xyz(0.296,if a.haul { 0.257 } else { 0.203 },deep).mul(k),0.52*a.roll,0x603137,16),
-     bundle(a.hip,a.hip.add(xyz(-0.227*s,0.024,0.071)),a.head,0.206*k,0.141,0x6a3233,16),
-     bundle(a.hip,between(a.hip,a.outer,0.57).add(xyz(0.034*s,0.094,-0.021)),a.outer,0.208*k,0.113*k,0x60363c,16),
-     bundle(a.outer,between(a.outer,a.heel,0.491).add(xyz(-0.078*s,0.012,-0.116)),a.heel,0.154*k,0.083,0x714339,4),
-     mass(a.outer,xyz(0.143,0.152,0.163).mul(k),-0.31*s,0x593239,16),
-     bundle(a.head,between(a.head,a.inner,0.4).add(xyz(-0.082*s,0.011,0.041)),a.inner,0.143*k,0.103*k,0x63323b,16),
-     bundle(a.inner,between(a.inner,a.instep,0.444).add(xyz(0.064*s,-0.016,-0.092)),a.instep,0.119*k,0.071,0x774a42,16),
-     mass(a.heel,xyz(0.178,0.098,0.193),0.0,0x603637,16),
-     mass(a.instep,xyz(0.149,0.097,0.162),0.0,0x69423f,16),
-     mass(a.crest,radius.mul(k),a.roll,if a.haul { 0x6e353a } else { 0x814238 },16),
-     bundle(a.crest,bend,a.outer,(0.199+0.047*a.load)*k,0.115*k,0x79403f,4),
-     bundle(a.crest,belly,a.head,0.187*k,0.094,0x90493e,4),
-     mass(a.inner,xyz(0.129,0.134,0.138).mul(k),-0.38*s,0x74413c,16)]
-}
-
-// Splayed pads take the weight on the outside. The smaller pair inside
-// folds back on the free step, pulling its tendons up the shin.
-fn trip_pad(h: Hide, leg: Tissue, s: f64, lift: f64, broad: bool) needs { Draw } {
-    let count: i64 = if broad { 3 } else { 2 }
-    let r = if broad { 0.071 } else { 0.059 }
-    let foot = leg.c
-    for j in 0..count {
-        let u = 2.0*j.to_f64()/(count-1).to_f64()-1.0
-        let x = s*(if broad { 0.086+0.139*u } else { 0.053+0.084*u })
-        let z = (0.214-0.062*u-0.041*u*u)*(1.0-0.29*lift)
-        let pad = foot.add(xyz(x,h.grade.x*x+h.grade.z*z-0.091+r+0.073*lift,z))
-        let knuckle = between(foot,pad,0.63).up(0.043+0.059*lift)
-        sinew(foot,knuckle,pad,r*1.39,r*0.91,6,0x764039,16)
-        orb(pad.x,pad.y,pad.z,r,r,1.18*r,0x693737,16)
-        if h.lod < 2 { continue }
-        let from = leg.meridian(0.419+0.113*u,-s*u*0.94)
-        let end = pad.up(0.83*r)
-        ridge(from,knuckle.up(0.048),end,0.025,0.007,0xa16955,4)
-        if h.lod == 3 {
-            let edge = pad.add(xyz(0.022*s,0.019,0.079))
-            ridge(pad.add(xyz(-r,0.024,0.023)),edge,pad.add(xyz(r,0.024,0.023)),0.015,0.003,0x241720,28)
-        }
-    }
-}
-fn draw_haunch(h: Hide, group: i64, a: Haunch) needs { Draw } {
-    let m = trip_body(a)
-    h.skin(group,m)
-    if h.lod == 0 { return }
-    let s = a.side
-    let cap = m[9]
-    trip_pad(h,m[3],s,a.heel_lift,true)
-    trip_pad(h,m[6],-s,a.instep_lift,false)
-    // On the weight-bearing half the folds run into the outside knee.
-    // On its mate they roll across the belly towards the feeding strand.
-    let bearing = a.haul != a.folded
-    let seam = if bearing { 0.628 } else { -0.377 }
-    tar_spill(cap,0.931,-0.847,seam*s,0.721+0.387*a.spread,5.14+s+3.71*a.spread,h)
-    let n: i64 = if h.lod == 1 { 2 } else if h.lod == 2 { 4 } else { 7 }
-    for j in 0..n {
-        let t = j.to_f64()/(n-1).to_f64()
-        let v = 1.54*t-0.78
-        let edge = if bearing { cap.latitude(0.713-0.27*v,s*(v-0.62)) } else { cap.latitude(v,1.81*s) }
-        let bend = if bearing { cap.latitude(0.051-0.32*v,s*(v+0.09)) } else { cap.latitude(v*0.87+0.11,0.573*s) }
-        let end = if bearing { m[10].meridian(0.626+0.21*v,-0.62*s) } else { m[11].meridian(0.521-0.141*v,0.73*s*v) }
-        let r = a.bulk*(0.031+0.019*sin(3.57*t+0.82)+0.017*a.load)
-        welt(edge,bend,end,r,if j%3 == 0 { 0x824039 } else { 0xa05c4c },16)
-    }
-    let k = m[4].latitude(0.096,0.52*s)
-    ridge(k,m[3].meridian(0.427,-0.387*s),a.heel,0.049+0.024*a.load,0.023,0xb78265,4)
-    if h.lod < 2 { return }
-    for j in [3u64,6,10,11] { flexors(m[j],h.lod,16,s) }
-    tar_flexor(m[11],s,h)
-    // The straight rear tendon bridges the concavity of the bearing leg.
-    let tail = m[7].latitude(0.381,2.62*s)
-    let back = m[4].latitude(0.161,2.771*s)
-    let fold = between(back,tail,0.45).add(xyz(0.052*s,0.0,-0.074*(1.0-a.strain)))
-    ridge(back,fold,tail,0.043,0.019,0xba826b,4)
-    ridge(back,fold.add(xyz(-0.042*s,0.011,-0.009)),tail,0.033,0.014,0x66343b,16)
-    let lip = m[11].meridian(0.53,-0.974*s)
-    oil_thread(lip,0.157+0.118*a.spread,0.014,h.t,0.021+0.059*a.strain)
-    if h.lod < 3 { return }
-    bruise(cap,0.438-0.536*a.spread,-0.872*s,0.68*s,0.052*a.bulk,h)
-    bruise(m[4],0.272,0.772*s,-0.947*s,0.031,h)
-    tar_spill(m[4],0.802,-0.764,-0.269*s,0.676,3.17*a.spread,h)
-}
-fn draw_trip_feed(h: Hide, a: Haunch, cord: Tissue, top: Tissue, low: Tissue) needs { Draw } {
-    let s = a.side
-    let tension = 0.61*a.strain+0.39*a.load
-    let n: i64 = if h.lod == 1 { 3 } else if h.lod == 2 { 5 } else { 8 }
-    for j in 0..n {
-        let t = j.to_f64()/(n-1).to_f64()
-        let upper = j%2 == 0
-        let sheet = if upper { top } else { low }
-        let angle = (if upper { 1.49-2.361*t } else { -1.644+2.61*t })*s
-        let turn = angle+s*(1.12-0.61*tension)
-        let start = sheet.meridian(0.081,angle-0.394*s)
-        let mid = sheet.meridian(0.541,angle)
-        let join = cord.meridian(0.377+0.093*t,turn)
-        let tint: i64 = match j%4 { 0 => 0xc6785e, 1 => 0x6d2932, 2 => 0x994137, _ => 0xdf9173 }
-        let width = if upper { 0.038 } else { 0.024+0.022*a.load }
-        ridge(start,mid,join,width,0.012,tint,4)
-        let last = cord.meridian(0.921,turn+1.612*s)
-        ridge(join,cord.meridian(0.681,turn+0.831*s),last,0.012,0.005,tint,4)
-    }
-    if h.lod < 2 { return }
-    // The oily cleft closes down as the two slips pull into one.
-    let pit = top.meridian(0.413,-0.794*s)
-    ridge(a.head,pit,cord.at(0.301),0.035,0.009,0x1b101a,28)
-    let extent = 0.063*(1.0-tension)
-    for j in 0..3 {
-        let t = j.to_f64()*0.208
-        let from = low.meridian(0.292+t,0.417*s)
-        let to = top.meridian(0.397+t,-0.914*s)
-        let mid = between(from,to,0.423).add(xyz(0.031*s,-extent,0.014))
-        ridge(from,mid,to,0.018,0.007,if j == 1 { 0xc17b66 } else { 0x823734 },4)
-    }
-}
-fn draw_trip(e: Mob, h: Hide) needs { Draw } {
-    let p = trip_pose(e)
-    let m = trip_cord(p)
-    h.skin(1,m)
-    draw_haunch(h,2,p.left)
-    draw_haunch(h,3,p.right)
-    if h.lod == 0 { return }
-    draw_trip_feed(h,p.left,m[0],m[3],m[5])
-    draw_trip_feed(h,p.right,m[1],m[4],m[6])
-    if h.lod < 2 { return }
-    let knot = m[2]
-    for j in 0..5 {
-        let v = 0.374*j.to_f64()-0.663
-        let a = knot.latitude(v*0.57,-1.367)
-        let b = knot.latitude(v,0.194+0.34*v)
-        let c = knot.latitude(v*0.36,1.281)
-        ridge(a,b,c,0.009,0.003,if j == 1 { 0xaa584b } else { 0xe7b491 },4)
-    }
+    let pose = Trip { left:a,right:b,knot,slack:slack*(1.0-drop),lash,fray:e.frayed,parted:if e.hp <= 0 { beat_in(e.fallen(),0.0,0.17) } else { 0.0 } }
+    pose.packed(e)
 }

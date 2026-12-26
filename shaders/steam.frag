@@ -26,6 +26,13 @@ void main() {
     float f=.61*a+.28*textureLod(field,(p*2.54+a)/64.,0.).r;
     f+=.11*textureLod(field,(p*6.38+f)/64.,0.).r;
     float opacity=1.-exp(-.69*path*chord*smoothstep(.21,.76,f));
+    // Off a fall the height of this one it is wisps, drawn out the way it goes.
+    if (albedo.r>.37 && albedo.r<.39) {
+        vec3 q=vec3(P.x*.30,P.y*.16-time*.30,P.z*.26);
+        float w=textureLod(field,q/64.*3.,0.).r;
+        float v=.5*w+.3*textureLod(field,(q*2.7+2.*w)/64.*3.,0.).r+.2*textureLod(field,(q*vec3(9.,5.,9.)+3.*w)/64.*3.,0.).r;
+        opacity=1.-exp(-1.15*path*chord*chord*smoothstep(.40,.74,v));
+    }
     float sun=1.;
     for (int i=0;i<3;i++) {
         int j=i==2 && front>0.?3:i;

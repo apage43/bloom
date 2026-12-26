@@ -94,11 +94,11 @@ fn Land.filter_bed(mut land: Land) {
     let blade = slab(7.0,4.45,-531.5,1.1,4.5,9.0,0x973d27,23)
     blade.visible = false
     land.filter_leaf = land.slabs.len()
-    land.add(blade)
+    land.add_moving(blade)
     // Insert at maximum horizontal travel, then reef the shields without
     // changing their index. Every intermediate pose stays in those cells.
-    land.add(rocker(1.0,1.0))
-    land.add(rocker(-1.0,1.0))
+    land.add_moving(rocker(1.0,1.0))
+    land.add_moving(rocker(-1.0,1.0))
     land.set_wash(0.0)
 }
 
@@ -207,7 +207,7 @@ fn filter_detail() needs { Draw } {
         Draw.pop()
     }
     // The wet centre stripe feeds both treadles, then runs under the knife.
-    block(7.0,0.027,-531.5,64.0,0.069,4.46,0xac2013,21)
+    Draw.shape(0,7.0,0.027,-531.5,4.46,0.069,64.0,-1.570796,0.0,0.0,Knit {}.tint(3.0),CURRENT)
     for side in [-1.0f64,1.0] {
         let z = -531.5+side*2.34
         block(7.0,0.041,z,64.0,0.09,0.23,0x522f27,1)

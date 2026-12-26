@@ -1,0 +1,48 @@
+namespace bloom
+
+// The sound of a body, given on the frame the body does it. The tell keeps
+// one voice (FX_RUSH and its three neighbours); the moment its weight comes
+// down is a cue of its own, so a slow animal lands late and is heard late,
+// and one that is stopped halfway never makes the noise of finishing.
+const COILED: f64 = 0.5     // of the wind: the shoulder is down, loaded and holding
+const CALLS: f64 = 0.17     // the shoulder's voice; it always leaves the same time to answer
+const LANDS: f64 = 0.48     // the planted hand meets the floor
+const BLOWS: f64 = 0.81     // the mouth opens
+const LOCKS: f64 = 0.52     // the haunches tension the cord before the sweep
+fn Game.body_beats(mut g: Game, was: Mob, e: Mob) {
+    g.falls_in_water(was,e)
+    if e.kind == 3 && e.twin && crossed(was.blow_age(1),e.blow_age(1),TWIN_LIFT) {
+        g.cue(FX_SECOND_RING,e.organ(),1.0)
+    }
+    // A pursuer leaving the upper ledge can spend nearly two seconds
+    // airborne. It has no arrival animation and bypasses bear_down.
+    if was.leap == 0.0 && e.leap < 0.0 {
+        // The ledge takes the load during the crouch, before takeoff.
+        if e.kind == 0 { g.cue(FX_DROP,e.p,1.36) }
+        g.cue(FX_SCRABBLE,e.p.up(0.4),1.64)
+    }
+    if was.leap > 0.0 && e.leap == 0.0 && g.in_sump(e.p) { g.cue(FX_PLUNGE,e.p,1.19) }
+    if e.hp <= 0 || e.entering() || e.kind > 2 { return }
+    let hands = e.p.add(e.front().mul(0.9*e.size))
+    if was.wind > 0.0 {
+        if e.kind == 0 && crossed(was.wind,e.wind,CALLS) { g.cue(shoulder_tell(g.player.p.sub(e.p).flat().len()),e.p,1.0) }
+        if e.kind == 0 && crossed(was.wind,e.wind,LANDS) {
+            g.cue(FX_DROP,hands,1.0)
+            if g.in_sump(hands) { g.cue(FX_PLUNGE,hands,0.78) }
+            // On wet ground its own splash is drawn instead (hands_in_water).
+            if g.water_at(hands) <= 0.0 { g.openings.puff(hands,g.fx.time) }
+        }
+        if e.kind == 1 && crossed(was.wind,e.wind,BLOWS) { g.cue(FX_COUGH,hands.up(1.0),1.0) }
+        if e.kind == 2 && crossed(was.wind,e.wind,LOCKS) { g.cue(FX_LASH,hands.up(0.2),1.0) }
+        if e.kind == 2 && was.lunge == 0.0 && e.lunge > 0.0 { g.cue(FX_DRAG,e.p.up(0.2),1.0) }
+    }
+    g.hands_in_water(was,e)
+    // One footfall each time the weight changes sides.
+    if (was.stance.phase < 0.5) != (e.stance.phase < 0.5) {
+        g.tread_water(e,if e.lunge > 0.0 { 1.0 } else if e.kind == 0 { 0.7 } else { 0.45 })
+        if g.in_sump(e.p) { g.cue(FX_FORD,hands,if e.lunge > 0.0 { 1.0 } else if e.kind == 0 { 0.81 } else { 0.58 }) }
+        else if underfoot(e.p) > 0.0 { g.cue(FX_WADE,hands,if e.lunge > 0.0 { 0.9 } else if e.kind == 0 { 0.6 } else { 0.45 }) }
+        else if e.kind == 0 { g.cue(FX_PALM,hands,if e.lunge > 0.0 { 1.0 } else { 0.5 }) }
+        else { g.cue(FX_PAD,e.p,if e.kind == 1 { 0.9 } else { 0.55 }) }
+    }
+}

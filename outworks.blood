@@ -18,14 +18,6 @@ fn brake_stop(i: i64, low: bool) -> V3 {
     }
 }
 fn spindle(low: bool) -> V3 { if low { xyz(198.0,2.21,-558.1) } else { xyz(198.0,14.18,-549.3) } }
-fn gantry_stop(i: i64) -> V3 {
-    match i {
-        0 => waypoint(52), 1 => xyz(105.0,16.0,-613.0),
-        2 => xyz(105.0,16.0,-569.0), 3 => xyz(162.0,16.0,-569.0),
-        4 => xyz(213.0,16.0,-569.0), 5 => xyz(213.0,16.0,-656.0),
-        _ => waypoint(53)
-    }
-}
 fn Land.outworks(mut land: Land) {
     land.overfall()
     for k in 1..4i64 {
@@ -46,22 +38,8 @@ fn Land.outworks(mut land: Land) {
     land.cover(196.2,12.0,-488.0,3.5,1.48,2.38)
     land.cover(202.6,12.0,-526.0,4.12,2.1,4.4)
     land.cover(190.0,0.0,-579.0,3.72,2.27,4.08)
-    // Cross the exposed outer arm twice: along the rim, then back inside the crane.
-    for i in 0..6i64 {
-        let a = gantry_stop(i)
-        let b = gantry_stop(i+1)
-        land.deck(a,b,if i < 2 { 7.6 } else { 9.19 },64)
-        if i != 1 { land.landing(a,8.92,64) }
-    }
-    land.landing(waypoint(53),8.0,64)
-    land.door(8,138.0,16.0,-569.0,0.84,18.38)
-    land.cover(99.74,16.0,-622.0,3.35,2.69,5.7)
-    land.cover(109.5,16.0,-596.0,4.58,1.72,4.37)
-    land.cover(122.4,16.0,-575.0,3.56,2.33,4.56)
-    land.cover(150.0,16.0,-562.9,2.4,2.41,4.17)
-    land.cover(214.3,16.0,-612.0,5.35,3.54,6.12)
-    land.cover(207.2,16.0,-628.0,4.77,1.49,4.72)
-    land.cover(218.5,16.0,-643.0,5.26,2.63,4.18)
+    // Out of the overflow on to the one landing in front of the crane.
+    land.pour(103.86,117.3,-683.1,-666.7,16.01)
 }
 fn brake_housing() needs { Draw } {
     Draw.push(198.0,0.0,-553.7,0.0,0.0,0.0,1.0)
@@ -105,37 +83,11 @@ fn brake_housing() needs { Draw } {
     for t in [36.4f64,37.36,38.32] { Draw.rod(0.0,t,0.0,0.0,t+0.15,0.0,2.13,2.13,0xfc6721,5) }
     Draw.pop()
 }
-fn carriage_run() needs { Draw } {
-    // A light travelling crane frames the last fight looking back at the rim.
-    // Its jaws are offset, so a low wave is visible through the centre.
-    for i in [0i64,2i64,3i64,4i64,5i64] { shore_trestle(gantry_stop(i),8.95,false) }
-    for side in [-1.0f64,1.0] {
-        let x = 213.0+side*9.21
-        Draw.rod(x,24.32,-648.5,x,24.32,-571.2,0.46,0.45,0x2c2827,1)
-        for j in 0..8 {
-            let z = -578.1-9.11*j.to_f64()
-            let yaw = if side < 0.0 { 1.0 } else { -1.0 }
-            block(x,20.0,z,0.47,8.76,0.86,0x6a4934,1)
-            block(x,24.0,z,1.26,0.72,1.77,0x8c5733,2)
-            let y = 19.0+0.51*sin(z)
-            Draw.rod(x,23.1,z,x+yaw*4.15,27.1,z,0.22,0.23,0x623f2c,1)
-            Draw.rod(x+yaw*4.15,27.1,z,213.0,27.1,z,0.28,0.28,0x593e32,1)
-            if j%2 == 0 { block(x+0.27*yaw,y,z,0.21,1.32,0.19,0xffac49,5) }
-        }
-        let z = -608.2
-        block(x,25.4,z,1.73,1.84,7.79,0x3c3631,1)
-        Draw.rod(x,27.67,z,213.0,27.67,z,0.62,0.61,0x5a4033,1)
-        let q = xyz(213.0+side*3.85,26.72,z)
-        stem(q,q.up(-4.61),0.081,0.082,0x905938,1)
-        stem(q.up(-4.5),q.up(-5.68),0.38,0.24,0x4c3327,2)
-    }
-}
 fn Game.bypass_goal(g: Game) -> V3 {
     if g.next == 17 && g.under && g.circuit == 2 && g.player.p.x > -181.0 && g.player.p.z > -387.0 {
         return floor_at(-186.0,-366.0)
     }
     if g.next == 21 { return brake_stop(g.circuit,g.under) }
-    if g.next == 53 || g.next == 52 { return gantry_stop(g.circuit) }
     let p = wheel_stop(g.circuit)
     if g.under { p.flat() } else { p }
 }
@@ -201,36 +153,17 @@ fn Game.pass_brake(mut g: Game) {
     }
 }
 fn under_guyline(p: V3) -> bool {
-    p.z < -636.7 && p.z > -677.8 && p.x > 96.2 && p.x < 174.0 && p.y > 8.0
+    let q = crane_site().local(p)
+    p.y > 8.0 && p.x > 96.2 && q.x < 192.0 && (q.z+656.0).abs() < 16.0
 }
 fn Game.outer_arm(mut g: Game) {
     let p = g.player.p
     let closed = !button(g.opened,256)
-    if intake_envelope(p) { g.in_comb(); return }
-    if under_guyline(p) {
-        g.circuit = 0
-        if !closed && p.x > 169.5 { g.arrive(54); return }
-        g.marker = if closed { guyline_pin() } else { guyline_goal(p,true).up(1.22) }
-        g.locked = closed
-        g.shards = if closed { 1 } else { 0 }
-        g.hint = if closed { 18 } else { 1 }
-        return
-    }
-    if g.circuit == 0 {
-        if !closed && p.z < -633.0 && p.x > 141.0 {
-            g.arrive(54)
-            return
-        }
-        g.circuit = if p.z < -620.0 { 1 } else if p.z < -575.0 { 2 } else { 3 }
-    }
-    let goal = gantry_stop(g.circuit)
-    let d = goal.distance(p)
-    let lock = closed && g.circuit == 3
-    g.hint = 15
-    g.marker = goal.up(1.14)
-    if lock { g.lock_marker(8) }
-    if d < 6.24 && !lock && (p.y-goal.y).abs() < 4.5 {
-        if g.circuit == 6 { g.circuit = 0; g.advance() }
-        else { g.circuit = g.circuit+1 }
-    }
+    if !closed && crane_site().local(p).x > 128.2 && under_guyline(p) { g.arrive(54); return }
+    // Or come round by the floor, off the edge of the slab before it.
+    if !closed && p.sub(waypoint(54)).len() < 6.0 { g.arrive(54); return }
+    g.locked = closed && under_guyline(p)
+    g.shards = if closed { 1 } else { 0 }
+    g.marker = if g.locked { guyline_pin() } else { guyline_goal(p,true).up(1.22) }
+    g.hint = if g.locked { 18 } else { 1 }
 }

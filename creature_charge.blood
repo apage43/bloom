@@ -9,11 +9,17 @@ struct Charge {
 fn shoulder_print(s: f64) -> V3 {
     if s < 0.0 { xyz(-1.224,0.217,0.45) } else { xyz(1.024,0.241,0.644) }
 }
-fn shoulder_heel(s: f64) -> V3 { xyz(s*0.656+0.122,0.068,-0.511) }
-fn charge_leg(e: Mob, p: V3, s: f64, gait: V3, fold: f64, hit: RecoilSide) -> Leg {
+// The hind feet walk between the two tracks of the fists, or they would step on them.
+fn shoulder_heel(s: f64) -> V3 { xyz(s*0.515,0.068,-0.511) }
+fn charge_leg(e: Mob, p: V3, s: f64, gait: V3, fold: f64, hit: RecoilSide, fist: V3, trunk: [Tissue]) -> Leg {
     let hip = p.add(xyz(s*(0.286+0.066*hit.load),-0.173-0.078*hit.load,-0.317+0.075*hit.low))
     let bed = e.stance.bed
     let foot = e.contact(shoulder_heel(s),gait,0.329,if s < 0.0 { bed.c } else { bed.d })
+    foot = between(foot,foot.outside(0.15,lump(fist,xyz(0.28,0.24,0.24),V3 {},0.0,0.0,0.0),xyz(-1.5*s,0.0,0.0)),sat(7.0*gait.y))
+    // What is left of it comes down on its belly, and the feet slide out from under.
+    // Alive, a foot skids out when the belly is thrown down on it.
+    let out = foot.outside_all(mix(0.12,0.17,fold),trunk,xyz(0.5*s,0.0,-1.4))
+    foot = xyz(out.x,foot.y.max(out.y),out.z)
     let curl = gait.y*(1.0-fold)*(1.0+0.35*(s*e.stance.limp).max(0.0))
     let ankle = foot.add(xyz(s*(0.012-0.065*hit.low),0.145+0.134*curl,-0.095-0.071*curl-0.087*hit.low))
     let bend = (0.347-0.23*hip.sub(ankle).len()).max(0.039)
@@ -21,23 +27,43 @@ fn charge_leg(e: Mob, p: V3, s: f64, gait: V3, fold: f64, hit: RecoilSide) -> Le
         0.047+0.131*curl-0.091*hit.low,-0.123-bend-0.055*s-0.134*hit.load))
     Leg { hip,knee,ankle,foot,side:s,size:0.81,curl }
 }
+// A hind foot that has gone in under the belly takes the shin round the
+// outside of it. The foot stays where it stands.
+fn Leg.round_belly(q: Leg, trunk: [Tissue]) -> Leg {
+    let l = q
+    let way = xyz(0.7*l.side,0.0,-1.0)
+    l.knee = l.knee.outside_all(0.16,trunk,way)
+    let hock = l.ankle.outside_all(0.16,trunk,way).sub(l.ankle)
+    let far = hock.len()
+    if far > 0.0 { l.ankle = l.ankle.add(hock.mul(far.min(0.55)/far)); l.ankle.y = l.ankle.y.max(q.ankle.y-0.06) }
+    // The last one is just over the ankle, for a light animal crouched low.
+    for u in [0.45f64,0.75,0.92] {
+        let shin = between(l.knee,l.ankle,u)
+        let out = shin.outside_all(0.24,trunk,way).sub(shin)
+        l.knee = l.knee.add(out.mul(1.6))
+        l.ankle = l.ankle.add(floor_at(out.x,out.z).mul(1.6*(u-0.45)))
+    }
+    l
+}
 fn charge_pose(e: Mob) -> Charge {
     let a = e.effort()
-    let feet = e.stance
+    let feet = e.poised()
     let fold = drop_in(e.fallen(),0.02,0.2)
     let fall = drop_in(e.fallen(),0.05,0.235)
     let heft = e.temper.heft
     // A high, hatchet-shaped axilla or a shelf flush with the back.
     // This changes the actual shot volumes, including the striking arm.
     let arch = 0.5*e.temper.lane-0.45*heft
-    let draw = a.hold(0.14-0.072*heft,0.74,0.87)
-    let drive = a.weight*(beat_in(a.wind,0.77+0.053*heft,0.975)+beat_in(a.lunge,0.025,0.31))
-    let reach = a.weight*(beat_in(a.wind,0.843+0.037*heft,1.0)+beat_in(a.lunge,0.03,0.24))
+    let draw = a.hold(0.16-0.05*heft,0.5,0.87)
+    let drive = a.weight*(beat_in(a.wind,0.85+0.03*heft,0.985)+beat_in(a.lunge,0.025,0.31))
+    let reach = a.weight*(beat_in(a.wind,0.89+0.02*heft,1.0)+beat_in(a.lunge,0.03,0.24))
     let load = draw*(1.0-drive)
     // It stands up to threaten: half as tall again, both fists off the
-    // floor, then drops its weight into the run. Down again before the
-    // last frame of the tell, which shares its pose with the lunge.
-    let rear = a.weight*(beat_in(a.wind,0.04,0.4)-beat_in(a.wind,0.63,0.91))
+    // floor. Then its weight drops between its shoulders and stays there,
+    // wound up and still, for a quarter of a second before it goes.
+    let rear = a.weight*(beat_in(a.wind,0.02,0.24)-beat_in(a.wind,0.34,COILED))
+    let coil = a.weight*(beat_in(a.wind,0.36,COILED+0.04)-beat_in(a.wind,0.87,0.98))
+    let shiver = 0.012*coil*sin(47.0*e.anim+e.phase)
     let brake = (beat_in(feet.brake,0.0,0.77)-beat_in(feet.brake,0.77,1.0))
     let rock = (feet.a.y-feet.b.y)*(1.0-drive)
     let breath = e.breathe(0.532,0.0)
@@ -55,7 +81,7 @@ fn charge_pose(e: Mob) -> Charge {
     let breast = xyz(0.124*rock+0.235*load-0.212*drive+0.182*recoil.x+0.114*brace+0.158*bank,
         0.813+heave-0.156*load-0.105*drive+0.113*recoil.y-0.21*beat_in(e.birth,0.0,0.33),
         0.224*drive-0.238*load+0.291*recoil.z+0.18*brake+0.174*feet.lean)
-    breast = breast.add(xyz(0.05*rear,1.02*rear,-0.31*rear))
+    breast = breast.add(xyz(0.05*rear+shiver,1.02*rear-0.07*coil,-0.31*rear-0.1*coil))
     breast = between(breast,e.on_grade(xyz(-0.28-0.27*e.scar.side,0.363,0.182)),fold)
     // The short back twists beneath the struck shoulder. Its opposite
     // rises, then takes the weight through the elbow and hind hock.
@@ -66,12 +92,19 @@ fn charge_pose(e: Mob) -> Charge {
     let low = breast.add(xyz(0.756+0.063*rock+0.124*heft-0.117*far,
         0.277-0.155*arch-0.135*load+0.137*drive+0.086*rock-0.246*far+0.162*near-wrench,
         0.041+0.191*load-0.078*rock-0.278*far-0.081*feet.lean-0.069*arch))
+    // The shoulders close over the head from both sides.
+    high = high.add(xyz(0.1,-0.4,0.3).mul(coil))
+    low = low.add(xyz(-0.13,0.3,0.14).mul(coil))
     if e.sling > 0.0 {
         high = high.add(xyz(0.17,0.63,0.09).mul(e.sling))
         low = low.add(xyz(0.08,-0.28+0.064*breath,0.19).mul(e.sling))
     }
     high = between(high,breast.add(xyz(-0.654,0.004,0.22)),fall)
     low = between(low,breast.add(xyz(0.686,-0.027,-0.079)),fold)
+    // In the thorns: one shoulder tears away over pinned fists, then both go down.
+    let tug = e.tug()
+    high = high.add(xyz(-0.2,0.52,-0.3).mul(tug.left)).add(xyz(0.12,-0.2,0.1).mul(tug.right)).up(-0.3*tug.won)
+    low = low.add(xyz(0.2,0.56,-0.3).mul(tug.right)).add(xyz(-0.12,-0.2,0.1).mul(tug.left)).up(-0.26*tug.won)
     let grip = e.contact(shoulder_print(1.0),feet.b,0.443,feet.bed.b)
     let swing = e.contact(shoulder_print(-1.0),feet.a,0.541,feet.bed.a)
     if e.sling > 0.0 {
@@ -80,11 +113,32 @@ fn charge_pose(e: Mob) -> Charge {
         swing = between(swing,xyz(-0.76,1.52+0.27*kick,0.61+0.34*breath),e.sling)
     }
     let chamber = e.on_grade(xyz(-1.483+0.206*e.temper.lane,1.61+0.167*near-0.181*heft,-0.69-0.14*heft))
+    chamber = chamber.add(xyz(0.1,-0.22,-0.3).mul(coil))
     swing = between(swing,chamber.add(xyz(-0.24*rear,1.06*rear,0.21*rear)),draw)
     grip = between(grip,e.on_grade(xyz(1.29,2.23+0.21*e.temper.lane,0.37)),rear)
     swing = between(swing,e.on_grade(xyz(-0.768,0.548,1.679)),reach)
     swing = swing.up((0.407+0.21*e.temper.lane)*reach*(1.0-reach))
+    // Round the shoulder it hangs from, not through it.
+    swing.x = swing.x-3.1*reach*(1.0-reach)
     swing = between(swing,e.on_grade(xyz(-1.441,0.209,0.862)),drop_in(e.fallen(),0.0,0.17))
+    // A fist off the floor stays clear of the trunk, whatever threw it there.
+    let trunk = [lump(breast,xyz(0.84+0.1*heft,0.46+0.05*heft,0.55+0.04*heft),V3 {},0.0,0.0,0.0),
+        lump(breast.add(xyz(-0.06,-0.2,0.02)),xyz(0.64,0.42,0.5),V3 {},0.0,0.0,0.0),
+        lump(high,xyz(0.45,0.46,0.45),V3 {},0.0,0.0,0.0),lump(low,xyz(0.47,0.41,0.45),V3 {},0.0,0.0,0.0),
+        lump(low.add(xyz(0.2,-0.2,-0.12)),xyz(0.3,0.3,0.3),V3 {},0.0,0.0,0.0),
+        // And of the hind foot that may be standing where it wants to land.
+        lump(e.contact(shoulder_heel(-1.0),feet.c,0.329,feet.bed.c).up(0.03),xyz(0.13,0.13,0.17),V3 {},0.0,0.0,0.0),
+        lump(e.contact(shoulder_heel(1.0),feet.d,0.329,feet.bed.d).up(0.03),xyz(0.13,0.13,0.17),V3 {},0.0,0.0,0.0)]
+    swing = between(swing,swing.outside_all(0.26*(1.034+0.193*heft),trunk,xyz(-0.8,0.0,0.6)),sat(6.0*feet.a.y+6.0*draw+6.0*reach+6.0*e.sling+fold))
+    grip = between(grip,grip.outside_all(0.27*(1.132-0.161*arch),trunk,xyz(0.8,0.0,0.6)),sat(6.0*feet.b.y+6.0*rear+6.0*e.sling+fold))
+    // A planted one skids when the body is thrown down on it.
+    swing = swing.outside_all(0.18*(1.034+0.193*heft),trunk,xyz(-0.8,0.0,0.6))
+    grip = grip.outside_all(0.19*(1.132-0.161*arch),trunk,xyz(0.8,0.0,0.6))
+    if e.entering() {
+        let c = e.climb()
+        swing = between(swing,e.relative(c.a),c.hold_a)
+        grip = between(grip,e.relative(c.b),c.hold_b)
+    }
     let hammer = Fist { root:high,hand:swing,side:-1.0,size:1.034+0.193*heft,twist:0.072+0.69*load-0.46*reach+0.28*near,
         elbow:between(high,swing,0.46).add(xyz(-0.26-0.22*drive-0.244*near,
             0.146+0.312*load-0.254*fall+0.112*r.left.load,-0.253-0.17*rock-0.211*near)) }
@@ -95,24 +149,14 @@ fn charge_pose(e: Mob) -> Charge {
     let gum = between(breast,low,0.81).add(xyz(0.048,0.049,0.472))
     let clench = sat(0.132+0.084*breath+0.07*rock+0.77*load+0.54*drive-0.49*(near+far)-0.34*r.core-fold)
     let pelvis = breast.add(xyz(-0.106*recoil.x+0.097*brace,0.0,-0.143*recoil.z).mul(1.0-fold))
-    Charge { breast,hollow,gum,tilt:0.749-0.21*load+0.169*drive+0.11*rock-0.46*fold-0.47*wrench,clench,load,
-        high:hammer,low:anchor,left:charge_leg(e,pelvis,-1.0,feet.c,fold,r.left),
-        right:charge_leg(e,pelvis,1.0,feet.d,fold,r.right),heave,heft,arch }
-}
-fn charge_body(p: Charge) -> [Tissue; 8] {
-    let a = p.high.root
-    let b = p.low.root
-    let c = p.breast
-    let k = p.heft
-    let skin: i64 = if p.arch > 0.22 { 0x895951 } else if k > 0.45 { 0x52313c } else { 0x754241 }
-    [mass(c,xyz(0.827+0.106*k,0.483+0.059*k,0.566+0.037*k),0.067-0.082*p.arch,skin,16),
-     mass(c.add(xyz(-0.121,-0.114+p.heave*0.54,-0.038)),xyz(0.667,0.479+0.079*k,0.527+0.051*k),-0.123,0x593c3e,16),
-     bundle(a,between(a,c,0.61).add(xyz(0.092,-0.113,-0.052)),c,0.401,0.462,0x513637,16),
-     bundle(c,between(c,b,0.5).add(xyz(0.094,0.068,0.011)),b,0.464,0.384,0x745048,16),
-     mass(a,xyz(0.421+0.067*k,0.454+0.099*p.arch,0.438+0.026*k),-0.37+0.14*p.arch,skin,16),
-     mass(b,xyz(0.445+0.061*k,0.397-0.058*p.arch,0.433),0.48,0x78493e,16),
-     vital(mass(p.hollow,xyz(0.241+0.069*p.load,0.132+0.034*p.load,0.105),-0.73-0.16*p.load,0x5f1f28,4),0),
-     mass(p.gum,xyz(0.359,0.126,0.087),p.tilt,0x65423c,16)]
+    let left = charge_leg(e,pelvis,-1.0,feet.c,fold,r.left,swing,trunk[0..5])
+    let right = charge_leg(e,pelvis,1.0,feet.d,fold,r.right,grip,trunk[0..5])
+    // A shoulder coming down on a knee moves the knee.
+    left = left.round_belly(trunk[0..5])
+    right = right.round_belly(trunk[0..5])
+    let pose = Charge { breast,hollow,gum,tilt:0.749-0.21*load+0.169*drive+0.11*rock-0.46*fold-0.47*wrench,clench,load,
+        high:hammer,low:anchor,left,right,heave,heft,arch }
+    pose.packed(e)
 }
 fn charge_arm(a: Fist) -> [Tissue; 4] {
     let r = a.size
@@ -123,223 +167,4 @@ fn charge_arm(a: Fist) -> [Tissue; 4] {
         0.203*r,0.142*r,0x694641,16),
      mass(a.hand,xyz(0.245*r,0.184*r,0.222*r),a.twist,0x664540,16)]
 }
-fn draw_arm(h: Hide, group: i64, a: Fist) needs { Draw } {
-    let tissues = charge_arm(a)
-    h.skin(group,tissues)
-    if h.lod == 0 { return }
-    let s = a.side
-    let k = a.size
-    let arm = tissues[0]
-    let forearm = tissues[2]
-    // The triceps flows over the elbow; the folded thumb and knuckles
-    // remain discernible from the top as the player passes the strike.
-    welt(a.root,arm.meridian(0.44,0.194*s),a.elbow,0.144*k,0x70443e,16)
-    welt(a.elbow,forearm.meridian(0.365,-0.84*s),a.hand,0.089*k,0x80564a,16)
-    ridge(arm.meridian(0.18,-0.33*s),tissues[1].latitude(0.074,-0.36*s),forearm.meridian(0.39,-0.24*s),
-        0.082*k,0.027*k,0x64403c,16)
-    flexors(arm,h.lod,16,s)
-    flexors(forearm,h.lod,16,-s)
-    fist(a.hand,s,k,a.twist,16,h.lod)
-    tar_flexor(forearm,s,h)
-    if h.lod >= 2 {
-        bruise(tissues[1],0.21,0.412*s,-0.83*s,0.032*k,h)
-        let hand = tissues[3]
-        for j in 0..4 {
-            let v = j.to_f64()-1.5
-            let x = 0.106*v*s
-            let end = a.hand.add(xyz(x,0.009,0.169-0.018*v*v).mul(k))
-            let root = forearm.meridian(0.647,0.304*v*s)
-            let bend = hand.latitude(0.634,0.394*v*s)
-            welt(root,bend,end,0.023*k,if j == 1 { 0x855f50 } else { 0x65413a },16)
-        }
-        if a.hand.y > 0.39 {
-            oil_thread(a.hand.add(xyz(-0.126*s,-0.134,0.117)),0.249,0.015,h.t,0.014)
-            oil_thread(a.hand.add(xyz(0.098*s,-0.145,0.018)),0.136,0.009,h.t+0.53,-0.018)
-        }
-    }
-}
-fn molar(x: f64, y: f64, z: f64, sign: f64, seed: f64, lod: i64) needs { Draw } {
-    let w = 0.033+0.006*cos(seed*3.82)
-    let height = 0.037+0.009*sin(seed*2.41)
-    let tint: i64 = if sin(seed*1.77) > 0.3 { 0xb09a77 } else { 0xd6bc94 }
-    Draw.push(x,y,z,0.25*sin(seed*5.8),-0.35*sign,0.271*cos(3.52*seed),0.91)
-    orb(0.0,0.0,0.0,w,height,0.033,tint,3)
-    if lod == 3 {
-        for k in [-1.0f64,1.0] {
-            orb(0.013*k,-sign*height*0.56,0.012,w*0.57,height*0.54,0.022,tint,3)
-        }
-        sinew(xyz(-w*0.64,height*sign,0.017),xyz(0.0,0.004*sign,0.033),xyz(0.006,-height*sign*0.65,0.031),
-            0.0027,0.0007,5,0x573632,3)
-    }
-    Draw.pop()
-}
-fn armpit(p: Charge, h: Hide) needs { Draw } {
-    // A split in a load-bearing fold, not a mouth sitting on top of the
-    // shoulder. The molars enter from opposite ends of a hooked incision.
-    Draw.push(p.gum.x,p.gum.y-0.016,p.gum.z,0.092,0.159,p.tilt+0.187,1.0)
-    let pinch = 0.025*p.clench
-    let hinge = xyz(-0.226,-0.041,0.038)
-    let pit = xyz(-0.047,-0.067+pinch,0.083)
-    let blade = xyz(0.249,0.044,0.007)
-    welt(hinge,pit,blade,0.077-pinch,0x170d16,4)
-    ridge(xyz(-0.316,-0.026,0.012),xyz(-0.161,-0.083,0.069),pit,0.005,0.04,0x30121b,4)
-    ridge(pit,xyz(0.089,-0.023,0.091),blade,0.061-pinch,0.004,0x1a1018,4)
-    // Fold the axillary pad down over the upper jaw. The lower lip dies
-    // away beneath the last crown instead of tracing an unbroken oval.
-    Draw.shape(8,-0.062,0.099,0.003,0.131,0.442,0.129,0.061,-0.072,-1.397,0x795046,16)
-    welt(xyz(-0.452,0.084,-0.108),xyz(-0.101,0.039,0.087),xyz(0.341,0.138,-0.091),0.066,0x71443f,16)
-    welt(xyz(-0.273,-0.109,-0.041),xyz(0.072,-0.118+pinch,0.064),xyz(0.314,-0.073,-0.145),0.081,0x5a3537,16)
-    ridge(xyz(-0.153,-0.119,0.066),xyz(0.041,-0.085+pinch,0.103),xyz(0.218,0.029,0.046),0.014,0.021,0x6e302d,4)
-    if h.lod > 0 {
-        for j in 0..4 {
-            let i = j.to_f64()
-            let x = -0.166+0.048*i+0.026*p.clench
-            molar(x,-0.089+pinch+0.006*i*i,0.115-0.83*x*x,-1.0,2.32+i,h.lod)
-        }
-        for j in 0..3 {
-            let i = j.to_f64()
-            let x = 0.047+0.046*i-0.031*p.clench
-            molar(x,-0.006+0.021*i-0.009*p.clench,0.104-0.69*x*x,1.0,-1.8-i,h.lod)
-        }
-    }
-    if h.lod >= 2 {
-        ridge(xyz(-0.267,-0.021,0.039),xyz(-0.154,-0.043,0.108),xyz(-0.028,-0.009,0.116),0.019,0.005,0x633439,4)
-        for j in 0..5 {
-            let i = j.to_f64()
-            let u = 0.021*i
-            let color: i64 = if j%2 == 0 { 0x71483e } else { 0x492a2c }
-            welt(xyz(-0.396+0.041*i,0.012+u,-0.023),xyz(-0.067+0.011*i,0.017+u,0.134-0.104*u),
-                xyz(0.32-0.016*i,0.121+u,-0.042),0.012+0.003*cos(i*4.71),color,16)
-        }
-        sinew(xyz(0.112,0.023,0.091),xyz(0.109,-0.031,0.124),xyz(0.085,-0.079,0.084),0.004,0.001,5,0x89544c,4)
-        sinew(xyz(-0.054,-0.006,0.127),xyz(-0.067,-0.056,0.138),xyz(-0.081,-0.113,0.097),0.002,0.004,5,0x522028,4)
-    }
-    Draw.pop()
-}
-// The charge winds by hauling a half-closed, toothed tendon through the
-// shoulder. Its long, wet red surface is the vulnerable part, not the teeth.
-fn cinch(p: Charge, f: Tissue, h: Hide) needs { Draw } {
-    let draw = p.load
-    let part = sat(0.58+0.48*draw-0.19*p.clench+0.068*sin(6.24*h.t))
-    let width = f.b.x
-    let gap = 0.107*part
-    Draw.push(f.a.x,f.a.y,f.a.z,0.0,0.0,f.c.x,1.0)
-    let a = xyz(-width,0.039,0.013)
-    let b = xyz(width,-0.012,0.032)
-    let mid = xyz(0.014,-0.008,0.096)
-    welt(a,mid,b,0.063+0.054*part,0x280d19,4)
-    let pull = xyz(0.031,-0.011,0.162)
-    let lower = xyz(-0.083,-0.039,0.127)
-    ridge(a,lower,pull,0.007,0.032,0x8e1b26,31)
-    ridge(pull,xyz(0.142,0.031,0.131),b,0.039,0.013,if draw > 0.28 { 0xe85821 } else { 0xcf3831 },if draw > 0.28 { 19 } else { 31 })
-    for s in [-1.0f64,1.0] {
-        let hinge = a.add(xyz(-0.13,0.084*s,-0.154))
-        let crown = xyz(-0.04*s,0.025+s*(gap+0.091),0.081)
-        let end = b.add(xyz(0.119,s*0.117,-0.158))
-        welt(hinge,crown,end,0.126+0.015*s,if s > 0.0 { 0x774042 } else { 0x622d35 },16)
-        let rim = xyz(0.032*s,gap*s+0.014,0.141)
-        welt(a,rim,b,0.033+0.008*s,if s > 0.0 { 0x992b34 } else { 0x642330 },4)
-        if h.lod == 0 { continue }
-        let n: i64 = if s < 0.0 { 4 } else { 6 }
-        for j in 0..n {
-            let k = j.to_f64()
-            let u = 2.0*(k+0.47)/n.to_f64()-1.0
-            let chip = sin(k*6.749+s*1.671+3.81*p.arch)
-            let x = width*(u*0.85-0.124*s)
-            let depth = 0.159-0.055*u*u+0.012*chip
-            let y = s*gap*(1.0-0.71*u*u)+0.021
-            let root = xyz(x-0.021*s,y+0.052*s,depth-0.043)
-            let heel = xyz(x,y+0.009*s,depth)
-            let hook = xyz(x+0.019*s+0.012*chip,y-s*(0.025+0.013*chip+0.022*draw),depth+0.019)
-            let r = 0.021+0.008*chip
-            let enamel: i64 = if chip > 0.15 { 0xdec197 } else { 0xa87b60 }
-            ridge(root,heel,hook,1.31*r,0.003,enamel,3)
-            if h.lod > 1 {
-                welt(root.add(xyz(-0.057,-0.02*s,-0.055)),root,heel,r*1.49,0x763033,4)
-                if chip > 0.75 {
-                    let thread = hook.up(-s*(gap+0.027))
-                    sinew(hook,between(hook,thread,0.27).up(-0.004),thread,0.004,0.0017,5,0xb77565,4)
-                }
-            }
-        }
-        if h.lod > 1 {
-            for j in 0..5 {
-                let k = j.to_f64()
-                let y = s*(0.021+k*0.014)
-                welt(hinge.up(1.13*y),crown.add(xyz(0.037*k-0.081,y,0.111-0.003*k)),
-                    end.up(0.35*y),0.008+0.004*cos(3.48*k),if j%3 == 0 { 0x4e2026 } else { 0x8e5442 },16)
-            }
-        }
-    }
-    Draw.pop()
-}
 
-fn draw_charge(e: Mob, h: Hide) needs { Draw } {
-    let p = charge_pose(e)
-    let m = charge_body(p)
-    h.skin(1,m)
-    draw_arm(h,2,p.high)
-    draw_arm(h,3,p.low)
-    draw_runner(h,4,p.left,false)
-    draw_runner(h,5,p.right,false)
-    armpit(p,h)
-    cinch(p,m[6],h)
-    if h.lod == 0 { return }
-    let hood = m[4]
-    let breast = m[0]
-    let gut = m[1]
-    let neck = m[2]
-    let hollow = m[6]
-    let cheek = m[5]
-    // Stretch the whole underside towards the raised arm. These strips
-    // overlap like broad sheets of fascia, not separate cylindrical bones.
-    let start = p.high.elbow.add(xyz(0.068,-0.076,0.052))
-    let stop = gut.latitude(-0.536,-0.638)
-    web(start,stop,hood.latitude(0.561,-0.48),breast.latitude(0.514,0.43),0.223+0.06*p.load,0x633439,16)
-    let fan: i64 = if h.lod > 1 { 6 } else { 3 }
-    for j in 0..fan {
-        let u = j.to_f64()/(fan-1).to_f64()
-        let a = between(start,hood.latitude(0.207,-1.086),0.207+0.733*u)
-        let b = hollow.latitude(1.515*u-0.773,-0.931)
-        let c = between(stop,breast.latitude(0.334,0.077),u)
-        let tint: i64 = if j%3 == 0 { 0x6e353b } else { 0x82473e }
-        welt(a,b.add(xyz(0.016,-0.029,-0.106)),c,0.125-0.039*u,tint,16)
-    }
-    welt(hood.latitude(0.718,0.493),neck.meridian(0.449,0.274),breast.latitude(-0.298,0.449),0.075,0x4c3336,16)
-    welt(breast.latitude(-0.696,-0.471),breast.latitude(-0.279,0.426),cheek.latitude(0.514,-0.19),0.061,0x6f453f,16)
-    tar_spill(hood,0.934,-0.721,-0.371+0.62*p.arch,0.864+0.192*p.heft,2.41+e.phase,h)
-    tar_spill(breast,0.816,-0.827,-0.144+0.206*p.heft,0.677,3.63+e.phase,h)
-    tar_spill(cheek,0.721,-0.236,0.948+0.267*p.arch,0.383,4.85+e.phase,h)
-    if h.lod < 2 { return }
-    if h.lod == 3 {
-        for j in 0..11 {
-            let k = j.to_f64()
-            let v = 0.127*k-0.742
-            welt(hood.latitude(0.773,v-0.114),hood.latitude(0.154,v+0.083*sin(k*7.24)),
-                hood.latitude(-0.621,v+0.213),0.009+0.014*sat(sin(k*5.716)),if j%4 == 0 { 0x331e22 } else { 0x674040 },16)
-        }
-    }
-    for j in 0..9 {
-        let k = j.to_f64()
-        let u = -1.15+k*0.281+0.067*sin(5.7*k)
-        let end = gut.latitude(-0.876+0.073*sin(k*4.37),u+0.173)
-        let mid = gut.latitude(-0.626,u)
-        let r = 0.021+0.013*sin(16.2*u)
-        ridge(gut.latitude(-0.301,u-0.214),mid,end,r,0.007,if j%3 == 0 { 0x29171c } else { 0x543336 },16)
-        if j%3 != 2 {
-            oil_thread(end,0.134+0.063*cos(k*5.018),0.012+0.004*sin(k*3.5),h.t+k,e.stride*0.053)
-        }
-    }
-    bruise(breast,-0.093,0.227,-0.76,0.039,h)
-    bruise(breast,-0.238,0.172,0.364,0.017,h)
-    bruise(hood,0.296,-0.554,0.785,0.034,h)
-    bruise(cheek,0.031,0.834,1.08,0.027,h)
-    for j in 0..4 {
-        let k = j.to_f64()
-        let armpit = between(start,hood.latitude(0.207,-1.086),0.207)
-        let underside = hollow.latitude(-0.773,-0.931).add(xyz(0.016,-0.029,-0.096))
-        let control = underside.mul(2.0).sub(armpit.add(stop).mul(0.5))
-        let hook = arch_point(armpit,control,stop,0.144+0.103*k).up(-0.042)
-        oil_thread(hook,0.211+0.109*cos(4.117*k),0.014+0.006*sin(k*3.56),h.t+k,0.024+e.stride*0.044)
-    }
-}

@@ -1,291 +1,484 @@
 namespace bloom
 
-// Synthetic records: every sample states its own position, so a repeated,
-// skipped or misaligned sample shows up as the wrong number.
-const BEAT: i64 = 10000
-const LENGTH: i64 = 100000
-struct Rig { data: Vec<f32>, bank: [AudioBank;64], d: Director, ear: Ear, pressure: f32 }
-fn stamp(pos: i64) -> f32 { (pos+1).to_f32()*(1.0/1048576.0) }
-fn rig() -> Rig {
-    let data = Vec.with_capacity<f32>(400000)
-    for i in 0..LENGTH { data.push(stamp(i)) }
-    for i in 0..LENGTH { data.push(stamp(i)) }
-    for i in 0..LENGTH { data.push(-stamp(i)) }
-    let r = Rig { data, bank:[AudioBank {};64], d:Director {}, ear:Ear { mode:PLAY, volume:1.0 }, pressure:0.0 }
-    for k in 0u64..3 {
-        r.bank[BUD+k].count = 1
-        r.bank[BUD+k].takes[0] = Take { offset:k*LENGTH.to_u64(), frames:LENGTH, channels:1 }
-    }
-    r.d.load(r.bank)
-    // Introduction, then an eight-bar loop that stops short of the file's end.
-    let t = Tune { full:BUD, low:BUD_LOW, gain:1.0, loop_in:BEAT, loop_out:9*BEAT, count:9 }
-    for i in 0u64..9 { t.exits[i] = (i.to_i64()+1)*BEAT }
-    r.d.tunes[TUNE_BUD] = t
-    r.d.tunes[TUNE_TURN] = Tune { full:BUD_TURN, gain:1.0, rest:5*BEAT }
+// Synthetic records with the real table: every sample states its own position,
+// so a repeated, skipped or late sample shows up as the wrong number. One part
+// is made audible at a time; the same scene played for each shows how they meet.
+const LONGEST: i64 = 4215314
+const ALL: u64 = 99
+const LEVELS: u64 = 100
+struct Rig { data: Vec<f32>, d: Director, ear: Ear }
+fn part_frames(i: u64) -> i64 {
+    match i { 0 => 4215314, 1 => 4215314, 2 => 187429, 3 => 187425, 4 => 352261, 5 => 352261, 8 => 4215314, 9 => 2935314, 10 => 2295314, _ => 2056428 }
+}
+// solo: one part, ALL of them, or LEVELS, where each file is a flat 1.0.
+fn rig(solo: u64) -> Rig {
+    let data = Vec.with_capacity<f32>(LONGEST.to_u64())
+    for i in 0..LONGEST { data.push(if solo == LEVELS { 1.0 } else { (i+1).to_f32() }) }
+    let r = Rig { data, d:Director {}, ear:Ear { mode:PLAY, volume:1.0 } }
+    let takes: [Take;11] = [Take {};11]
+    for i in 0..PARTS { takes[i] = Take { frames:part_frames(i), channels:1 } }
+    assert r.d.load(takes)
+    for i in 0..PARTS { r.d.parts[i].gain = if solo >= ALL || solo == i { 1.0 } else { 0.0 } }
     r
 }
-fn Rig.go(mut r: Rig, cue: i64) { r.hear(Ear { cue, ..r.ear }) }
 fn Rig.hear(mut r: Rig, ear: Ear) { r.d.listen(r.ear,ear); r.ear = ear }
+fn Rig.go(mut r: Rig, cue: i64) { r.hear(Ear { cue, ..r.ear }) }
+fn Rig.fight(mut r: Rig, on: bool) { r.hear(Ear { fight:if on { PACK_FIGHT } else { 0 }, why:SPENT, ..r.ear }) }
 fn Rig.run(mut r: Rig, frames: i64, block: i64) -> Vec<f32> {
     let heard = Vec.with_capacity<f32>(frames.to_u64())
     let left = frames
     while left > 0 {
         let n = std.num.min(block,left)
         let out: [f32;512] = [0.0;512]
-        r.d.mix(r.bank,r.ear,1.0,r.pressure,1.0,r.data,mut out[..n.to_u64()*2],n)
+        r.d.mix(r.ear,1.0,1.0,r.data,mut out[..n.to_u64()*2],n)
         for i in 0..n.to_u64() { heard.push(out[i*2]); assert out[i*2] == out[i*2+1] }
         left = left-n
     }
     heard
 }
-fn position(x: f32) -> i64 { (x*1048576.0).round().to_i64()-1 }
+fn silent(xs: Vec<f32>) -> bool {
+    for x in xs { if x != 0.0 { return false } }
+    true
+}
+fn first_sound(xs: Vec<f32>) -> i64 {
+    for i in 0..xs.len() { if xs[i] != 0.0 { return i.to_i64() } }
+    -1
+}
+fn longest(xs: Vec<f32>) -> i64 {
+    let run: i64 = 0
+    let most: i64 = 0
+    for x in xs { run = if x == 0.0 { run+1 } else { 0 }; most = std.num.max(most,run) }
+    most
+}
+fn near(a: f32, b: i64) -> bool { (a-b.to_f32()).abs() < 0.6 }
+fn Rig.calm(mut r: Rig, played: i64, block: i64) { r.go(2); let _ = r.run(played,block) }
+// In a fight, `played` samples after it began at the top.
+fn Rig.brawl(mut r: Rig, played: i64) {
+    r.go(2)
+    r.fight(true)
+    r.run(91429+played,256)
+    assert r.d.state == FOUGHT
+}
 
-test "the loop repeats to the sample at any device block size, including after a hundred passes" {
-    for block in [1i64,97,128,256] {
-        let r = rig()
-        r.go(2)
-        let heard = r.run(210000,block)
-        let want: i64 = 0
-        for i in 0..heard.len() {
-            if want == 9*BEAT { want = BEAT }
-            if i > 200 { assert heard[i] == stamp(want) }
-            want = want+1
+test "both pieces loop to the sample at any device block size, including after a hundred passes" {
+    for part in [CALM,FIGHT] {
+        for block in [97i64,128,256] {
+            let r = rig(part)
+            if part == CALM { r.calm(400,block) } else { r.brawl(400) }
+            for i in 0..DECKS { if r.d.decks[i].part == part { r.d.decks[i].pos = 4205714-5000 } }
+            let want: i64 = 4205714-5000
+            for x in r.run(12000,block) {
+                assert x == (want+1).to_f32()
+                want = want+1
+                if want == 4205714 { want = 365714 }
+            }
         }
     }
-    let r = rig()
-    r.go(2)
-    r.run(BEAT+100*8*BEAT,256)
-    let next = r.run(1,1)
-    assert position(next[0]) == BEAT
+    let p = score_part(CALM)
+    p.take = Take { frames:LONGEST, channels:1 }
+    let k = Deck { live:true, part:CALM, stop:NEVER, env:1.0, pos:365714 }
+    let r = rig(CALM)
+    let now: i64 = 0
+    let out: [f32;512] = [0.0;512]
+    let passes: i64 = 0
+    // A hundred passes, skipping the middles.
+    while passes < 100 {
+        let before = k.pos
+        k.mix(p,now,Pair { l:1.0 },r.data,mut out,256)
+        now = now+256
+        if k.pos < before { passes = passes+1; assert k.pos == 365714+(256-(4205714-before)) }
+        if k.pos > 366000 && k.pos < 4200000 { k.pos = 4205714-1000-passes }
+    }
 }
 
-test "the calm and full versions stay on the same sample through crossfades after many loops" {
-    let r = rig()
-    r.go(2)
-    r.run(60*8*BEAT+12345,256)
-    let want = r.d.now.pos
-    let moved = false
-    for k in 0..12 {
-        r.pressure = if k%3 == 0 { 0.9 } else { 0.0 }
-        let heard = r.run(100000,128)
-        for i in 0..heard.len() {
-            if want == 9*BEAT { want = BEAT }
-            // Identical stems: any disagreement in position changes the blend.
-            assert heard[i] == stamp(want)
-            want = want+1
+test "a fight comes in on the next beat of the quiet piece, never later than half a second" {
+    for played in [500i64,22800,22857,22900,731000,3000001] {
+        for block in [128i64,241] {
+            // Where the quiet piece is when the fight starts, and its next beat.
+            let calm = rig(CALM)
+            calm.calm(played,block)
+            let k = calm.d.leader()
+            let pos = if k is .Some(q) { q.pos } else { -1 }
+            assert pos == played
+            let wait = calm.d.parts[CALM].until(pos,1)
+            assert wait >= 0 && wait <= 22857
+            let beat = (pos+wait).to_f64()/BEAT_LENGTH
+            assert (beat-beat.round()).abs() < 0.0001
+            calm.fight(true)
+            let tail = calm.run(wait+4000,block)
+            for i in 0..wait { assert near(tail[i.to_u64()],pos+i+1) }
+            assert tail[(wait+720).to_u64()] < 0.52*(pos+wait+721).to_f32()
+            for i in wait+1440..wait+4000 { assert tail[i.to_u64()] == 0.0 }
+            // The blow is the file's first sample, at full level, on that beat, once.
+            let door = rig(IN_A)
+            door.calm(played,block)
+            door.fight(true)
+            let hit = door.run(wait+180000,block)
+            for i in 0..wait { assert hit[i.to_u64()] == 0.0 }
+            for i in wait..wait+180000 { assert hit[i.to_u64()] == (i-wait+1).to_f32() }
+            // The fight itself starts at its top, one bar behind the blow.
+            let bud = rig(FIGHT)
+            bud.calm(played,block)
+            bud.fight(true)
+            let heard = bud.run(wait+91429+2000,block)
+            assert first_sound(heard) == wait+91429
+            for i in 240i64..2000 { assert near(heard[(wait+91429+i).to_u64()],i+1) }
         }
-        if r.d.now.blend > 0.0 && r.d.now.blend < 1.0 { moved = true }
     }
-    assert moved
 }
 
-test "the arrangement doesn't flutter with threats that come and go" {
-    let r = rig()
-    r.go(2)
-    for k in 0..200 {
-        r.pressure = if k%2 == 0 { 0.58 } else { 0.31 }
-        r.run(4800,240)
-        assert !r.d.hot && r.d.now.blend == 0.0
+test "a fight that restarts soon takes the short door to the crown" {
+    for solo in [IN_A,IN_B,FIGHT] {
+        let r = rig(solo)
+        r.brawl(700000)
+        r.fight(false)
+        r.run(1,1)
+        let at = r.d.planned
+        // Just after the quiet piece has come in under the ring.
+        r.run(at-r.d.now+182857+30000,256)
+        r.fight(true)
+        let heard = r.run(22857+45714+3000,256)
+        let hit = r.d.planned-(r.d.now-22857-45714-3000)
+        assert hit >= 0 && hit <= 22857
+        if solo == IN_A { assert silent(heard) }
+        if solo == IN_B { assert first_sound(heard) == hit && heard[hit.to_u64()] == 1.0 }
+        if solo == FIGHT { assert first_sound(heard) == hit+45714 && near(heard[(hit+45714+1000).to_u64()],2377143+1001) }
     }
-    r.pressure = 0.7
-    r.run(24000,240)
-    assert r.d.hot && r.d.now.blend == 1.0
-    for k in 0..200 {
-        r.pressure = if k%20 == 0 { 0.35 } else { 0.0 }
-        r.run(4800,240)
-        assert r.d.hot && r.d.now.blend == 1.0
+    // After a rest it is a new fight: the long door and the top.
+    let r = rig(ALL)
+    r.brawl(700000)
+    r.fight(false)
+    r.run(12*RATE,256)
+    r.fight(true)
+    r.run(256,256)
+    assert r.d.notes[r.d.noted-1].kind == DOOR_A && r.d.notes[r.d.noted-1].bar == 1
+}
+
+test "the way out lands on a bar line, prefers the end of a phrase, and the quiet piece follows on its sample" {
+    let p = score_part(FIGHT)
+    let pos: i64 = 0
+    while pos < 4205714 {
+        let wait = p.way_out(pos)
+        assert wait >= 0 && wait <= 3*91429+2
+        let s = pos+wait
+        if s > 4205714 { s = 365714+(s-4205714) }
+        let bar = s.to_f64()/(BEAT_LENGTH*4.0)
+        assert (bar-bar.round()).abs() < 0.0001
+        // A phrase end within reach is never passed over.
+        for e in score_exits() {
+            if e.strong && e.at >= pos && e.at-pos <= 3*91428 { assert s <= e.at || (e.at == 4205714 && s == 365714) }
+        }
+        pos = pos+7919
     }
-    r.pressure = 0.0
-    r.run(8*RATE,240)
-    assert !r.d.hot && r.d.now.blend == 0.0
+    assert p.way_out(1828571-10) == 10 && p.way_out(1828571-91429*2-5) == 91429*2+5
+    for solo in [FIGHT,OUT_A,OUT_B,CALM] {
+        let r = rig(solo)
+        r.brawl(700000)
+        for turn in 0i64..2 {
+            r.fight(false)
+            let start = r.d.now
+            let heard = r.run(3*91429+182857+3000,199)
+            let at = r.d.planned-start
+            let mine = if turn == 0 { OUT_A } else { OUT_B }
+            if solo == FIGHT {
+                for i in 1..at { assert heard[i.to_u64()] == heard[(i-1).to_u64()]+1.0 || heard[i.to_u64()] == 365715.0 }
+                for i in at+1440..heard.len().to_i64() { assert heard[i.to_u64()] == 0.0 }
+            } else if solo == CALM {
+                assert first_sound(heard) == at+182857
+                assert near(heard[(at+182857+2000).to_u64()],calm_start(turn+1)+2001)
+            } else if solo == mine { assert first_sound(heard) == at && heard[at.to_u64()] == 1.0 }
+            else { for i in at..at+182857 { assert heard[i.to_u64()] == 0.0 } }
+            // Back in for the second lap.
+            r.run(8*RATE,256)
+            r.fight(true)
+            r.run(20*RATE,256)
+        }
+    }
 }
 
-test "a change of music lands on a bar line and the next tune starts on that sample" {
-    let r = rig()
-    r.d.slots[3] = Slot { tune:TUNE_TURN }
-    r.go(2)
-    r.run(14321,128)
-    r.go(3)
-    let heard = r.run(20000,128)
-    // 14321 leaves too little room before bar 2, so it lands on bar 3.
-    let land = (3*BEAT-14321).to_u64()
-    for i in 0..land { assert heard[i] > 0.0 }
-    assert position(heard[2]) == 14323
-    assert heard[land-1] < 0.0001
-    for i in land..land+4 { assert heard[i] <= 0.0 && heard[i+1] < 0.0 }
-    assert position(-heard[land+500]) == 500
-    // Continuing the same tune is not a change at all.
-    let same = rig()
-    same.go(2)
-    same.run(14321,128)
-    same.go(4)
-    assert position(same.run(1,1)[0]) == 14321
+test "nothing drops out between the pieces, whenever the fight starts or stops" {
+    let r = rig(LEVELS)
+    r.calm(28000,128)
+    for k in 0i64..24 {
+        r.fight(k%2 == 0)
+        for x in r.run(20011+k*k*1777%430000,251) { assert x >= 0.999 && x < 3.6 }
+    }
 }
 
-test "with no bar line close enough the music fades quickly without a step" {
-    let r = rig()
-    r.d.slots[3] = Slot { tune:TUNE_TURN, hush:true, delay:BEAT }
-    r.d.tunes[TUNE_BUD].count = 0
-    r.d.tunes[TUNE_BUD].loop_out = 0
-    r.go(2)
-    r.run(30000,128)
-    r.go(3)
-    let heard = r.run(9000,128)
-    let last = stamp(30000)
-    for x in heard { assert x <= last+0.0001 && last-x < 0.0001; last = x }
-    assert heard[8000] == 0.0
+test "a fight that picks up before the bar ends changes nothing" {
+    for solo in [FIGHT,OUT_A,CALM,IN_B] {
+        let r = rig(solo)
+        r.brawl(740000)
+        r.fight(false)
+        r.run(5000,128)
+        assert r.d.state == CALMED && r.d.planned > r.d.now
+        r.fight(true)
+        let heard = r.run(600000,128)
+        if solo != FIGHT { assert silent(heard) }
+        else { for i in 1..heard.len() { assert heard[i] == heard[i-1]+1.0 } }
+    }
 }
 
-test "the silences are held, and end for a player who stays in them" {
-    let r = rig()
-    r.go(4)
-    r.run(30000,128)
+test "a fight that starts during the way out goes back in on its next beat" {
+    for after in [100i64,22857,30000,100000,182850,183500,260000] {
+        for solo in [OUT_A,IN_B,CALM,FIGHT] {
+            let r = rig(solo)
+            r.brawl(740000)
+            r.fight(false)
+            r.run(1,1)
+            r.run(r.d.planned-r.d.now+after,256)
+            let way = after
+            r.fight(true)
+            let start = r.d.now
+            let heard = r.run(22857+45714+5000,256)
+            let hit = r.d.planned-start
+            assert hit >= 0 && hit <= 22858
+            let beat = (way+hit).to_f64()/BEAT_LENGTH
+            assert (beat-beat.round()).abs() < 0.0002
+            if solo == IN_B {
+                assert first_sound(heard) == hit
+                for i in hit..hit+40000 { assert heard[i.to_u64()] == (i-hit+1).to_f32() }
+            }
+            if solo == OUT_A || solo == CALM { for i in hit+1441..heard.len().to_i64() { assert heard[i.to_u64()] == 0.0 } }
+            if solo == FIGHT {
+                // The old fight may still be in its last 30 ms.
+                for i in 1441..hit+45714 { assert heard[i.to_u64()] == 0.0 }
+                assert heard[(hit+45714).to_u64()] != 0.0
+            }
+        }
+    }
+}
+
+test "the wind crossing is silent for a minute, unless there is a real fight in it" {
+    let r = rig(ALL)
+    r.calm(200000,256)
     r.go(CROSSING)
-    r.run(3*RATE,128)
-    for x in r.run(55*RATE,256) { assert x == 0.0 }
-    r.run(5*RATE,256)
-    assert r.d.now.sounding()
-    // Walking on once it has returned doesn't interrupt it.
-    let at = r.d.now.pos
-    r.go(DESCENT)
-    assert r.d.now.sounding() && r.d.now.pos == at
+    r.run(3*RATE,256)
+    assert silent(r.run(56*RATE,256))
+    r.run(2*RATE,256)
+    assert r.d.state == CALMED && !silent(r.run(100,100))
     // Someone who keeps moving hears it when they come in out of the wind.
-    let brisk = rig()
-    brisk.go(4)
-    brisk.run(30000,128)
+    let brisk = rig(ALL)
+    brisk.calm(200000,256)
     brisk.go(CROSSING)
     brisk.run(20*RATE,256)
     brisk.go(DESCENT)
-    brisk.run(5*RATE,256)
-    assert brisk.d.now.sounding()
+    assert silent(brisk.run(4*RATE-1,256))
+    assert !silent(brisk.run(300,100))
+    // The fight answers at once, and the silence comes back after it.
+    let bold = rig(ALL)
+    bold.calm(200000,256)
+    bold.go(CROSSING)
+    bold.run(10*RATE,256)
+    bold.fight(true)
+    assert first_sound(bold.run(256,256)) == 0
+    bold.run(9*RATE,256)
+    bold.fight(false)
+    bold.run(12*RATE,256)
+    assert bold.d.state == SILENT && silent(bold.run(40*RATE,256))
+    // Carrying a fight across the threshold doesn't slam any doors.
+    let busy = rig(ALL)
+    busy.brawl(100000)
+    let doors = busy.d.noted
+    busy.go(CROSSING)
+    busy.run(5*RATE,256)
+    assert busy.d.noted == doors && busy.d.state == FOUGHT
 }
 
-test "both casts cut the music at once, and it returns if the breach is still standing" {
-    let r = rig()
-    r.pressure = 1.0
-    r.go(BREAKING)
-    r.run(33333,128)
-    r.go(HOLE)
-    r.run(5800,128)
-    for x in r.run(24*RATE,256) { assert x == 0.0 }
-    r.run(2*RATE,256)
-    assert r.d.now.sounding() && r.d.now.tune == TUNE_BUD
-}
-
-test "a retry never replays the introduction, and moves on through the music" {
-    let r = rig()
-    r.ear.clock = 100.0
-    r.go(2)
-    let before: i64 = 0
-    for k in 0..7 {
-        r.run(23456,128)
-        r.hear(Ear { mode:DEAD, ..r.ear })
-        let fade = r.run(2*RATE,128)
-        for x in fade[25000..] { assert x == 0.0 }
-        let frozen = r.d.now.pos
-        r.hear(Ear { mode:PLAY, clock:90.0, ..r.ear })
-        let at = r.d.now.pos
-        assert at%BEAT == 0 && at >= BEAT && at != before
-        assert at >= frozen || at == BEAT
-        before = at
-        assert position(r.run(200,128)[199]) == at+199
-        r.ear.clock = 100.0
+test "leaving a fight for the wind plays the composed ending and nothing after it" {
+    for solo in [OUT_B,CALM] {
+        let r = rig(solo)
+        r.brawl(740000)
+        r.fight(false)
+        r.run(1000,128)
+        r.go(CROSSING)
+        let heard = r.run(20*RATE,256)
+        if solo == CALM { assert silent(heard) }
+        else {
+            let from = first_sound(heard)
+            assert from >= 0 && from <= 91429 && heard[from.to_u64()] == 1.0
+            assert heard[(from+352260).to_u64()] == 352261.0 && heard[(from+352261).to_u64()] == 0.0
+        }
     }
 }
 
+test "the dam holds its breath, then its own Bud begins at the top under the first blow" {
+    let r = rig(DAM)
+    r.brawl(500000)
+    r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+    let heard = r.run(6*RATE,256)
+    let blow = RATE*47/10
+    for i in 5800i64..blow { assert heard[i.to_u64()] == 0.0 }
+    assert heard[blow.to_u64()] > 0.0 && near(heard[(blow+1000).to_u64()],1001)
+}
+
+test "a long stand at the dam never runs out of music: acts one and two, and past the hole in act three" {
+    let r = rig(ALL)
+    r.go(BREAKING)
+    let _ = r.run(4*RATE,256)
+    r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+    let _ = r.run(6*RATE,256)
+    // Three times round the loop.
+    for k in 0..24 { let xs = r.run(10*RATE,256); assert longest(xs) < 480 }
+    r.hear(Ear { cue:HOLE, fight:DAM_FIGHT, ..r.ear })
+    let _ = r.run(27*RATE,256)
+    for k in 0..12 { let xs = r.run(10*RATE,256); assert longest(xs) < 480 }
+}
+
+test "the gate opening cuts the music for one breath, and the last arrangement begins at its top, whenever that is" {
+    for at in [33333i64,101010,1234567] {
+        let r = rig(GATE)
+        r.brawl(at)
+        r.hear(Ear { cue:HOLE, fight:DAM_FIGHT, ..r.ear })
+        r.run(5800,128)
+        assert silent(r.run(RATE*35/10-5800,256))
+        let back = r.run(2000,256)
+        assert r.d.state == FOUGHT && near(back[1000],1001)
+        assert !silent(r.run(20*RATE,256))
+    }
+}
+
+test "victory: a cut, the flood, then the low turn on its sample, and again on a long walk home" {
+    for lingered in [false,true] {
+        for solo in [TURN,TURN_LOW] {
+            let r = rig(solo)
+            r.brawl(33333)
+            r.hear(Ear { cue:HOLE, fight:DAM_FIGHT, ..r.ear })
+            r.run(if lingered { 30*RATE } else { 5*RATE },256)
+            r.hear(Ear { stage:RESTORED, cue:HOME, ..r.ear })
+            r.fight(false)
+            let flood = RATE*191/10
+            assert silent(r.run(flood,256))
+            let turn = r.run(2056428,256)
+            // The loud one is never sent after a fight that is over.
+            if solo == TURN { assert silent(turn) } else { assert turn[0] == 1.0 }
+            assert silent(r.run(49*RATE,256))
+            let again = r.run(2*RATE,256)
+            if solo == TURN { assert silent(again) } else { assert first_sound(again) >= 0 }
+        }
+    }
+    // From the quiet piece it is the same.
+    let low = rig(TURN_LOW)
+    low.calm(9*RATE,256)
+    low.hear(Ear { stage:RESTORED, cue:HOME, ..low.ear })
+    low.run(RATE*191/10,256)
+    assert low.run(1,1)[0] == 1.0
+}
+
+test "playing again after victory starts clean" {
+    let r = rig(ALL)
+    r.calm(9*RATE,256)
+    r.hear(Ear { stage:RESTORED, cue:HOME, clock:300.0, ..r.ear })
+    r.run(25*RATE,256)
+    assert r.d.state == TURNING
+    r.hear(Ear { mode:PLAY, volume:1.0 })
+    r.run(6000,128)
+    assert r.d.cue == OPENING && silent(r.run(5*RATE,256))
+    r.go(GROWTH)
+    assert silent(r.run(RATE*58/100,128)) && near(r.run(500,128)[499],500)
+}
+
+test "a death stops the music, and a retry comes back in at once somewhere new" {
+    let r = rig(CALM)
+    r.ear.clock = 100.0
+    r.calm(5*RATE,256)
+    let seen: i64 = -1
+    for k in 0..5 {
+        r.hear(Ear { mode:DEAD, ..r.ear })
+        let fade = r.run(3*RATE,256)
+        for x in fade[21700..] { assert x == 0.0 }
+        r.hear(Ear { mode:PLAY, clock:90.0, fight:0, ..r.ear })
+        let back = r.run(1000,128)
+        let at = back[999].round().to_i64()-1000
+        assert at != seen && back[0] > 0.0
+        assert at == 0 || at == 731429 || at == 2377143
+        seen = at
+        r.run(3*RATE,256)
+        r.ear.clock = 100.0
+    }
+    // Straight back into the same fight: a door at once, not the top again.
+    let hot = rig(FIGHT)
+    hot.brawl(300000)
+    hot.hear(Ear { mode:DEAD, ..hot.ear })
+    hot.run(2*RATE,256)
+    hot.hear(Ear { mode:PLAY, ..hot.ear })
+    let heard = hot.run(50000,256)
+    assert first_sound(heard) == 45714 && near(heard[46714],2377143+1001)
+}
+
 test "dying in the opening fight keeps the music that had already started" {
-    let r = rig()
+    let r = rig(ALL)
     r.ear.clock = 9.0
     r.go(GROWTH)
     r.run(2*RATE,128)
     r.hear(Ear { mode:DEAD, ..r.ear })
     r.run(RATE,128)
     r.hear(Ear { mode:PLAY, clock:0.0, cue:OPENING, ..r.ear })
-    r.run(500,128)
-    assert r.d.now.sounding() && r.d.cue == GROWTH
+    assert !silent(r.run(500,128)) && r.d.cue == GROWTH
 }
 
-test "a second attempt at the breach has music again after dying in the hole" {
-    let r = rig()
-    r.ear.clock = 300.0
-    r.go(BREAKING)
-    r.run(33333,128)
-    r.go(HOLE)
-    r.run(2*RATE,128)
-    r.hear(Ear { mode:DEAD, ..r.ear })
-    r.run(RATE,128)
-    r.hear(Ear { mode:PLAY, clock:280.0, cue:BREAKING, ..r.ear })
-    r.run(500,128)
-    assert r.d.now.sounding() && r.d.now.pos > BEAT
-    // Retrying from the pause menu behaves the same, without a death.
-    r.hear(Ear { clock:300.0, cue:HOLE, ..r.ear })
-    r.run(2*RATE,128)
-    assert !r.d.now.sounding()
-    r.hear(Ear { clock:281.0, cue:BREAKING, ..r.ear })
-    r.run(500,128)
-    assert r.d.now.sounding()
+test "a second attempt at the breach has music and its silences again" {
+    for died in [true,false] {
+        let r = rig(ALL)
+        r.ear.clock = 300.0
+        r.go(BREAKING)
+        r.fight(true)
+        r.run(4*RATE,128)
+        r.hear(Ear { cue:ARRIVAL, ..r.ear })
+        r.run(9*RATE,256)
+        r.hear(Ear { cue:HOLE, ..r.ear })
+        r.run(2*RATE,128)
+        if died { r.hear(Ear { mode:DEAD, ..r.ear }); r.run(RATE,128) }
+        // From the pause menu, the clock alone runs back.
+        r.hear(Ear { mode:PLAY, clock:280.0, cue:BREAKING, fight:0, ..r.ear })
+        assert !silent(r.run(500,128))
+        r.hear(Ear { clock:290.0, cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+        r.run(6000,128)
+        assert silent(r.run(4*RATE,256))
+        r.run(RATE,256)
+        assert r.d.state == FOUGHT
+    }
 }
 
 test "backtracking in one life doesn't touch the music" {
-    let r = rig()
+    let r = rig(CALM)
     r.go(3)
     r.run(12345,128)
     r.go(2)
-    assert r.d.cue == 3 && position(r.run(1,1)[0]) == 12345
-}
-
-test "victory holds the flood, plays the meadow once, rests, and plays it again on a long walk home" {
-    let r = rig()
-    r.go(BREAKING)
-    r.run(33333,128)
-    r.hear(Ear { stage:RESTORED, cue:HOME, ..r.ear })
-    r.run(6000,128)
-    for x in r.run(17*RATE+RATE*4/10,256) { assert x == 0.0 }
-    let turn = r.run(LENGTH+BEAT,256)
-    let sounded: i64 = 0
-    for x in turn { if x < 0.0 { sounded = sounded+1 } else { assert x == 0.0 } }
-    assert (sounded-LENGTH).abs() < 6 && r.d.now.wait > 0
-    r.run(5*BEAT+BEAT,256)
-    assert r.d.now.sounding() && r.d.now.tune == TUNE_TURN
-    // Play again: the old game's music leaves and the opening is clean.
-    r.hear(Ear { mode:PLAY, volume:1.0 })
-    r.run(6000,128)
-    assert r.d.now.tune == NONE && r.d.outgoing.tune == NONE && r.d.visited == 0
-    r.go(GROWTH)
-    r.run(RATE*58/100,128)
-    assert position(r.run(200,128)[199]) == 199
+    assert r.d.cue == 3 && near(r.run(1,1)[0],12346)
 }
 
 test "a pause freezes the score and resumes on the next sample" {
-    let r = rig()
-    let m = Mixer { bank:r.bank, music:1.0 }
+    let r = rig(ALL)
+    let m = Mixer { music:1.0 }
     m.score = r.d
     m.accept(Ear { mode:PLAY, volume:1.0, cue:2 },[])
     let out: [f32;256] = [0.0;256]
     for i in 0..200 { m.render(r.data,mut out) }
     m.accept(Ear { mode:PAUSE, volume:1.0, cue:2 },[])
     for i in 0..4 { m.render(r.data,mut out) }
-    let at = m.score.now.pos
+    let at = m.score.now
+    let pos = if m.score.leader() is .Some(k) { k.pos } else { -1 }
     for i in 0..20000 { m.render(r.data,mut out) }
-    assert m.score.now.pos == at && out[255] == 0.0
+    assert m.score.now == at && out[255] == 0.0
     m.accept(Ear { mode:PLAY, volume:1.0, cue:2 },[])
     for i in 0..4 { m.render(r.data,mut out) }
-    assert m.score.now.pos == at+4*128 && out[255] > 0.0
-    // Waiting for a cue doesn't run down while paused either.
+    assert (if m.score.leader() is .Some(k) { k.pos } else { -1 }) == pos+4*128 && out[255] > 0.0
+    // A silence doesn't run down while paused or dead either.
     m.accept(Ear { mode:PLAY, volume:1.0, cue:CROSSING },[])
-    for i in 0..400 { m.render(r.data,mut out) }
-    let wait = m.score.now.wait
-    assert wait > 0
+    for i in 0..1200 { m.render(r.data,mut out) }
+    let left = m.score.hush
+    assert left > 0
     m.accept(Ear { mode:DEAD, volume:1.0, cue:CROSSING },[])
     for i in 0..400 { m.render(r.data,mut out) }
-    assert m.score.now.wait == wait
+    assert m.score.hush == left
 }
 
 test "gunfire dips the rooms but not the music; an attack warning dips the music briefly" {
-    let r = rig()
-    let m = Mixer { bank:r.bank, music:1.0, effects:1.0 }
+    let r = rig(ALL)
+    let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
-    for id in [GUN,8] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:LENGTH, channels:1 } }
+    for id in [GUN,8] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
     m.accept(ear,[])
     let out: [f32;256] = [0.0;256]
@@ -303,44 +496,384 @@ test "gunfire dips the rooms but not the music; an attack warning dips the music
     assert m.score.duck > 0.95
 }
 
-test "missing or mismatched music files never break the score" {
-    let empty = Director {}
-    let none: [AudioBank;64] = [AudioBank {};64]
-    empty.load(none)
-    empty.go(2,false)
-    assert empty.now.tune == NONE
-    let r = rig()
-    let t = r.d.tunes[TUNE_BUD]
-    r.bank[BUD_LOW].takes[0].frames = LENGTH-1
-    assert !t.fit(r.bank) && t.low == 0
-    r.d.tunes[TUNE_BUD] = t
-    r.go(2)
-    let calm = r.run(BEAT,128)
-    assert (calm[5000]/stamp(5000)-0.6).abs() < 0.001
-    let long = Tune { full:BUD, loop_in:5, loop_out:LENGTH*3 }
-    assert !long.fit(r.bank) && long.loop_out == LENGTH && long.loop_in == 0
+test "a landing close by has the tune lean back once, and the next one does not" {
+    let r = rig(ALL)
+    let m = Mixer { music:1.0, effects:1.0 }
+    m.score = r.d
+    m.bank[FX_LOAD.to_u64()].count = 1
+    m.bank[FX_LOAD.to_u64()].takes[0] = Take { frames:20000, channels:1 }
+    let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+    let out: [f32;256] = [0.0;256]
+    m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-24.0 }])
+    for i in 0..100 { m.render(r.data,mut out); assert m.score.duck == 1.0 }
+    m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-6.0 }])
+    let low: f32 = 1.0
+    for i in 0..75 { m.render(r.data,mut out); low = low.min(m.score.duck) }
+    assert low < 0.72 && low > 0.64
+    // Back inside a second, and left alone by the one that follows it.
+    for i in 0..300 { m.render(r.data,mut out) }
+    assert m.score.duck > 0.93
+    let was = m.score.duck
+    m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-6.0 }])
+    for i in 0..75 { m.render(r.data,mut out); assert m.score.duck >= was }
 }
 
-test "every slot in the real table names a tune with ordered bar lines and a loop between them" {
-    for i in 1..TUNES {
-        let t = score_tune(i)
-        assert t.full >= BUD && t.gain > 0.0 && t.gain <= 1.5
-        assert (t.loop_out == 0 && t.loop_in == 0) || (t.loop_in >= 0 && t.loop_in+RATE < t.loop_out)
-        for k in 1..t.count { assert t.exits[k] > t.exits[k-1] }
-        if t.loop_out != 0 { assert t.count > 0 && t.bar_after(t.loop_in) <= t.loop_out }
+test "a machine let go nearby gets a little room for its first load, and shares its wait with landings" {
+    let r = rig(ALL)
+    let m = Mixer { music:1.0, effects:1.0 }
+    m.score = r.d
+    for id in [FX_CLUTCH,FX_LOAD] { m.bank[id.to_u64()].count = 1; m.bank[id.to_u64()].takes[0] = Take { frames:20000, channels:1 } }
+    let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+    let out: [f32;256] = [0.0;256]
+    m.accept(ear,[Trigger { gain:1.0, id:FX_CLUTCH.to_u64(), z:-90.0 }])
+    for i in 0..50 { m.render(r.data,mut out); assert m.score.duck == 1.0 }
+    m.accept(ear,[Trigger { gain:1.0, id:FX_CLUTCH.to_u64(), z:-50.0 }])
+    let low: f32 = 1.0
+    for i in 0..760 { m.render(r.data,mut out); low = low.min(m.score.duck) }
+    // Two and a half decibels, and still there two seconds in.
+    assert low > 0.74 && low < 0.77 && m.score.duck < 0.77
+    for i in 0..600 { m.render(r.data,mut out) }
+    assert m.score.duck > 0.95
+    let was = m.score.duck
+    m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-6.0 }])
+    for i in 0..75 { m.render(r.data,mut out); assert m.score.duck >= was }
+}
+
+fn there(m: Mixer, id: i64) -> bool { for i in 0..m.count { if m.voices[i].source.id == id.to_u64() { return true } }; false }
+test "the wound springing wide gets a moment's room, is cut short when it shuts, and a freed fist ends its hold" {
+    let r = rig(ALL)
+    let m = Mixer { music:1.0, effects:1.0 }
+    m.score = r.d
+    for id in [FX_SPRING_BONE,FX_SHUT_BONE,FX_FIST_HOLD,FX_FIST_FREE] { m.bank[id.to_u64()].count = 1; m.bank[id.to_u64()].takes[0] = Take { frames:48000, channels:1 } }
+    m.bank[GUN].count = 1
+    m.bank[GUN].takes[0] = Take { frames:48000, channels:1 }
+    let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+    let out: [f32;256] = [0.0;256]
+    m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+    for i in 0..10 { m.render(r.data,mut out) }
+    let loud = m.voices[0].level.l
+    m.accept(ear,[Trigger { gain:1.0, id:FX_SPRING_BONE.to_u64(), z:-20.0 }])
+    // The tune and the gun give way for its two cracks, 0.01 and 0.14 s in...
+    let low: f32 = 1.0
+    for i in 0..60 { m.render(r.data,mut out); low = low.min(m.score.duck) }
+    assert low < 0.62 && low > 0.52 && m.voices[0].level.l < loud*0.6
+    // ...and a second later there is nothing left of it to notice.
+    for i in 0..315 { m.render(r.data,mut out) }
+    assert m.score.duck > 0.82
+    m.accept(ear,[Trigger { gain:1.0, id:FX_SPRING_BONE.to_u64(), z:-20.0 }])
+    m.accept(ear,[Trigger { gain:1.0, id:FX_SHUT_BONE.to_u64(), z:-20.0 }])
+    for i in 0..30 { m.render(r.data,mut out) }
+    assert there(m,FX_SPRING_BONE)
+    for i in 0..8 { m.render(r.data,mut out) }
+    assert !there(m,FX_SPRING_BONE) && there(m,FX_SHUT_BONE)
+    m.accept(ear,[Trigger { gain:1.0, id:FX_FIST_HOLD.to_u64(), z:-20.0 }])
+    for i in 0..9 { m.render(r.data,mut out) }
+    assert there(m,FX_FIST_HOLD)
+    m.accept(ear,[Trigger { gain:1.0, id:FX_FIST_FREE.to_u64(), z:-20.0 }])
+    m.render(r.data,mut out)
+    assert !there(m,FX_FIST_HOLD) && there(m,FX_FIST_FREE)
+}
+
+test "a warning that begins on the tick of a shot is let through it, and a shot a moment later is less held back" {
+    // How loud a shot is 50 ms in: alone, with a warning on its tick, and 0.3 s after one.
+    let level: [f32;3] = [0.0;3]
+    for k in 0..3u64 {
+        let r = rig(ALL)
+        let m = Mixer { music:1.0, effects:1.0 }
+        m.score = r.d
+        for id in [GUN,FX_THROAT.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:48000, channels:1 } }
+        let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+        let out: [f32;256] = [0.0;256]
+        let call = Trigger { gain:1.0, id:FX_THROAT.to_u64(), z:-20.0 }
+        if k == 2 { m.accept(ear,[call])
+             for i in 0..113 { m.render(r.data,mut out) } }
+        if k == 1 { m.accept(ear,[Trigger { gain:1.0, id:GUN },call]) } else { m.accept(ear,[Trigger { gain:1.0, id:GUN }]) }
+        for i in 0..19 { m.render(r.data,mut out) }
+        for i in 0..m.count { if m.voices[i].source.id == GUN && !m.voices[i].echo { level[k] = m.voices[i].level.l } }
     }
-    for i in 0..CUES { assert score_slot(i.to_i64()).tune < TUNES }
+    assert level[1] > 0.0 && level[1] < level[0]*0.6 && level[2] > level[1]*1.4
+}
+// A full lap: quiet, fight, quiet, wind, fight, dam, hole, victory.
+fn lap(mut r: Rig) -> i64 {
+    let voiced: i64 = 0
+    r.calm(3*RATE,256)
+    if !silent(r.run(100,100)) { voiced = voiced+1 }
+    r.fight(true)
+    r.run(4*RATE,256)
+    if !silent(r.run(100,100)) { voiced = voiced+1 }
+    r.fight(false)
+    r.run(14*RATE,256)
+    if !silent(r.run(100,100)) { voiced = voiced+1 }
+    r.go(CROSSING)
+    r.run(12*RATE,256)
+    assert silent(r.run(100,100))
+    r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+    r.run(9*RATE,256)
+    if !silent(r.run(100,100)) { voiced = voiced+1 }
+    r.hear(Ear { stage:RESTORED, cue:HOME, fight:0, ..r.ear })
+    r.run(20*RATE,256)
+    if !silent(r.run(100,100)) { voiced = voiced+1 }
+    voiced
+}
+test "any missing music file, or all of them, leaves the rest playing" {
+    for lost in 0u64..13 {
+        let r = rig(ALL)
+        let takes: [Take;11] = [Take {};11]
+        for i in 0..PARTS {
+            let gone = i == lost || (lost == 8 && (i == IN_A || i == IN_B)) || (lost == 9 && (i == OUT_A || i == OUT_B)) ||
+                (lost == 10 && i > CALM) || (lost == 11 && i != FIGHT) || lost == 12
+            if !gone { takes[i] = Take { frames:part_frames(i), channels:1 } }
+        }
+        r.d = Director {}
+        assert r.d.load(takes)
+        let want: i64 = if lost == 12 { 0 } else if lost == 10 || lost == 11 { 4 } else { 5 }
+        assert lap(mut r) == want
+    }
+    // The wrong length is reported and still plays.
+    let r = rig(ALL)
+    let takes: [Take;11] = [Take {};11]
+    takes[FIGHT] = Take { frames:100000, channels:1 }
+    r.d = Director {}
+    assert !r.d.load(takes) && r.d.parts[FIGHT].loop_out == 100000
+}
+
+fn on_beat(s: i64, beats: f64) -> bool {
+    let n = s.to_f64()/(BEAT_LENGTH*beats)
+    (n-n.round()).abs()*BEAT_LENGTH*beats < 1.0
+}
+test "the table's bar lines, start points and doors agree with its tempo" {
+    for i in [FIGHT,CALM] {
+        let p = score_part(i)
+        assert on_beat(p.loop_in,4.0) && on_beat(p.loop_out,4.0) && p.loop_out-p.loop_in == 3840000
+    }
+    for e in score_exits() { assert on_beat(e.at,4.0) }
+    for i in 0i64..3 { assert on_beat(calm_start(i),4.0) }
+    assert on_beat(FIGHT_CROWN,4.0) && on_beat(score_part(IN_A).over,4.0) && on_beat(score_part(IN_B).over,2.0) && on_beat(score_part(OUT_A).over,8.0)
 }
 
 @budget(max_heap_allocs: 0)
 fn callback_block(mut m: Mixer, data: [f32], mut out: [f32]) { m.render(data,mut out) }
-test "rendering the score, a transition and effects allocates nothing" {
-    let r = rig()
-    let m = Mixer { bank:r.bank, music:1.0, effects:1.0 }
+test "rendering the score, its transitions and effects allocates nothing" {
+    let r = rig(ALL)
+    let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
     let out: [f32;256] = [0.0;256]
-    for cue in [2i64,CROSSING,DESCENT,BREAKING,HOLE,HOME] {
-        m.accept(Ear { mode:PLAY, volume:1.0, cue, pressure:0.8 },[])
-        for i in 0..900 { callback_block(mut m,r.data,mut out) }
+    for cue in [2i64,CROSSING,DESCENT,BREAKING,ARRIVAL,HOLE,HOME] {
+        for fight in [0i64,PACK_FIGHT,0] {
+            m.accept(Ear { mode:PLAY, volume:1.0, cue, fight },[])
+            for i in 0..900 { callback_block(mut m,r.data,mut out) }
+        }
     }
+}
+
+test "the two walks take different quiet bars and give back the fight on its own grid" {
+    for block in [97i64,256] {
+        let r = rig(CALM)
+        r.brawl(700000)
+        let start = r.d.now
+        r.hear(Ear { fight:0, why:PUMP_WALK, ..r.ear })
+        let walk = r.run(3*RATE,block)
+        assert first_sound(walk) == 731429-700000
+        assert near(walk[33429],731429+2001)
+        assert r.d.last_calm == calm_start(1)
+        assert r.d.quiet_entry(PUMP_WALK) != r.d.last_calm
+        r.fight(true)
+        r.run(2*RATE,block)
+        let .Some(k) = r.d.leader() else { assert false; return }
+        assert k.part == FIGHT && k.pos == 700000+r.d.now-start
+        r.hear(Ear { fight:0, why:DAM_WALK, ..r.ear })
+        let road = r.run(3*RATE,block)
+        assert near(road[(first_sound(road)+2000).to_u64()],calm_start(2)+2001)
+        r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+        r.run(RATE,block)
+        assert silent(r.run(3*RATE,block))
+    }
+}
+
+test "a walk interrupted before the bar spends neither a quiet entry nor an exit" {
+    let r = rig(FIGHT)
+    r.brawl(350000)
+    r.hear(Ear { fight:0, why:PUMP_WALK, ..r.ear })
+    r.run(256,128)
+    r.fight(true)
+    let a = r.run(50000,256)
+    assert near(a[49999],400256)
+    assert r.d.resume < 0 && r.d.last_calm < 0 && r.d.outs == 0 && r.d.calms == 0
+}
+
+test "the gallery and the road listen for a pack or a committed shoulder" {
+    let g = pack_at(2,7.0)
+    g.stage = 3
+    g.player.p = xyz(-174.0,4.0,-731.0)
+    for i in 0..2u64 { g.enemies[i].p = g.player.p.up(1.0) }
+    assert g.score_walk() == 0
+    g.enemies[1].hp = 0
+    assert g.score_walk() == PUMP_WALK
+    g.enemies[0].wind = 0.6
+    assert g.score_walk() == 0
+    g.enemies.clear()
+    g.seal = 0.1
+    assert g.score_walk() == 0
+    g.stage = 4
+    g.opened = DRAINED
+    g.flood = 0.1
+    assert g.score_walk() == DAM_WALK
+    g.stage = 5
+    g.engaged = true
+    assert g.score_walk() == 0
+}
+
+test "only the blow that costs health speaks and it stays on the struck side" {
+    let g = new_game()
+    g.sounds.clear()
+    g.player.grace = 0.0
+    g.struck(g.player.p.add(floor_at(8.0,0.0)),15,FX_BLUNT)
+    g.struck(g.player.p.add(floor_at(-2.0,0.0)),12,FX_WHIP)
+    assert g.sounds.len() == 1 && g.sounds[0].id == FX_BLUNT
+    let m = Mixer { ear:Ear { cosine:1.0 } }
+    let dx = g.sounds[0].p.x-g.player.p.x
+    m.start(Trigger { id:FX_BLUNT.to_u64(), x:dx.to_f32(), gain:1.0 },Take { frames:7400,channels:1 },0)
+    assert m.voices[0].local && m.voices[0].strike_side > 0.7
+}
+
+test "one crest gives one splash while the runner retreats with it" {
+    let g = new_game()
+    g.sounds.clear()
+    g.stage = 5
+    g.wave_center = V3 {}
+    g.player.p = floor_at(0.0,12.0)
+    g.wave = 10.0
+    g.lapped()
+    g.wave = 11.2
+    g.lapped()
+    g.player.p.z = 12.1
+    g.wave = 11.34
+    g.lapped()
+    assert cues(g,FX_FRONT) == 1
+    g.echo = 11.5
+    g.lapped()
+    assert cues(g,FX_FRONT) == 2
+}
+
+test "several animals felled together give one tear and one unfurling" {
+    let m = Mixer {}
+    for id in [FX_KILL,FX_GIFT] {
+        for i in 0..3 { m.start(Trigger { id:id.to_u64(),gain:1.0 },Take { frames:24000,channels:1 },0) }
+    }
+    assert m.count == 2 && there(m,FX_KILL) && there(m,FX_GIFT)
+}
+
+test "a cleared ledge and a landing in the sump have their own contacts" {
+    let g = new_game()
+    g.stage = 4
+    g.sounds.clear()
+    let e = Mob { hp:10, max_hp:10, size:1.0, phase:0.0, timer:0.0, kind:0, p:xyz(-12.0,21.0,-726.0) }
+    let air = Mob { leap:1.0, ..e }
+    let ready = Mob { leap:-CROUCH, ..e }
+    g.body_beats(e,ready)
+    assert cues(g,FX_DROP) == 1 && cues(g,FX_SCRABBLE) == 1
+    g.body_beats(ready,air)
+    e.p = floor_at(-23.0,-736.8)
+    g.body_beats(air,e)
+    assert cues(g,FX_SCRABBLE) == 1 && cues(g,FX_PLUNGE) == 1
+}
+
+test "both ends of the cord release when the pair dies, and not before" {
+    let g = thorn_yard(2,8.0)
+    let e = g.enemies[0]
+    let knot = e.body_point(trip_pose(e).knot)
+    g.sounds.clear()
+    g.wound(0,2,knot,false,0)
+    assert cues(g,FX_FRAY) == 0
+    for i in 0..4 {
+        g.wound(0,22,knot,true,0)
+        g.clock = g.clock+0.267
+        g.waited()
+    }
+    assert g.enemies[0].frayed == 1.0 && g.enemies[0].hp > 0
+    assert cues(g,FX_FRAY) == 1 && cues(g,FX_FRAY_TAUT) == 1 && cues(g,FX_FRAY_LAST) == 2
+    assert cues(g,FX_IRON) == 0 && cues(g,FX_SNAP) == 0
+    // Already fully frayed, a hit to the haunch still releases both ends.
+    g.wound(0,200,e.body_point(trip_pose(e).left.hip),false,0)
+    for (delay,n) in [(0.04f64,0i64),(0.01,1),(0.10,1),(0.01,2)] {
+        g.clock = g.clock+delay
+        g.waited()
+        assert cues(g,FX_SNAP) == n
+    }
+}
+
+
+test "the lead rests along the aqueduct and comes back, on a bar line and without losing a sample" {
+    for block in [97i64,256] {
+        let r = rig(LOW)
+        r.brawl(700000)
+        r.hear(Ear { stage:1, ..r.ear })
+        let heard = r.run(2*RATE,block)
+        assert first_sound(heard) == 731429-700000
+        assert near(heard[33429],700000+33430)
+        r.run(90*RATE,block)
+        let .Some(low) = r.d.leader() else { assert false; return }
+        assert low.part == LOW
+        r.hear(Ear { stage:2, ..r.ear })
+        r.run(2*RATE,block)
+        let .Some(k) = r.d.leader() else { assert false; return }
+        // Once round the loop and still where the full band would have been.
+        let at = 700000+94*RATE
+        assert k.part == FIGHT && k.pos == at-3840000*((at-365714)/3840000)
+        // Both together never leave a gap or a bump.
+        let level = rig(LEVELS)
+        level.brawl(700000)
+        level.hear(Ear { stage:1, ..level.ear })
+        for x in level.run(2*RATE,block) { assert (x-1.0).abs() < 0.01 }
+    }
+}
+test "without their files the dam and the aqueduct keep the fight they had" {
+    let r = rig(FIGHT)
+    for i in [LOW,DAM,GATE] { r.d.parts[i] = Part {} }
+    r.brawl(700000)
+    r.hear(Ear { stage:1, ..r.ear })
+    assert near(r.run(RATE,256)[40000],740001)
+    r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+    let heard = r.run(6*RATE,256)
+    assert near(heard[(RATE*47/10+1000).to_u64()],score_part(FIGHT).loop_in+1001)
+}
+test "dying at the dam comes back to the dam's own music" {
+    let r = rig(ALL)
+    r.brawl(700000)
+    r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
+    r.run(9*RATE,256)
+    r.hear(Ear { mode:DEAD, ..r.ear })
+    r.run(2*RATE,256)
+    r.hear(Ear { mode:PLAY, ..r.ear })
+    r.run(6*RATE,256)
+    let .Some(k) = r.d.leader() else { assert false; return }
+    assert k.part == DAM
+}
+
+test "only a paired ring heaves the body a second time" {
+    for twin in [false,true] {
+        let g = at_the_breach(3)
+        let e = g.enemies[0]
+        e.twin = twin
+        e.blow[1] = 2.0
+        e.anim = 2.0
+        for tick in 1..81i64 {
+            let was = e
+            e.anim = 2.0+tick.to_f64()*0.01
+            g.body_beats(was,e)
+            assert cues(g,FX_SECOND_RING) == (if twin && tick >= 14 { 1 } else { 0 })
+        }
+    }
+}
+test "water against the grown bridge is neither a slap nor a hit" {
+    let g = at_the_breach(3)
+    g.wave_center = floor_at(180.0,-795.0)
+    g.land.set_cradle(0.0)
+    g.ring_breaks(8.7,0.01)
+    assert cues(g,FX_ROOT_WASH) == 0
+    g.land.set_cradle(1.0)
+    g.ring_breaks(8.7,0.01)
+    g.ring_breaks(8.89,0.01)
+    assert cues(g,FX_ROOT_WASH) == 1 && cues(g,FX_WET_SLAP) == 0 && cues(g,FX_BURN) == 0
+    assert g.sounds[0].p.y < 1.0 && !contact(FX_ROOT_WASH.to_u64())
 }

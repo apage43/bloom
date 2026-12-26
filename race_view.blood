@@ -79,9 +79,7 @@ fn race_bed() needs { Draw } {
 }
 fn race_drift(land: Land, garden: bool, time: f64, near: bool) needs { Draw } {
     let sec = if garden { time*0.17 } else { time }
-    let foam: i64 = if garden { 0xf3eee1 } else { 0xf0baa3 }
-    let spume: i64 = if garden { 0x809fa5 } else { 0x931522 }
-    let n: i64 = if near { 421 } else { 112 }
+    let n: i64 = if near { 141 } else { 38 }
     let rng: u64 = 9941427
     for i in 0..n {
         let f = rand01(mut rng)+sec*0.137
@@ -99,29 +97,11 @@ fn race_drift(land: Land, garden: bool, time: f64, near: bool) needs { Draw } {
         let twist = 4.0*u*(1.0-u)
         let r = crest*twist
         let mid = between(p,q,0.48).up(0.02)
-        if i%3 == 0 {
-            let yaw = 15.61*u+3.82*k
-            let petal = mid.up(0.067+0.071*cos(4.13*yaw))
-            let tint: i64 = if i%5 == 2 { 0xffcf3f } else if i%5 == 1 { 0xef381c } else { 0xf8e0d5 }
-            Draw.shape(3,petal.x,petal.y,petal.z,2.65*r,3.77*r,r*0.51,yaw,-1.26,2.1*v,tint,7)
-        } else {
-            let tint = if i%2 == 0 { foam } else { spume }
-            let yaw = towards(push)
-            Draw.shape(2,mid.x,mid.y-0.025,mid.z,1.51*r,0.55*r,push.len()*twist*0.48,yaw,0.0,0.0,tint,35)
-            if v > 0.61 { orb(q.x,q.y,q.z,0.51*r,r*0.32,r*1.38,tint,35) }
-        }
-    }
-    for x in [76.2f64,103.7] {
-        for j in 0..(if near { 87i64 } else { 21 }) {
-            let a = j.to_f64()*2.4
-            let phase = time*1.68+7.71*a
-            let u = phase-phase.floor()
-            let tint = if j%4 == 0 { spume } else { foam }
-            let r = 0.031+0.117*rand01(mut rng)
-            let p = xyz(x+6.04*sin(a*4.91),0.16+u*(1.0-u)*(2.05+5.16*rand01(mut rng)),-426.57-u*3.64+0.69*cos(3.71*a))
-            let tip = p.add(xyz(0.13*cos(a),0.21*(2.0*u-1.0),0.39))
-            stem(p,tip,r*(1.0-u),0.013,tint,35)
-        }
+        // Only what really floats: shed petals, lying on the water.
+        let yaw = 15.61*u+3.82*k
+        let petal = mid.up(0.019)
+        let tint: i64 = if i%5 == 2 { 0xffcf3f } else if i%5 == 1 { 0xef381c } else { 0xd98f86 }
+        Draw.shape(3,petal.x,petal.y,petal.z,0.95*r,1.35*r,r*0.3,yaw,-1.49,0.16*(v-0.5),tint,7)
     }
 }
 // The long outer culms bow towards the open end of the walkway. On a

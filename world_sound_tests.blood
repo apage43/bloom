@@ -1,0 +1,396 @@
+namespace bloom
+
+fn Game.stride_from(mut g: Game, at: V3) -> Player {
+    // One footfall, standing at `at`, a moment after the last.
+    g.sounds.clear()
+    g.player.p = at
+    g.player.grounded = true
+    g.player.vel = floor_at(0.0,-9.0)
+    let before = g.player
+    g.player.step = g.player.step+3.2
+    before
+}
+
+test "a footstep is made of what is under the boot" {
+    let g = new_game()
+    // Paving, bars, a red lane, ankle water.
+    let b = g.stride_from(xyz(-60.0,support(g.land,xyz(-60.0,49.0,-42.0),49.0,0.05),-42.0))
+    g.footfalls(b,0.008)
+    assert cues(g,FX_STEP) == 1 && cues(g,FX_STEP_IRON) == 0
+    b = g.stride_from(xyz(-161.0,4.0,-744.0))
+    g.footfalls(b,0.008)
+    assert cues(g,FX_STEP_IRON) == 1 && cues(g,FX_STEP) == 0
+    b = g.stride_from(xyz(-268.0,22.0,-230.0))
+    g.footfalls(b,0.008)
+    assert cues(g,FX_FILM) == 1
+    b = g.stride_from(xyz(-268.0-3.4,22.0,-230.0))
+    g.footfalls(b,0.008)
+    assert cues(g,FX_FILM) == 0
+    b = g.stride_from(xyz(4.4,HEAD_BED,-160.0))
+    g.footfalls(b,0.008)
+    assert cues(g,FX_ANKLE) == 1
+}
+test "a sole drips for two paces after water, and no longer" {
+    let g = new_game()
+    let b = g.stride_from(xyz(4.4,HEAD_BED,-160.0))
+    g.footfalls(b,0.008)
+    let dry = xyz(-161.0,4.0,-744.0)
+    for want in [1i64,1,0,0] {
+        b = g.stride_from(dry)
+        g.footfalls(b,0.008)
+        assert cues(g,FX_DRIP) == want
+        assert cues(g,FX_STEP_IRON) == 1
+    }
+}
+test "nothing under the boots means no footstep" {
+    let g = new_game()
+    for i in 0..80i64 {
+        g.sounds.clear()
+        let before = g.player
+        // Thrown well clear of the ground, still holding forward.
+        if i == 0 { g.player.p.y = g.player.p.y+30.0; g.player.grounded = false; before = g.player }
+        g.walk(Input { bits:2 },0.008)
+        g.footfalls(before,0.008)
+        assert !g.player.grounded
+        assert cues(g,FX_STEP)+cues(g,FX_STEP_IRON)+cues(g,FX_FILM)+cues(g,FX_ANKLE)+cues(g,FX_LAND) == 0
+    }
+}
+test "a landing weighs as much as the fall" {
+    let loud: f64 = 0.0
+    for v in [5.0f64,9.0,16.0,30.0] {
+        let g = new_game()
+        g.player.p = xyz(-161.0,4.0,-744.0)
+        g.player.vel = xyz(0.0,-v,0.0)
+        g.player.grounded = false
+        let before = g.player
+        g.player.grounded = true
+        g.player.vel.y = 0.0
+        g.sounds.clear()
+        g.footfalls(before,0.008)
+        if v < 7.0 { assert cues(g,FX_LAND_IRON) == 0 && cues(g,FX_STEP_IRON) == 1; continue }
+        assert cues(g,FX_LAND_IRON) == 1 && g.sounds[0].gain > loud
+        loud = g.sounds[0].gain
+    }
+    assert loud <= 1.1001
+}
+test "a jump pushes off the floor and a vent does not" {
+    let g = new_game()
+    for v in [8.7f64,12.13,22.0] {
+        g.player.p = xyz(-161.0,4.0,-744.0)
+        g.player.grounded = true
+        g.player.vel = V3 {}
+        let before = g.player
+        g.player.grounded = false
+        g.player.vel.y = v
+        g.sounds.clear()
+        g.footfalls(before,0.008)
+        assert cues(g,FX_PUSH_IRON) == (if v < 9.0 { 1i64 } else { 0 })
+    }
+}
+test "six soles never repeat within three paces" {
+    let bank = AudioBank { count:PER }
+    for i in 0..PER { bank.takes[i] = Take { offset:i,frames:100,channels:1 } }
+    let seed: u32 = 7
+    let last: u64 = 99
+    let old: u64 = 99
+    for i in 0..400i64 {
+        let t = bank.choose(mut seed,Trigger { id:4,gain:1.0 }).offset
+        assert t != last && t != old
+        old = last
+        last = t
+    }
+}
+test "every cue the world makes can be heard" {
+    for id in [FX_PLUCK,FX_STEP_PLATE,FX_FILM,FX_ANKLE,FX_BRUSH,FX_PUSH,FX_PUSH_IRON,FX_LAND,FX_LAND_IRON,FX_LAND_WET,FX_DRIP,FX_DING,FX_SLAB,
+        FX_SLAB_STOP,FX_HOIST,FX_CLUTCH,FX_GROWTH_SMALL,FX_DRAIN,FX_GUST,FX_FRONT,FX_RING,FX_SPIKE,FX_RAKE,FX_POPPY,FX_THROAT,FX_TOPPLE,
+        FX_SCUFF,FX_FLEX,FX_WALL,FX_WASH,FX_SPINES,FX_STEAM,FX_SEAT,FX_PADDLE,
+        FX_WRIST,FX_SHOULDER_TEAR,FX_BARS,FX_FLOOR_SPLIT,FX_HAMMER,FX_WET_SLAP,FX_HEAD_JET,
+        FX_ROOT_RIDE,FX_MAIN_BURST,FX_LEGS,FX_LEFT_FALL,FX_RIGHT_FALL,FX_LAKE_LEFT,FX_LAKE_RIGHT,
+        FX_LAKE_DROP,FX_SPAN_TEAR,FX_BUCKET_SPILL,FX_BEARING,FX_VALVE,FX_PLUNGE,FX_FORD,FX_LOCKER,FX_PIPE_FLOP,FX_SHUT_BONE,FX_SHUT_IRON,FX_STOP_BONE,FX_STOP_IRON,FX_SPRING_BONE,FX_SPRING_IRON,FX_FIST_CATCH,FX_FIST_HOLD,FX_FIST_FREE,
+        FX_FRAY,FX_FRAY_TAUT,FX_FRAY_LAST,FX_SECOND_RING,FX_ROOT_WASH] {
+        assert effect_id(id) && audio_route(id.to_u64()).level > 0.0
+        assert id.to_u64() < EFFECTS
+    }
+    // The running water is read by its own voices and is never a one-shot.
+    for id in 148..157i64 { assert !effect_id(id) }
+    assert !effect_id(158) && !effect_id(159)
+}
+test "a gate answers from where it hangs" {
+    let g = new_game()
+    g.player.p = xyz(-268.0,26.0,-90.0)
+    let q = g.door_at(2,V3 {})
+    assert q.sub(xyz(-268.0,q.y,-106.2)).len() < 0.1
+}
+test "water is named from where it is, the loudest first" {
+    let g = new_game()
+    let near = g.water_near(xyz(-286.0,10.0,-190.0))
+    assert near[0].kind == FALL && near[0].key == 400
+    // Up on the crest beside a shut sluice there is none of it.
+    for s in g.water_near(xyz(-268.0,27.6,-99.0)) { assert s.key != 300 }
+    g.opened = 4
+    let found = false
+    for s in g.water_near(xyz(-268.0,27.6,-99.0)) { found = found || s.key == 300 }
+    assert found
+}
+test "a ring that rolls over is heard where it is" {
+    let g = new_game()
+    g.stage = 5
+    g.wave_center = floor_at(180.0,-780.0)
+    let eye = xyz(180.0,1.65,-745.0)
+    let last: f32 = 999.0
+    for r in [2.0f64,12.0,24.0,33.0] {
+        g.wave = r
+        for s in g.water_near(eye) { if s.key == 460 { let d = (s.z-(-745.0)).abs(); assert d < last; last = d } }
+    }
+    assert last < 2.6
+}
+test "flowing water keeps its place in the loop and lets go quietly" {
+    let data = [0.5f32;300000]
+    let m = Mixer { effects:1.0 }
+    for id in [148u64,149,150,151,152,153,154,155,156] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:299000,channels:1 } }
+    let ear = Ear { cosine:1.0, mode:PLAY, volume:1.0 }
+    ear.flows[0] = Current { z:-4.0,gain:1.0,kind:JET,key:300 }
+    let out = [0.0f32;256]
+    let peak: f32 = 0.0
+    let last: f32 = 0.0
+    for i in 0..3200i64 {
+        if i == 1600 { ear.flows[0] = Current {} }
+        m.hear_flows(ear)
+        m.ear = ear
+        for x in mut out { x = 0.0 }
+        m.run_water(data,mut out,128)
+        for k in 0..128u64 {
+            // No step anywhere: not at the start, at a wrap or at the end.
+            assert (out[k*2]-last).abs() < 0.02
+            last = out[k*2]
+            peak = peak.max(last)
+        }
+    }
+    assert peak > 0.2
+    assert last == 0.0 && m.flows[0].from.kind == 0
+}
+test "a plant is heard when its first stem stands, and one bed at a time" {
+    let g = new_game()
+    let at = g.player.p.add(floor_at(3.0,-6.0))
+    // Four bodies down together: one bed and, a moment later, single stems.
+    for i in 0..4i64 { g.sow(at.add(floor_at(i.to_f64(),0.0)),if i == 2 { 1.6 } else { 1.0 }) }
+    let whole: i64 = 0
+    let small: i64 = 0
+    for i in 0..200i64 {
+        g.sounds.clear()
+        g.clock = g.clock+0.008
+        g.stand_up()
+        let n = cues(g,FX_GROWTH)+cues(g,FX_GROWTH_SMALL)
+        assert n == 0 || i.to_f64()*0.008 > FIRST_STEM-0.02
+        assert n <= 2
+        whole = whole+cues(g,FX_GROWTH)
+        small = small+cues(g,FX_GROWTH_SMALL)
+    }
+    assert whole == 1 && small == 1
+    // Nothing is left to come up twice.
+    for s in g.tread.stems { assert s.size == 0.0 }
+}
+test "footfalls are uneven, in order, and never far from the low point of the bob" {
+    let gone: i64 = 0
+    let last: f64 = 0.0
+    let short: f64 = 9.0
+    let long: f64 = 0.0
+    let step: f64 = 0.0
+    for i in 0..60000i64 {
+        let n = footfall(step+0.002)
+        let was = footfall(step)
+        assert n == was || n == was+1
+        step = step+0.002
+        if n == was { continue }
+        gone = gone+1
+        let off = step-n.to_f64()*3.14159265
+        assert off > -0.31 && off < 0.07
+        if gone > 1 { short = short.min(step-last); long = long.max(step-last) }
+        last = step
+    }
+    assert gone > 36 && gone < 40
+    // At 10.5 rad/s: twenty to sixty milliseconds between the quick and the slow.
+    assert long-short > 0.21 && long-short < 0.72
+}
+test "the wind waits for the jet, then comes twice" {
+    let g = new_game()
+    g.player.p = xyz(-161.0,4.0,-744.0)
+    g.player.grounded = true
+    g.player.jet = 0.0
+    let before = g.player
+    g.player.grounded = false
+    g.player.vel.y = 22.0
+    g.player.jet = 2.4
+    g.sounds.clear()
+    g.footfalls(before,0.008)
+    let gusts: i64 = 0
+    for i in 0..230i64 {
+        g.sounds.clear()
+        g.clock = g.clock+0.008
+        g.player.jet = 2.4-0.008*i.to_f64()
+        g.feel_wind()
+        if i < 80 { assert cues(g,FX_GUST) == 0 }
+        gusts = gusts+cues(g,FX_GUST)
+    }
+    assert gusts == 2
+}
+test "the flood only slaps what is in its way" {
+    let last: f64 = 0.0
+    for i in 0..FLOOD_STOPS { assert flood_stop(i) > last; last = flood_stop(i) }
+    assert last < flood_length(FLOOD_MARKS)
+}
+
+test "the second wrist tears the shoulder and either second flower parts the bars" {
+    for side in [1i64,2] {
+        let g = at_the_breach(0)
+        g.braces = 0
+        g.left_hp = 100
+        g.right_hp = 100
+        assert g.brace(side,100,4.0)
+        assert cues(g,FX_WRIST) == 1 && cues(g,FX_SHOULDER_TEAR) == 0
+        g.sounds.clear()
+        assert g.brace(3-side,100,4.0)
+        assert cues(g,FX_WRIST) == 1 && cues(g,FX_SHOULDER_TEAR) == 1
+        for cast in [side,3i64] {
+            g.cast = cast
+            g.spell = if cast == 3 { 3-side } else { side }
+            for i in 0..75i64 {
+                g.sounds.clear()
+                g.spell_time = 2.35-(i.to_f64()+0.5)*0.01
+                g.power_beats(0.01)
+                assert cues(g,FX_BARS) == (if cast == 3 && i == 46 { 1 } else { 0 })
+            }
+        }
+    }
+}
+test "the floor warns at the hammer target and never before the furnace" {
+    for cast in [0i64,3] {
+        let g = at_the_breach(cast)
+        g.drill.act = cast
+        let e = g.enemies[0]
+        e.timer = 0.0
+        e.action = if cast == 3 { 2 } else { 0 }
+        e = g.breach(e,0.01)
+        if cast == 3 {
+            assert cues(g,FX_FLOOR_SPLIT) == 0 && cues(g,FX_DAM_WIND) == 1
+        } else {
+            assert cues(g,FX_FLOOR_SPLIT) == 1
+            for s in g.sounds { if s.id == FX_FLOOR_SPLIT { assert s.p.distance(e.target) < 0.001 } }
+            let route = audio_route(FX_FLOOR_SPLIT.to_u64())
+            assert route.priority == 6 && route.attack_ms == 1420
+            for i in 0..142i64 {
+                g.sounds.clear()
+                e = g.breach(e,0.01)
+                assert cues(g,FX_HAMMER) == (if i == 141 { 1 } else { 0 })
+            }
+        }
+    }
+}
+test "a rush only under moving feet and one blow for every part of the fall" {
+    for z in [-786.0f64,-757.0] {
+        let g = at_the_breach(3)
+        g.player.p = xyz(180.0,0.0,z)
+        g.finish()
+        assert cues(g,FX_HEAD_JET) == 1 && cues(g,FX_DAM_FALL) == 1
+        assert cues(g,FX_ROOT_RIDE) == (if z < FAR_ENOUGH { 1 } else { 0 })
+        let mains: i64 = 0
+        let legs: i64 = 0
+        let landings: i64 = 0
+        let water: i64 = 0
+        let dt = 1.0/60.0
+        for i in 0..310i64 {
+            g.sounds.clear()
+            g.tick(Input {},dt)
+            let t = g.victory+FAILING
+            for s in g.sounds {
+                if s.id == FX_LEFT_FALL || s.id == FX_RIGHT_FALL {
+                    assert s.id == (if landings == 0 { FX_LEFT_FALL } else { FX_RIGHT_FALL })
+                    assert (t-(if landings == 0 { FIRST_LEG } else { SECOND_LEG })).abs() < dt+0.001
+                    landings = landings+1
+                }
+                if s.id == FX_LAKE_LEFT || s.id == FX_LAKE_RIGHT || s.id == FX_LAKE_DROP {
+                    assert (t-(if s.id == FX_LAKE_DROP { 4.95 } else { 1.62 })).abs() < 2.0*dt
+                    water = water+1
+                }
+                if s.id == FX_MAIN_BURST {
+                    assert mains < 5 && (t-burst_plan(mains).at).abs() < dt+0.001
+                    mains = mains+1
+                }
+                if s.id == FX_LEGS {
+                    assert (t-(if legs == 0 { 0.72 } else { 1.92 })).abs() < dt+0.001
+                    legs = legs+1
+                }
+            }
+        }
+        assert mains == 5 && legs == 2 && landings == 2 && water == 3
+    }
+}
+test "only contacts inside the retreating sheet displace the sump" {
+    let g = new_game()
+    g.stage = 4
+    let landing = floor_at(-19.0,-735.0)
+    let b = g.stride_from(landing)
+    b.grounded = false
+    b.vel.y = -26.0
+    g.footfalls(b,0.01)
+    assert cues(g,FX_PLUNGE) == 1 && cues(g,FX_LAND) == 0
+    assert !g.in_sump(landing.up(4.0)) && !g.in_sump(floor_at(-51.0,-735.0))
+    g.opened = g.opened | DRAINED
+    g.socket_id = SCOUR
+    g.socket_age = 1.4
+    assert !g.in_sump(landing) && g.in_sump(sump())
+    g.socket_age = 2.0
+    assert !g.in_sump(sump())
+}
+test "the two barrels vent before their slides reverse and go quiet in the garden" {
+    let g = new_game()
+    g.player.p = floor_at(-174.0,-684.0)
+    let dt = 0.01
+    for i in 1..=2i64 {
+        let phase = i.to_f64()*std.f64.PI
+        g.clock = (phase-0.62)/1.73+dt*0.5
+        g.sounds.clear()
+        g.pump_beats(dt)
+        assert cues(g,FX_VALVE) == 1 && cues(g,FX_BEARING) == 0
+        g.clock = phase/1.73+dt*0.5
+        g.pump_beats(dt)
+        assert cues(g,FX_BEARING) == 1
+        for s in g.sounds { assert (s.p.x < -174.0) == (i == 1) }
+        g.clock = g.clock+dt
+        g.pump_beats(dt)
+        assert cues(g,FX_BEARING) == 1
+    }
+    g.sounds.clear()
+    g.stage = 6
+    g.victory = 20.0
+    g.clock = g.clock-dt
+    g.pump_beats(dt)
+    assert g.sounds.is_empty()
+}
+test "the wheel checks before the buckets reach the channel" {
+    let g = new_game()
+    g.open_gate(3,overshot())
+    assert cues(g,FX_CLUTCH) == 1
+    g.clock = g.clock+0.51
+    g.waited()
+    assert cues(g,FX_BUCKET_SPILL) == 0
+    g.clock = g.clock+0.02
+    g.waited()
+    g.waited()
+    assert cues(g,FX_BUCKET_SPILL) == 1
+}
+test "the two sides of the fall stay at the sill as the player leaves" {
+    let g = new_game()
+    g.stage = 6
+    g.victory = 5.0
+    for x in [168.0f64,202.0] {
+        let found: i64 = 0
+        for s in g.water_near(xyz(x,1.6,-748.0)) {
+            if s.key == 470 || s.key == 471 {
+                assert s.kind == FALL && s.z == -794.0 && s.x == (if s.key == 470 { 159.0 } else { 201.0 })
+                found = found+1
+            }
+        }
+        assert found == 2
+    }
+}

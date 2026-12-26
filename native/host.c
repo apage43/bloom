@@ -1,6 +1,8 @@
 #include "host.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -17,6 +19,42 @@ static bool audio_only, bench, realtime;
 static Uint64 playback_start, playback_frames;
 static Uint64 sample_start, built;
 
+// BLOOM_DUMP=dir writes the mesh bank and everything handed to the renderer,
+// for tools/audit.c. Fixed layers land once, moving ones once per tour view.
+static const char *dump;
+enum { MESHES=25 }; // as in geometry.h, whose functions live in render.c
+// The NVIDIA driver keeps built shaders in one folder shared by every program,
+// and stores nothing new once that is full: the game then took nine seconds to
+// start, every time. It keeps its own instead. Anything the player has set wins.
+static void shader_cache(void) {
+    char path[1024];
+    const char *base=getenv("XDG_CACHE_HOME"),*home=getenv("HOME");
+    if (getenv("__GL_SHADER_DISK_CACHE_PATH")) return;
+    int n = base && *base ? snprintf(path,sizeof path,"%s",base) : home && *home ? snprintf(path,sizeof path,"%s/.cache",home) : -1;
+    if (n<0 || n>(int)sizeof path-32) return;
+    mkdir(path,0755);
+    strcat(path,"/bloom-high-water");
+    if (mkdir(path,0755) && errno!=EEXIST) return;
+    setenv("__GL_SHADER_DISK_CACHE_PATH",path,1);
+}
+static void dump_open(void) { dump=getenv("BLOOM_DUMP"); if (dump) mkdir(dump,0755); }
+static void dump_write(const char *name,const void *a,size_t na,const void *b,size_t nb) {
+    char path[4096]; snprintf(path,sizeof path,"%s/%s",dump,name);
+    FILE *f=fopen(path,"wb"); if (!f) { perror(path); exit(1); }
+    uint64_t head[2]={na,nb}; fwrite(head,8,2,f); fwrite(a,1,na,f); if (nb) fwrite(b,1,nb,f); fclose(f);
+}
+void dump_mesh(uint64_t k,const void *v,size_t nv,const void *i,size_t ni) {
+    if (!dump) return;
+    char name[64]; snprintf(name,sizeof name,"mesh_%02d.bin",(int)k); dump_write(name,v,nv,i,ni);
+}
+void dump_instances(uint64_t slot,int64_t fixed,const void *items,size_t bytes) {
+    if (!dump || slot/MESHES==3) return;
+    char name[64];
+    if (fixed) snprintf(name,sizeof name,"fixed_%d_%02d.bin",(int)slot/MESHES,(int)(slot%MESHES));
+    else snprintf(name,sizeof name,"view%04d_%02d.bin",(int)beat,(int)(slot%MESHES));
+    dump_write(name,items,bytes,NULL,0);
+}
+
 void bl_beat(int64_t id) { beat = id; }
 
 void bl_open(int64_t mode) {
@@ -24,6 +62,7 @@ void bl_open(int64_t mode) {
     bool movie = mode==2;
     audio_only = mode==3;
     bench = mode==4;
+    dump_open();
     realtime = mode==5;
     destination = getenv("BLOOM_CAPTURES");
     if (!destination) destination = "captures/high-water";
@@ -39,6 +78,7 @@ void bl_open(int64_t mode) {
         fprintf(stderr, "BLOOM_SIZE must be WIDTHxHEIGHT, at least 480x270\n");
         exit(1);
     }
+    shader_cache();
     if (!SDL_Init(SDL_INIT_VIDEO)) goto fail;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
@@ -52,6 +92,8 @@ void bl_open(int64_t mode) {
     fprintf(stderr, "BLOOM | %s | %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     renderer_init();
     ui_init();
+    programs_check();
+    if (!replay) menu_open();
     then = SDL_GetTicksNS();
     return;
 fail:
@@ -76,14 +118,16 @@ void bl_capture_mouse(int64_t grab) {
 }
 
 // Edge actions use events, held actions use device state. Keep quick clicks between frames.
-typedef struct { double elapsed, mx, my, aspect; int64_t bits; int32_t width, height; } Input;
+typedef struct { double elapsed, mx, my, aspect; int64_t bits; int32_t width, height; Hand hand; } Input;
 void bl_poll(Input *input) {
     if (audio_only) { *input=(Input){.elapsed=1.0/60, .aspect=16.0/9}; return; }
     if (bench || realtime) sample_start=SDL_GetTicksNS();
     SDL_Event e;
     int bits = 0;
     double dx = 0, dy = 0;
+    menu_script(window);
     while (SDL_PollEvent(&e)) {
+        menu_event(window, &e, captured);
         if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) bits |= 1;
         if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && captured) bits |= 16384;
         if (e.type == SDL_EVENT_MOUSE_MOTION && captured) { dx += e.motion.xrel; dy += e.motion.yrel; }
@@ -128,7 +172,9 @@ void bl_poll(Input *input) {
     Uint64 now = SDL_GetTicksNS();
     if (!replay) SDL_GetWindowSizeInPixels(window, &width, &height);
     width = SDL_max(width, 1); height = SDL_max(height, 1);
-    *input = (Input){replay ? 1.0/60 : (now - then)*1e-9, dx, dy, (double)width/height, bits, width, height};
+    double elapsed = replay ? 1.0/60 : (now - then)*1e-9;
+    Hand hand = menu_hand(&bits, &elapsed);
+    *input = (Input){elapsed, dx, dy, (double)width/height, bits, width, height, hand};
     then = now;
 }
 
@@ -138,11 +184,16 @@ void mark_submission(void) {
 
 void bl_present(int64_t snap) {
     ui_flush(width, height);
+    menu_shot(width, height, captured);
     if (bench || realtime) {
         Uint64 queued=SDL_GetTicksNS();
         glFinish();
         Uint64 ns=SDL_GetTicksNS()-sample_start;
-        fprintf(stderr,"frame %lld %.4f\n",(long long)beat,ns*1e-6);
+        fprintf(stderr,"frame %lld %.4f",(long long)beat,ns*1e-6);
+        // On the processor: making the frame, and handing it over. On the card: all of it.
+        if (getenv("BLOOM_PROFILE")) fprintf(stderr," build %.2f submit %.2f card %.2f",(built-sample_start)*1e-6,(queued-built)*1e-6,card_time());
+        fprintf(stderr,"\n");
+        laps_print();
         if (ns>1000000000/60 && getenv("BLOOM_PROFILE")) {
             fprintf(stderr,"slow %lld: build %.2f ms, submit %.2f ms, GPU wait %.2f ms\n",
                     (long long)measured,(built-sample_start)*1e-6,(queued-built)*1e-6,
@@ -153,7 +204,7 @@ void bl_present(int64_t snap) {
             if (!playback_frames) playback_start=sample_start;
             Uint64 target=playback_start+(++playback_frames*1000000000ull)/60;
             Uint64 now=SDL_GetTicksNS();
-            if (target>now) SDL_DelayPrecise(target-now);
+            if (target>now && !getenv("BLOOM_UNCAPPED")) SDL_DelayPrecise(target-now);
         }
     }
     if (snap < 0 || (snap > 0 && !getenv("BLOOM_NOSAVE"))) {
@@ -174,7 +225,12 @@ void bl_present(int64_t snap) {
             fprintf(stderr, "wrote %s\n", name);
         }
     }
-    if (!replay) SDL_GL_SwapWindow(window);
+    if (!replay) {
+        // The swap may first wait for the screen. Without this the card would
+        // still be sitting idle then, with the picture it is to draw unsent.
+        glFlush();
+        SDL_GL_SwapWindow(window);
+    }
     GLenum code = glGetError();
     if (code != GL_NO_ERROR) { fprintf(stderr, "OpenGL error: 0x%x\n", code); exit(1); }
 }

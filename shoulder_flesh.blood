@@ -1,0 +1,146 @@
+namespace bloom
+
+// A headless slab of muscle that walks on its fists. Everything it is sits in
+// the two shoulders; the back sags between them like a saddle and the hind
+// legs only keep the rest off the floor. In its flank, by the low shoulder, a
+// slit of molars works on nothing.
+fn shoulder_flesh(e: Mob, p: Charge, mut c: Carcass) {
+    let a = p.high.root
+    let b = p.low.root
+    let m = p.breast
+    let k = p.heft
+    let sag = p.heave
+    c.lay(lump(m,xyz(0.84+0.1*k,0.46+0.05*k,0.55+0.04*k),xyz(0.067-0.082*p.arch,0.0,0.0),0.16,0.5,0.15))
+    // The belly hangs from it and swings a beat late.
+    c.lay(lump(m.add(xyz(-0.06,-0.2+0.7*sag,0.02)),xyz(0.64,0.4+0.06*k,0.49+0.05*k),xyz(-0.09,0.0,0.0),0.18,0.22,0.35).pleated(0.5))
+    c.lay(band(a,between(a,m,0.61).add(xyz(0.092,-0.113,-0.052)),m,0.4,0.44,0.2,0.55,0.1))
+    c.lay(band(m,between(m,b,0.5).add(xyz(0.094,0.03,0.011)),b,0.44,0.39,0.2,0.52,0.1))
+    // Two shoulders, each a boulder with its own heads of muscle.
+    c.lay(lump(a,xyz(0.44+0.07*k,0.46+0.1*p.arch,0.45+0.03*k),xyz(-0.37+0.14*p.arch,0.0,0.0),0.14,0.72,0.0).boned(0.45).tarred(0.46))
+    c.lay(lump(b,xyz(0.46+0.06*k,0.42-0.06*p.arch,0.45),xyz(0.48,0.0,0.0),0.14,0.66,0.0).boned(0.45).tarred(0.26))
+    for i in 0..2i64 {
+        let f = if i == 0 { p.high } else { p.low }
+        let s = f.side
+        let out = f.elbow.sub(f.root).unit()
+        for j in 0..3i64 {
+            let z = 0.3*(j.to_f64()-1.0)
+            let top = f.root.add(xyz(-0.18*s,0.27-0.16*z.abs(),0.8*z))
+            let end = f.root.add(out.mul(0.5)).add(xyz(0.03*s,0.0,0.3*z))
+            c.dress(strap(top,between(top,end,0.5).add(xyz(0.2*s,0.15,0.55*z)),end,0.19,0.1,0.05,0.74-0.12*(j%2).to_f64(),0.0).tarred(if j == 0 { 0.5 } else { 0.24 }))
+        }
+    }
+    // The back: two slabs either side of a groove, tar lying along it.
+    c.dress(strap(a.add(xyz(0.12,0.2,-0.14)),m.add(xyz(-0.1,0.36,-0.27)),b.add(xyz(-0.12,0.16,-0.16)),0.22,0.21,0.12,0.66,0.0).tarred(0.66))
+    let rump = between(p.left.hip,p.right.hip,0.5).add(xyz(0.0,0.1,0.02))
+    c.dress(lump(rump,xyz(0.36,0.27,0.3),xyz(0.0,0.2,0.0),0.18,0.5,0.1).boned(0.4).tarred(0.25))
+    c.dress(strap(a.add(xyz(0.04,-0.05,-0.3)),m.add(xyz(-0.3,-0.02,-0.44)),rump.add(xyz(-0.12,0.05,-0.12)),0.17,0.12,0.07,0.7,0.0).tarred(0.3))
+    c.dress(strap(b.add(xyz(-0.04,-0.05,-0.3)),m.add(xyz(0.32,-0.02,-0.44)),rump.add(xyz(0.12,0.05,-0.12)),0.17,0.12,0.07,0.68,0.0).tarred(0.2))
+    shoulder_sling(p,mut c)
+    shoulder_slit(p,mut c)
+    c.limb(2)
+    fist_arm(e,p.high,mut c)
+    c.limb(3)
+    fist_arm(e,p.low,mut c)
+    c.limb(4)
+    runner_flesh(Leg { size:p.left.size*1.22,..p.left },0.42,false,mut c)
+    c.limb(5)
+    runner_flesh(Leg { size:p.right.size*1.22,..p.right },0.42,false,mut c)
+}
+// Under the high shoulder the skin is drawn out thin and pale from arm to
+// belly, and behind it lies the red cord that hauls the charge.
+fn shoulder_sling(p: Charge, mut c: Carcass) {
+    let a = p.high.root
+    let m = p.breast
+    let arm = between(p.high.root,p.high.elbow,0.42)
+    let belly = c.parts[1]
+    for j in 0..5i64 {
+        let u = j.to_f64()/4.0
+        let from = arm.add(xyz(0.12-0.05*u,-0.1-0.05*u,0.24-0.3*u))
+        // It runs out into the belly, wherever that has swung to.
+        let to = belly.flush(m.add(xyz(-0.42+0.2*u,-0.39-0.04*sin(4.0*u),0.36-0.34*u)))
+        to = between(to,belly.a,0.14)
+        let mid = between(from,to,0.5).add(xyz(-0.06,-0.02+0.05*u,0.05-0.08*u))
+        c.dress(strap(from,mid,to,0.075,0.05,0.095,0.12,0.8).pleated(0.6))
+    }
+    // A long rent between two of those folds, with the red cord bared in it.
+    let turn = xyz(-0.95-0.16*p.load,0.0,-0.25)
+    let wide = 0.082+0.05*p.load
+    c.dress(lump(p.hollow.add(xyz(-0.01,-0.03,0.05)),xyz(0.33,wide*1.35,0.15),turn,0.05,1.0,0.0).of(GROOVE).boned(1.0))
+    let heart = vital(lump(p.hollow.sub(xyz(0.0,0.0,0.095)),xyz(0.28+0.069*p.load,wide*1.12,0.075),turn,0.025,1.0,0.0).of(RAW),0)
+    c.lay(heart)
+    for j in 0..7i64 {
+        let v = 0.29*(j.to_f64()-3.0)
+        let q = sin(4.7*v+2.0)
+        c.dress(strap(heart.surface(xyz(-1.0,v*0.35,0.0)),heart.surface(xyz(0.14*q,v,1.0+0.12*q)),heart.surface(xyz(1.0,v*0.3,0.0)),0.015,0.012+0.004*q,0.007,0.5+0.3*q,0.9).of(RAW))
+    }
+}
+fn shoulder_slit(p: Charge, mut c: Carcass) {
+    let gape = 0.066+0.062*(1.0-p.clench)
+    let turn = xyz(p.tilt,0.0,0.1)
+    let g = p.gum.add(xyz(0.0,0.02,-0.03))
+    let o = seat(g,turn,1.0)
+    // The cheek round it swells, so the slit has something to be cut in.
+    c.lay(lump(g.sub(xyz(0.02,0.0,0.07)),xyz(0.4,0.23,0.2),turn,0.13,0.68,0.1))
+    c.dress(lump(o.at(0.0,0.0,0.13),xyz(0.3,gape,0.17),turn,0.022,1.0,0.0).of(GROOVE).boned(1.0))
+    for j in 0..6i64 {
+        let u = j.to_f64()-2.5
+        let q = sin(3.71*u+1.3)
+        c.dress(lump(o.at(-0.03+0.078*u,-gape*0.62-0.006*u*u+0.008*q,0.085-0.008*u*u),xyz(0.046+0.004*q,0.055+0.008*q,0.055),xyz(p.tilt+0.13*q,-0.2,0.1),0.014,0.0,1.0).of(BONE))
+        if j == 0 || j == 5 { continue }
+        c.dress(lump(o.at(0.02+0.074*u,gape*0.74-0.008*u*u-0.006*q,0.072-0.006*u*u),xyz(0.043-0.003*q,0.051,0.05),xyz(p.tilt-0.17*q,0.2,0.1),0.014,0.0,1.0).of(BONE))
+    }
+    // One tendon is drawn bowstring-tight over the upper lip.
+    c.dress(strap(o.at(-0.29,0.03,0.09),o.at(0.02,gape+0.012,0.15),o.at(0.36,0.05,0.06),0.013,0.011,0.008,-0.3,1.0).packed_with(CORDED))
+    c.dress(strap(o.at(-0.3,-0.01,0.08),o.at(0.0,-gape-0.05,0.12),o.at(0.31,-0.01,0.07),0.05,0.045,0.045,0.8,0.1))
+}
+fn fist_arm(e: Mob, f: Fist, mut c: Carcass) {
+    let bones = charge_arm(f)
+    let r = f.size
+    let s = f.side
+    let upper = bones[0]
+    let fore = bones[2]
+    c.lay(Tissue { r:0.29*r,tip:0.2*r,k:0.14,tone:xyz(0.6,0.0,0.12),core:0.34,..upper })
+    c.lay(lump(f.elbow,xyz(0.205*r,0.19*r,0.195*r),xyz(s*0.21,0.0,0.0),0.09,0.3,0.6).boned(0.55).pleated(0.8))
+    c.lay(Tissue { k:0.1,tone:xyz(0.56,0.05,0.0),core:0.36,..fore })
+    let along = f.hand.sub(f.elbow).unit()
+    let thigh = f.elbow.sub(f.root).unit()
+    // Which way the elbow points: the triceps is there, the biceps opposite.
+    let rear = thigh.sub(along).unit()
+    c.dress(strap(f.root.add(rear.mul(0.1*r)),between(f.root,f.elbow,0.5).add(rear.mul(0.2*r)),f.elbow.add(rear.mul(0.08*r)),0.18*r,0.07*r,0.05,0.78,0.0).tarred(0.15))
+    c.dress(strap(f.root.sub(rear.mul(0.08*r)),between(f.root,f.elbow,0.56).sub(rear.mul(0.17*r)),between(f.elbow,f.hand,0.16).sub(rear.mul(0.06*r)),0.14*r,0.06*r,0.05,0.62,0.0))
+    // Forearm: two ropes of extensor that cross to the outside of the wrist.
+    let across = along.cross(rear).unit()
+    for j in 0..3i64 {
+        let v = j.to_f64()-1.0
+        c.dress(strap(f.elbow.add(across.mul(0.12*v*r)).add(rear.mul(0.05*r)),fore.at(0.3).add(across.mul(0.185*v*r)).add(rear.mul((0.15-0.17*v.abs())*r)),fore.at(0.84).add(across.mul(0.05*v*r)).add(rear.mul(0.05*r)),0.115*r,0.034*r,0.035,0.74-0.16*v,0.0))
+    }
+    boulder(f,along,mut c)
+}
+// A closed fist as big as its shoulder allows: metacarpals under tight skin,
+// four knuckles, the fingers rolled under and the thumb locked across them.
+fn boulder(f: Fist, along: V3, mut c: Carcass) {
+    let k = f.size*1.16
+    let flat = xyz(cos(f.twist),sin(f.twist),0.0)
+    let u = flat.sub(along.mul(flat.dot(along))).unit()
+    let w = u.cross(along).unit()
+    if w.z < 0.0 || (w.z < 0.3 && w.y < 0.0) { w = w.mul(-1.0) }
+    let o = Seat { p:f.hand,x:u.mul(k),y:along.mul(k),z:w.mul(k) }
+    c.lay(lump(f.hand,xyz(0.215*k,0.135*k,0.15*k),xyz(f.twist,0.0,0.0),0.07,0.5,0.1).boned(0.5).pleated(0.3))
+    for j in 0..4i64 {
+        let v = j.to_f64()-1.5
+        let big = 1.0-0.05*v*v-0.05*v*f.side
+        let x = 0.114*v
+        let y = 0.085-0.012*v*v
+        c.dress(strap(o.at(0.6*x,-0.1,0.1),o.at(0.9*x,0.02,0.155),o.at(x,y,0.125),0.05*k,0.05*k,0.022,0.45,0.3).boned(0.4))
+        c.dress(lump(o.at(x,y,0.125),xyz(0.066*k*big,0.064*k*big,0.064*k*big),V3 {},0.014,0.95,0.2).boned(0.6))
+        c.dress(strap(o.at(x,y+0.01,0.115),o.at(1.03*x,y+0.065,0.01),o.at(0.96*x,y+0.01,-0.1),0.056*k*big,0.052*k*big,0.008,0.5,0.15).pleated(0.6).boned(0.45))
+        c.dress(strap(o.at(0.96*x,y+0.01,-0.1),o.at(0.93*x,-0.05,-0.13),o.at(0.9*x,-0.08,-0.05),0.05*k*big,0.044*k,0.008,0.5,0.15).pleated(0.6))
+    }
+    // Seen from its end a fist is full: the palm swells out between the
+    // rolled fingers, and the heel of the hand closes the little-finger side.
+    c.dress(lump(o.at(0.0,0.022,-0.02),xyz(0.232*k,0.098*k,0.112*k),xyz(f.twist,0.0,0.0),0.03,0.55,0.0))
+    let s = -f.side
+    c.dress(lump(o.at(-0.165*s,-0.035,-0.05),xyz(0.075*k,0.115*k,0.1*k),xyz(f.twist,0.0,0.0),0.045,0.5,0.1).pleated(0.4))
+    c.dress(strap(o.at(0.17*s,-0.13,0.0),o.at(0.25*s,0.0,-0.05),o.at(0.2*s,0.06,-0.12),0.075*k,0.062*k,0.035,0.5,0.2).pleated(0.5).boned(0.4))
+    c.dress(strap(o.at(0.2*s,0.06,-0.12),o.at(0.12*s,0.09,-0.18),o.at(0.01*s,0.05,-0.19),0.06*k,0.05*k,0.02,0.45,0.3).pleated(0.5))
+}

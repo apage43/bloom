@@ -13,13 +13,19 @@ fn build_level(land: Land, seed: u64) needs { Draw } {
     tail_castings()
     kiln_sluice()
     headrace_detail()
-    cleft_iron()
-    wash_trough()
-    guyline_iron()
+    cleft_iron(land)
+    overshot_frame()
+    guyline_iron(land)
     salt_soundings(seed)
     filter_detail()
-    scour_detail()
-    for edge in forebay_shoes() { edge.paint() }
+    scour_detail(land)
+    for edge in forebay_shoes() { edge.rail() }
+    plaza_iron()
+    landing_iron()
+    climb_iron(land)
+    climb_weir()
+    tramway(land)
+    opening_iron()
     jump_nosings()
     rim_lights()
     jet_sockets()
@@ -98,7 +104,8 @@ fn aftermath(g: Game) needs { Draw } {
     if t < 1.95 {
         let s = sat(1.95-t)
         let core = g.center.up(4.0)
-        light(core,0xffac3c,65.0,29.0*s)
+        // From over the crest of the falls: at the foot it would be behind them.
+        light(g.center.add(xyz(0.0,34.0,8.0)),0xffac3c,75.0,34.0*s)
         let open = sat(t*1.3)
         for i in 0..113i64 {
             let a = i.to_f64()*2.39996
@@ -107,6 +114,7 @@ fn aftermath(g: Game) needs { Draw } {
             let trail = core.add(d.mul(r))
             let head = core.add(d.mul(r+(3.1+1.46*sin(a))*s))
             let color: i64 = if i%3 == 0 { 0xff5109 } else { 0xffb640 }
+            if trail.distance(g.player.p) < 7.0 { continue }
             stem(trail,head,0.039*s,0.0,color,5)
             if i%2 == 0 {
                 let stretch = open*s*(0.82+0.61*sin(a*2.6))
@@ -129,48 +137,42 @@ fn aftermath(g: Game) needs { Draw } {
             let h = 0.49+2.9*(1.0-n/61.0)
             let q = xyz(x+sin(a)*b*0.83,h*(0.96+0.75*cos(3.0*a+t*4.0)),z)
             let range = q.distance(g.player.p)
+            // It parts round whoever is standing in it, and shows them the rest.
+            let past = beat_in((z-g.player.p.z).abs(),3.0,13.0)
+            b = b*mix(0.4,1.0,past)
+            h = h*past
+            if past < 0.05 { continue }
             let color: i64 = if i < 12 { 0xff2112 } else { 0xfbecc9 }
-            Draw.shape(2,q.x,q.y,q.z,b*0.54,h,2.4,0.23,0.21,0.12,color,27)
-            if i < 9 { Draw.shape(2,x,h*0.15,z,b*1.04,h*0.23,2.9,0.0,0.03,0.0,0xe70911,18) }
+            Draw.shape(2,q.x,q.y,q.z,b*0.54,h,2.4,0.23,0.21,0.12,if i < 12 { 0xf0d2c8 } else { color },27)
+            if i == 0 || i == 4 { flood_front(z,h*(if i == 0 { 0.42 } else { 0.6 }),t) }
             for k in 0..4i64 {
                 let u = a+1.57*k.to_f64()+t*1.42
                 let s = 0.21+0.26*(1.0+sin(3.71*u))
                 let y = q.y+0.83+sin(u*3.1)*h
+                if xyz(q.x+b*cos(u)*0.67,y,q.z).distance(g.player.p) < 6.0 { continue }
                 Draw.shape(if range > 35.0 { 3 } else { 11 },q.x+b*cos(u)*0.67,y,q.z+2.44*sin(u),s,s*1.6,0.39*s,u,2.4*u,u+t,color,7)
             }
         }
     }
 }
 fn render_mob(g: Game, e: Mob) needs { Draw } {
-    if e.death >= 1.0 { return }
+    if e.death >= 1.0 && e.kind != 3 { return }
     let range = e.p.sub(g.player.p).len()
-    let emerge = sat(1.0-e.birth*2.0)
-    if e.birth > 0.0 && e.birth < 0.63 {
-        let color: i64 = if e.p.y == 0.0 { 0xba9385 } else { 0x452324 }
-        for i in 0..15i64 {
-            let a = i.to_f64()*2.39996
-            let q = e.p.add(facing(a).mul(0.27+emerge*1.45)).up(0.19+sin(3.14*emerge)*(1.0+0.28*sin(a)))
-            let r = 0.091+0.071*cos(a)
-            Draw.shape(10,q.x,q.y,q.z,r,r*2.1,r,a,emerge*4.29,a*0.98,color,15)
-        }
-    }
-    if emerge <= 0.0 { return }
-    let y = e.p.y+(emerge-1.0)*2.75*e.size
-    let origin = if e.milled { e.on_teeth(g.rake) } else { xyz(e.p.x,y,e.p.z) }
-    let fold = if e.milled { beat_in(e.death,0.04,0.31)*(1.0-beat_in(e.death,0.39,0.72)) }
-        else { 0.0 }
-    if e.toss != 0.0 {
+    if !e.shows() { return }
+    if e.toss != 0.0 || e.entering() || e.snare.bent() {
         let f = e.frame()
         Draw.push(f.p.x,f.p.y,f.p.z,e.yaw,f.pitch,f.roll,e.size)
     } else {
         let tip = e.topple()
-        Draw.push(origin.x,origin.y,origin.z,e.yaw,tip.x-0.57*fold,tip.z+fold*0.87*sin(e.phase),e.size)
+        Draw.push(e.p.x,e.p.y,e.p.z,e.yaw,tip.x,tip.z,e.size)
     }
-    demon(g,e,range)
+    // A carcass on the thorns has done its close-up; draw it one step down.
+    demon(g,e,if e.snare.hung && e.hp <= 0 { range.max((if range > 6.0 { 23.1 } else { 10.1 })*e.size) } else { range })
     Draw.pop()
+    if e.entering() { arrival_dress(e,g.openings) }
     if e.wind > 0.0 && e.hp > 0 {
         if e.kind == 3 && e.action%3 == 0 {
-            hammer_suction(e,g.clock)
+            dam_heave(e,g.player.eye(),g.clock)
         } else if e.kind == 1 && e.spit { warning_breath(e) }
         else if e.kind == HINGE { light(e.business_end().up(0.108),0xff611d,2.71,1.96*e.wind) }
         else { tell_light(e,g.player.eye()) }
@@ -196,7 +198,7 @@ fn flower_pickup(p: V3, time: f64, life: f64) needs { Draw } {
     light(q,0xff8314,2.16,1.45*rise)
     Draw.pop()
 }
-fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
+fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) needs { Draw } {
     let player = g.player
     let tremor = g.shake*0.017
     let eye = player.eye().up(-sat(g.dead_time*1.6)*1.27)
@@ -206,7 +208,7 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
     let lift = if g.stage == 5 && g.engaged { breach_lift(g.enemies[0].rise) } else { 0.0 }
     Draw.view_at(eye,player.yaw+title_pan+tremor*sin(time*81.0),pitch,
         player.lean+tremor*cos(time*97.0)-sat(g.dead_time)*0.36,1.185+0.165*rush,time,g.garden(),
-        g.center,lift,player.hurt,g.flash,rush,g.victory,g.land.bed,title)
+        g.center,lift,player.hurt,g.flash,rush,g.victory,g.land.nursed(),title)
     Draw.layer(2)
     works(g,time)
     gates(g,time)
@@ -216,9 +218,11 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
     race_motion(g,time)
     headspray(g,time)
     draw_wakes(g,time)
-    comb_spray(g,time)
-    comb_wake(g,time)
-    if !title && g.stage < 6 { bell_fire(time,eye) }
+    draw_stirs(g,time,eye)
+    flood_growth(g,time)
+    basin_water(g,time)
+    if !title && g.stage < 6 { bell_fire(time,eye); stove_lamps(eye); landing_lights(time,eye) }
+    if !title { weir_lights(eye,time,g.stage == 6) }
     if g.pour > 0.0 { draw_quench(POUR_TIME-g.pour,eye) }
     swallow_motion(g,eye,time)
     lantern_motion(g,eye,time)
@@ -229,9 +233,9 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
     sluice_motion(g,time)
     headrace_motion(g,time)
     spillrun_motion(g,time)
+    overshot_motion(g,time)
     guyline_drive(g,time)
-    western_motion(g,eye,time)
-    if g.teeth.loaded { blade_bed(g,time) }
+    if eye.x < -214.0 && eye.z > -308.0 { conehouse_live(eye,time,g.stage == 6) }
     if !title { updrafts(g,time) }
     if !title && g.blown() && g.scent.count > 0 {
         crosswind(g.scent,player.p,g.stage == 6,time,if g.guide { 0.0 } else { g.bearings.gust })
@@ -239,17 +243,17 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
     broken_span(g)
     if g.stage >= 5 { flower_walk(g,time) }
     if !title && g.stage < 6 {
-        if g.briar_time > 0.0 { briar_art(g,time) }
+        thorn_art(g,time)
         if !g.engaged && player.p.distance(plug()) < 264.0 {
             // Before the first knock the animal is the dam. No active
             // opponent, combat UI or damage can be triggered from the crest.
             render_mob(g,Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:0.0 })
         }
-        for e in g.enemies { render_mob(g,e) }
-        for f in g.hands { fallen_hand(f,eye) }
+        for e in g.enemies { render_mob(g,e); landing_mark(g,e,time) }
+        for f in g.hands { fallen_hand(f) }
         for s in g.seeds { flower_pickup(s.p,time,s.life) }
     }
-    near_meadow(g,time,aspect)
+    near_meadow(g,time,aspect,mut meadow)
     if g.stage == 6 {
         crossbill(time,g.victory,eye)
         birds(g,time)
@@ -290,7 +294,9 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
                 if !button(g.owned,kind) { relic(kind,time) }
             }
         }
+        wrist_lamps(g,time)
         apron_pressure(g,time)
+        dam_blows(g.enemies[0],g.center,eye,time)
         backpressure(g,time)
         cross_load(g.enemies[0].grip,time)
         outflow(g.spill,eye,time)
@@ -299,11 +305,22 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
         if g.echo > 0.0 { boiling_front(g,g.echo) }
         if g.spell_time > 0.0 && g.spell == 1 { yoke(g,2.35-g.spell_time) }
         if g.spell_time > 0.0 && g.spell == 2 { sunfall(g,2.35-g.spell_time) }
-        furnace_tell(g.enemies[0],time)
+        furnace_tell(g.enemies[0],eye,time,g.land.slabs[g.land.cradle_slot+1].p.y/4.65)
         dam_failure(g.enemies[0],time,eye)
+        if g.enemies[0].death > 0.0 { outrush(g,g.enemies[0].death*FAILING,time,eye) }
     }
     if g.stage == 6 {
         aftermath(g)
+        if !g.enemies.is_empty() && g.enemies[0].kind == 3 {
+            // It lies there until there is only water to be seen (dam_lake).
+            if g.victory < LAKE_COVERS {
+                thorn_art(g,time)
+                render_mob(g,g.enemies[0])
+                for f in g.hands { fallen_hand(f) }
+            }
+            dam_failure(g.enemies[0],time,eye)
+        }
+        outrush(g,FAILING+g.victory,time,eye)
         let growth = sat((g.victory-0.76)/1.59)
         if growth > 0.0 {
             Draw.push(g.center.x,5.18*growth,g.center.z,0.0,-0.12,0.0,1.86*growth)
@@ -311,15 +328,20 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64) needs { Draw } {
             Draw.pop()
         }
     }
-    render_effects(g.fx,player,g.garden(),aspect)
+    waiting_fixtures(g)
+    if !title && !g.bare { thorn_feed(g) }
+    g.openings.draw(g.fx.time,eye,direction(player.yaw,player.pitch))
+    render_effects(g.fx,player,g.garden(),aspect,g.sights(eye))
     Draw.bake()
     Draw.layer(3)
     if title { frontispiece(time,aspect) }
-    if !title && g.stage != 6 && player.health > 0 {
-        let power = if g.owned != g.cast || g.spell_time > 0.0 || (g.stage < 5 && g.sap == 3) { 1.0 } else { 0.0 }
-        Draw.push(0.046,-0.041,-0.075,0.0,0.0,0.0,1.0)
+    if !title && g.stage != 6 && player.health > 0 && !g.bare {
+        let power = if g.owned != g.cast || g.spell_time > 0.0 { 1.0 } else { 0.0 }
+        // Both hands go down for balance on the way back (dam_ride).
+        let low = soft((g.ride.t-0.08)/0.5)
+        Draw.push(0.046+0.05*low,-0.041-0.34*low,-0.075+0.04*low,0.0,-0.75*low,0.12*low,1.0)
         let caught = if g.spill.reversed { g.clock-g.spill.returned } else { -1.0 }
-        weapon(time,player,power,g.spell,g.spell_time,if caught <= 0.6 { caught } else { -1.0 })
+        weapon(time,player,power,g.spell,g.spell_time,if caught <= 0.6 { caught } else { -1.0 },g.thorn_hand())
         Draw.pop()
     }
     Draw.bake()

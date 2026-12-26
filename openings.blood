@@ -1,0 +1,381 @@
+namespace bloom
+
+// Every animal comes out of something. An opening is a fitting with a place
+// in front of it where the animal lands: `p` is the landing, `d` points from
+// there to the fitting, `gap` is how far away it is. The fittings hang off
+// the side of a deck or lie flat in the ground, so none of them narrows a way
+// through, before or after it has been broken.
+const LIP: i64 = 0      // a ladder and a scored kerb, with a drop behind it
+const PANEL: i64 = 1    // boards over a hole in a wall that was already there
+const HUTCH: i64 = 2    // a boarded locker bracketed to the side of a deck
+const KIOSK: i64 = 3    // the same locker standing on the ground
+const SPOUT: i64 = 4    // a riser coming up past a deck and bending in over it
+const OUTFALL: i64 = 5  // a pipe mouth in a wall
+const TANK: i64 = 6     // an open header tank hung level with a deck
+const PIT: i64 = 7     // a flooded pit in the ground with a broken grate
+const SLAB: i64 = 8     // heaved paving
+@derive(Copy)
+struct Opening { mount: i64 = 0, p: V3 = V3 {}, d: V3 = V3 {}, gap: f64 = 0.0 }
+fn opening(mount: i64, x: f64, y: f64, z: f64, dx: f64, dz: f64, gap: f64) -> Opening {
+    Opening { mount,p:xyz(x,y,z),d:floor_at(dx,dz),gap }
+}
+fn Opening.foot(o: Opening) -> V3 { o.p.add(o.d.mul(o.gap)) }
+fn Opening.entry(o: Opening) -> Entry {
+    let q = o.foot()
+    let out = o.d.mul(-1.0)
+    match o.mount {
+        LIP => Entry { way:WAY_LEDGE,out,from:q },
+        SPOUT => Entry { way:WAY_PIPE,out,from:q.up(1.5) },
+        OUTFALL => Entry { way:WAY_PIPE,out,from:q.up(1.5).add(out.mul(0.6)) },
+        TANK => Entry { way:WAY_WATER,out,from:q.add(o.d.mul(1.7)) },
+        PIT => Entry { way:WAY_WATER,from:q },
+        SLAB => Entry { way:WAY_FLOOR,from:q },
+        _ => Entry { way:WAY_WALL,out,from:q.up(1.2) }
+    }
+}
+// Shoulders tear, climb and dig. Bellows need a bore. Trips need water, or
+// ground soft enough to be a floor. A hinge is part of the wall already.
+fn Entry.suits(e: Entry, kind: i64) -> bool {
+    match kind {
+        0 => e.way == WAY_FLOOR || e.way == WAY_WALL || e.way == WAY_LEDGE,
+        1 => e.way == WAY_PIPE || e.way == WAY_WATER,
+        2 => e.way == WAY_WATER || e.way == WAY_FLOOR,
+        _ => e.way == WAY_FIXTURE
+    }
+}
+fn bout_opening(id: i64, k: i64) -> Opening {
+    match id {
+        // Plaza: over both parapets, out of the standpipe and the pier lockers.
+        0 => match k {
+            0 => opening(LIP,-101.57,36.38,-46.29,0.0,-1.0,1.77),
+            1 => opening(LIP,-95.52,38.0,-37.63,0.0,1.0,1.67),
+            2 => opening(PANEL,-108.57,36.0,-45.67,-0.62,0.78,2.1),
+            3 => opening(PANEL,-114.42,36.0,-38.32,0.62,-0.78,2.1),
+            4 => opening(PANEL,-139.2,36.0,-46.59,0.0,-1.0,2.03),
+            5 => opening(LIP,-139.81,35.7,-30.46,-0.38,0.92,1.59),
+            6 => opening(PANEL,-148.44,36.0,-48.11,-1.0,0.0,2.46),
+            7 => opening(LIP,-145.4,35.7,-30.55,0.0,1.0,1.57),
+            _ => opening(PANEL,-107.94,36.0,-38.93,-0.76,-0.65,2.1)
+        },
+        // The ramp: over the parapets in file, and out of the sluice blocks.
+        1 => match k {
+            0 => opening(LIP,-183.2,32.14,-85.59,0.0,1.0,1.61),
+            1 => opening(LIP,-189.02,31.19,-94.29,0.0,-1.0,1.73),
+            2 => opening(HUTCH,-188.77,31.23,-85.62,0.0,1.0,1.65),
+            3 => opening(LIP,-206.63,28.3,-85.93,0.0,1.0,1.95),
+            4 => opening(PANEL,-181.0,32.0,-90.5,0.0,-1.0,2.1),
+            5 => opening(PANEL,-203.0,28.9,-89.5,0.0,1.0,2.1),
+            // Over the lip on the corner itself, under its lamp. The first
+            // one of the ramp takes it: that is the way on.
+            7 => opening(LIP,-158.0,35.64,-93.9,0.0,-1.0,1.6),
+            _ => opening(LIP,-171.01,35.7,-78.94,-1.0,0.0,2.01)
+        },
+        // The riverbed.
+        2 => match k {
+            0 => opening(SLAB,-20.0,0.0,-89.0,0.0,0.0,0.0),
+            1 => opening(SLAB,-34.0,0.0,-97.0,0.0,0.0,0.0),
+            2 => opening(PANEL,-53.02,0.0,-88.79,0.0,-1.0,1.77),
+            3 => opening(PANEL,-91.4,0.0,-71.55,0.0,1.0,2.12),
+            4 => opening(PANEL,-129.53,0.0,-86.72,1.0,0.0,1.92),
+            5 => opening(SLAB,-152.0,0.0,-99.0,0.0,0.0,0.0),
+            6 => opening(PANEL,-169.75,0.0,-90.86,0.0,-1.0,2.33),
+            7 => opening(SLAB,-196.57,0.0,-96.79,0.0,0.0,0.0),
+            8 => opening(SLAB,-209.0,0.0,-88.0,0.0,0.0,0.0),
+            _ => opening(SLAB,-223.02,0.0,-99.79,0.0,0.0,0.0)
+        },
+        // The aqueduct and the lane under it.
+        3 => match k {
+            0 => opening(SPOUT,-275.71,22.88,-213.74,-0.92,0.38,1.87),
+            1 => opening(LIP,-260.45,22.0,-215.56,0.92,0.38,1.59),
+            2 => opening(SPOUT,-260.81,22.0,-235.46,1.0,0.0,1.83),
+            3 => opening(LIP,-260.68,22.0,-244.85,1.0,0.0,1.69),
+            4 => opening(SPOUT,-264.04,22.0,-261.22,1.0,0.0,1.55),
+            5 => opening(LIP,-245.44,9.0,-223.11,-1.0,0.0,1.57),
+            6 => opening(SPOUT,-236.74,9.0,-237.98,1.0,0.0,1.77),
+            7 => opening(LIP,-245.63,9.0,-255.01,-0.92,-0.38,1.49),
+            8 => opening(PANEL,-261.52,0.0,-184.66,1.0,0.0,1.8),
+            9 => opening(PIT,-251.0,0.0,-214.0,0.0,0.0,0.0),
+            10 => opening(SLAB,-256.0,0.0,-246.0,0.0,0.0,0.0),
+            11 => opening(LIP,-262.9,24.89,-158.0,0.92,0.38,1.53),
+            12 => opening(SPOUT,-272.7,24.23,-169.09,-1.0,0.0,1.83),
+            13 => opening(LIP,-260.95,23.73,-177.56,0.38,-0.92,1.57),
+            14 => opening(SPOUT,-245.3,14.26,-186.56,-1.0,0.0,1.73),
+            15 => opening(PANEL,-257.52,22.0,-299.63,0.0,1.0,1.77),
+            16 => opening(SPOUT,-249.71,22.0,-308.21,0.0,-1.0,1.81),
+            17 => opening(LIP,-234.18,22.0,-295.85,0.0,1.0,1.87),
+            18 => opening(PIT,-246.6,0.0,-312.0,0.0,0.0,0.0),
+            19 => opening(SLAB,-235.0,0.0,-320.0,0.0,0.0,0.0),
+            20 => opening(PIT,-246.6,0.0,-329.0,0.0,0.0,0.0),
+            21 => opening(OUTFALL,-264.0,26.0,-117.0,1.0,0.0,1.9),
+            22 => opening(PANEL,-271.9,26.0,-112.5,-1.0,0.0,2.0),
+            23 => opening(SPOUT,-259.77,26.0,-129.12,1.0,0.0,1.79),
+            _ => opening(OUTFALL,-271.02,26.0,-103.79,0.0,-1.0,1.94)
+        },
+        // The wheelhouse, high and low.
+        4 => match k {
+            0 => opening(LIP,-192.3,14.11,-392.56,-1.0,0.0,2.01),
+            1 => opening(SPOUT,-183.68,14.35,-395.85,1.0,0.0,1.97),
+            2 => opening(LIP,-192.48,15.45,-411.33,-1.0,0.0,1.81),
+            3 => opening(HUTCH,-178.09,16.0,-420.1,0.0,1.0,1.87),
+            4 => opening(LIP,-169.53,16.0,-420.22,0.0,1.0,1.97),
+            5 => opening(SPOUT,-162.74,16.0,-431.98,0.0,-1.0,1.79),
+            6 => opening(LIP,-153.63,16.0,-419.93,0.0,1.0,1.71),
+            7 => opening(LIP,-139.19,16.0,-420.14,0.0,1.0,1.91),
+            8 => opening(SPOUT,-190.46,16.02,-430.56,0.0,-1.0,1.47),
+            9 => opening(SLAB,-193.0,0.0,-382.0,0.0,0.0,0.0),
+            10 => opening(PIT,-184.0,0.0,-409.0,0.0,0.0,0.0),
+            11 => opening(PANEL,-170.4,0.0,-407.78,1.0,0.0,1.78),
+            12 => opening(SLAB,-166.0,0.0,-424.0,0.0,0.0,0.0),
+            13 => opening(PIT,-150.0,0.0,-408.0,0.0,0.0,0.0),
+            14 => opening(SLAB,-197.0,0.0,-424.0,0.0,0.0,0.0),
+            15 => opening(PIT,-190.0,0.0,-372.0,0.0,0.0,0.0),
+            16 => opening(PANEL,-174.09,0.0,-378.1,0.92,-0.38,2.17),
+            _ => opening(SLAB,-188.2,0.0,-387.09,0.0,0.0,0.0)
+        },
+        // The Red Pool.
+        5 => match k {
+            0 => opening(SLAB,-193.0,0.0,-609.0,0.0,0.0,0.0),
+            1 => opening(PANEL,-168.13,0.0,-617.93,0.0,1.0,1.77),
+            2 => opening(OUTFALL,-199.74,0.0,-629.98,0.0,-1.0,2.09),
+            3 => opening(SLAB,-157.0,0.0,-626.0,0.0,0.0,0.0),
+            4 => opening(PIT,-204.74,0.0,-648.98,0.0,0.0,0.0),
+            5 => opening(OUTFALL,-147.39,0.0,-639.99,0.0,1.0,2.17),
+            6 => opening(SLAB,-187.63,0.0,-652.93,0.0,0.0,0.0),
+            7 => opening(PANEL,-158.18,0.0,-654.85,-1.0,0.0,2.37),
+            8 => opening(PIT,-178.0,0.0,-641.0,0.0,0.0,0.0),
+            9 => opening(PIT,-172.0,0.0,-630.0,0.0,0.0,0.0),
+            10 => opening(PIT,-184.0,0.0,-624.0,0.0,0.0,0.0),
+            _ => opening(PIT,-174.0,0.0,-652.0,0.0,0.0,0.0)
+        },
+        // The pump hall and its tunnel.
+        6 => match k {
+            0 => opening(PANEL,-182.03,0.0,-701.72,0.0,1.0,1.92),
+            1 => opening(SLAB,-163.0,0.0,-703.0,0.0,0.0,0.0),
+            2 => opening(OUTFALL,-191.2,0.0,-689.09,-1.0,0.0,2.27),
+            3 => opening(SLAB,-158.0,0.0,-690.0,0.0,0.0,0.0),
+            4 => opening(PIT,-174.0,0.04,-709.5,0.0,0.0,0.0),
+            // Up the ladder out of the bypass, across the line to the pump.
+            5 => opening(LIP,-198.5,4.0,-753.9,0.0,1.0,1.87),
+            6 => opening(LIP,-205.57,4.0,-764.79,-0.92,-0.38,1.57),
+            7 => opening(SPOUT,-205.48,4.0,-756.33,-1.0,0.0,1.53),
+            8 => opening(HUTCH,-234.3,4.02,-754.8,1.0,0.0,1.97),
+            9 => opening(PANEL,-248.46,4.0,-769.06,-1.0,0.0,1.86),
+            _ => opening(SLAB,-184.0,0.0,-684.0,0.0,0.0,0.0)
+        },
+        // The crane landing.
+        7 => match k {
+            0 => opening(LIP,-94.71,55.0,-766.23,-1.0,0.0,1.77),
+            1 => opening(SPOUT,-75.19,55.0,-768.4,1.0,0.0,1.65),
+            2 => opening(HUTCH,-75.6,55.0,-757.13,1.0,0.0,1.97),
+            3 => opening(LIP,-94.5,55.0,-758.0,-1.0,0.0,1.97),
+            4 => opening(TANK,-75.19,55.0,-750.7,1.0,0.0,1.65),
+            5 => opening(SPOUT,-92.53,55.02,-742.72,-1.0,0.0,1.83),
+            6 => opening(PANEL,-94.85,55.0,-773.3,0.0,-1.0,2.05),
+            7 => opening(PANEL,-75.15,55.0,-773.3,0.0,-1.0,2.05),
+            8 => opening(TANK,-84.2,55.02,-741.59,0.0,1.0,1.95),
+            9 => opening(LIP,-94.71,55.0,-749.73,-1.0,0.0,1.75),
+            _ => opening(LIP,-76.77,55.02,-741.12,0.0,1.0,1.47)
+        },
+        // The winding house.
+        8 => match k {
+            0 => opening(TANK,-24.03,21.0,-721.89,0.0,1.0,1.67),
+            1 => opening(OUTFALL,-35.52,21.0,-730.13,-1.0,0.0,1.94),
+            2 => opening(PANEL,-3.71,21.0,-734.21,0.0,-1.0,1.92),
+            3 => opening(LIP,-42.49,21.02,-752.1,0.0,-1.0,1.51),
+            4 => opening(SLAB,-41.0,0.0,-734.0,0.0,0.0,0.0),
+            5 => opening(PIT,-44.0,0.0,-716.0,0.0,0.0,0.0),
+            6 => opening(SLAB,-24.6,0.0,-698.0,0.0,0.0,0.0),
+            7 => opening(SLAB,2.0,0.0,-735.5,0.0,0.0,0.0),
+            8 => opening(PIT,12.0,0.0,-716.0,0.0,0.0,0.0),
+            9 => opening(PANEL,-6.74,0.0,-744.98,1.0,0.0,2.24),
+            10 => opening(SLAB,-30.0,0.0,-747.0,0.0,0.0,0.0),
+            11 => opening(OUTFALL,5.69,0.0,-704.46,-1.0,0.0,2.34),
+            12 => opening(SLAB,9.0,0.0,-700.0,0.0,0.0,0.0),
+            13 => opening(OUTFALL,-36.46,0.0,-706.56,0.0,-1.0,1.87),
+            14 => opening(LIP,-38.2,21.0,-727.09,-1.0,0.0,1.81),
+            15 => opening(LIP,-23.4,21.0,-751.78,0.0,-1.0,1.83),
+            16 => opening(SPOUT,-12.4,21.0,-751.78,0.0,-1.0,1.83),
+            17 => opening(TANK,-1.4,21.0,-751.78,0.0,-1.0,1.83),
+            18 => opening(LIP,-10.74,21.0,-721.98,0.0,1.0,1.75),
+            _ => opening(LIP,0.26,21.0,-721.98,0.0,1.0,1.75)
+        },
+        // The gate and the long stair.
+        9 => match k {
+            0 => opening(LIP,-3.31,48.0,-20.23,-1.0,0.0,1.75),
+            1 => opening(PANEL,3.21,48.0,-28.7,1.0,0.0,1.97),
+            2 => opening(LIP,-7.59,48.0,-35.54,0.0,1.0,1.55),
+            3 => opening(LIP,-20.52,48.0,-48.66,-0.38,-0.92,1.47),
+            4 => opening(HUTCH,-25.53,48.0,-35.72,0.0,1.0,1.77),
+            5 => opening(LIP,-43.63,48.0,-35.43,-0.38,0.92,1.57),
+            6 => opening(LIP,-3.32,48.0,-26.04,-1.0,0.0,1.73),
+            _ => opening(LIP,3.14,48.02,-37.16,1.0,0.0,1.87)
+        },
+        // The cut.
+        10 => match k {
+            0 => opening(SLAB,-174.5,0.0,-530.0,0.0,0.0,0.0),
+            1 => opening(SLAB,-186.0,0.0,-534.0,0.0,0.0,0.0),
+            2 => opening(SLAB,-185.2,0.0,-541.0,0.0,0.0,0.0),
+            3 => opening(KIOSK,-173.0,0.0,-548.0,1.0,0.0,2.2),
+            4 => opening(KIOSK,-187.0,0.0,-552.0,-1.0,0.0,2.2),
+            _ => opening(SLAB,-174.6,0.0,-560.0,0.0,0.0,0.0)
+        },
+        _ => opening(SLAB,0.0,0.0,0.0,0.0,0.0,0.0)
+    }
+}
+// Animals that belong to a place rather than to a staged fight. The landing
+// is the spot the encounter asks for; the fitting is the nearest honest one.
+const STRAYS: i64 = 13
+fn stray_opening(i: i64) -> Opening {
+    match i {
+        // The first animal of the game, out of a locker in the court.
+        0 => opening(KIOSK,-1.26,48.0,1.8,-1.0,0.0,2.9),
+        // The dam's apron: a brace lets go and calls these.
+        1 => opening(PIT,157.3,0.0,-768.8,0.0,0.0,0.0),
+        2 => opening(SLAB,202.8,0.0,-769.8,0.0,0.0,0.0),
+        3 => opening(SPOUT,152.0,3.8,-767.5,1.0,0.0,2.0),
+        4 => opening(SPOUT,214.0,3.8,-767.5,1.0,0.0,2.0),
+        5 => opening(SLAB,192.53,0.0,-790.0,0.0,0.0,0.0),
+        6 => opening(SLAB,167.47,0.0,-790.0,0.0,0.0,0.0),
+        // Over the crest of the salt wing.
+        7 => opening(SPOUT,-61.1,68.86,-821.71,0.0,1.0,1.69),
+        // Behind the crane's grille; both use the one ladder.
+        8 => crane_lip(),
+        9 => crane_lip(),
+        // Up the overflow, to meet the flood.
+        _ => flood_opening(i-10)
+    }
+}
+fn flood_opening(i: i64) -> Opening {
+    let q = flood_at(flood_length(3)+17.0+9.6*i.to_f64())
+    // Out of the cheeks of the flume, from both sides.
+    let p = q.p.add(floor_at(0.0,2.3*(i.to_f64()-1.0)))
+    let wall = if i == 2 { -668.54 } else { -678.09 }
+    Opening { mount:PANEL,p,d:floor_at(0.0,if i == 2 { 1.0 } else { -1.0 }),gap:(wall-p.z).abs() }
+}
+// For a summon that is not in a bout: what is nearest to where it was asked.
+fn stray_entry(kind: i64, p: V3) -> Entry {
+    if kind == HINGE {
+        let near = 0i64
+        for i in 1..HATCHES { if hatch(i).face.distance(p) < hatch(near).face.distance(p) { near = i } }
+        return Entry { way:WAY_FIXTURE,out:hatch(near).front(),from:hatch(near).face }
+    }
+    // The load on the crane has been hanging in view all along.
+    if p.distance(tray()) < 3.0 && p.y > tray().y+6.0 { return Entry { way:WAY_FIXTURE,out:xyz(0.0,-1.0,0.0),from:p } }
+    let best = stray_opening(0).entry()
+    let range: f64 = 1.0e9
+    for i in 0..STRAYS {
+        let e = stray_opening(i).entry()
+        let r = e.from.sub(p).len()
+        if e.suits(kind) && r < range { best = e; range = r }
+    }
+    if range < 9.0 { best } else { Entry { way:WAY_FLOOR,from:p } }
+}
+fn Land.locker(mut land: Land, o: Opening) {
+    if o.mount != HUTCH && o.mount != KIOSK && o.mount != TANK { return }
+    let deep = if o.mount == TANK { 1.7 } else { 0.95 }
+    let q = o.foot().add(o.d.mul(deep+0.02))
+    let along = o.d.x.abs() > 0.5
+    let h = if o.mount == TANK { 3.0 } else { 3.2 }
+    let top = if o.mount == TANK { 0.02 } else { 2.9 }
+    land.physical(q.x,q.y+top,q.z,if along { deep*2.0 } else { 3.3 },h,if along { 3.3 } else { deep*2.0 })
+}
+fn Land.openings(mut land: Land) {
+    for i in 0..STRAYS { land.locker(stray_opening(i)) }
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { land.locker(bout_opening(id,k)) } }
+}
+// The parts that never move, baked with the level. Everything that can be
+// broken is drawn each frame by fittings.blood, whole until it is used.
+fn drain_iron(z: f64, low: f64) needs { Draw } {
+    // Everything in the works that carried blood is drawn at this bore.
+    Draw.rod(0.0,1.5,z+0.02,0.0,1.5,low,1.16,1.16,0x5a3527,1)
+}
+fn Opening.housing(o: Opening) needs { Draw } {
+    let q = o.foot()
+    let wet = boot_water(o.p) > 0.0
+    // Local -Z looks from the fitting into the fight.
+    Draw.push(q.x,q.y,q.z,o.yaw(),0.0,0.0,1.0)
+    match o.mount {
+        LIP => {
+            for side in [-1.0f64,1.0] { Draw.rod(side*0.505,0.0,0.2,side*0.46,-3.4,0.3,0.075,0.075,0xc08a35,2) }
+            for j in 0..7i64 { let y = -0.1-0.48*j.to_f64(); Draw.rod(-0.46,y,0.16+0.02*j.to_f64(),0.46,y,0.16+0.02*j.to_f64(),0.045,0.045,0x8a5a34,1) }
+            // Four dry scrapes where hands have come over: old, brown, short.
+            for j in 0..4i64 {
+                let t = j.to_f64()-1.5
+                Draw.shape(0,t*0.17,0.009,-0.36-0.05*t*t,0.055,0.012,0.62+0.14*sin(t*3.0),0.06*t,0.0,0.0,0x35191a,if in_works(o.p) { LIME } else { BASALT })
+            }
+        },
+        SPOUT => {
+            // On the pump's deck it stands clear of the wall, so its pipe goes
+            // up and away over the shaft where it can be seen.
+            if o.p.y == 4.0 && in_works(o.p) {
+                Draw.rod(0.0,1.5,1.9,0.0,5.4,1.9,1.16,1.16,0x5a3527,1)
+                Draw.shape(1,0.0,5.4,1.9,1.2,1.2,1.2,0.0,0.0,0.0,0x5a3527,1)
+                Draw.rod(0.0,5.4,1.9,0.0,5.4,11.0,1.16,1.16,0x5a3527,1)
+                for y in [2.9f64,4.0] { Draw.rod(0.0,y,1.9,0.0,y+0.26,1.9,1.36,1.36,0x2f2928,1) }
+                Draw.rod(0.0,5.4,3.3,0.0,5.4,3.6,1.36,1.36,0x2f2928,1)
+            }
+            drain_iron(0.0,1.9)
+            Draw.shape(1,0.0,1.5,1.9,1.2,1.2,1.2,0.0,0.0,0.0,0x5a3527,1)
+            Draw.rod(0.0,1.5,1.9,0.0,-6.5,1.9,1.16,1.16,0x5a3527,1)
+            for y in [-0.7f64,-3.6] { Draw.rod(0.0,y,1.9,0.0,y+0.3,1.9,1.34,1.34,0x2f2928,1) }
+            for side in [-1.0f64,1.0] { Draw.rod(side*0.8,-0.3,0.1,side*1.1,-0.6,1.7,0.13,0.13,0x3a3230,1) }
+        },
+        OUTFALL => { drain_iron(-0.6,0.25); block(0.0,0.3,-0.03,0.7,0.62,0.05,0x5a0a0e,17) },
+        TANK => {
+            for side in [-1.0f64,1.0] {
+                block(side*1.56,-1.4,1.7,0.18,2.84,3.4,0x5a4236,1)
+                Draw.rod(side*1.5,-2.8,3.0,side*1.5,-0.9,0.0,0.12,0.12,0x3a3230,1)
+            }
+            block(0.0,-1.4,3.31,3.3,2.84,0.18,0x5a4236,1)
+            block(0.0,0.02,3.31,3.4,0.12,0.32,0x2f2928,1)
+            block(0.0,-2.75,1.7,3.2,0.16,3.3,0x40312a,1)
+        },
+        PIT => {
+            if wet {
+                // Standing water already. The pit is a dark place in it.
+                for side in [-1.0f64,1.0] {
+                    block(side*1.62,0.1,0.0,0.24,0.16,3.48,0x5a463c,1)
+                    block(0.0,0.1,side*1.62,3.0,0.16,0.24,0x5a463c,1)
+                    for z in [-0.95f64,0.95] { block(side*1.62,0.19,z,0.34,0.12,0.5,0x7a5136,1) }
+                }
+                Draw.rod(0.0,0.07,0.0,0.0,0.1,0.0,1.5,1.4,if in_works(o.p) { 0x100405 } else { 0x0a0203 },if in_works(o.p) { IRON } else { 28 })
+            } else {
+                for side in [-1.0f64,1.0] {
+                    block(side*1.68,0.07,0.0,0.3,0.24,3.66,0x6a5648,1)
+                    block(0.0,0.07,side*1.68,3.06,0.24,0.3,0x6a5648,1)
+                    for z in [-0.95f64,0.95] { block(side*1.68,0.21,z,0.4,0.12,0.5,0x7a5136,1) }
+                }
+                block(0.0,0.02,0.0,3.1,0.1,3.1,if in_works(o.p) { 0x2a0608 } else { 0x6b0a10 },17)
+                block(0.0,0.05,0.0,1.9,0.06,1.9,if in_works(o.p) { 0x0e0205 } else { 0x24030a },17)
+            }
+        },
+        PANEL => if at_pump(o) { pump_housing() } else if o.p.y > 15.0 && o.p.y < 33.0 && o.p.x > 40.0 {
+            // Up the overflow: a door in its own stone reveal, lamp overhead.
+            block(0.0,1.35,0.42,3.1,2.75,0.5,0x2c2624,1)
+            for side in [-1.0f64,1.0] { block(side*1.86,1.2,0.1,0.56,3.9,0.75,LIME_COPE,LIME) }
+            block(0.0,3.3,0.1,4.6,0.6,0.85,LIME_COPE,LIME)
+            block(0.0,3.86,-0.12,0.72,0.34,0.44,BLACK_IRON,IRON)
+            block(0.0,3.84,-0.36,0.5,0.2,0.06,0xffd9a0,5)
+        } else { block(0.0,1.35,0.42,3.1,2.75,0.5,0x2c2624,1) },
+        HUTCH | KIOSK => {
+            if at_strainer(o) { strainer_housing(); Draw.pop(); return }
+            if in_upland(o.p) {
+                // A quiet iron locker on a stone foot: body, lid, four corners.
+                block(0.0,1.42,1.05,3.1,2.7,1.6,0x4a3a33,1)
+                block(0.0,-0.02,1.05,3.3,0.5,1.75,BASALT_COPE,BASALT)
+                block(0.0,2.82,1.05,3.42,0.2,1.9,0x35302e,1)
+                for side in [-1.0f64,1.0] {
+                    for z in [0.34f64,1.8] { block(side*1.53,1.42,z,0.26,2.7,0.26,0x35302e,1) }
+                    block(side*1.57,1.42,1.05,0.05,0.16,1.5,0x35302e,1)
+                }
+            } else { block(0.0,1.3,1.05,3.3,3.2,1.75,0x4a3a33,1) }
+            if o.mount == HUTCH { for side in [-1.0f64,1.0] { Draw.rod(side*1.3,-0.2,1.8,side*1.3,-2.9,0.1,0.14,0.14,0x3a3230,1) } }
+        },
+        _ => {}
+    }
+    Draw.pop()
+}
+fn opening_iron() needs { Draw } {
+    for i in 0..STRAYS { if i != 9 { stray_opening(i).housing() } }
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { bout_opening(id,k).housing() } }
+}

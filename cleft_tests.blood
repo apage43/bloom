@@ -119,7 +119,7 @@ test "a death after each shortcut returns to its landing with the way on still o
     assert crane.next == 53 && crane.save.next == 53
     crane.player.health = 0
     crane.retry()
-    assert crane.player.p.distance(waypoint(52)) < 0.1 && crane.live_lock() == 8
+    assert crane.player.p.distance(xyz(98.6,16.0,-673.3)) < 0.1 && crane.live_lock() == 8
 }
 
 test "a rider who overshoots the shutter landing is caught by real rock and can drop to a working vent" {

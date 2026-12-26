@@ -55,27 +55,16 @@ fn Land.bell_frame(mut land: Land) {
 
 fn bell_column(f: BellFoot) needs { Draw } {
     let h = f.high-f.low
-    let tall = h > 12.0
     Draw.push(f.x,f.low,f.z,0.0,0.0,0.0,1.0)
-    block(0.0,0.5*h,0.0,f.w,h,f.d,if tall { 0x493639 } else { 0x713d2c },1)
+    // Two flanges and a web, with a stiffener at every third of its height.
+    block(0.0,0.5*h,0.0,f.w-0.5,h,f.d-0.9,BLACK_IRON,IRON)
     for side in [-1.0f64,1.0] {
-        let z = side*0.5*f.d
-        let x = side*0.5*f.w
-        block(x,0.5*h,0.0,0.088,h-0.44,0.64*f.d,0x2b262a,1)
-        block(x+side*0.038,0.5*h,0.0,0.095,h-0.5,0.34*f.d,0x9d5739,1)
-        block(0.0,0.5*h,z,f.w*0.56,h-0.62,0.063,0x30292c,1)
-        for hand in [-1.0f64,1.0] {
-            let u = hand*(0.5*f.w-0.21)
-            block(u,0.5*h,z,0.39,h,0.147,0x79513a,1)
-            for y in [0.57f64,h-0.57] {
-                Draw.rod(u,y,z,u,y,z+side*0.127,0.134,0.105,0xc8975b,2)
-            }
-        }
+        block(0.0,0.5*h,side*(0.5*f.d-0.2),f.w,h,0.4,0x4e3a32,IRON)
+        block(side*(0.5*f.w-0.18),0.5*h,0.0,0.36,h,f.d-0.3,BLACK_IRON,IRON)
     }
     for i in 0..4i64 {
-        let y = mix(0.18,h-0.18,i.to_f64()/3.0)
-        block(0.0,y,0.0,f.w+0.18,0.36,f.d+0.17,0x312a2b,1)
-        block(0.0,y+0.094,0.0,f.w+0.21,0.073,f.d+0.196,0xb17748,2)
+        let y = mix(0.4,h-0.3,i.to_f64()/3.0)
+        block(0.0,y,0.0,f.w+0.18,if i == 0 { 0.8 } else { 0.4 },f.d+0.18,WORN_IRON,IRON)
     }
     Draw.pop()
 }
@@ -87,117 +76,57 @@ fn bell_member(s: BellSpan) needs { Draw } {
     let h = s.h*0.5
     let d = s.d*0.5
     Draw.push(p.x,p.y,p.z,(-line.z).atan2(line.x),0.0,line.y.atan2(line.flat().len()),1.0)
-    block(0.0,0.0,0.0,l,s.h,s.d,if s.duct { 0x553633 } else { 0x2e292c },1)
-    for side in [-1.0f64,1.0] {
-        block(0.0,side*(h-0.095),0.0,l,0.19,s.d+0.21,0x825037,1)
-        block(0.0,side*(h-0.177),0.0,l,0.063,s.d+0.24,0xc78f58,2)
-    }
+    // The duct is a plain riveted trunk, hot metal going west; the crane is a
+    // box girder with a lattice let into its web.
+    block(0.0,0.0,0.0,l,s.h,s.d,if s.duct { RUST_IRON } else { BLACK_IRON },IRON)
+    for side in [-1.0f64,1.0] { block(0.0,side*(h-0.12),0.0,l,0.24,s.d+0.26,if s.duct { BLACK_IRON } else { WORN_IRON },IRON) }
     for i in 0..s.panels {
         let x = (i.to_f64()+0.5)*step-l*0.5
         let seam = x-step*0.5+0.093
-        if s.duct {
-            // Lap joints, stapled to a broad insulated belly. The copper
-            // expansion line turns with the dogleg and stops at the shoe.
-            block(x,-h,0.0,step-0.07,0.107,s.d-0.45,0x3f3436,23)
-            Draw.rod(x-0.5*step,-h-0.053,0.77,x+0.5*step,-h-0.053,0.77,0.107,0.107,0x9e5730,2)
-            block(seam,0.0,0.0,0.182,s.h+0.27,s.d+0.29,0x2e282a,1)
-            block(seam+0.099,0.0,0.0,0.067,s.h+0.19,s.d+0.21,0x9f7048,2)
-        }
+        if s.duct { block(seam,0.0,0.0,0.3,s.h+0.27,s.d+0.31,BLACK_IRON,IRON); continue }
         for side in [-1.0f64,1.0] {
             let z = side*(d+0.033)
-            if s.duct {
-                let tone = if i%3 == 1 { 0xa9663c } else { 0x89462f }
-                block(x+0.076,0.0,z,step-0.29,s.h-0.51,0.101,tone,1)
-                let rise = 0.48+0.29*cos(x*3.17)
-                web(xyz(x-0.67,h-0.24,z+side*0.057),xyz(x+0.21,h-0.24,z+side*0.057),
-                    xyz(x-0.33,-rise,z+side*0.057),xyz(x-0.22,-rise,z+side*0.057),0.0,0x533332,15)
-            } else {
-                let v = (h-0.18)*(if i%2 == 0 { 1.0 } else { -1.0 })
-                ashBeam(x-step*0.49,v,x+step*0.49,-v,z,0.24,0.158,0x906245,1)
-                block(seam,0.0,z,0.181,s.h-0.26,0.16,0x673b30,1)
-            }
-            for y in [-0.59*h,0.59*h] {
-                Draw.rod(seam,y,z,seam,y,z+side*0.173,0.103,0.084,0xba8651,2)
-            }
+            let v = (h-0.18)*(if i%2 == 0 { 1.0 } else { -1.0 })
+            ashBeam(x-step*0.49,v,x+step*0.49,-v,z,0.3,0.158,WORN_IRON,IRON)
+            block(seam,0.0,z,0.24,s.h-0.26,0.16,WORN_IRON,IRON)
         }
     }
     Draw.pop()
 }
 
-// Local +Z is the normal to a flat. The fracture is on the east face,
-// broad at the pouring edge and closing to a hairline below the yoke.
+// Local +Z is the normal to a flat. The casting is whole: black iron, burnt
+// red round the pouring edge, and all its fire is inside.
 fn bell_radius(y: f64) -> f64 {
     if y <= 44.55 { 9.18 } else if y < 50.9 { mix(9.18,5.74,(y-44.55)/6.35) }
     else { mix(5.74,5.3,(y-50.9)/5.4) }
-}
-fn bell_fracture() -> [V3;13] {
-    [xyz(-0.71,43.72,0.77),xyz(-0.49,44.55,0.69),xyz(-0.82,45.16,0.49),
-     xyz(0.24,46.72,0.64),xyz(0.14,47.3,0.39),xyz(0.66,48.48,0.29),
-     xyz(0.24,48.87,0.38),xyz(0.29,49.61,0.24),xyz(-0.33,50.9,0.2),
-     xyz(-0.53,52.04,0.14),xyz(0.14,53.23,0.086),xyz(0.06,54.45,0.052),xyz(0.66,56.3,0.009)]
 }
 fn bell_lap(low: f64, r: f64, high: f64, tip: f64, color: i64, mat: i64) needs { Draw } {
     let a = BELL_TAN*r
     let b = BELL_TAN*tip
     web(xyz(-a,low,r),xyz(a,low,r),xyz(-b,high,tip),xyz(b,high,tip),0.0,color,mat)
 }
-fn bell_rift() needs { Draw } {
-    let cut = bell_fracture()
-    for i in 1..cut.len() {
-        let a = cut[i-1]
-        let b = cut[i]
-        let r = bell_radius(a.y)
-        let t = bell_radius(b.y)
-        web(xyz(-1.69,a.y,r-0.34),xyz(1.69,a.y,r-0.34),xyz(-1.69,b.y,t-0.34),xyz(1.69,b.y,t-0.34),0.0,0x241c1c,0)
-        for side in [-1.0f64,1.0] {
-            let p = xyz(a.x+side*a.z,a.y,r)
-            let q = xyz(b.x+side*b.z,b.y,t)
-            let fold = xyz(side*0.024,0.0,-0.36)
-            web(xyz(side*BELL_TAN*r,a.y,r),p,xyz(side*BELL_TAN*t,b.y,t),q,0.0,0x823f2b,1)
-            web(p,p.add(fold),q,q.add(fold),0.0,if i%3 == 0 { 0xba7750 } else { 0x4c2a24 },15)
-            Draw.rod(p.x,p.y,p.z,q.x,q.y,q.z,0.031+0.167*a.z,0.024+0.154*b.z,0x39282a,11)
-        }
-    }
-}
 fn bell_leaf(i: i64) needs { Draw } {
     let k = i.to_f64()
-    let heat = if i%3 == 1 { 0xb36237 } else { 0x87412a }
     Draw.push(0.0,0.0,0.0,bell_yaw(i),0.0,0.0,1.0)
-    if i == 3 { bell_rift() } else {
-        bell_lap(43.72,9.18,44.55,9.18,0x4d332d,1)
-        bell_lap(44.55,9.18,50.9,5.74,heat,1)
-        bell_lap(50.9,5.74,56.3,5.3,if i%4 == 0 { 0x734232 } else { 0x423a3a },11)
-        block(0.0,44.37,9.245,4.94,0.17,0.171,0xba7b44,2)
-        // Salt has eaten away the enamel below the upper collar. Taper
-        // each streak independently, following the pitch of the casting.
-        for j in 0..3i64 {
-            let u = j.to_f64()-1.0
-            let x = 0.81*u+0.18*cos(13.1*k+u)
-            let y = 47.59+2.64*sin(k*3.61+u*8.32)
-            let r = bell_radius(y)+0.029
-            let spill = x*r/5.74+0.19*cos(k+u)
-            web(xyz(x-0.31,50.9,5.769),xyz(x+0.27,50.9,5.769),xyz(spill-0.027,y,r),xyz(spill+0.061,y,r),
-                0.0,if j == 1 { 0xc19b73 } else { 0x4b302a },15)
-        }
-    }
-    bell_lap(43.72,9.18,43.72,8.23,0x986339,2)
-    bell_lap(43.72,8.23,44.55,8.23,0x302627,1)
-    bell_lap(44.55,8.23,50.9,4.79,if i%3 == 0 { 0x5a3027 } else { 0x432625 },10)
-    bell_lap(56.3,5.3,59.5,3.36,0x593931,1)
-    bell_lap(59.5,3.36,61.6,3.36,0x372d2d,1)
-    // External ribs meet the triangular jaws crimped over the lip.
-    Draw.rod(2.43,44.35,9.15,1.54,50.9,5.74,0.205,0.173,0x473031,1)
-    Draw.rod(1.54,50.9,5.74,1.42,56.3,5.3,0.176,0.14,0x67483b,1)
-    Draw.rod(1.42,56.3,5.3,0.9,59.5,3.36,0.22,0.13,0x85634b,2)
-    Draw.rod(2.16,44.35,8.22,1.25,50.9,4.76,0.14,0.12,0x2e2424,1)
-    block(2.12,44.067,9.028,0.52,0.98,0.67,0x362e2e,1)
-    Draw.rod(2.12,44.11,9.34,2.12,44.11,9.5,0.16,0.136,0xbb884e,2)
-    block(0.0,56.16,5.32,2.91,0.37,0.31,0x302829,1)
-    block(0.0,56.28,5.48,2.92,0.078,0.061,0xb57e47,2)
-    block(0.0,50.98,5.76,3.12,0.36,0.32,0x322b2b,1)
-    Draw.rod(1.22,50.93,5.86,1.22,50.93,6.04,0.114,0.092,0xc58f60,2)
+    bell_lap(43.72,9.18,44.55,9.18,RUST_IRON,IRON)
+    bell_lap(44.55,9.18,46.6,8.07,0x492d25,IRON)
+    bell_lap(46.6,8.07,50.9,5.74,0x332c2b,IRON)
+    bell_lap(50.9,5.74,56.3,5.3,BLACK_IRON,IRON)
+    block(0.0,44.37,9.245,4.94,0.24,0.2,WORN_IRON,IRON)
+    bell_lap(43.72,9.18,43.72,8.23,0x4a2c22,IRON)
+    bell_lap(43.72,8.23,44.55,8.23,0x302627,IRON)
+    bell_lap(44.55,8.23,50.9,4.79,0x2c1d1a,IRON)
+    bell_lap(56.3,5.3,59.5,3.36,0x332c2b,IRON)
+    bell_lap(59.5,3.36,61.6,3.36,BLACK_IRON,IRON)
+    // One rib to a leaf, from the lip to the yoke, and a band at each break.
+    Draw.rod(2.43,44.35,9.15,1.54,50.9,5.74,0.24,0.2,BLACK_IRON,IRON)
+    Draw.rod(1.54,50.9,5.74,1.42,56.3,5.3,0.2,0.17,BLACK_IRON,IRON)
+    Draw.rod(1.42,56.3,5.3,0.9,59.5,3.36,0.22,0.13,BLACK_IRON,IRON)
+    block(0.0,56.2,5.34,2.92,0.44,0.34,WORN_IRON,IRON)
+    block(0.0,50.98,5.78,3.14,0.46,0.36,WORN_IRON,IRON)
+    // Slag has run over the edge and frozen there.
     let drop = 0.26+0.84*(0.5+0.5*cos(13.79*k))
-    Draw.rod(1.53,43.76,8.59,1.46,43.72-drop,8.6,0.191,0.022,0x623523,11)
+    Draw.rod(1.53,43.76,8.59,1.46,43.72-drop,8.6,0.191,0.022,0x382420,IRON)
     Draw.pop()
 }
 fn bell_casting() needs { Draw } {
@@ -221,31 +150,12 @@ fn bell_casting() needs { Draw } {
 fn bell_anvil(x: f64, z: f64, w: f64, d: f64, top: f64) needs { Draw } {
     let h = top-36.0
     Draw.push(x,top,z,0.0,0.0,0.0,1.0)
-    block(0.0,-0.11,0.0,w+0.104,0.257,d+0.108,0x453935,1)
-    block(0.0,0.008,0.0,w-0.23,0.044,d-0.23,0x92664a,23)
-    block(0.0,-h+0.117,0.0,w+0.08,0.25,d+0.08,0x342d30,1)
-    for i in 0..4i64 {
-        let wide = i%2 == 0
-        let u = if wide { w } else { d }
-        let v = 0.5*(if wide { d } else { w })
-        Draw.push(0.0,0.0,0.0,i.to_f64()*1.570796327,0.0,0.0,1.0)
-        block(0.0,-0.229,v,u+0.033,0.067,0.131,0xd19451,2)
-        for side in [-1.0f64,1.0] {
-            let a = side*(u*0.5-0.31)
-            block(a,-0.5*h,v,0.52,h-0.13,0.088,0x382d2c,1)
-            Draw.shape(6,a,-0.5*h,v+0.038,0.37,h-0.22,0.076,0.0,0.0,0.0,0x995432,1)
-            Draw.rod(a,-0.38,v+0.047,a,-0.38,v+0.117,0.117,0.093,0xb89061,2)
-            let y = -h*(0.58+0.22*sin(a*7.27+z))
-            web(xyz(a-0.42,-0.24,v+0.013),xyz(a+0.29,-0.24,v+0.013),
-                xyz(a-0.29*side,y,v+0.013),xyz(a-0.21*side,y,v+0.013),0.0,0x4b2d26,15)
-        }
-        if u > 3.4 {
-            let r = (h*0.31).min(u*0.189)
-            Draw.rod(0.0,-0.5*h,v-0.024,0.0,-0.5*h,v+0.031,r,r*0.89,0x372c2c,1)
-            Draw.rod(0.0,-0.5*h,v+0.031,0.0,-0.5*h,v+0.059,r*0.68,r*0.61,0x946041,2)
-            ashBeam(-0.68*r,-0.5*h-0.42*r,0.68*r,-0.5*h+0.42*r,v+0.075,0.19*r,0.062,0x423533,1)
-        }
-        Draw.pop()
+    // The block itself is the sill under it. Here is its iron: a cap, a shoe,
+    // and a strap up each corner.
+    block(0.0,-0.1,0.0,w+0.12,0.26,d+0.12,BLACK_IRON,IRON)
+    block(0.0,-h+0.14,0.0,w+0.12,0.28,d+0.12,BLACK_IRON,IRON)
+    for a in [-1.0f64,1.0] {
+        for b in [-1.0f64,1.0] { block(a*(0.5*w-0.2),-0.5*h,b*(0.5*d-0.2),0.5,h,0.5,WORN_IRON,IRON) }
     }
     Draw.pop()
 }
@@ -254,76 +164,24 @@ fn bell_threshold() needs { Draw } {
     // ends of the deep lintel remain recognisable from the return stair.
     for side in [-1.0f64,1.0] {
         Draw.push(-150.86,40.35,-56.6+side*1.905,if side < 0.0 { std.f64.PI } else { 0.0 },0.0,0.0,1.0)
-        block(0.0,0.28,0.0,16.81,0.54,0.18,0x352c2c,1)
-        block(0.0,0.17,0.103,16.84,0.13,0.085,0xb87a48,2)
-        block(0.0,4.68,0.0,16.83,0.65,0.22,0x473630,1)
+        block(0.0,0.28,0.0,16.81,0.54,0.24,RUST_IRON,IRON)
+        block(0.0,4.68,0.0,16.83,0.65,0.24,BLACK_IRON,IRON)
         for hand in [-1.0f64,1.0] {
             let x = hand*5.38
-            block(x,0.0,0.0,0.74,8.69,0.145,0x372f30,1)
-            block(x,-2.18,0.068,0.41,4.12,0.113,0x985137,1)
-            ashBeam(x,0.62,hand*1.42,4.56,0.064,0.62,0.23,0x80533d,1)
-            ashBeam(x,1.02,hand*1.42,4.96,0.094,0.093,0.26,0xcb8c4b,2)
-            for y in [-3.91f64,-0.43,0.83,4.42] {
-                block(x,y,0.119,0.98,0.32,0.09,0x493735,1)
-                Draw.rod(x,y,0.14,x,y,0.233,0.136,0.127,0xc9925e,2)
-            }
-        }
-        for j in 0..7i64 {
-            let k = j.to_f64()
-            let x = (k-3.0)*1.12
-            let y = 0.71+1.52*(0.5+0.5*sin(k*7.61))
-            web(xyz(x-0.35,4.39,0.026),xyz(x+0.21,4.39,0.026),xyz(x-0.19,y,0.026),xyz(x-0.13,y,0.026),0.0,0x453134,15)
+            block(x,0.0,0.0,0.74,8.69,0.2,BLACK_IRON,IRON)
+            ashBeam(x,0.62,hand*1.42,4.56,0.064,0.62,0.23,WORN_IRON,IRON)
+            for y in [-3.91f64,0.35,4.42] { block(x,y,0.119,1.1,0.4,0.12,WORN_IRON,IRON) }
         }
         Draw.pop()
     }
-    for x in [-155.89f64,-145.83] {
-        block(x,38.16,-56.6,0.079,4.34,3.82,0x413232,1)
-        for y in [36.41f64,39.82] { block(x,y,-56.6,0.123,0.18,3.82,0xb17a47,2) }
-    }
+    for x in [-155.89f64,-145.83] { block(x,38.16,-56.6,0.1,4.34,3.82,BLACK_IRON,IRON) }
 }
 
-// Scars from two different fills of the pot. Long flakes are missing
-// along the wheel tracks; a double tidemark runs down to the west turn.
+// A ragged ring round the bell, as wide as its lip.
 fn bell_scale(k: f64, r: f64) -> V3 {
     let a = k*std.f64.TAU/32.0
     let spread = 0.13*cos(5.0*a)+0.082*sin(11.0*a+r)
     xyz(sin(a)*(r+spread),36.031,cos(a)*(r+spread))
-}
-fn bell_spill() needs { Draw } {
-    let c = bell_axis()
-    Draw.push(c.x,0.0,c.z,0.0,0.0,0.0,1.0)
-    for i in 0..32i64 {
-        let k = i.to_f64()
-        let a = bell_scale(k,6.49)
-        let b = bell_scale(k+1.0,6.49)
-        let v = bell_scale(k,5.96+0.19*cos(k*3.71))
-        let w = bell_scale(k+1.0,5.96+0.19*cos((k+1.0)*3.71))
-        web(a,b,v,w,0.0,if i%7 == 4 { 0x77472d } else { 0x392e2b },11)
-        if i%4 != 1 {
-            web(a,b,bell_scale(k,6.58),bell_scale(k+1.0,6.66),0.0,0xd1af84,15)
-            web(bell_scale(k,3.36),bell_scale(k+1.0,3.36),bell_scale(k,3.67),bell_scale(k+1.0,3.52),0.0,0x80513b,1)
-        }
-    }
-    Draw.pop()
-    let line = [floor_at(-115.4,-40.6),floor_at(-128.2,-40.9),floor_at(-137.6,-40.62),
-        floor_at(-144.2,-40.93),floor_at(-147.7,-42.85),floor_at(-150.19,-46.48),floor_at(-150.74,-51.0),
-        floor_at(-150.52,-58.75),floor_at(-150.94,-65.34),floor_at(-151.23,-72.9),floor_at(-150.96,-79.2),
-        floor_at(-151.64,-84.0),floor_at(-153.11,-87.35),floor_at(-155.76,-89.1),floor_at(-159.4,-89.39)]
-    for i in 1..line.len() {
-        let a = line[i-1]
-        let b = line[i]
-        let h = if (i >= 4 && i <= 6) || i >= 12 { 36.042 } else { 36.023 }
-        let d = b.sub(a).unit()
-        let normal = floor_at(-d.z,d.x)
-        for side in [-1.0f64,1.0] {
-            let n = normal.mul(side)
-            let p = a.up(h).add(n.mul(0.89))
-            let q = b.up(h).add(n.mul(0.89))
-            let stain = 0.29+0.11*sin(a.x*3.21+side)
-            web(p,q,p.add(n.mul(stain)),q.add(n.mul(0.21)),0.0,0x503027,11)
-            web(p,q,p.sub(n.mul(0.079)),q.sub(n.mul(0.029)),0.0,0xbb8958,15)
-        }
-    }
 }
 fn pour_bell() needs { Draw } {
     for f in bell_feet() { bell_column(f) }
@@ -334,7 +192,11 @@ fn pour_bell() needs { Draw } {
     bell_anvil(-158.1,-77.5,3.73,7.81,38.53)
     bell_anvil(-140.0,-72.0,5.5,2.37,42.01)
     bell_anvil(-168.0,-94.5,6.4,2.62,36.95)
-    bell_spill()
+    casting_floor()
+    stove_yard()
+    road_main()
+    tunnel_mouth()
+    slot_lights()
 }
 
 fn bell_fire(time: f64, eye: V3) needs { Draw } {
@@ -344,16 +206,9 @@ fn bell_fire(time: f64, eye: V3) needs { Draw } {
     if d2 > 19600.0 { return }
     let pulse = 0.51+0.24*sin(time*2.14)+0.16*cos(time*5.33)+0.09*sin(time*11.7)
     Draw.push(c.x,0.0,c.z,bell_yaw(3),0.0,0.0,1.0)
-    let cut = bell_fracture()
-    for i in 1..cut.len() {
-        let a = cut[i-1]
-        let b = cut[i]
-        let r = bell_radius(a.y)-0.21
-        let t = bell_radius(b.y)-0.21
-        web(xyz(a.x-a.z,a.y,r),xyz(a.x+a.z,a.y,r),xyz(b.x-b.z,b.y,t),xyz(b.x+b.z,b.y,t),0.0,0xef5819,9)
-    }
-    Draw.light(-0.32,46.09,9.89,0xff6523,10.8,3.2+2.7*pulse)
-    Draw.light(0.0,42.4,0.0,0xff7835,13.8,3.3+1.91*pulse)
+    Draw.light(0.0,41.6,0.0,0xff8440,19.0,15.0+5.0*pulse)
+    // What is in it: a crust of slag on molten iron, seen only from below.
+    Draw.rod(0.0,49.7,0.0,0.0,49.95,0.0,4.1,4.1,0xf26a1c,9)
     if d2 < 6400.0 {
         // The dosing rotor only shows from below. Its eccentric hot slots
         // pass through the cut-off between a pair of fixed iron cheeks.
@@ -365,15 +220,15 @@ fn bell_fire(time: f64, eye: V3) needs { Draw } {
             Draw.pop()
         }
         Draw.pop()
-        // Short-lived hot scale falls away from the rent, cooling out
+        // Short-lived hot scale falls out of the mouth, cooling out
         // above head height rather than pretending to be a floor hazard.
         for i in 0..17i64 {
             let k = i.to_f64()
             let age = k*0.618034+time*(0.71+0.16*cos(7.17*k))
             let u = age-age.floor()
-            let x = -0.69+0.49*cos(k*4.52)+u*0.33*sin(k*7.41)
-            let y = 43.76-4.41*u*u
-            let z = 9.03+0.17*sin(k*2.75)+0.41*u
+            let x = 2.6*cos(k*4.52)+u*0.33*sin(k*7.41)
+            let y = 49.2-9.6*u*u
+            let z = 2.6*sin(k*2.75)+0.41*u
             let r = (0.025+0.019*cos(k*1.9))*(1.0-u*u)
             Draw.rod(x,y,z,x,y+0.058+0.44*u,z-0.014,r,r*0.51,if u < 0.53 { 0xff992d } else { 0xb42a0d },5)
         }

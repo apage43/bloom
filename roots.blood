@@ -17,7 +17,7 @@ fn Land.sprout(mut land: Land, front: f64, p: V3, dt: f64) {
         let site = land.trees[land.bed.sheltered-1]
         if land.bed.unfurl > 0.0 || !site.underfoot(p) {
             if land.bed.unfurl == 0.0 { land.bole(site) }
-            land.bed.unfurl = sat(land.bed.unfurl+dt*1.95)
+            land.bed.unfurl = sat(land.bed.unfurl+dt*0.42)
             if land.bed.unfurl == 1.0 { land.bed.sheltered = 0 }
         }
     }

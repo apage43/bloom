@@ -1,0 +1,271 @@
+namespace bloom
+
+// A fight is a place with an entrance, a build, a peak and an exit. Each one
+// is a cast list: an animal arrives when enough of the ones before it have
+// fallen, and never more than a few are loose at once. Nothing here locks a
+// door. Running past ends a fight, and coming back takes up what is left.
+const BOUTS: i64 = 10
+const PLAZA: i64 = 0
+const CORNER: i64 = 1
+const RIVERBED: i64 = 2
+const CHANNEL: i64 = 3
+const WHEELHOUSE: i64 = 4
+const RED_POOL: i64 = 5
+const PUMP: i64 = 6
+const LOADED_CORNER: i64 = 7
+const SUMP: i64 = 8
+const FORECOURT: i64 = 9
+const CUT: i64 = 10
+
+@derive(Copy)
+struct Bouts { begun: i64 = 0, sent: [i64;12] = [0i64;12], fed: i64 = 0, gap: f64 = 0.0, quiet: f64 = 0.0 }
+
+// Bounds decide who still belongs to the fight. The floor is the player's
+// own: high and low lanes share a cast but not their doors.
+@derive(Copy)
+struct Arena { p: V3, radius: f64, low: f64, high: f64, count: i64, cap: i64, doors: i64 }
+@derive(Copy)
+struct Arrival { kind: i64, after: i64 }
+
+fn arena(id: i64) -> Arena {
+    match id {
+        0 => Arena { p:floor_at(-112.0,-42.0),radius:62.0,low:33.0,high:46.5,count:14,cap:6,doors:9 },
+        1 => Arena { p:floor_at(-180.0,-88.0),radius:52.0,low:24.0,high:38.0,count:6,cap:4,doors:8 },
+        2 => Arena { p:floor_at(-120.0,-88.0),radius:125.0,low:-3.0,high:12.0,count:7,cap:4,doors:10 },
+        3 => Arena { p:floor_at(-254.0,-204.0),radius:130.0,low:-3.0,high:33.0,count:11,cap:4,doors:25 },
+        4 => Arena { p:floor_at(-176.0,-402.0),radius:88.0,low:-3.0,high:30.0,count:7,cap:5,doors:18 },
+        6 => Arena { p:floor_at(-200.0,-728.0),radius:70.0,low:-1.0,high:13.0,count:7,cap:4,doors:11 },
+        7 => Arena { p:floor_at(-85.0,-764.0),radius:38.0,low:51.0,high:63.0,count:8,cap:6,doors:11 },
+        8 => Arena { p:floor_at(-19.0,-722.0),radius:41.0,low:-2.0,high:27.0,count:9,cap:4,doors:20 },
+        9 => Arena { p:floor_at(-26.0,-34.0),radius:46.0,low:43.0,high:52.0,count:11,cap:5,doors:8 },
+        10 => Arena { p:floor_at(-180.0,-540.0),radius:64.0,low:-3.0,high:9.0,count:4,cap:4,doors:6 },
+        _ => Arena { p:floor_at(-177.0,-634.0),radius:58.0,low:-3.0,high:12.0,count:13,cap:6,doors:12 }
+    }
+}
+// Where it lands, and what it comes out of (openings.blood has the table).
+fn bout_door(id: i64, k: i64) -> V3 { bout_opening(id,k).p }
+fn bout_entry(id: i64, k: i64) -> Entry { bout_opening(id,k).entry() }
+// Shoulders alone until the aqueduct. The bellows are met on running water,
+// the trips in the shallows of the pool.
+fn arrival(id: i64, i: i64) -> Arrival {
+    let kind: i64 = match id {
+        3 => match i { 0 => 1, 1 => 1, 2 => 0, 3 => 1, 4 => 1, 6 => 1, 7 => 1, _ => 0 },
+        // Four at the way in. The rest wait at the turn and come together,
+        // from three sides of it.
+        4 => match i { 1 => 1, 4 => 1, _ => 0 },
+        6 => match i { 2 => HINGE, 4 => HINGE, 6 => HINGE, 3 => 1, _ => 0 },
+        7 => match i { 0 => 0, 1 => 1, 2 => 0, 3 => 2, 4 => 0, 5 => 1, 6 => 2, 7 => 0, 8 => 0, _ => 2 },
+        8 => match i { 2 => 1, 3 => 2, 6 => 1, 7 => 2, _ => 0 },
+        5 => match i { 0 => 0, 1 => 0, 2 => 1, 3 => 0, 4 => 2, 5 => 0, 6 => 1, 7 => 2, 8 => 0, 9 => 0, 10 => 0, 11 => 1, _ => 0 },
+        _ => 0
+    }
+    let after: i64 = match id {
+        // Four together. After that somebody new is in as soon as four are
+        // left, so the press holds until the cast is spent.
+        0 => if i < 5 { 0 } else { i-4 },
+        1 => if i < 4 { 0 } else { i-3 },
+        9 => if i < 5 { 0 } else { i-4 },
+        10 => 0,
+        2 => if i < 3 { 0 } else { i-2 },
+        3 => if i < 3 { 0 } else { i-3 },
+        4 => if i < 4 { 0 } else { 3 },
+        // One attack of four, all at once: two on foot, one off the wall, and
+        // the floor blown up between them. Then the climbers have the landing,
+        // from both its ends, with one on foot to turn the player's back.
+        6 => if i < 4 { 0 } else { 3 },
+        7 => match i { 0 => 0, 1 => 0, 2 => 0, 3 => 1, 4 => 1, _ => 3 },
+        8 => match i { 0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 1, 5 => 2, 6 => 3, _ => 4 },
+        // One, two, then a pack. Each opened bud calls the next group.
+        _ => match i { 0 => 0, 1 => 1, 2 => 1, 3 => 3, 4 => 3, 5 => 3, 6 => 4, _ => 6 }
+    }
+    Arrival { kind,after }
+}
+// How many of the pool's own animals each bud on the lintel drinks.
+fn pool_buds(fed: i64) -> i64 {
+    if fed >= 12 { 5 } else if fed >= 9 { 4 } else if fed >= 6 { 3 } else if fed >= 3 { 2 } else if fed >= 1 { 1 } else { 0 }
+}
+// The scouts meet the player on the way in. The rest wait for the ground
+// the fight was built for, and stay there if the player hangs back.
+fn on_ground(id: i64, i: i64, p: V3, opened: i64) -> bool {
+    match id {
+        0 => i < 5 || (i < 7 && p.x < -90.0) || p.x < -104.0,
+        9 => i < 5 || (i < 7 && p.z < -14.0) || p.z < -36.0,
+        4 => i < 4 || p.z < (if p.y < 9.0 { -372.0 } else { -397.0 }) || p.x > -170.0,
+        // The first over the parapet meets the player on the apron.
+        1 => i < 2 || p.x < -152.0 || p.z < -78.0,
+        6 => i < 4 || p.z < -742.0 || button(opened,64),
+        8 => i < 3 || p.y < 19.8,
+        3 => i < 3 || p.z < (if i < 6 { -150.0 } else { -203.0 }),
+        _ => true
+    }
+}
+fn bout_due(g: Game, id: i64) -> bool {
+    let p = g.player.p
+    match id {
+        0 => button(g.opened,2) && !button(g.opened,4) && p.y > 33.0 && p.y < 45.5 && p.x < -67.0 && p.x > -136.0 && p.z < -24.0 && p.z > -62.0,
+        1 => button(g.opened,2) && !button(g.opened,4) && p.y > 24.0 && p.y < 38.0 && p.x < -140.0 && p.x > -212.0 && p.z < -51.0,
+        2 => button(g.opened,2) && !button(g.opened,4) && p.y < 8.0 && p.z < -60.0 && p.z > -141.0 && p.x > -226.0,
+        3 => button(g.opened,4) && p.z < -78.0 && p.z > -262.0 && p.x < -228.0,
+        4 => button(g.opened,4) && !button(g.opened,8) && p.x < -108.0 && p.z < (if p.y > 9.0 { -314.0 } else { -336.0 }) && p.z > -440.0,
+        6 => button(g.opened,32) && p.y < 11.0 && p.x < -140.0 && p.x > -248.0 && p.z < -684.0 && p.z > -774.0,
+        7 => button(g.opened,64) && !button(g.opened,128) && p.y > 52.0 && p.x > -101.0 && p.x < -66.0 && p.z < -738.0 && p.z > -777.0,
+        8 => button(g.opened,128) && !button(g.opened,DRAINED) && in_winding_house(p) && p.y < 24.0 && p.z < -688.0,
+        9 => button(g.opened,2) && !button(g.opened,4) && p.y > 45.0 && p.x > -50.0 && p.z < 9.0,
+        10 => button(g.opened,8) && !button(g.opened,32) && p.y < 9.0 && p.z < -470.0 && p.z > -560.0 && p.x < -150.0,
+        _ => g.live_lock() == 5 && p.y < 10.0 && p.z < -594.0 && p.z > -668.0 && p.x < -138.0 && p.x > -215.0
+    }
+}
+fn Arena.holds(a: Arena, p: V3) -> bool { p.y > a.low && p.y < a.high && p.distance(a.p) < a.radius }
+fn Mob.loose(e: Mob) -> bool { e.hp > 0 && e.kind != 3 }
+
+fn Game.bout_alive(g: Game, id: i64) -> i64 {
+    let n: i64 = 0
+    let a = arena(id)
+    for e in g.enemies { if e.bout == id && e.loose() && a.holds(e.p) { n = n+1 } }
+    n
+}
+// The first two of the stair and the plaza teach where animals come from, so
+// they take the ladder ends in plain view and the burst standpipe.
+fn first_door(id: i64, i: i64, k: i64) -> f64 {
+    if i > 1 { return 0.0 }
+    if id == 1 && k == 7 { return if i == 0 { 1.6 } else { 0.0 } }
+    if (id == 9 && (k == 0 || k == 6)) || (id == PLAZA && (k == 8 || k == 2)) { 1.6 } else { 0.0 }
+}
+// The scouts of two fights are out while the player is still coming down the
+// slope towards them, and run to meet them. That is a longer way than usual.
+fn reach_of(id: i64, i: i64) -> f64 {
+    if id == PLAZA && i < 2 { 45.0 } else if id == WHEELHOUSE && i < 2 { 74.0 } else { 34.0 }
+}
+// Of a kind that fits, ahead of the player and in range. With nothing ahead,
+// only a door far enough back to be heard and turned on.
+fn Game.pick_door(g: Game, id: i64, salt: i64, kind: i64) -> i64 {
+    let a = arena(id)
+    let p = g.player.p
+    let look = facing(g.player.yaw)
+    let best: i64 = -1
+    let score: f64 = 0.0
+    for k in 0..a.doors {
+        if !bout_entry(id,k).suits(kind) { continue }
+        // The first of the ramp comes over the corner and nowhere else, until
+        // the player is on that corner.
+        if id == 1 && salt == 0 && k != 7 && p.z > -80.0 && p.x > -152.0 { continue }
+        // Half a metre from the hatch there is no floor for a pair to spread on.
+        if id == SUMP && k == 0 && kind == 2 { continue }
+        let q = bout_door(id,k)
+        // Dropping down the shaft, what waits at the foot is already stirring.
+        let shaft = id == SUMP && p.y < 19.8 && q.y < 1.0
+        if (q.y-p.y).abs() > 6.6 && !shaft { continue }
+        let d = q.sub(p).flat()
+        let r = d.len()
+        let ahead = d.dot(look)/r.max(0.1)
+        if r < 6.3 || r > reach_of(id,salt) || (ahead < 0.05 && r < 14.0) { continue }
+        let crowded = false
+        for e in g.enemies { if e.hp > 0 && e.p.sub(q).len() < 2.9 { crowded = true; break } }
+        if crowded { continue }
+        let eye = p.up(1.65)
+        let ray = q.up(1.2).sub(eye)
+        let open = g.wall(eye,ray.unit(),ray.len()) >= ray.len()-0.3
+        let mark = 1.0+0.72*ahead+(if open { 0.52 } else { 0.0 })-(r-14.5).abs()*0.071+
+            0.31*sin((k*7+salt*5).to_f64()*2.399)+first_door(id,salt,k)
+        if best < 0 || mark > score { best = k; score = mark }
+    }
+    best
+}
+fn Game.run_bout(mut g: Game, id: i64) {
+    let a = arena(id)
+    if !a.holds(g.player.p) || (id == RED_POOL && g.live_lock() != 5) || (id == SUMP && button(g.opened,DRAINED)) { return }
+    let slot = id.to_u64()
+    let sent = g.bouts.sent[slot]
+    let alive = g.bout_alive(id)
+    let next = arrival(id,if sent < a.count { sent } else { 1 })
+    // The pool must always be able to finish what its lintel asks for.
+    if sent >= a.count && (id != RED_POOL || alive > 1) { return }
+    if g.bouts.gap > 0.0 || g.enemies.len() >= 16 { return }
+    let stalled = g.bouts.quiet > 2.6
+    if !stalled && (alive >= a.cap || !on_ground(id,sent,g.player.p,g.opened) || sent-alive < next.after) { return }
+    let n = g.enemies.len()
+    // One that gave up hands its place back (gives_up), and that can be a
+    // place on a wall another still hangs from. Then it comes on foot.
+    if next.kind == HINGE && !g.hatch_held(sent/2-1) { g.wake_hinge(sent/2-1) }
+    else {
+        let kind = if next.kind == HINGE { 0 } else { next.kind }
+        let k = g.pick_door(id,sent,kind)
+        if k < 0 { return }
+        let _ = g.burst_in(kind,bout_door(id,k),0.0,bout_entry(id,k))
+    }
+    if g.enemies.len() == n { g.bouts.gap = 0.12; return }
+    g.enemies[n].bout = id
+    g.bouts.sent[slot] = sent+1
+    g.bouts.gap = 0.27
+    g.bouts.quiet = 0.0
+}
+fn Game.stage_fights(mut g: Game, dt: f64) {
+    g.bouts.gap = decay(g.bouts.gap,dt)
+    let near = false
+    let kept: u64 = 0
+    let p = g.player.p
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        let r = e.p.sub(p).len()
+        // Nobody drags a finished fight half a kilometre down the works.
+        if e.bout >= 0 && e.loose() && r > 78.0 { continue }
+        if e.loose() && r < 30.0 { near = true }
+        g.enemies[kept] = e
+        kept = kept+1
+    }
+    g.enemies.truncate(kept)
+    g.hold_plaza()
+    g.bouts.quiet = if near { 0.0 } else { g.bouts.quiet+dt }
+    let falling = !g.player.grounded && (g.player.vel.y < -9.0 || g.player.jet > 0.0)
+    for id in 0..=BOUTS {
+        let bit = 1i64<<id
+        if !button(g.bouts.begun,bit) {
+            if falling || !bout_due(g,id) { continue }
+            g.bouts.begun = g.bouts.begun | bit
+            g.bouts.gap = 0.0
+        }
+        g.run_bout(id)
+    }
+}
+// The gate is too long to owe twice. Once the plaza is quiet it is saved.
+fn Game.hold_plaza(mut g: Game) {
+    if g.next < 5 || g.next > 7 || g.save.next > 1 || !g.player.grounded || g.player.p.y < 30.0 { return }
+    if g.bouts.sent[PLAZA.to_u64()] < arena(PLAZA).count || g.bout_alive(PLAZA) > 0 { return }
+    g.store()
+}
+// Whoever was still standing when the save was made comes back again.
+fn Game.bout_record(g: Game) -> Bouts {
+    let b = g.bouts
+    for id in 0..=BOUTS {
+        let slot = id.to_u64()
+        b.sent[slot] = b.sent[slot]-g.bout_alive(id)
+    }
+    b.gap = 0.0
+    b.quiet = 0.0
+    b
+}
+// A pack closes in together but bites in turn. The gate leaves a learner
+// long enough to turn and answer; the pool and the landing do not. What
+// cannot be seen waits longer, and never takes the last of a life.
+// A bite already on its way when the player turned from it can still land.
+fn Game.fair_bite(g: Game, e: Mob, damage: i64) -> i64 {
+    if e.kind == 3 || !g.unseen(e) { return damage }
+    std.num.min(damage,std.num.max(1,g.player.health-1))
+}
+fn Game.unseen(g: Game, e: Mob) -> bool {
+    let d = e.p.sub(g.player.p).flat()
+    d.dot(facing(g.player.yaw)) < 0.45*d.len()
+}
+fn Game.fair_turn(g: Game, e: Mob) -> bool {
+    if e.kind == 3 { return true }
+    if !g.wall_waits(e) { return false }
+    if g.at_the_gate(e) && !g.gate_turn(e) { return false }
+    if e.bout < 0 { return !(g.unseen(e) && g.player.health <= 32) }
+    let p = g.player
+    let rest: f64 = match e.bout { 9 => 2.6, 0 => 2.0, 1 => 1.5, 3 => 1.1, 4 => 1.1, 10 => 1.1, 5 => 1.8, 8 => 1.2, _ => 0.6 }
+    let since = g.clock-p.struck_at
+    let unseen = g.unseen(e)
+    if unseen && p.health <= 32 { return false }
+    rest = (if unseen { rest+0.9 } else { rest })*(1.0-0.5*g.drive(e))
+    since < 0.0 || since > rest
+}

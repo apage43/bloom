@@ -1,0 +1,195 @@
+namespace bloom
+
+// Where the fist is going to land, before it does. The bed bellies up under
+// the pull of it and rips in a ring; the floor round the rip breaks into
+// plates that lift at their inner edge, and the blood runs in between them.
+// The rip is the true edge of the blow: 5.7 m, and nothing outside it hurts.
+//
+// It has to be seen on pale concrete and on dark blood. So every plate shows
+// a pale broken edge over a black gap, and what runs in is fresh and bright.
+const RIP: f64 = 5.62
+const PLATES: i64 = 25
+// Every plate a different size, and none of them square.
+@derive(Copy)
+struct TornPlate { a: f64, inner: f64, outer: f64, left: f64, right: f64, tilt: f64, thick: f64 }
+fn torn_plate(i: i64) -> TornPlate {
+    let n = i.to_f64()
+    let step = 6.2831853/PLATES.to_f64()
+    let u = shard(1.7*n+0.5,3.1)
+    let v = shard(2.3*n+0.5,7.7)
+    TornPlate { a:step*(n+0.22*u),inner:RIP-0.12+0.16*v,outer:RIP+1.15+0.8*u*u+0.45*v,left:0.5*step*(0.96-0.36*v.abs()),right:0.5*step*(0.94+0.3*u.min(0.0)),
+        tilt:0.4+0.34*shard(3.1*n+0.5,2.2)+0.12*u,thick:0.26+0.12*v }
+}
+fn bed_at(p: V3, floor: f64) -> V3 { if floor < 4.0 { xyz(p.x,heel_height(p.x,p.z),p.z) } else { xyz(p.x,floor,p.z) } }
+fn TornPlate.draw(k: TornPlate, base: V3, turn: f64, roll: f64, up: f64, wet: bool) needs { Draw } {
+    // Hinged on its outer edge; roll and up are for when it has been thrown.
+    let out = facing(k.a)
+    let side = floor_at(-out.z,out.x)
+    let long = k.outer-k.inner
+    let raise = out.mul(-cos(turn)).up(sin(turn))
+    let over = side.mul(cos(roll)).up(sin(roll))
+    let down = raise.cross(over).unit().mul(-k.thick)
+    if down.y > 0.0 { down = down.mul(-1.0) }
+    let hinge = base.up(up)
+    let far = if k.inner > 0.0 { k.outer } else { 1.0 }
+    let l = k.left*far
+    let r = k.right*far
+    let a = hinge.sub(over.mul(l))
+    let b = hinge.add(over.mul(r))
+    let c = hinge.add(raise.mul(long*(1.0+0.1*sin(3.0*k.a)))).sub(over.mul(0.86*l))
+    let d = hinge.add(raise.mul(long*(0.9-0.1*sin(5.0*k.a)))).add(over.mul(0.8*r))
+    let m = hinge.add(raise.mul(1.12*long)).add(over.mul(0.2*(r-l)))
+    let top = if wet { 0x6f5a50 } else { 0xa39684 }
+    web(a,b,c,d,0.03,top,39)
+    // The point of the break, and its raw edge.
+    web(c,d,m,m.add(over.mul(0.05)),0.0,top,39)
+    web(c,m,c.add(down),m.add(down),0.02,0xd8cab2,15)
+    web(m,d,m.add(down),d.add(down),0.02,0xcbbba2,15)
+    web(a,c,a.add(down),c.add(down),0.0,0xa8977f,15)
+    web(d,b,d.add(down),b.add(down),0.0,0xb3a28a,15)
+}
+fn dam_heave(e: Mob, eye: V3, time: f64) needs { Draw } {
+    let p = e.target
+    let load = beat_in(e.wind,0.13,0.69)
+    let crush = beat_in(e.wind,0.71,1.0)
+    if load <= 0.0 { return }
+    light(p.up(0.91),0xff4217,8.3,load*(2.36+2.79*crush))
+    // The black of the rip, opening from several places at once.
+    let cols: i64 = 60
+    for i in 0..cols {
+        let n = i.to_f64()
+        let a = 6.2831853*n/cols.to_f64()
+        let b = 6.2831853*(n+1.0)/cols.to_f64()
+        let on = sat(2.2*load-0.9*sin(1.5*a+1.0).abs())
+        if on <= 0.0 { continue }
+        let w = on*(0.16+0.2*shard(n+0.5,5.0).abs()+0.16*crush)
+        let v = on*(0.16+0.2*shard((i+1).to_f64()%cols.to_f64()+0.5,5.0).abs()+0.16*crush)
+        let r = RIP-0.05+0.14*shard(n+0.5,9.0)
+        let s = RIP-0.05+0.14*shard((i+1).to_f64()%cols.to_f64()+0.5,9.0)
+        web(bed_at(p.add(facing(a).mul(r-w)),p.y).up(0.05),bed_at(p.add(facing(b).mul(s-v)),p.y).up(0.05),
+            bed_at(p.add(facing(a).mul(r+0.7*w)),p.y).up(0.05),bed_at(p.add(facing(b).mul(s+0.7*v)),p.y).up(0.05),0.0,0x120506,15)
+    }
+    // Splits running out from it into the floor.
+    for i in 0..13i64 {
+        let n = i.to_f64()
+        let a = 0.4833*n+0.2*sin(4.0*n)
+        let long = (0.9+1.5*sin(2.7*n).abs())*sat(1.6*load-0.4*sin(3.3*n).abs())*(1.0+0.4*crush)
+        let last = p.add(facing(a).mul(RIP+0.1))
+        let wide = 0.11*load
+        for j in 1..=4i64 {
+            let u = j.to_f64()/4.0
+            let q = p.add(facing(a+0.055*sin(5.0*n+2.6*j.to_f64())).mul(RIP+0.1+long*u))
+            let next = 0.11*load*(1.0-u)
+            let s = floor_at(-facing(a).z,facing(a).x)
+            web(bed_at(last.sub(s.mul(wide)),p.y).up(0.045),bed_at(q.sub(s.mul(next)),p.y).up(0.045),bed_at(last.add(s.mul(wide)),p.y).up(0.045),bed_at(q.add(s.mul(next)),p.y).up(0.045),0.0,0x160607,15)
+            last = q
+            wide = next
+        }
+    }
+    for i in 0..PLATES {
+        let k = torn_plate(i)
+        let n = i.to_f64()
+        let hinge = bed_at(p.add(facing(k.a).mul(k.outer)),p.y)
+        if hinge.sub(eye).len() < 1.5 { continue }
+        // It does not come up smoothly: it sticks, gives, and shakes.
+        let on = beat_in(load,0.1+0.25*shard(n+0.5,12.0).abs(),0.9)
+        let shake = 0.05*crush*sin(41.0*time+2.3*n)+0.02*load*sin(23.0*time+1.1*n)
+        k.draw(hinge,on*k.tilt*(0.62+0.75*crush)+shake,0.1*on*sin(4.3*n),0.02,hinge.y < 0.1)
+    }
+    // Blood dragged in between them, thin over the floor, humping up a little
+    // as it comes through the gaps.
+    let clock = 0.6+0.4*crush
+    for i in 0..48i64 {
+        let a = 0.13089969*i.to_f64()
+        let b = a+0.13089969
+        for j in 0..8i64 {
+            let near = drawn_ring(j)
+            let far = drawn_ring(j+1)
+            let q = p.add(facing(a+0.0654).mul(near))
+            if q.sub(eye).len() < 0.7 { continue }
+            rill(bed_at(p.add(facing(a).mul(near)),p.y).up(swell(near,load)),bed_at(p.add(facing(b).mul(near)),p.y).up(swell(near,load)),
+                bed_at(p.add(facing(a).mul(far)),p.y).up(swell(far,load)),bed_at(p.add(facing(b).mul(far)),p.y).up(swell(far,load)),i,j,load*clock)
+        }
+    }
+    // Grit and loose blood go up before the strike.
+    for i in 0..64i64 {
+        let k = i.to_f64()
+        let a = k*2.39996
+        let grain = sin(7.7*k)
+        let r = (3.9+1.5*grain)*(1.0-0.3*crush)
+        let h = time*(1.37+0.27*cos(k))+a
+        let t = h-h.floor()
+        let q = bed_at(p.add(facing(a).mul(r-0.9*t*t)),p.y).up(0.06+t*t*load*(1.7+1.3*grain))
+        let d = q.sub(eye).len()
+        if d < 1.4 { continue }
+        let size = load*(0.05+0.05*grain.abs())
+        if i%3 == 0 { Draw.shape(2,q.x,q.y,q.z,size*1.3,size,size*1.1,a+3.0*t,k,5.0*t,0xc4b49c,15) }
+        else { blood_drop(q,xyz(0.0,2.0+3.0*t,0.0),d,0.3*size,1.6+1.4*t,0xd20a18) }
+    }
+    dam_drawn_in(e,load,time)
+}
+// The blood it takes from round its own wrist to do it comes across the bed
+// in two streams, with a dry way between them.
+fn dam_drawn_in(e: Mob, load: f64, time: f64) needs { Draw } {
+    let p = e.target
+    let bearing = brace_organ(e.pulling())
+    let along = bearing.sub(p).flat().unit()
+    let across = floor_at(-along.z,along.x)
+    let span = bearing.distance(p).min(21.0)
+    if span <= 6.0 || button(e.braces,e.pulling()) { return }
+    for side in [-1.0f64,1.0] {
+        let last = V3 {}
+        for j in 0..=8i64 {
+            let f = j.to_f64()/8.0
+            let bow = side*(2.0+0.7*sin(5.0*f+side)*(1.0-f)*sat(5.0*f))
+            let q = p.add(along.mul(mix(6.3,span,f))).add(across.mul(bow))
+            if j > 0 {
+                for k in 0..4i64 {
+                    let l = across.mul(0.66*k.to_f64()-1.32)
+                    let r = across.mul(0.66*k.to_f64()-0.66)
+                    rill(bed_at(last.add(l),p.y).up(0.06),bed_at(last.add(r),p.y).up(0.06),bed_at(q.add(l),p.y).up(0.06),bed_at(q.add(r),p.y).up(0.06),k+(if side < 0.0 { 3 } else { 20 }),j-1,1.6*load)
+                }
+            }
+            last = q
+        }
+    }
+}
+// Where the thin blood lies, from well inside the ring to well outside it.
+fn drawn_ring(j: i64) -> f64 { match j { 0 => 1.4, 1 => 2.6, 2 => 3.8, 3 => 4.8, 4 => 5.45, 5 => 5.95, 6 => 6.8, 7 => 7.9, _ => 9.0 } }
+fn swell(r: f64, load: f64) -> f64 { 0.06+0.26*load*(-2.4*(r-RIP).abs()).exp() }
+// One patch of it. The colour says only where the patch is, across the flow
+// (0 to 47) and along it (0 to 7), and how strongly it runs; lit.frag turns
+// that into threads that carry on from one patch into the next.
+fn rill(a: V3, b: V3, c: V3, d: V3, lane: i64, step: i64, on: f64) needs { Draw } {
+    let run = (20.0*on.min(1.55)).to_i64()
+    if run > 0 { web(a,b,c,d,0.0,(lane+1)*65536+(step*32+run)*256,17) }
+}
+// The fist has gone through it. The plates go out from under it and come
+// down where they come down; age runs from 0 to 1 while there is dust.
+fn dam_thrown(e: Mob, age: f64, eye: V3) needs { Draw } {
+    let p = e.target
+    for i in 0..2*PLATES {
+        // Each plate goes in two, and every piece its own way over.
+        let k = torn_plate(i%PLATES)
+        let n = i.to_f64()
+        let t = 0.85*age
+        let u = shard(n+0.5,15.0)
+        let v = shard(n+0.5,17.0)
+        let size = 0.34+0.16*shard(n+0.5,23.0)
+        let a = k.a+if i < PLATES { -0.06 } else { 0.07 }
+        let piece = TornPlate { a:a+(3.0*v+2.0)*t,inner:0.0,outer:size*(k.outer-k.inner)*1.25,left:size*0.9,right:size*(0.8+0.2*u),thick:0.7*k.thick,..k }
+        let hinge = bed_at(p.add(facing(a).mul(0.5*(k.inner+k.outer)+t*(6.5+4.0*u))),p.y)
+        let lift = 0.5+t*(8.5+4.5*v)-13.0*t*t
+        if hinge.sub(eye).len() < 2.6 || lift < -0.6 { continue }
+        piece.draw(hinge,k.tilt+t*(9.0+5.0*v)*(if i%2 == 0 { 1.0 } else { -1.0 }),t*(7.0*u+4.0),lift,false)
+    }
+    for i in 0..58i64 {
+        let n = i.to_f64()
+        let a = n*2.39996
+        let t = 0.85*age
+        let q = p.add(facing(a).mul(2.0+t*(9.0+4.0*sin(3.1*n)))).up(t*(9.0+4.0*sin(6.5*a))-11.0*t*t)
+        if q.y < p.y || q.sub(eye).len() < 1.8 { continue }
+        let r = 0.09+0.2*sin(4.7*n)*sin(4.7*n)
+        Draw.shape(2,q.x,q.y,q.z,1.2*r,0.8*r,r,a+7.0*t,5.0*t+n,n,if i%3 == 0 { 0xc7b79f } else { 0x81735f },15)
+    }
+}

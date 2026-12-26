@@ -1,0 +1,388 @@
+namespace bloom
+
+// The animal under the road. A steep shoulder behind the slabs falling away to
+// a low rump, eight columns, and a neck like a bull's let down between the
+// inner two. Laid in an order the skin and the scars both rely on: group 1 the
+// trunk, 2 to 9 the limbs, 10 the head, 12 and 13 the heels.
+const TRUNK: u64 = 14
+fn breach_body(p: Breach) -> [Tissue; 14] {
+    let c = dam_carrier(p)
+    let breath = 0.5*p.breath
+    let sag = 0.35*p.crouch
+    // Over a lost wrist the shoulder slides down off the slabs and out over
+    // its own leg; the right one goes further still when its slab is torn off.
+    let l = xyz(-1.3,-2.0,0.9).mul(p.ruin.sag[0])
+    let r = xyz(1.3,-2.0,0.9).mul(p.ruin.sag[1]).add(xyz(0.9,-1.5,0.4).mul(p.ruin.tear()))
+    [c.steep(xyz(-2.0,31.0+0.5*sag,-6.9-0.4*sag),xyz(31.0,13.4+0.3*breath,11.6),0.0,0.3,3.0,0.4),
+     c.steep(xyz(-16.0,42.4,-3.8),xyz(22.0,17.6,7.6),-0.08,0.56,3.0,0.3),
+     c.steep(xyz(6.0,39.0,-3.8),xyz(16.0,13.6,7.0),-0.2,0.54,3.0,0.36),
+     c.steep(xyz(24.0,35.0,-4.6).add(r),xyz(15.5,15.6,9.6+0.4*p.crush),-0.12,0.42,3.0,0.3),
+     c.steep(xyz(-28.0,43.0,-3.6).add(l),xyz(10.8,17.6,7.2+0.4*p.crush),0.03,0.5,3.0,0.34),
+     c.lump(xyz(-13.5,24.6+sag,-2.5),xyz(14.6,8.6,10.6+breath),0.12,3.0,0.52),
+     c.lump(xyz(13.5,24.6+sag,-2.5),xyz(14.6,8.6,10.6+breath),-0.12,3.0,0.5),
+     c.lump(xyz(0.0,23.2+2.1*sag,0.6-0.4*sag),xyz(9.6,7.6,8.8+breath),0.0,2.6,0.5),
+     c.steep(xyz(-13.0,27.6,-11.6),xyz(13.0,10.4,7.6),0.0,0.3,2.6,0.4),
+     c.steep(xyz(13.0,27.6,-11.6),xyz(13.0,10.4,7.6),0.0,0.3,2.6,0.4),
+     // The only parts let into the masonry.
+     c.steep(xyz(-37.4,40.0,1.6).add(l.mul(0.4)),xyz(2.6,14.6,6.2),0.0,0.3,1.8,0.62),
+     c.steep(xyz(38.4,30.6,-5.0).add(r.mul(0.5)),xyz(5.0,11.6,6.8),0.0,0.42,2.2,0.62),
+     c.lump(xyz(-33.0,27.5,-3.4).add(l),xyz(8.6,9.0,8.8),0.0,2.4,0.42),
+     c.lump(xyz(33.0,27.5,-3.4).add(r),xyz(8.6,9.6,8.8),0.0,2.4,0.42)]
+}
+fn dam_flesh(e: Mob, p: Breach, mut c: Carcass) {
+    let carrier = dam_carrier(p)
+    let all = breach_body(p)
+    for i in 0..14u64 { c.lay(p.fall.lump(i,all[i]).pleated(0.5)) }
+    dam_sores(p,carrier,mut c)
+    dam_straps(p,carrier,mut c)
+    dam_brisket(p,carrier,mut c)
+    dam_pockets(p,carrier,mut c)
+    for i in 0..8i64 {
+        c.limb(2+i)
+        dam_limb(dam_step(e,p,i),carrier,i,p.fall.side(if i%2 == 0 { -1.0 } else { 1.0 }),mut c)
+    }
+    c.limb(10)
+    dam_face(e,p,carrier,mut c)
+    for kind in 1..=2i64 {
+        c.limb(11+kind)
+        let nut = heel_meat(kind)
+        c.lay(Tissue { k:0.12,tone:xyz(0.95,0.0,0.0),..nut[0] }.of(RAW).packed_with(BEADED))
+    }
+}
+// What holds the road up: long muscles from under the slabs down into the
+// legs that carry them. The right side has less stone and shows the strain.
+fn dam_straps(p: Breach, k: Carrier, mut c: Carcass) {
+    let fold = xyz(0.0,0.6*p.crouch,-0.06*p.crouch)
+    let half = fold.mul(0.5)
+    c.dress(p.fall.string(k.band(xyz(6.0,42.0,1.5),xyz(24.0,51.5,-1.5).add(half),xyz(37.0,32.0,-2.4).add(fold),4.2,3.3,2.2,0.34).pleated(0.6)))
+    c.dress(p.fall.string(k.band(xyz(13.0,31.0,5.0),xyz(27.0,33.5,8.4).add(half),xyz(35.0,20.0,3.6).add(fold),3.2,3.2,1.7,0.3).pleated(0.6)))
+    let root = fold.mul(0.4)
+    c.dress(p.fall.string(k.band(xyz(6.6,26.0,6.2).add(root),xyz(15.5,29.0,8.8).add(half),xyz(18.0,17.0,4.4).add(fold),2.9,3.0,1.7,0.36).pleated(0.6)))
+    c.dress(p.fall.string(k.band(xyz(-6.0,26.0,6.0).add(root),xyz(-15.0,28.0,8.4).add(half),xyz(-18.0,17.0,4.4).add(fold),2.9,3.0,1.7,0.36).pleated(0.6)))
+    c.dress(p.fall.string(k.band(xyz(-22.0,31.0,4.6),xyz(-33.0,30.0,7.0).add(half),xyz(-35.5,20.0,2.8).add(fold),3.0,3.2,1.7,0.36).pleated(0.6)))
+    for s in [-1.0f64,1.0] {
+        c.dress(p.fall.string(k.band(xyz(4.0*s,43.0,-3.0),xyz(17.0*s,40.0,-14.0).add(half),xyz(25.0*s,24.0,-9.0).add(fold),3.4,3.0,2.2,0.42).pleated(0.6)))
+    }
+}
+
+// The chest comes down between the inner legs in a wedge, and the neck out of
+// the point of it. Once the head has been torn loose it is dragged up tight.
+fn dam_brisket(p: Breach, k: Carrier, mut c: Carcass) {
+    let up = 0.86*p.crouch.max(0.0)+3.4*beat_in(p.entry,0.06,0.3)*(1.0-beat_in(p.entry,0.48,0.8))+p.ruin.slump+3.6*p.ruin.opened()
+    // Dead, it lies on the bed behind the skull.
+    up = mix(up,3.7,p.fall.m)
+    let flat = 1.0-0.3*p.fall.m
+    // One breast the full width of the shoulders, and the keel of it hung low
+    // and a little to the left, where the heavier slab bears down.
+    c.dress(k.lump(xyz(0.0,18.1+up,2.7-0.4*up),xyz(11.4,5.2*flat,5.0),0.03,2.8,0.44).pleated(0.6))
+    c.dress(k.lump(xyz(-1.3,15.2+up,3.2-0.4*up),xyz(6.4,4.5*flat,4.3),-0.12,3.4,0.5).pleated(0.6))
+}
+
+// What it fires from: two swellings let down out of the armpits, drawn tight
+// round the drains. The rest of the time they lie inside the chest.
+fn dam_pockets(p: Breach, k: Carrier, mut c: Carcass) {
+    let out = if (p.cast & 2) != 0 { 0.0 } else { p.spread }
+    for s in [-1.0f64,1.0] {
+        let g = dam_weep(p,s)
+        let root = k.at(xyz(7.8*s,19.0+2.0*(1.0-out),2.4*out))
+        let end = between(k.at(xyz(7.6*s,20.0,0.5)),g.at(0.0,-0.1,-2.2),beat_in(out,0.0,0.14))
+        let mid = between(root,end,0.5).add(xyz(0.9*s,-0.9,-0.4).mul(out))
+        c.dress(p.fall.string(band(root,mid,end,mix(1.4,2.9,out),mix(1.2,1.8,out),1.6,0.52,0.4).pleated(0.8)))
+    }
+}
+
+// ---- Limbs ------------------------------------------------------------------
+// Where the shaft leaves the trunk. It rides the load, not the hand.
+fn dam_haunch(a: DamStep, k: Carrier, i: i64, down: f64) -> V3 {
+    let row = i/2
+    let z = match row { 0 => 2.2, 1 => 0.6, 2 => -5.4, _ => -10.4 }
+    let x = match row { 0 => 16.0, 1 => 33.6, 2 => 25.0, _ => 9.4 }
+    between(k.at(xyz(a.side*x,mix(if row < 2 { 25.5 } else { 24.0 },24.2,a.work),z)),felled_haunch(a.side,row),down)
+}
+fn dam_limb(a: DamStep, frame: Carrier, i: i64, down: f64, mut c: Carcass) {
+    let k = a.size
+    let s = a.side
+    let back = i >= 4
+    let red = 0.32+0.08*sin(1.7*i.to_f64())
+    let slim = if back { 0.76 } else { 1.0 }
+    let root = dam_haunch(a,frame,i,down)
+    let f = dam_leg(a)
+    let up = a.elbow.sub(root)
+    // A limb drawn out to its full reach is still as thick as a pier.
+    let knee = between(root,a.elbow,0.5).add(xyz(0.7*s,0.4,if back { -1.2 } else { 1.0 }))
+    // At work it comes out past the end of the slabs, and only there climbs to
+    // the elbow that leads the blow.
+    knee = between(knee,frame.at(xyz(47.0*s,23.0,8.5)),beat_in(a.crook.sub(a.elbow).len(),0.0,9.0))
+    let joint = mix(f[2].r*1.02,3.7*k,a.work)
+    let shaft = band(root,knee,a.crook,6.0*k*slim*(1.0-0.24*down),joint,2.6,red,0.1)
+    c.lay(shaft.pleated(0.6))
+    c.lay(Tissue { k:1.4,tone:xyz(red-0.1,0.3,0.0),fold:0.8,mat:16,..f[1] })
+    let fore = Tissue { k:1.2,tone:xyz(red+0.04,0.25,0.0),fold:0.7,mat:16,..f[2] }
+    // Over an open wrist it stands thick and swollen right down to the cut.
+    if a.brace != 0 { fore = Tissue { c:fore.c.add(xyz(0.0,0.8,1.0)),tip:3.6*k,..fore } }
+    // Crossing the floor the hand hangs from its wrist, and that is narrow.
+    if a.rake > 0.0 { fore = Tissue { b:fore.b.add(xyz(0.0,0.9,0.0).mul(a.rake)),c:fore.c.add(rake_wrist(a.side).mul(a.rake)),tip:mix(fore.tip,1.8,a.rake),..fore } }
+    c.lay(fore)
+    let heavy = if i >= 6 { f[3].b.add(xyz(0.0,0.0,0.35)) } else { f[3].b }
+    c.lay(Tissue { k:1.1,tone:xyz(red+0.08,0.15,0.0),fold:0.7,mat:16,b:heavy,..f[3] })
+    let hard = f[4].vital && !a.grip
+    let heel = if a.grip { thumb_ball(a) } else { f[4] }
+    c.lay(Tissue { k:if hard { 0.55 } else { 0.7 },tone:xyz(if hard { red+0.2 } else { red },0.1,0.0),fold:0.5,mat:16,..heel })
+    if !back { dam_sinews(a,shaft,fore,red,mut c) }
+    dam_toes(a,i,red,mut c)
+    if i == 2 || i == 3 { dam_rake(a,i,red,f[4],mut c) }
+    if a.brace != 0 {
+        // A slit through the swelling, and the raw meat at the bottom of it.
+        let o = xyz(17.0*s,2.8,13.0)
+        let turn = xyz(WRIST_TILT*s,0.0,0.0)
+        // Lost, it hangs open.
+        c.dress(lump(o.add(tissue_turn(xyz(0.0,WRIST_CUT+0.1*a.agape,1.9),turn)),xyz(2.45+0.25*a.agape,0.3+0.42*a.agape,0.9+0.25*a.agape),turn,0.16,0.9,0.0).of(GROOVE))
+        c.dress(vital(lump(o.add(tissue_turn(xyz(0.0,WRIST_CUT,0.0),turn)),xyz(2.5,0.7,1.45),turn,0.1,1.0,0.0).of(RAW),a.brace))
+        // Sprung, it stands open as wide as the teeth are set, with the heart in
+        // it. Only to be seen: a shot lands where it always did.
+        let w = a.sprung
+        c.dress(lump(o.add(tissue_turn(xyz(0.0,WRIST_CUT,2.1),turn)),xyz(0.02+2.38*w,0.02+1.14*w,0.02+1.5*w),turn,0.05+0.12*w,0.9,0.0).of(GROOVE).boned(1.0).hidden())
+    }
+}
+// What moves it. Under the load they run down the leg and hold it straight;
+// at work they are the round of the shoulder, the point of the elbow and the
+// belly of the forearm.
+fn dam_sinews(a: DamStep, shaft: Tissue, fore: Tissue, red: f64, mut c: Carcass) {
+    let k = a.size
+    let s = a.side
+    let r = fore.r
+    let w = a.work
+    // Out of the crook of the arm, away from the chest.
+    let bend = a.crook.sub(between(a.root,a.wrist,0.5)).add(xyz(0.4*s,0.8,0.0)).unit()
+    let cap = strap(shaft.at(0.05).add(xyz(1.0*s,4.0,-1.0)),shaft.at(0.36).add(xyz(1.7*s,2.9,0.6)),shaft.at(0.74).add(xyz(0.7*s,1.4,0.5)),3.6*k,1.6*k,1.3,red-0.06,0.5)
+    let twist = strap(shaft.at(0.42).add(xyz(0.62*s*r,0.0,0.5*r)),a.crook.add(xyz(0.3*s*r,0.0,0.62*r)),fore.at(0.86).add(xyz(-0.34*s*r,0.0,0.4*r)),1.5*k,1.1*k,1.1,red-0.06,0.5)
+    c.dress(blend(twist,cap,w).pleated(0.4))
+    let point = strap(shaft.at(0.72).add(bend.mul(1.2)),a.crook.add(bend.mul(2.9*k)),fore.at(0.2).add(bend.mul(1.6)),2.0*k,2.2*k,1.0,red+0.02,0.7)
+    let outer = strap(shaft.at(0.5).add(xyz(-0.66*s*r,0.0,0.3*r)),a.crook.add(xyz(-0.66*s*r,-0.4,0.3*r)),fore.at(0.7).add(xyz(-0.6*s*r,0.0,0.16*r)),1.3*k,1.0*k,1.1,red+0.08,0.4)
+    c.dress(blend(outer,point,w).pleated(0.4))
+    let belly = strap(fore.at(0.04).add(bend.mul(0.9)),fore.at(0.3).add(bend.mul(1.7*k)),fore.at(0.66).add(bend.mul(0.5)),2.4*k,1.7*k,1.3,red-0.02,0.5)
+    let calf = strap(fore.at(0.0).add(xyz(0.5*s*r,0.0,-0.5*r)),fore.at(0.3).add(xyz(0.62*s*r,0.0,-0.35*r)),fore.at(0.7).add(xyz(0.4*s*r,0.0,-0.3*r)),1.7*k,1.1*k,1.2,red-0.02,0.5)
+    c.dress(blend(calf,belly,w).pleated(0.4))
+}
+fn blend(f: Tissue, g: Tissue, u: f64) -> Tissue {
+    Tissue { a:between(f.a,g.a,u),b:between(f.b,g.b,u),c:between(f.c,g.c,u),r:mix(f.r,g.r,u),tip:mix(f.tip,g.tip,u),k:mix(f.k,g.k,u),tone:between(f.tone,g.tone,u),..f }
+}
+// Four toes and a great toe, splayed flat under the load. Raised, they close
+// into the fist that comes down: four knuckles, and the thumb across them.
+// Two lengths each, joined at the knuckle; heights are off the sole.
+@derive(Copy)
+struct Digit { back: V3, arch: V3, knuckle: V3, bend: V3, tip: V3, r: f64, end: f64 }
+fn Digit.toward(d: Digit, e: Digit, u: f64) -> Digit {
+    Digit { back:between(d.back,e.back,u),arch:between(d.arch,e.arch,u),knuckle:between(d.knuckle,e.knuckle,u),bend:between(d.bend,e.bend,u),tip:between(d.tip,e.tip,u),r:mix(d.r,e.r,u),end:mix(d.end,e.end,u) }
+}
+fn toe_flat(a: DamStep, j: i64, q: f64) -> Digit {
+    let s = a.side
+    let v = j.to_f64()-1.0
+    let thumb = j == 4
+    let x = if thumb { -4.0*s } else { 2.14*v*s }
+    // Under the open wrist they lie low and long, or they would hide it.
+    if a.brace != 0 {
+        let ahead = [6.5f64,7.0,6.6,4.5,4.3]
+        let z = ahead[j.to_u64()]+0.12*q
+        let r = if j < 3 { 0.94 } else { 1.06 }
+        return Digit { back:xyz(0.62*x,1.5,1.7),arch:xyz(0.84*x,1.2,z-3.3),knuckle:xyz(0.96*x,1.04,z-1.9),bend:xyz(x,1.0,z-0.9),tip:xyz(1.02*x,r,z),r:r+0.1,end:r }
+    }
+    let ahead = [4.55f64,4.8,4.5,3.3,3.5]
+    let z = ahead[j.to_u64()]+0.12*q
+    let r = if thumb { 1.3 } else { 1.18-0.04*v }
+    Digit { back:xyz(0.6*x,3.7,0.2),arch:xyz(0.78*x,3.5,z-3.2),knuckle:xyz(0.95*x,1.75,z-1.75),bend:xyz(x,1.6,z-0.8),tip:xyz(1.02*x,r,z),r:r+0.22,end:r }
+}
+fn toe_fist(s: f64, j: i64) -> Digit {
+    // The thumb lies across under them, over their tips.
+    if j == 4 {
+        return Digit { back:xyz(-3.4*s,2.4,0.0),arch:xyz(-6.0*s,1.3,1.6),knuckle:xyz(-4.7*s,1.0,4.0),bend:xyz(-3.2*s,0.9,5.5),tip:xyz(-0.8*s,1.5,5.4),r:1.3,end:1.02 }
+    }
+    let v = j.to_f64()-1.5
+    let x = 2.14*v*s
+    let far = 0.24*v*v
+    Digit { back:xyz(0.7*x,4.8,0.0),arch:xyz(x,8.4-0.6*far,2.6),knuckle:xyz(x,6.2-far,4.4-far),bend:xyz(x,3.7-far,5.05-far),tip:xyz(0.94*x,1.7,4.0),r:1.34,end:1.2 }
+}
+// Spread to cross the floor: a hand held out flat, four fingers fanned from the
+// knuckles, bent like hooks and standing on their nails; the thumb hung out in
+// front of it, with its nail turned to whoever it is coming for.
+fn toe_rake(s: f64, j: i64) -> Digit {
+    let v = j.to_f64()-1.0
+    match j {
+        0 => Digit { back:xyz(-0.7*s,3.5,-0.6),arch:xyz(-2.0*s,4.7,1.9),knuckle:xyz(-1.75*s,4.55,3.3),bend:xyz(-2.05*s,3.7,4.75),tip:xyz(-1.85*s,0.95,4.45),r:0.70,end:0.44 },
+        1 => Digit { back:xyz(0.1*s,3.7,-0.5),arch:xyz(0.3*s,5.1,2.1),knuckle:xyz(0.55*s,4.95,3.7),bend:xyz(0.70*s,4.0,5.2),tip:xyz(0.70*s,0.90,4.80),r:0.74,end:0.47 },
+        2 => Digit { back:xyz(0.9*s,3.5,-0.6),arch:xyz(2.1*s,4.9,1.9),knuckle:xyz(2.65*s,4.55,3.2),bend:xyz(3.25*s,3.6,4.5),tip:xyz(3.15*s,0.92,4.15),r:0.71,end:0.45 },
+        3 => Digit { back:xyz(1.5*s,3.2,-0.9),arch:xyz(3.4*s,4.2,1.0),knuckle:xyz(4.20*s,3.75,2.0),bend:xyz(5.05*s,3.0,2.9),tip:xyz(5.0*s,0.88,2.75),r:0.60,end:0.38 },
+        _ => Digit { back:xyz(-1.2*s,3.4,-0.9),arch:xyz(-3.5*s,5.3,-0.5),knuckle:xyz(-3.35*s,4.35,1.35),bend:xyz(-3.75*s,3.4,2.75),tip:xyz(-3.55*s,1.35,2.25),r:1.02,end:0.80 }
+    }
+}
+// High up it is thrown wide open, to be seen for what it is before it falls.
+fn toe_reach(s: f64, j: i64) -> Digit {
+    match j {
+        0 => Digit { back:xyz(-0.7*s,3.5,-0.6),arch:xyz(-1.9*s,4.9,2.0),knuckle:xyz(-2.4*s,5.7,3.9),bend:xyz(-3.0*s,6.4,5.9),tip:xyz(-3.4*s,5.9,7.6),r:0.70,end:0.44 },
+        1 => Digit { back:xyz(0.1*s,3.7,-0.5),arch:xyz(0.4*s,5.3,2.2),knuckle:xyz(0.5*s,6.3,4.2),bend:xyz(0.6*s,7.2,6.4),tip:xyz(0.7*s,6.8,8.3),r:0.74,end:0.47 },
+        2 => Digit { back:xyz(0.9*s,3.5,-0.6),arch:xyz(2.3*s,5.0,2.0),knuckle:xyz(3.2*s,5.8,3.8),bend:xyz(4.2*s,6.5,5.7),tip:xyz(4.9*s,6.0,7.3),r:0.71,end:0.45 },
+        _ => Digit { back:xyz(1.5*s,3.2,-0.9),arch:xyz(3.6*s,4.3,1.1),knuckle:xyz(4.9*s,4.8,2.4),bend:xyz(6.3*s,5.1,3.7),tip:xyz(7.3*s,4.5,4.8),r:0.60,end:0.38 }
+    }
+}
+// The root of the thumb. Over the flat foot it is one of the pads.
+fn thumb_ball(a: DamStep) -> Tissue {
+    let s = a.side
+    let k = a.size
+    let pad = mass(a.hand.add(xyz(0.2*s,-0.95,0.3).mul(k)),xyz(3.9,2.1,2.8).mul(k),0.0,0x604044,25)
+    let ball = mass(a.hand.add(xyz(-1.9*s,-0.05,-0.35)),xyz(1.55,1.15,1.7),0.35*s,0x604044,25)
+    let u = a.clench.max(a.rake)
+    Tissue { a:between(pad.a,ball.a,u),b:between(pad.b,ball.b,u),c:between(pad.c,ball.c,u),..ball }
+}
+// Where digit j is just now, between the foot, the fist, the hand shut on its
+// nail and the hand spread to cross the floor.
+fn dam_digit(a: DamStep, i: i64, j: i64) -> Digit {
+    let q = sin(2.1*j.to_f64()+1.3*i.to_f64())
+    let d = toe_flat(a,j,q).toward(toe_fist(a.side,j),a.fist)
+    // Going up, the thumb comes round to the front with its torn nail, before
+    // the rest of the hand opens.
+    let open = if j == 4 { a.clench.max(a.rake) } else { a.rake }
+    if open > 0.0 { d = d.toward(if a.aloft > 0.0 && j < 4 { toe_rake(a.side,j).toward(toe_reach(a.side,j),a.aloft) } else { toe_rake(a.side,j) },open) }
+    d
+}
+fn dam_toes(a: DamStep, i: i64, red: f64, mut c: Carcass) {
+    let k = a.size
+    for j in 0..5i64 {
+        let q = sin(2.1*j.to_f64()+1.3*i.to_f64())
+        let d = dam_digit(a,i,j)
+        let r = d.r*k
+        let end = d.end*k
+        let knuckle = a.sole(d.knuckle,r)
+        // Over a target they only lie on the skin; it may not swell round them.
+        let melt = if a.brace != 0 { 0.5 } else { 0.7 }
+        c.dress(band(a.sole(d.back,0.0),a.sole(d.arch,r),knuckle,r*1.06,r,mix(mix(melt,0.4,a.fist),0.4,a.rake),red,0.45).pleated(0.5))
+        c.dress(band(knuckle,a.sole(d.bend,r),a.sole(d.tip,end),r,end,mix(mix(0.5,0.34,a.fist),0.3,a.rake),red+0.12+0.1*q,0.3).pleated(0.8).nailed(1.0-a.fist.max(a.clench).max(a.rake)))
+    }
+}
+// What makes it a hand: the back of it sloping up to the wrist, the cords fanned
+// over that to the knuckles, two joints and a nail on every finger, and skin
+// between their roots. None of it is there on the flat foot: it grows out of the
+// palm as it opens.
+fn rake_wrist(s: f64) -> V3 { xyz(1.0*s,2.5,-1.5) }
+fn dam_rake(a: DamStep, i: i64, red: f64, nail: Tissue, mut c: Carcass) {
+    let s = a.side
+    let on = if a.painted { 1.0 } else { a.rake.max(0.012) }
+    let o = a.hand
+    let wrist = o.add(rake_wrist(s))
+    c.dress(lump(between(o,wrist,0.52).add(xyz(-0.25*s,0.05,0.75)),xyz(2.35,1.05,2.35).mul(on),xyz(0.0,0.62,0.0),0.9*on,red,0.4))
+    // Two ends of bone at the wrist.
+    c.dress(lump(wrist.add(xyz(1.35*s,0.25,0.3)),xyz(0.85,0.80,0.95).mul(on),V3 {},0.6*on,red-0.06,0.8))
+    c.dress(lump(wrist.add(xyz(-1.45*s,0.10,0.1)),xyz(0.75,0.70,0.80).mul(on),V3 {},0.6*on,red-0.06,0.8))
+    // Under it: a row of pads behind the fingers, and the heel.
+    c.dress(lump(o.add(xyz(0.75*s,-0.72,1.15)),xyz(2.7,0.66,0.85).mul(on),xyz(0.0,0.0,0.12*s),0.4*on,red+0.14,0.2))
+    c.dress(lump(o.add(xyz(1.9*s,-0.62,-0.95)),xyz(1.25,0.78,1.3).mul(on),xyz(0.0,0.0,0.3*s),0.4*on,red+0.14,0.2))
+    // Up the arm, and out of the back of it to the front.
+    let arm = a.crook.sub(wrist).unit()
+    let up = xyz(0.0,0.62,0.78)
+    let top = up.sub(arm.mul(up.dot(arm))).unit()
+    let side = top.cross(arm).mul(s)
+    let last = V3 {}
+    for j in 0..5i64 {
+        let d = dam_digit(a,i,j)
+        let r = d.r*a.size
+        let end = d.end*a.size
+        let back = a.sole(d.back,0.0)
+        let arch = a.sole(d.arch,r)
+        let mid = a.sole(d.knuckle,r)
+        let bend = a.sole(d.bend,r)
+        let tip = a.sole(d.tip,end)
+        let root = arch_point(back,arch,mid,0.55)
+        let thumb = j == 4
+        // Each knuckle is a knob of bone with the skin tight over it.
+        if !thumb {
+            c.dress(lump(root.up(0.08),xyz(1.24*r,1.02*r,1.42*r).mul(on),V3 {},0.44*on,red-0.10,0.95))
+            // A cord runs to it down off the forearm and over the wrist, standing
+            // clear of the back of the hand.
+            let v = j.to_f64()-1.5
+            let over = wrist.add(top.mul(1.92-0.14*v*v)).add(side.mul(0.62*v*s))
+            c.dress(strap(over.add(arm.mul(3.6)).sub(top.mul(0.45)).sub(side.mul(0.2*v*s)),over,root.up(0.76*r),0.34*on,0.25*on,0.12*on,red-0.12,1.0))
+        }
+        // The next ones are broader than they are thick, and slack over the top.
+        c.dress(lump(mid.up(0.03),xyz(1.16*r,1.06*r,1.08*r).mul(on),V3 {},0.30*on,red-0.02,0.7).pleated(0.8))
+        if thumb { continue }
+        let out = arch_point(mid,bend,tip,0.50)
+        let t = tip.sub(bend).unit()
+        // Out of the back of it: forward where it hangs, up where it reaches out.
+        let ahead = tip.sub(root).flat().unit()
+        let n = t.cross(xyz(0.0,1.0,0.0).cross(ahead)).unit()
+        c.dress(lump(out.add(n.mul(0.05)),xyz(1.16,1.05,1.04).mul(mix(r,end,0.5)*on),laid_to(n,t),0.26*on,red,0.7).pleated(0.8))
+        // Thick as a door, sunk in the flesh of the tip and worn off square on
+        // stone, each at its own slant; one is broken at the corner.
+        let l = [0.86f64,0.94,0.74,0.72][j.to_u64()]
+        let w = [0.50f64,0.54,0.54,0.41][j.to_u64()]
+        let slant = [-0.22f64,0.10,0.62,-0.30][j.to_u64()]*s
+        let face = laid_to(n,t)
+        c.dress(lump(tip.add(n.mul(0.50*end)).sub(t.mul(0.52*l-0.42)),xyz(w,l,0.36).mul(on),face,0.05,0.6,0.2).of(HORN).pleated(2.0))
+        c.dress(lump(tip.add(t.mul(0.62+0.42+0.06*j.to_f64()%0.12)).add(n.mul(0.5*end)),xyz(1.1,0.42,0.9).mul(on),face.add(xyz(slant,0.0,0.0)),0.05,0.6,0.2).of(GROOVE).hidden())
+        if j > 0 {
+            let web = between(last,root,0.5).add(ahead.mul(0.45)).up(-0.42)
+            c.dress(lump(web,xyz(0.85,0.36,0.95).mul(on),xyz(0.0,0.35,0.0),0.5*on,red+0.10,0.5).pleated(0.8))
+        }
+        last = root
+    }
+    // Where a shot at the nail counts is where it always did, all of it.
+    c.dress(nail.of(BERTH))
+}
+// Read by flesh.frag: nothing else has less than no tar on it.
+fn Tissue.nailed(t: Tissue, on: f64) -> Tissue { Tissue { tone:xyz(t.tone.x,t.tone.y,-on),..t } }
+// From the sole up, and never into the ground, a ramp or the face of a crate.
+fn DamStep.sole(a: DamStep, q: V3, r: f64) -> V3 {
+    let p = a.hand.add(q.up(-3.16).mul(a.size))
+    // Standing, the weight flattens the pads of the toes on the ground.
+    let flat = 0.3*r*(1.0-a.work.max(a.fist).max(a.clench))
+    p.y = p.y-flat
+    if !a.sunk && r > 0.0 { p.y = p.y.max(r-flat+if a.work > 0.0 { apron_rise(p.x,p.z+1.5) } else { 0.0 }) }
+    if a.grip { p.z = p.z-(p.z+r-28.25).max(0.0)*sat((3.1+r-(p.x.abs()-9.5).abs())/1.2) }
+    p
+}
+
+// ---- Head -------------------------------------------------------------------
+fn dam_face(e: Mob, p: Breach, frame: Carrier, mut c: Carcass) {
+    let h = dam_head(e,p)
+    let s = h.skull
+    // With the gate gone the whole face is dragged back off the furnace.
+    // It shrinks from the heat, so that the lit throat stands clear of it.
+    let back = 0.9*h.open
+    let low = 2.9*h.open
+    let lean = clamp(p.gape.x/6.0,-1.2,1.2)
+    let slack = 1.0-0.13*lean.abs()
+    // One thick rope of muscle poured down out of the chest. The head is only
+    // the blunt end of it.
+    let nape = s.at(-0.9*lean,3.7,-4.9-back)
+    let dead = p.fall.m
+    let brisket = between(frame.at(xyz(-0.6,23.0,1.2-0.4*p.crouch.max(0.0))).up(0.6*p.crouch),xyz(-0.6,4.9,-3.0),dead)
+    let mid = between(brisket,nape,0.55).add(xyz(0.0,-0.3,-0.55))
+    c.lay(band(brisket,mid,nape,mix(8.6,4.6,dead),mix(4.7,4.0,dead)*slack,2.6,0.44,0.2).pleated(0.8))
+    c.lay(lump(s.at(-0.3*lean,2.5,-2.9-back),xyz(4.75*slack,3.5,4.7),h.turn,1.6,0.4,0.2).pleated(0.5))
+    // A blunt wedge, widest under the stone, narrowing to a jaw set round the iron.
+    c.lay(lump(s.at(-2.35-0.7*h.open-0.4*lean.min(0.0),0.75,-1.6-low),xyz(2.2*slack,3.0,3.1),h.turn.add(xyz(-0.2,0.0,0.0)),1.0,0.42,0.3).pleated(0.6))
+    c.lay(lump(s.at(2.6+0.5*h.open-0.5*lean.max(0.0),1.05,-1.5-low),xyz(2.2*slack,2.9,3.2),h.turn.add(xyz(0.24,0.0,0.0)),1.0,0.46,0.3).pleated(0.6))
+    c.lay(lump(s.at(0.0,-0.75+0.4*h.open,-1.9-low),xyz(3.2,2.05,3.6),h.turn,1.2,0.5,0.1).pleated(0.7))
+    c.lay(lump(s.at(0.0,-1.72+0.7*h.open,0.1-low),xyz(2.7,1.05,1.75),h.turn,0.9,0.5,0.2).pleated(0.7))
+    // The twist of it: cords from the far shoulder, over the throat, into the jaw.
+    let r = 1.0-0.35*lean.abs()
+    for q in [-1.0f64,1.0] {
+        let high = frame.at(xyz(2.6*q-4.6,21.5,4.6+0.9*q-0.45*p.crouch.max(0.0))).up(0.6*p.crouch)
+        high = between(high,xyz(2.6*q-2.6,5.0,-1.0),dead)
+        let end = s.at(2.2*q*r+2.0,4.2,-3.2-0.8*q-back)
+        c.dress(strap(high,between(high,end,0.5).add(xyz(-0.9,-0.3,1.5-0.2*p.crouch.max(0.0))),end,2.4,1.7,3.2,0.36+0.05*q,0.5).pleated(0.5))
+        c.dress(strap(s.at(3.9*q*r,4.4,-6.2-back),s.at(5.3*q*r,1.1,-3.2-back),s.at(2.5*q,-1.5,0.2-low),1.35,0.85,0.7,0.34,0.5).pleated(0.5))
+    }
+    // The cuff that holds the iron, drawn off it when the bars go.
+    // Then it is the burning rim of the wound, and counts as part of it.
+    let wide = xyz(mix(2.95,2.85,h.open),mix(2.7,2.62,h.open),mix(1.75,2.0,h.open))
+    let cuff = lump(h.iron.at(0.0,0.0,mix(0.72,0.15,h.open)),wide,h.tilt,mix(0.8,0.4,h.open),mix(0.55,0.9,h.open),0.3).pleated(0.6)
+    c.lay(if p.cast == 3 { vital(cuff,3) } else { cuff })
+    // The eye is a wet slit between a heavy cheekbone and the stone on top.
+    c.dress(band(s.at(4.3,3.0,-1.2-back),s.at(4.3,mix(1.05,2.3,h.open),1.6-back),s.at(1.76,mix(2.3,2.6,h.open),1.92-back),1.0-0.26*h.open,0.42,0.6,0.36,0.6).pleated(0.6))
+    c.dress(band(s.at(4.2,3.6,-0.6-back),s.at(2.7,3.84,2.45-back),s.at(1.0,2.75,1.85-back),0.7,0.42,0.4,0.3,0.6).pleated(0.6))
+    c.dress(lump(s.at(2.46,2.66,2.0-back),xyz(1.02,mix(0.40,0.05,h.shut),1.15),h.turn.add(xyz(0.24,0.0,0.0)),0.12,0.8,0.0).of(GROOVE))
+    c.dress(lump(h.iron.at(0.0,0.0,2.6),xyz(1.94,1.94,2.0),h.tilt,0.12,1.0,0.0).of(GROOVE))
+    // While the bars hold there is only the far fire behind them.
+    let lining = if p.cast == 3 { mass(between(h.iron.at(0.0,0.0,-0.6),h.m,h.open),between(xyz(2.3,2.2,1.6),xyz(2.56,1.922,2.112),h.open),0.031,0x78343b,16) } else { mass(h.iron.at(0.0,0.0,-0.6),xyz(2.3,2.2,1.6),0.0,0x78343b,16) }
+    c.lay(Tissue { k:0.12,tone:xyz(mix(0.55,0.95,h.open),0.0,mix(0.55,0.0,h.open)),fold:0.3,..if p.cast == 3 { vital(lining,3) } else { lining } }.of(RAW))
+}

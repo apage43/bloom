@@ -1,0 +1,98 @@
+namespace bloom
+
+// What an animal remembers of itself. The resting body its skin is painted
+// in and its old injuries never change, so they are worked out once, the
+// first time it is seen. Every end of every scar is then pinned to the
+// tissue it lies on, and only the pins have to follow the pose.
+@derive(Copy)
+struct Pin { host: u64, u: f64, at: V3 }
+@derive(Copy)
+struct Scab { shape: Tissue, a: Pin, b: Pin, c: Pin }
+struct Past { kind: i64, phase: f64, loose: i64, seen: i64, rest: Carcass, scabs: Vec<Scab> }
+
+fn Tissue.hold(f: Tissue, host: u64, p: V3) -> Pin {
+    if f.r == 0.0 { return Pin { host,u:0.0,at:f.local(p.sub(f.a)) } }
+    let u = f.length_fraction(p)
+    let v = p.sub(f.at(u))
+    let s = f.section_at(u)
+    Pin { host,u,at:xyz(v.dot(s.side),v.dot(s.outer),v.dot(s.tangent)).mul(1.0/f.thickness(u).max(0.001)) }
+}
+// The nearest place on it. Whatever else a scar lay across may walk away.
+fn Tissue.flush(f: Tissue, p: V3) -> V3 {
+    if f.r == 0.0 {
+        let q = f.local(p.sub(f.a))
+        return if q.len() > 1.0 { f.surface(q.mul(1.0/q.len())) } else { p }
+    }
+    let o = f.at(f.length_fraction(p))
+    let v = p.sub(o)
+    let r = f.thickness(f.length_fraction(p))
+    if v.len() > r { o.add(v.mul(r/v.len())) } else { p }
+}
+fn Pin.on(q: Pin, body: [Tissue]) -> V3 {
+    let f = body[q.host]
+    if f.r == 0.0 { return f.surface(q.at) }
+    f.at(q.u).add(f.section_at(q.u).direction(q.at).mul(f.thickness(q.u)))
+}
+fn Scab.on(s: Scab, body: [Tissue]) -> Tissue {
+    let f = s.shape
+    f.a = s.a.on(body)
+    if f.r > 0.0 { f.b = s.b.on(body); f.c = s.c.on(body) }
+    f
+}
+fn nearest_host(body: [Tissue], own: u64, group: i64, p: V3) -> u64 {
+    let best: u64 = 0
+    let d: f64 = 99.0
+    for i in 0..own {
+        let f = body[i]
+        // Dressing slides about with the pose. Main members do not.
+        if f.id < 0 || f.kind == GROOVE { continue }
+        let gap = f.gap(p)+if f.group == group { 0.0 } else { 0.02 }
+        if gap < d { d = gap; best = i }
+    }
+    best
+}
+fn Mob.past(e: Mob) -> Past {
+    let rest = e.resting().body()
+    let own = rest.parts.len()
+    let seed = birth_mark(e)+7717
+    rest.history(e.kind,if e.kind == 3 { 8.5 } else { 1.0 },mut seed)
+    let scabs = Vec.with_capacity<Scab>(16)
+    for j in own..rest.parts.len() {
+        let f = rest.parts[j]
+        // One scar, one host: its ends must not walk off with two limbs.
+        let host = nearest_host(rest.parts,own,f.group,if f.r == 0.0 { f.a } else { f.at(0.5) })
+        let t = rest.parts[host]
+        let middle = if f.r > 0.0 { t.flush(f.at(0.5)) } else { f.a }
+        f.a = t.flush(f.a)
+        if f.r > 0.0 {
+            f.c = t.flush(f.c)
+            f.b = middle.mul(2.0).sub(between(f.a,f.c,0.5))
+        }
+        let a = t.hold(host,f.a)
+        scabs.push(Scab { shape:f,a,b:if f.r > 0.0 { t.hold(host,f.b) } else { a },c:if f.r > 0.0 { t.hold(host,f.c) } else { a } })
+    }
+    Past { kind:e.kind,phase:e.phase,loose:e.cling.loose,seen:0,rest:move rest,scabs:move scabs }
+}
+fn Past.is(p: Past, e: Mob) -> bool { p.kind == e.kind && p.phase == e.phase && p.loose == e.cling.loose }
+
+// The animals drawn lately. A room holds about a dozen.
+struct Pasts { all: Vec<Past>, whole: Vec<Tissue>, now: i64 }
+fn pasts() -> Pasts { Pasts { all:Vec.with_capacity<Past>(32),whole:Vec.with_capacity<Tissue>(320),now:0 } }
+// Puts the scars on this pose and says whose past it was.
+fn Pasts.dress(mut s: Pasts, e: Mob, body: Carcass) -> u64 {
+    s.now = s.now+1
+    let at = s.all.len()
+    for i in 0..s.all.len() { if s.all[i].is(e) { at = i; break } }
+    if at == s.all.len() {
+        if at >= 32 {
+            at = 0
+            for i in 1..s.all.len() { if s.all[i].seen < s.all[at].seen { at = i } }
+            s.all[at] = e.past()
+        } else { s.all.push(e.past()) }
+    }
+    s.all[at].seen = s.now
+    s.whole.clear()
+    s.whole.append_copy(body.parts)
+    for f in s.all[at].scabs { s.whole.push(f.on(body.parts)) }
+    at
+}

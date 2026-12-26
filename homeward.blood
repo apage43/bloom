@@ -1,0 +1,67 @@
+namespace bloom
+
+// Home goes back up through the garden the flood left, drops through the
+// empty chamber, and leaves by a passage under its west wall. The flooded
+// works open on the pool. One changed place after another and no galleries.
+const THAW: i64 = 14
+const PASSAGE_Z: f64 = -715.0
+const HOME_TURN: i64 = 41
+fn home_mark(i: i64) -> V3 {
+    match i {
+        54 => waypoint(53), 53 => waypoint(52),
+        52 => xyz(101.0,16.0,-673.4), 51 => xyz(94.6,16.0,-673.0),
+        50 => xyz(40.0,33.0,-673.3), 49 => xyz(29.8,33.0,-692.0),
+        48 => scour_stop(1), 47 => floor_at(-19.0,-732.0),
+        46 => floor_at(-41.5,-735.5), 45 => floor_at(-48.6,PASSAGE_Z),
+        44 => floor_at(-80.0,PASSAGE_Z), 43 => floor_at(-111.0,-716.0),
+        42 => floor_at(-150.0,-702.0), 41 => floor_at(-172.0,-690.0),
+        _ => waypoint(i)
+    }
+}
+// Dropping in early, or finding a later mark first, never owes a walk back.
+fn Game.home_again(mut g: Game, p: V3) {
+    for i in HOME_TURN..=g.next {
+        let q = home_mark(i)
+        if (p.y-q.y).abs() > 3.4 || p.distance(q) > (if i == 48 { 3.2 } else { 5.6 }) { continue }
+        g.next = if i == HOME_TURN { 27 } else { i-1 }
+        break
+    }
+    if g.next > 46 && p.y < 3.2 && in_winding_house(p) && g.player.grounded { g.next = 46 }
+    g.zone = if g.next > 44 { 4 } else { 3 }
+}
+// Cut a doorway through whatever stands in a north-south wall, leaving
+// its lintel. Only level blocks whose length runs with z are touched.
+fn Land.bore(mut land: Land, x0: f64, x1: f64, z0: f64, z1: f64, height: f64) {
+    let count = land.slabs.len()
+    for i in 0..count {
+        let s = land.slabs[i]
+        if s.gate != 0 || s.rise != 0.0 || s.axis.z.abs() < 0.9 { continue }
+        if s.p.y <= 0.3 || s.p.y-s.depth > height { continue }
+        if s.p.x+s.half < x0 || s.p.x-s.half > x1 || s.p.z+s.run < z0 || s.p.z-s.run > z1 { continue }
+        let lo = s.p.z-s.run
+        let hi = s.p.z+s.run
+        let kept = false
+        if lo < z0-0.4 {
+            let part = s
+            part.run = (z0-lo)*0.5
+            part.p = s.p.add(s.axis.mul(((lo+z0)*0.5-s.p.z)/s.axis.z))
+            land.slabs[i] = part
+            kept = true
+        }
+        if hi > z1+0.4 {
+            let part = s
+            part.run = (hi-z1)*0.5
+            part.p = s.p.add(s.axis.mul(((hi+z1)*0.5-s.p.z)/s.axis.z))
+            if kept { land.add(part) } else { land.slabs[i] = part; kept = true }
+        }
+        let cap = s
+        cap.run = (hi.min(z1)-lo.max(z0))*0.5
+        cap.p = s.p.add(s.axis.mul(((hi.min(z1)+lo.max(z0))*0.5-s.p.z)/s.axis.z))
+        cap.depth = (s.p.y-height).max(0.02)
+        if kept { land.add(cap) } else { land.slabs[i] = cap }
+    }
+}
+fn Land.home_passage(mut land: Land) {
+    land.bore(-74.5,-53.0,PASSAGE_Z-3.6,PASSAGE_Z+3.6,7.2)
+    land.door(THAW,-54.6,0.0,PASSAGE_Z,0.8,7.4)
+}

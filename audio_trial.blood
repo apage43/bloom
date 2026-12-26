@@ -1,0 +1,50 @@
+namespace bloom
+
+// Hearing the levels on the Settings page. A second mixer plays there, over the
+// same samples, while the game's own stays paused under it: not one voice, beat
+// or silence of the game moves on because somebody went to turn the music down.
+const TRYING: i64 = 5 // the listener's mode while Settings is open
+
+fn AudioStream.hear(mut a: AudioStream, ear: Ear, events: [Trigger]) {
+    let last = a.trial.ear
+    if ear.mode != TRYING {
+        if last.mode == PLAY { a.trial.accept(Ear { mode:PAUSE,..last },[]) }
+        a.mixer.accept(ear,events)
+        return
+    }
+    a.mixer.accept(Ear { mode:PAUSE,..ear },[])
+    if last.mode != PLAY { a.trial.strike_up() }
+    // Out in the open at the start of the level, in the middle of a fight.
+    a.trial.accept(Ear { mode:PLAY, x:ear.x, y:ear.y, z:ear.z, cosine:ear.cosine, sine:ear.sine,
+        volume:ear.volume, music:ear.music, effects:ear.effects, cue:GROWTH, fight:PACK_FIGHT },events)
+}
+// The fight from its crown, or from where the page was last left.
+fn Mixer.strike_up(mut m: Mixer) {
+    let at = FIGHT_CROWN
+    if m.score.leader() is .Some(k) { at = k.pos }
+    m.count = 0
+    for i in 0..DECKS { m.score.decks[i].live = false }
+    m.score.cue = GROWTH
+    m.score.state = FOUGHT
+    m.score.play(FIGHT,at,m.score.now,RATE/4)
+}
+fn AudioStream.ready_trial(mut a: AudioStream) {
+    a.trial.bank = a.mixer.bank
+    a.trial.score = a.mixer.score
+    a.trial.music = a.mixer.music
+    a.trial.effects = a.mixer.effects
+}
+fn both(mut game: Mixer, mut trial: Mixer, data: [f32], mut out: [f32]) {
+    game.render(data,mut out)
+    if !trial.ready || (trial.ear.mode == PAUSE && trial.master == 0.0) { return }
+    let more: [f32;258] = [0.0;258]
+    trial.render(data,mut more[..out.len()])
+    for i in 0..out.len() { out[i] = out[i]+more[i] }
+}
+// The player's levels for music and effects, on top of what the mixer was
+// opened with, eased so that a dragged slider doesn't tick: each block
+// ramps from the level the last one ended on.
+fn Mixer.heed(mut m: Mixer, n: i64) {
+    m.music = follow(m.music,m.given.l*m.ear.music,n,0.03)
+    m.effects = follow(m.effects,m.given.r*m.ear.effects,n,0.03)
+}

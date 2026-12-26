@@ -73,6 +73,7 @@ fn buried_wheel(mut seed: u64) needs { Draw } {
 
 fn wheel_ratchet(time: f64, distance: f64) needs { Draw } {
     let angle = 0.098*time+0.022*sin(time*2.32)
+    Draw.kit(true)
     wheel_frame()
     // Only the upper half is exposed. Wrap each spoke below the salt.
     for j in 0..11 {
@@ -94,6 +95,7 @@ fn wheel_ratchet(time: f64, distance: f64) needs { Draw } {
         Draw.pop()
     }
     Draw.pop()
+    Draw.kit(false)
 }
 
 // The paddles bite the salt twice per cycle. Their broken edges kick up a
@@ -172,8 +174,9 @@ fn brine_cover(s: Slab) needs { Draw } {
     let p = s.p
     let h = s.depth
     let w = s.half
-    let d = s.run
-    Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
+    let d = s.run*(1.0+s.rise*s.rise).sqrt()
+    if s.rise == 0.0 { Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0) }
+    else { Draw.push(p.x,p.y,p.z,towards(s.axis),s.rise.atan2(1.0),0.0,1.0) }
     let cast = s.mat == 22
     let tone = if cast { 0x6c5444 } else if p.y > 6.0 { 0x59463a } else { 0x694331 }
     block(0.0,-0.083,0.0,2.0*w+0.126,0.19,2.0*d+0.128,0x393332,1)
@@ -193,10 +196,17 @@ fn brine_cover(s: Slab) needs { Draw } {
 
 fn salt_works(land: Land, mut seed: u64) needs { Draw } {
     buried_wheel(mut seed)
-    for site in brine_sites() { brine_station(site.x,site.z,site.yaw,site.span,site.pair) }
+    for site in brine_sites() { if in_pans(floor_at(site.x,site.z)) { continue }; brine_station(site.x,site.z,site.yaw,site.span,site.pair) }
     for s in land.slabs {
-        if !s.visible { continue }
-        if s.station >= 1 { deck_iron(s) }
+        if !s.visible || in_pans(s.p) { continue }
+        if in_works(s.p) {
+            // The road's own edge; cover is drawn whole by paving.
+            if s.station >= 1 && s.half != s.run && s.station != 80 && s.station != 81 && s.station != 84 { works_edge(s) }
+        }
+        else if in_upland(s.p) {
+            if s.station >= 1 && s.half != s.run && s.station != 80 && s.station != 81 && s.station != 84 { upland_edge(s) }
+        }
+        else if s.station >= 1 { deck_iron(s) }
         else if s.station < 0 && (s.mat == 1 || (s.mat == 22 && s.p.z > -630.0 && s.p.z < -374.0)) {
             brine_cover(s)
         }
@@ -216,6 +226,7 @@ fn pitch_grooves(mut seed: u64) needs { Draw } {
                 u = (u+(rand01(mut seed)-0.5)*5.0).max(28.0)
                 let x = channel_x(z)+side*u
                 let a = (channel_x(z+1.0)-channel_x(z-1.0)).atan2(2.0)
+                if in_works(floor_at(x,z)) { continue }
                 let reach = (1.0-(j.to_f64()-13.0).abs()/17.0)*width
                 Draw.shape(2,x,0.009,z,reach,0.013,6.8,a,0.0,0.0,0x322a2d,28)
                 if j%3 == 0 {

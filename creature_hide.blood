@@ -16,45 +16,6 @@ fn Tissue.meridian(f: Tissue, u: f64, angle: f64) -> V3 {
     let section = f.section_at(u)
     f.anchor(u,section.direction(xyz(sin(angle),cos(angle),0.0)))
 }
-// Long tendon slips and the fine, buckled skin between them.
-fn flexors(f: Tissue, lod: i64, mat: i64, side: f64) needs { Draw } {
-    if lod < 2 { return }
-    let n: i64 = if lod == 3 { 5 } else { 2 }
-    for k in 0..n {
-        let phase = k.to_f64()*2.39996+side*0.62
-        let sweep = 0.14+0.23*sin(phase)
-        let color: i64 = match k { 0 => 0x755047, 1 => 0x53343a, 2 => 0x411f26, 3 => 0x906957, _ => 0x674044 }
-        let r = f.r*(if k < 2 { 0.142 } else { 0.047 })
-        let end = f.tip*(if k == 1 { 0.19 } else { 0.049 })
-        ridge(f.meridian(0.033,phase-0.26),f.meridian(0.53,phase+sweep),f.meridian(0.965,phase+0.51),r,end,color,mat)
-    }
-    if lod == 3 {
-        for j in 0..4 {
-            let k = j.to_f64()
-            let u = 0.693+0.059*k+0.011*sin(k*2.36)
-            let a = -0.68+0.414*cos(4.2*k+side)
-            let s = f.thickness(u)
-            welt(f.meridian(u-0.045,a),f.meridian(u+0.013,a+0.511),f.meridian(u+0.027*sin(k),a+1.13),s*0.078,0x78504a,mat)
-        }
-    }
-}
-fn oil_thread(p: V3, length: f64, radius: f64, time: f64, sway: f64) needs { Draw } {
-    // The drip belongs to the skin. Sampling the moving position as a
-    // clock makes it cycle many times during a single swing.
-    let phase = time*1.81+length*7.03+radius*13.1
-    let t = phase-phase.floor()
-    let swell = beat_in(t,0.0,0.69)-beat_in(t,0.71,1.0)
-    let drop = p.add(xyz(sway*0.17,-length*(0.56+0.37*swell),-sway))
-    let bead = between(p,drop,0.21)
-    sinew(p.up(0.029),p,bead,radius*1.34,radius*0.443,5,0x17131b,28)
-    sinew(bead,between(bead,drop,0.26).up(-length*0.159),drop,radius*0.443,radius*0.129,5,0x19131b,28)
-    Draw.shape(8,drop.x,drop.y,drop.z,radius*0.704,radius*1.522,radius*0.712,0.0,0.0,0.0,0x0e0c16,28)
-    let fall = if t < 0.71 { t+0.29 } else { t-0.71 }
-    if fall < 0.65 {
-        let v = radius*0.69*(1.0-beat_in(fall,0.24,0.65))
-        orb(drop.x,drop.y-length*(0.37*(1.0-swell)+fall*fall*2.31),drop.z-fall*sway,v,v*1.44,v,0x17101a,28)
-    }
-}
 fn pop_head(t: f64, lod: i64) needs { Draw } {
     for i in 0..5 {
         let a = i.to_f64()*2.432
@@ -87,6 +48,8 @@ fn breath_cycle(t: f64) -> f64 {
 struct Effort { wind: f64 = 0.0, lunge: f64 = 0.0, weight: f64 = 0.0 }
 fn Mob.effort(e: Mob) -> Effort {
     if e.wind > 0.0 || e.lunge > 0.0 { return Effort { wind:e.wind,lunge:e.lunge,weight:1.0 } }
+    // Shot dead in the middle of a blow, it lets go of it.
+    if e.kind == 3 && e.death > 0.0 { return Effort { weight:e.stance.effort.weight*(1.0-beat_in(e.death*2.4,0.0,0.7)),..e.stance.effort } }
     e.stance.effort
 }
 fn Effort.hold(a: Effort, start: f64, peak: f64, spent: f64) -> f64 {
@@ -149,14 +112,14 @@ fn Mob.recoil(e: Mob) -> Recoil {
         let load = if e.sling > 0.0 { 0.0 } else { force*(beat_in(t,0.121,0.393)-beat_in(t,0.458,1.0)) }
         let id = cut.id
         let leg = if e.kind == 0 { cut.group >= 4 } else if e.kind == 1 { cut.group >= 2 }
-            else { cut.group >= 2 && ((id >= 2 && id <= 8) || id == 12) }
+            else { cut.group >= 2 && id >= 2 && id <= 11 }
         let side = cut.hit_side(e.kind)
         let prop = e.prop(side)
         let left = 0.5*(1.0-side)
         let right = 1.0-left
         // A blow near the end of a long bone has more leverage at the
         // hinge. On the cord the primary snap travels through the knot.
-        let inner = e.kind == 2 && (id == 5 || id == 6 || id == 8 || id == 12)
+        let inner = e.kind == 2 && id >= 7 && id <= 11
         let low = if leg { snap*(0.85+0.35*cut.u)*(if inner { -1.0 } else { 1.0 }) } else { 0.0 }
         let high = if leg { 0.47*wave } else if e.kind == 2 && cut.group == 1 { 0.84*wave }
             else if e.kind == 0 && cut.group != 1 { 0.77*snap+0.44*wave } else { snap }
@@ -190,11 +153,11 @@ struct Stance {
     a: V3 = V3 {}, b: V3 = V3 {}, c: V3 = V3 {}, d: V3 = V3 {},
     phase: f64 = 0.23, brake: f64 = 0.0, effort: Effort = Effort {},
     bank: f64 = 0.0, lean: f64 = 0.0, bed: FootBed = FootBed {},
-    drag: f64 = 0.0, limp: f64 = 0.0
+    drag: f64 = 0.0, limp: f64 = 0.0, sway: Sway = Sway {}
 }
 struct Footwork {
     advance: V3, turn: V3, step: f64, support: f64, phase: f64,
-    wind: f64, prior: f64, dt: f64, prop: f64
+    wind: f64, prior: f64, dt: f64, prop: f64, ahead: f64 = 9.0
 }
 fn Footwork.place(f: Footwork, home: V3, old: V3, offset: f64, brace: V3) -> V3 {
     // Undo both the actual slide and the turn about the root. A planted
@@ -230,7 +193,7 @@ fn Footwork.place(f: Footwork, home: V3, old: V3, offset: f64, brace: V3) -> V3 
         let before = beat_in(u,f.support,1.0)
         let after = beat_in(v,f.support,1.0)
         let lead = (0.5*f.support-(v-1.0).max(0.0))/f.step
-        let target = floor_at((old.x-x)*lead,(old.z-z)*lead)
+        let target = floor_at((old.x-x)*lead,((old.z-z)*lead).min(f.ahead))
         let w = (after-before)/(1.0-before).max(0.000001)
         next = between(next,target,w)
         let arc = sat((v-f.support)/(1.0-f.support))
@@ -241,8 +204,34 @@ fn Footwork.place(f: Footwork, home: V3, old: V3, offset: f64, brace: V3) -> V3 
     next.z = clamp(next.z,-1.01,1.01)
     next
 }
+// Two feet of one animal. The one in the air goes round the one that stands,
+// on its own side of it: `side` is where b belongs. `wide` and `long` are how
+// much room the two need. Two that stand and still meet, because the body has
+// turned over them, ease apart.
+fn feet_apart(a: V3, b: V3, home_a: V3, home_b: V3, side: f64, wide: f64, long: f64, dt: f64) -> (V3,V3) {
+    let d = home_b.add(b).sub(home_a).sub(a)
+    let v = d.z/long
+    if v.abs() >= 1.0 { return (a,b) }
+    let short = wide*(1.0-v*v).sqrt()-d.x*side
+    if short <= 0.0 { return (a,b) }
+    let p = a
+    let q = b
+    if a.y > 0.0 || b.y > 0.0 {
+        let share = a.y/(a.y+b.y)
+        p.x = p.x-side*short*share
+        q.x = q.x+side*short*(1.0-share)
+    } else {
+        let ease = (0.5*short).min(0.45*dt)
+        p.x = p.x-side*ease
+        q.x = q.x+side*ease
+    }
+    p.x = clamp(p.x,-0.45,0.45)
+    q.x = clamp(q.x,-0.45,0.45)
+    (p,q)
+}
 fn settle_feet(mut e: Mob, old: Mob, dt: f64) {
     let s = old.stance
+    s.sway = s.sway.next(e,old,dt)
     if e.wind > 0.0 || e.lunge > 0.0 {
         s.effort = Effort { wind:e.wind,lunge:e.lunge,weight:1.0 }
     } else {
@@ -278,11 +267,24 @@ fn settle_feet(mut e: Mob, old: Mob, dt: f64) {
     if e.kind == 0 {
         s.a = f.place(shoulder_print(-1.0),s.a,0.5,floor_at(-0.08,-0.44))
         s.b = f.place(shoulder_print(1.0),s.b,0.0,floor_at(0.11,0.28))
-        s.c = f.place(shoulder_heel(-1.0),s.c,0.0,floor_at(-0.16,-0.37))
-        s.d = f.place(shoulder_heel(1.0),s.d,0.5,floor_at(0.08,0.17))
+        // It pushes itself along from behind. Any further forward and the hind
+        // feet would come down inside its own belly and on its own knuckles.
+        let hind = Footwork { ahead:if rush { 0.4 } else { 0.2 },..f }
+        s.c = hind.place(shoulder_heel(-1.0),s.c,0.0,floor_at(-0.16,-0.37))
+        s.d = hind.place(shoulder_heel(1.0),s.d,0.5,floor_at(0.08,0.17))
+        let (a,c) = feet_apart(s.a,s.c,shoulder_print(-1.0),shoulder_heel(-1.0),1.0,0.43,0.5,dt)
+        let (b,d) = feet_apart(s.b,s.d,shoulder_print(1.0),shoulder_heel(1.0),-1.0,0.43,0.5,dt)
+        let (l,m) = feet_apart(c,d,shoulder_heel(-1.0),shoulder_heel(1.0),1.0,0.28,0.45,dt)
+        s.a = a
+        s.b = b
+        s.c = l
+        s.d = m
     } else if e.kind == 1 {
         s.a = f.place(bellows_print(-1.0),s.a,0.0,floor_at(-0.24,-0.26))
         s.b = f.place(bellows_print(1.0),s.b,0.5,floor_at(0.3,0.32))
+        let (a,b) = feet_apart(s.a,s.b,bellows_print(-1.0),bellows_print(1.0),1.0,0.36,0.66,dt)
+        s.a = a
+        s.b = b
     } else {
         s.a = f.place(trip_heel(-1.0),s.a,0.0,floor_at(-0.16,0.12))
         s.b = f.place(trip_instep(-1.0),s.b,0.5,floor_at(-0.04,-0.27))
@@ -326,60 +328,10 @@ fn Mob.contact(e: Mob, home: V3, step: V3, lift: f64, level: f64) -> V3 {
     let p = home.add(step.flat())
     let height = if e.stance.bed.ready { (level-e.p.y)/e.size } else { e.grade.dot(p) }
     let arc = lift*step.y*(1.0-0.17*e.temper.heft)*(1.0-beat_in(e.death,0.0,0.17))
-    p.up(height+arc)
+    p.up(height+arc-e.dangling())
 }
 @derive(Copy)
-struct Leg { hip: V3, knee: V3, ankle: V3, foot: V3, size: f64, side: f64, curl: f64 }
-fn runner_leg(l: Leg) -> [Tissue; 5] {
-    let s = l.size
-    let out = l.side*s
-    [bundle(l.hip,between(l.hip,l.knee,0.48).add(xyz(0.041*out,-0.061*s,0.036*s)),l.knee,0.162*s,0.108*s,0x674040,16),
-     mass(l.knee,xyz(0.127*s,0.132*s,0.135*s),-0.11*l.side,0x643d3b,16),
-     bundle(l.knee,between(l.knee,l.ankle,0.45).add(xyz(-0.039*out,0.029*s,-0.11*s)),l.ankle,0.111*s,0.068*s,0x71473f,16),
-     bundle(l.ankle,between(l.ankle,l.foot,0.36).add(xyz(0.0,-0.056*s,-0.024*s)),l.foot,0.091*s,0.119*s,0x68433e,16),
-     mass(l.foot,xyz(0.138*s,0.081*s,0.171*s),0.0,0x784f44,16)]
-}
-fn toes(p: V3, scale: f64, side: f64, yaw: f64, curl: f64, claws: bool, h: Hide) needs { Draw } {
-    let lod = h.lod
-    if lod == 0 { return }
-    let slope = h.grade.x*sin(yaw)+h.grade.z*cos(yaw)
-    let bank = h.grade.dot(right(yaw))
-    Draw.push(p.x,p.y,p.z,yaw,curl*0.79-slope.atan2(1.0),bank.atan2(1.0),scale)
-    let count: i64 = if claws { 3 } else { 5 }
-    for j in 0..count {
-        let u = 2.0*j.to_f64()/(count-1).to_f64()-1.0
-        let x = 0.117*side*u
-        let z = 0.231-0.039*u-0.034*u*u
-        let r = if claws { 0.055-0.009*u } else { 0.036-0.009*u }
-        let a = xyz(x*0.58,0.018,0.017)
-        let b = xyz(x*1.13,-0.045,z)
-        let bend = xyz(x*0.95,0.001,z*0.64)
-        sinew(a,bend,b,r*1.22,r*0.88,6,0x905952,16)
-        orb(b.x,b.y,b.z,r,r*0.89,r,0x95665c,16)
-        if lod > 1 {
-            ridge(a.up(r),bend.up(r*0.71),b.up(0.032),0.011,0.006,0xbe8980,4)
-            if claws {
-                sinew(b.up(0.011),b.add(xyz(0.006*u,0.046,0.058)),b.add(xyz(0.017*u,-0.033,0.091)),r*0.72,0.002,6,0x4d3b35,3)
-            } else {
-                Draw.shape(1,b.x,b.y+0.57*r,b.z+0.61*r,r*0.81,r*0.29,r*0.77,0.19*u,0.54,0.13*u,0x362529,11)
-            }
-        }
-    }
-    Draw.pop()
-}
-fn draw_runner(h: Hide, group: i64, l: Leg, claws: bool) needs { Draw } {
-    let m = runner_leg(l)
-    h.skin(group,m)
-    flexors(m[0],h.lod,16,l.side)
-    flexors(m[2],h.lod,16,-l.side)
-    if h.lod > 0 {
-        let s = l.size
-        let belly = between(l.knee,l.ankle,0.32)
-        sinew(l.knee,belly.add(xyz(0.069*s*l.side,0.016,-0.159*s)),l.ankle,0.087*s,0.043*s,6,0x714041,4)
-        ridge(l.knee.add(xyz(0.0,0.0,0.088*s)),m[2].meridian(0.48,0.27),l.ankle.add(xyz(0.0,0.0,0.055*s)),0.024*s,0.011*s,0xb28175,16)
-    }
-    toes(l.foot,l.size,l.side,0.113*l.side,l.curl,claws,h)
-}
+struct Leg { hip: V3, knee: V3, ankle: V3, foot: V3, size: f64, side: f64, curl: f64, slope: V3 = V3 {}, splay: f64 = 0.13 }
 
 // Knuckles bear the weight; the thumb locks across the index.
 fn fist(p: V3, s: f64, scale: f64, roll: f64, mat: i64, lod: i64) needs { Draw } {

@@ -36,6 +36,12 @@ void main() {
     vec3 sky=mix(ash,blue,garden)+glare*mix(vec3(.86,.299,.162),vec3(.55,.43,.27),garden);
     sky+=garden*smoothstep(.43,.77,wisps)*vec3(.42,.44,.48);
 
+    // From the spillway road the west is still burning low down behind the
+    // wheel: the brightest strip of the sky, for what stands against it.
+    float road=smoothstep(-120.,-160.,eye.z)*smoothstep(-712.,-690.,eye.z)*smoothstep(-58.,-70.,eye.x)*(1.-garden);
+    float low_=exp(-7.5*h)*pow(max(0.,dot(normalize(ray.xz),vec2(.10,-.995))),7.);
+    vec3 west=road*low_*vec3(1.15,.44,.125);
+
     // Coarse billows bear the weight. Smaller vortices erode their edges
     // rather than sprinkling the whole sky with equally lit orange noise.
     float altitude=max(45.,194.-eye.y);
@@ -71,7 +77,7 @@ void main() {
         through*=1.-alpha;
         p+=stepRay;
     }
-    sky=sky*through+cloud;
+    sky=sky*through+cloud+west*(.45+.75*through);
     float halo=exp(-16.*d)*(.19+through)+exp(-53.*d)*1.52;
     // The same pinhole of light as the brass winding wheels. It opens as
     // pressure comes off the dam; the normal sun is left over the meadow.

@@ -1,0 +1,150 @@
+namespace bloom
+
+// How the menu pages look. menu decides where the rows are.
+fn slider(a: f64, y: f64, span: f64, t: f64, usual: f64, hot: bool, dim: bool) needs { Screen } {
+    let fill: i64 = if dim { 0x8d7768 } else if hot { 0xffc878 } else { 0xf0ae5e }
+    let knob: i64 = if dim { 0xb9a798 } else { 0xfff1d2 }
+    bar(a-2.0,y,span+4.0,9.0,0x100b0e,0.86)
+    bar(a,y,span,2.0,0x8f7874,1.0)
+    // Where the game was balanced.
+    bar(a+span*usual-1.0,y+12.0,2.0,6.0,0xc9a98a,0.9)
+    bar(a,y,span*t,4.0,fill,1.0)
+    let w = if hot { 7.0 } else { 5.0 }
+    let h = if hot { 24.0 } else { 18.0 }
+    bar(a+span*t-w*0.5-2.0,y,w+4.0,h+4.0,0x100b0e,0.8)
+    bar(a+span*t-w*0.5,y,w,h,knob,1.0)
+}
+fn section(name: str, y: f64, p: Sheet) needs { Screen } {
+    Screen.text(name,p.x,y,21.0*p.s,3.4*p.s,2,0,0xffbb78,1.0)
+    bar(p.x+96.0*p.s,y+1.0,p.end-p.x-96.0*p.s,1.4,0xffbb78,0.26)
+}
+fn binding(key: str, action: str, x: f64, y: f64, gap: f64, scale: f64) needs { Screen } {
+    label(key,x,y,22.0*scale,0,0xffcf88,1.0)
+    Screen.text(action,x+gap*scale,y,24.0*scale,0.15,1,0,0xfffaf2,1.0)
+}
+fn item_name(item: i64, title: bool, restored: bool) -> str {
+    match item {
+        GO_ITEM => if title { "Play" } else { "Resume" },
+        SETTINGS_ITEM => "Settings", CONTROLS_ITEM => "Controls",
+        RETRY_ITEM => if restored { "Rejoin route" } else { "Retry checkpoint" },
+        QUIT_ITEM => "Quit", MASTER_ITEM => "Master", MUSIC_ITEM => "Music", EFFECTS_ITEM => "Effects",
+        MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESET_ITEM => "Reset to defaults",
+        BACK_ITEM => "Back", _ => ""
+    }
+}
+fn item_key(item: i64) -> str {
+    match item { GO_ITEM => "Esc", RETRY_ITEM => "Backspace", QUIT_ITEM => "Q", _ => "" }
+}
+fn Settings.place(s: Settings, item: i64) -> f64 {
+    match item {
+        MASTER_ITEM => s.master.to_f64()*0.01, MUSIC_ITEM => s.music.to_f64()*0.01,
+        EFFECTS_ITEM => s.effects.to_f64()*0.01, _ => sensitivity_place(s.sensitivity)
+    }
+}
+fn Settings.shown(s: Settings, item: i64) -> str {
+    match item {
+        MASTER_ITEM => if s.silent() { "Muted" } else { "${s.master}" },
+        MUSIC_ITEM => if s.music == 0 { "Off" } else { "${s.music}" },
+        EFFECTS_ITEM => if s.effects == 0 { "Off" } else { "${s.effects}" },
+        MOUSE_ITEM => sensitivity_text(s.sensitivity),
+        INVERT_ITEM => if s.invert { "On" } else { "Off" }, _ => ""
+    }
+}
+// Feather the scrim off the page so what is behind it remains lit.
+fn scrim(p: Sheet, density: f64) needs { Screen } {
+    let solid = p.end+26.0*p.s
+    bar(-p.edge,0.0,solid+p.edge,900.0,0x0c070b,density)
+    let w = (p.edge-solid)/48.0
+    for i in 0..48i64 {
+        let u = (i.to_f64()+0.5)/48.0
+        bar(solid+w*i.to_f64(),0.0,w,900.0,0x0c070b,0.08+(density-0.08)*(1.0-u)*(1.0-u))
+    }
+}
+fn title_card(m: Menu, time: f64, edge: f64) needs { Screen } {
+    let x = title_x(edge)
+    let size = (edge*0.208).min(173.0)
+    let scale = (edge/430.0).min(1.0)
+    Screen.text("BLOOM",x,-76.0,size,size*0.045,1,1,0xfff8e8,1.0)
+    Screen.text("HIGH WATER",x,38.0,29.0*scale,6.8*scale,2,1,0xffcb88,1.0)
+    let pulse = 0.88+0.12*cos(time*2.6)
+    Screen.flower(x-94.0*scale,m.mark,17.0*scale,1.0,time,0xff2921,pulse)
+    let items = menu_items(true,ROOT_PAGE)
+    for i in 0..4u64 {
+        let on = m.row == i.to_i64()
+        label(item_name(items[i],true,false),x,menu_y(true,ROOT_PAGE,i.to_i64()),24.0*scale,1,if on { 0xfff8e8 } else { 0xe4cdb4 },if on { 1.0 } else { 0.8 })
+    }
+}
+fn Menu.draw(m: Menu, g: Game, time: f64, aspect: f64, title: bool, hide: bool) needs { Screen } {
+    let p = sheet(aspect)
+    let s = g.prefs
+    if m.looking { trying_look(s,p); return }
+    if m.page != SETTINGS_PAGE && g.volume_time > 0.0 {
+        volume_meter(g,p.edge-373.0,-390.0,334.0,1.0,sat(g.volume_time*3.5))
+    }
+    if title && m.page == ROOT_PAGE { title_card(m,time,p.edge); return }
+    scrim(p,if title { 0.70 } else { 0.80 })
+    let name = if m.page == SETTINGS_PAGE { "Settings" } else if m.page == CONTROLS_PAGE { "Controls" } else { "Paused" }
+    Screen.text(name,p.x,-324.0,61.0*p.s,1.3,1,0,0xfff4df,1.0)
+    Screen.text(if title { "HIGH WATER" } else { area_name(g.zone) },p.end,-310.0,25.0*p.s,2.6,2,2,0xffbb78,1.0)
+    // The chosen row: a warm band that dies away to the right, and the poppy.
+    let from = p.x-54.0*p.s
+    let step = (p.end+30.0*p.s-from)/32.0
+    for i in 0..32i64 {
+        let u = 1.0-(i.to_f64()+0.5)/32.0
+        bar(from+step*i.to_f64(),m.mark,step,46.0,0xd8452a,0.30*u*u)
+    }
+    Screen.flower(p.x-28.0*p.s,m.mark,14.0*p.s,1.0,m.age,0xff2921,1.0)
+    let items = menu_items(title,m.page)
+    let size = if m.page == ROOT_PAGE { 30.0 } else { 25.0 }
+    for i in 0..items.len() {
+        let item = items[i]
+        if item == NO_ITEM { continue }
+        let on = m.row == i.to_i64()
+        let y = menu_y(title,m.page,i.to_i64())
+        // Nothing to put back: say so quietly.
+        let idle = item == RESET_ITEM && s == Settings {}
+        label(item_name(item,title,g.stage == 6),p.x,y,size*p.s,0,if on { 0xfff8ea } else { 0xe8d8c6 },if idle { 0.5 } else if on { 1.0 } else { 0.92 })
+        if m.page == ROOT_PAGE { label(item_key(item),p.x+318.0*p.s,y,20.0*p.s,0,0xffcf88,if on { 1.0 } else { 0.66 }) }
+        if is_slider(item) {
+            slider(p.track,y,p.span,s.place(item),Settings {}.place(item),on,item == MASTER_ITEM && s.silent())
+        }
+        label(s.shown(item),p.end,y,24.0*p.s,2,if on { 0xffd999 } else { 0xf0c48c },1.0)
+    }
+    if m.page == SETTINGS_PAGE {
+        section("SOUND",-234.0,p)
+        section("MOUSE",2.0,p)
+        Screen.text("Hold right click to look around",p.track,94.0,20.0*p.s,0.2,1,0,0xe0cdb9,1.0)
+    } else if m.page == CONTROLS_PAGE { key_list(p,hide) }
+}
+fn key_list(p: Sheet, hide: bool) needs { Screen } {
+    let right_col = p.x+337.0*p.s
+    binding("WASD","Move",p.x,-206.0,124.0,p.s)
+    binding("Space","Double jump",p.x,-148.0,124.0,p.s)
+    binding("Shift","Dash",p.x,-90.0,124.0,p.s)
+    binding("Hold Tab","Petal trail",p.x,-32.0,124.0,p.s)
+    binding("Esc","Pause",p.x,26.0,124.0,p.s)
+    binding("F1",if hide { "Show HUD" } else { "Hide HUD" },p.x,84.0,124.0,p.s)
+    binding("F11","Fullscreen",p.x,142.0,124.0,p.s)
+    binding("Left click","Fire",right_col,-206.0,170.0,p.s)
+    binding("R","Reload",right_col,-148.0,170.0,p.s)
+    binding("Right click / E","Pick / cast",right_col,-90.0,170.0,p.s)
+    binding("1 / 2","Select power",right_col,-32.0,170.0,p.s)
+    binding("M","Mute",right_col,26.0,170.0,p.s)
+    binding("Comma","Quieter",right_col,84.0,170.0,p.s)
+    binding("Period","Louder",right_col,142.0,170.0,p.s)
+}
+// The view belongs to the mouse for as long as the button is down. All that is
+// left of the page is the number being tried.
+fn trying_look(s: Settings, p: Sheet) needs { Screen } {
+    for i in 0..4i64 {
+        let a = i.to_f64()*1.570796
+        stroke(cos(a)*8.0,sin(a)*8.0,cos(a)*14.5,sin(a)*14.5,2.2,0xfff7e4,1.0)
+    }
+    bar(-1.6,0.0,3.2,3.2,0xffffff,1.0)
+    let w = 330.0*p.s
+    bar(-w-34.0,372.0,2.0*w+68.0,104.0,0x0c070b,0.84)
+    label("Sensitivity",-w,354.0,25.0*p.s,0,0xfff8ea,1.0)
+    slider(-w+176.0*p.s,354.0,372.0*p.s,sensitivity_place(s.sensitivity),sensitivity_place(1.0),true,false)
+    label(sensitivity_text(s.sensitivity),w,354.0,24.0*p.s,2,0xffd999,1.0)
+    Screen.text("Scroll to change",0.0,397.0,20.0*p.s,0.2,1,1,0xe0cdb9,1.0)
+}

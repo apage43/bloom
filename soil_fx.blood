@@ -10,16 +10,77 @@ struct WoundSurface {
 fn wound_afloat(p: V3) -> bool {
     p.y < 0.03 && p.z > -819.0 && p.z < 23.0 && (p.x-channel_x(p.z)).abs() < bank_width(p.z)
 }
+// The built channels run whatever falls in them away. How far a place lies
+// outside the nearest coping, less than nothing in the stream, and which way
+// the bank is. What grows lines the stream; it never stands in it.
+struct Bankside { clear: f64 = 9.0, out: V3 = V3 {} }
+fn Bankside.beside(mut b: Bankside, run: Flume, p: V3) {
+    let v = run.b.sub(run.a)
+    let flat = v.flat()
+    let t = p.sub(run.a).dot(flat)/flat.dot(flat)
+    if t < -0.02 || t > 1.02 || (p.y-run.a.y-t*v.y).abs() > 0.45 { return }
+    let axis = flat.unit()
+    let side = xyz(axis.z,0.0,-axis.x)
+    let across = p.sub(run.a).dot(side)
+    let clear = across.abs()-FLUME_HALF-0.5
+    if clear >= b.clear { return }
+    b.clear = clear
+    b.out = if across < 0.0 { side.mul(-1.0) } else { side }
+}
+fn channel_run(i: i64) -> Flume { if i < 8 { headrace_flume(i) } else { spillrun(i-8) } }
+// The channels that pass within `reach` of a place, one bit to each.
+fn channels_near(p: V3, reach: f64) -> i64 {
+    let bits: i64 = 0
+    for i in 0..(8+spillrun_count()) {
+        let run = channel_run(i)
+        let v = run.b.sub(run.a)
+        let q = run.a.add(v.mul(sat(p.sub(run.a).dot(v)/v.dot(v))))
+        if q.distance(p) < reach+FLUME_HALF+0.5 { bits = bits|(1i64<<i) }
+    }
+    bits
+}
+fn bankside_of(near: i64, p: V3) -> Bankside {
+    let b = Bankside {}
+    if near == 0 { return b }
+    for i in 0..(8+spillrun_count()) { if button(near,1i64<<i) { b.beside(channel_run(i),p) } }
+    b
+}
+fn bankside(p: V3) -> Bankside { bankside_of(channels_near(p,0.6),p) }
+// How far from p, which stands beside it, this slab is in the way of a leaf.
+fn Slab.face_from(s: Slab, p: V3, u: f64, v: f64, out: f64) -> f64 {
+    // A drum has one round face.
+    if s.station == -6 { return if s.p.y > p.y+0.12 && s.p.y-s.depth < p.y+0.3 { out } else { 2.0 } }
+    let top = s.height(clamp(u,-s.run,s.run),clamp(v,-s.half,s.half))
+    if s.station != 55 && top-s.depth >= p.y+0.3 { return 2.0 }
+    let du = (u.abs()-s.run).max(0.0)
+    let dv = (v.abs()-s.half).max(0.0)
+    let far = (du*du+dv*dv).sqrt()
+    if top > p.y+0.12 { return far }
+    if s.rise == 0.0 { return 2.0 }
+    // A steep plate is low at its foot and in the way a little further on.
+    for i in 1..5i64 {
+        let t = 0.15*i.to_f64()
+        let run = (s.run-t).max(0.0)
+        let half = (s.half-t).max(0.0)
+        if s.height(clamp(u,-run,run),clamp(v,-half,half)) > p.y+0.12 { return far+t }
+    }
+    2.0
+}
 fn wound_surface(land: Land, p: V3) -> WoundSurface {
     let here = WoundSurface { roof: p.y+2.0 }
+    let wall: f64 = 2.0
     for id in land.cells[area_slot(p)].ids {
         let s = land.slabs[id]
         if s.gate != 0 { continue }
         let d = p.sub(s.p)
         let u = d.dot(s.axis)
         let v = d.dot(s.side)
-        let inset = (s.run-u.abs()).min(s.half-v.abs())
-        if inset < 0.0 { continue }
+        let inset = if s.station == -6 { s.half-(u*u+v*v).sqrt() } else { (s.run-u.abs()).min(s.half-v.abs()) }
+        if inset < 0.0 {
+            // Something solid stands beside it. Leaves stop at its face.
+            if inset > -0.9 { wall = wall.min(s.face_from(p,u,v,-inset)) }
+            continue
+        }
         let top = s.height(u,v)
         if top > p.y+0.04 {
             let bottom = if s.station == 55 { -1.0 } else { top-s.depth }
@@ -32,18 +93,41 @@ fn wound_surface(land: Land, p: V3) -> WoundSurface {
             here.metal = s.mat == 23 || s.mat == 1 || s.mat == 2
         }
     }
+    // Dropped onto a lower ledge, it stands beside things it would have cleared.
+    if here.slab != 0 && here.y < p.y-0.02 {
+        let low = xyz(p.x,here.y,p.z)
+        for id in land.cells[area_slot(p)].ids {
+            let s = land.slabs[id]
+            if s.gate != 0 { continue }
+            let d = low.sub(s.p)
+            let u = d.dot(s.axis)
+            let v = d.dot(s.side)
+            let out = if s.station == -6 { (u*u+v*v).sqrt()-s.half } else { (u.abs()-s.run).max(v.abs()-s.half) }
+            if out > 0.0 && out < 0.9 { wall = wall.min(s.face_from(low,u,v,out)) }
+        }
+    }
+    here.edge = here.edge.min(wall)
+    let bank = bankside(xyz(p.x,here.y,p.z))
+    here.edge = here.edge.min(bank.clear.max(0.0))
     here
+}
+// Lay it along a slope. The spill runs down local -Z; the second rotation is
+// about its tilted Z.
+fn Mark.lay(mut m: Mark, slope: V3) {
+    m.pitch = 0.0
+    m.roll = 0.0
+    if slope.x == 0.0 && slope.z == 0.0 { return }
+    m.pitch = slope.dot(facing(m.yaw)).atan2(1.0)
+    m.roll = (slope.dot(right(m.yaw))*cos(m.pitch)).atan2(1.0)
 }
 fn settle_wound(mut m: Mark, surface: WoundSurface) {
     m.room = surface.roof-surface.y
     m.lift = surface.y-m.p.y
+    m.slab = surface.slab
     if m.lift.abs() > 0.405 { m.room = 0.0; return }
     m.edge = surface.edge
     m.metal = surface.metal
-    // The spill runs down local -Z; the second rotation is about its tilted Z.
-    if surface.slope.x == 0.0 && surface.slope.z == 0.0 { return }
-    m.pitch = surface.slope.dot(facing(m.yaw)).atan2(1.0)
-    m.roll = (surface.slope.dot(right(m.yaw))*cos(m.pitch)).atan2(1.0)
+    m.lay(surface.slope)
 }
 fn wound_path(land: Land, from: V3, step: V3, surface: WoundSurface) -> bool {
     // Each runner is shorter than the cell halo. A thin wall can stand
@@ -66,7 +150,8 @@ fn Effects.rosette(mut fx: Effects, land: Land, m: Mark) {
         let hops = 2+(m.size*0.64+fx.rand()).to_i64()
         let reach = (m.size*(0.77+0.39*fx.rand())/hops.to_f64()).min(0.81)
         let p = heart
-        let born = m.born
+        // A plant that fell sends out new runners from where it lies.
+        let born = if m.fell > 0.0 { m.fell+0.12 } else { m.born }
         for j in 0..hops {
             a = a+0.83*(fx.rand()-0.5)
             let delta = facing(a).mul(reach*(0.83+0.34*fx.rand()))
@@ -76,6 +161,7 @@ fn Effects.rosette(mut fx: Effects, land: Land, m: Mark) {
             // Slabs are convex. Staying on this one prevents a root jumping
             // a missing deck span, even if the floor below is only inches away.
             if here.slab != base.slab || here.edge < 0.055 || here.roof-here.y < 0.1 || wound_afloat(q) { break }
+            if !fx.pits.is_empty() && fx.over_pit(q) { break }
             if !wound_path(land,p,step,base) { break }
             let r = scale*(0.26+0.17*fx.rand())*(1.0-0.28*j.to_f64()/hops.to_f64())
             let run = step.len()
@@ -85,6 +171,7 @@ fn Effects.rosette(mut fx: Effects, land: Land, m: Mark) {
             fx.ground[last].born = born
             fx.ground[last].run = run
             settle_wound(mut fx.ground[last],here)
+            fx.link(land,last)
             p = q
         }
     }
@@ -95,8 +182,24 @@ fn Effects.align(mut fx: Effects, land: Land) {
         fx.aligned = i+1
         // The runners were already fitted as we walked them outwards.
         if fx.ground[i].run > 0.0 { continue }
+        if fx.ground[i].kind >= 2 {
+            // Shed over the stream, it takes on the nearer bank.
+            let bank = bankside(fx.ground[i].p)
+            if bank.clear < 0.5 { fx.ground[i].p = fx.ground[i].p.add(bank.out.mul(0.5-bank.clear+0.4*fx.ground[i].seed)) }
+        }
         let here = wound_surface(land,fx.ground[i].p)
+        if fx.ground[i].kind >= 2 && !fx.ground[i].afloat && fx.ground[i].fell < 0.0 && fx.ground[i].p.y-here.y > 0.405 {
+            // Planted past an edge. It falls like anything else would.
+            fx.ground[i].gone = true
+            let m = fx.ground[i]
+            let s = Mark.width(Mark { p:m.p,size:m.size,yaw:m.yaw,color:m.color,kind:m.kind,born:m.born,seed:m.seed,prev:0 })
+            if fx.sods.len() < SODS {
+                fx.sods.push(Sod { m,p:m.p,v:V3 {},size:s,yaw:m.yaw,spin:3.0*(m.seed-0.5),frail:m.kind == 2 && s < 0.12 })
+            }
+            continue
+        }
         settle_wound(mut fx.ground[i],here)
+        fx.link(land,i)
         let m = fx.ground[i]
         if m.kind == 3 && !m.afloat && m.room > 0.1 { fx.rosette(land,m) }
     }
@@ -110,9 +213,23 @@ fn soil_variant(seed: f64) -> f64 {
     let u = seed*17.61
     u-u.floor()
 }
+// Every number that decides a settled shape goes into its key.
+fn pressed(key: u64, x: f64) -> u64 {
+    let h = (key^x.to_bits()).wrapping_mul(0x9e3779b97f4a7c15)
+    h^(h>>29)
+}
 // Local +Z leads back to the preceding node. Subdivide the quadratic at
 // its moving tip so the whole root doesn't slide as it lengthens.
 fn wound_runner(m: Mark, age: f64, d2: f64) needs { Draw } {
+    // Grown, and in a band of distance where nothing fades.
+    if age > 0.2 && d2 < 169.0 {
+        let key = pressed(pressed(pressed(pressed(if d2 < 49.0 { 11 } else { 12 },m.run),m.seed),m.size),m.edge)
+        if Draw.recall(key) { return }
+        runner_art(m,age,d2)
+        Draw.keep()
+    } else { runner_art(m,age,d2) }
+}
+fn runner_art(m: Mark, age: f64, d2: f64) needs { Draw } {
     let run = m.run
     let t = sat(1.0+age/root_delay(run))
     if t < 0.001 { return }
@@ -134,6 +251,15 @@ fn wound_runner(m: Mark, age: f64, d2: f64) needs { Draw } {
     }
 }
 fn wound_pool(m: Mark, age: f64, d2: f64, s: f64, garden: f64) needs { Draw } {
+    if age > 0.9 && (d2 < 97.0 || (d2 >= 169.0 && d2 < 1324.0)) {
+        let key = pressed(pressed(pressed(pressed(pressed(if d2 < 97.0 { 21 } else { 22 },s),m.seed),garden),m.color.to_f64()),
+            if m.kind == 0 { 1.0 } else if m.run > 0.0 { 2.0 } else { 3.0 })
+        if Draw.recall(key) { return }
+        pool_art(m,age,d2,s,garden)
+        Draw.keep()
+    } else { pool_art(m,age,d2,s,garden) }
+}
+fn pool_art(m: Mark, age: f64, d2: f64, s: f64, garden: f64) needs { Draw } {
     let clotted = soil_curve((age-0.19)*1.5)
     let spread = 0.34+0.66*soil_curve(age*7.1)
     let wet = s*spread*(1.0-0.16*garden)*sat((2304.0-d2)/980.0)
@@ -155,7 +281,16 @@ fn wound_pool(m: Mark, age: f64, d2: f64, s: f64, garden: f64) needs { Draw } {
 
 // The understorey is a low, broken mat of overlapping leaves, fine down
 // and taller seed grass. Leave channels of exposed blood between the lobes.
-fn wound_moss(m: Mark, s: f64, age: f64, d2: f64) needs { Draw } {
+fn wound_moss(m: Mark, s: f64, age: f64, d2: f64, low: f64) needs { Draw } {
+    if age > 0.5 && d2 < 1225.0 {
+        let near: u64 = if d2 < 36.0 { 31 } else if d2 <= 100.0 { 32 } else if d2 <= 400.0 { 33 } else { 34 }
+        let key = pressed(pressed(pressed(near,s),m.seed),(if m.metal { 1.0 } else { 0.0 })+2.0*low)
+        if Draw.recall(key) { return }
+        moss_art(m,s,age,d2,low)
+        Draw.keep()
+    } else { moss_art(m,s,age,d2,low) }
+}
+fn moss_art(m: Mark, s: f64, age: f64, d2: f64, low: f64) needs { Draw } {
     let variant = soil_variant(m.seed)
     let grow = soil_curve((age-0.054)*3.8)
     if grow <= 0.0 { return }
@@ -167,7 +302,7 @@ fn wound_moss(m: Mark, s: f64, age: f64, d2: f64) needs { Draw } {
         0.71*(m.seed-0.5),1.56,0.03,shade,6)
     if d2 > 2500.0 { return }
     let grass = soil_curve((age-0.084-0.057*variant)*3.3)*sat((2500.0-d2)/1275.0)
-    let height = s*(0.38+0.54*variant)*grass
+    let height = s*(0.38+0.54*variant)*grass*low
     // Wind displacement of a blade tip is in metres, independent of scale.
     if height < 0.023 { return }
     Draw.shape(10,0.0,0.009,-spread*0.16,spread*1.46,height,spread*2.36,0.41*m.seed,0.0,0.0,leaf,13)
@@ -183,17 +318,25 @@ fn wound_moss(m: Mark, s: f64, age: f64, d2: f64) needs { Draw } {
         let phase = soil_curve((age-0.079-0.027*k)*4.5)
         if phase <= 0.0 { break }
         let a = turn+k*2.399963
-        let size = s*phase*(0.26+0.14*cos(a*2.7)+0.024*k)
+        let size = s*phase*(0.26+0.14*sweep_cos(a*2.7)+0.024*k)*(0.4+0.6*low)
         let tilt = 0.24+phase*(0.56+0.076*k)
-        let r = sin(tilt)*size
-        Draw.shape(3,sin(a)*r,0.012+cos(tilt)*size,cos(a)*r,
-            (if i%3 == 0 { 0.48 } else { 0.27 })*size,size,0.16*size,a,tilt,0.17*sin(a),
+        let r = sway(tilt)*size
+        Draw.shape(3,sway(a)*r,0.012+sweep_cos(tilt)*size,sweep_cos(a)*r,
+            (if i%3 == 0 { 0.48 } else { 0.27 })*size,size,0.16*size,a,tilt,0.17*sway(a),
             if i%3 == 1 { 0x99ba4d } else if i%2 == 0 { leaf } else { shade },6)
     }
 }
 
 // Uncurl each pair from the calyx, then let the outer silk fall open first.
 fn wound_corolla(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) needs { Draw } {
+    if open >= 1.0 {
+        let form = 40u64+(if detailed { 1 } else { 0 })+(if close { 2 } else { 0 })+(if hero { 4 } else { 0 })
+        if Draw.recall(pressed(form,seed)) { return }
+        corolla_art(seed,1.0,detailed,close,hero)
+        Draw.keep()
+    } else { corolla_art(seed,open,detailed,close,hero) }
+}
+fn corolla_art(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) needs { Draw } {
     let poppy = hero || seed < 0.54
     let count: i64 = if poppy { 4 } else { 7 }
     let variant = soil_variant(seed)
@@ -202,13 +345,13 @@ fn wound_corolla(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) 
     let mesh: i64 = if poppy && detailed { 11 } else { 3 }
     for i in 0..count {
         let outer = i%2 == 0
-        let a = i.to_f64()*6.283185/count.to_f64()+0.13*sin(seed*11.0+i.to_f64())
-        let angle = 0.11+open*((if outer { 1.21 } else { 0.91 })+0.14*cos(a*3.0+seed))
+        let a = i.to_f64()*6.283185/count.to_f64()+0.13*sway(seed*11.0+i.to_f64())
+        let angle = 0.11+open*((if outer { 1.21 } else { 0.91 })+0.14*sweep_cos(a*3.0+seed))
         let length = if outer { 0.094 } else { 0.078 }
-        let r = length*sin(angle)
+        let r = length*sway(angle)
         let width = if poppy { 0.047+0.071*open } else { 0.021+0.019*open }
-        Draw.shape(mesh,r*sin(a),length*cos(angle),r*cos(a),width,length*1.13,0.027,
-            a,angle,0.17*cos(a*2.0),if outer { silk } else { inner },7)
+        Draw.shape(mesh,r*sway(a),length*sweep_cos(angle),r*sweep_cos(a),width,length*1.13,0.027,
+            a,angle,0.17*sweep_cos(a*2.0),if outer { silk } else { inner },7)
     }
     Draw.shape(5,0.0,0.038,0.0,0.052,0.033,0.052,0.0,0.0,0.0,if poppy { 0x2d1020 } else { 0xb96018 },7)
     if close {
@@ -216,17 +359,24 @@ fn wound_corolla(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) 
         if detailed {
             for j in 0..7i64 {
                 let a = j.to_f64()*0.897598
-                Draw.shape(3,sin(a)*0.042,0.063,cos(a)*0.042,0.005,0.017,0.006,a,0.56,0.0,0xf3bb43,7)
+                Draw.shape(3,sway(a)*0.042,0.063,sweep_cos(a)*0.042,0.005,0.017,0.006,a,0.56,0.0,0xf3bb43,7)
             }
         }
     }
 }
-fn wound_poppy(m: Mark, h: f64, d2: f64, time: f64) needs { Draw } {
-    let p = m.p.up(m.lift)
+fn wound_poppy(m: Mark, p: V3, air: V3, h: f64, d2: f64, time: f64, low: f64 = 1.0) needs { Draw } {
+    // Too far off for the wind to show: it stands still.
+    if d2 >= 900.0 && d2 < 14400.0 && time-m.born > 1.2 {
+        if Draw.recall(pressed(pressed(pressed(pressed(pressed(pressed(71,p.x),p.y),p.z),h),m.yaw),m.seed)) { return }
+        poppy_art(m,p,air,h,d2,time,low)
+        Draw.keep()
+    } else { poppy_art(m,p,air,h,d2,time,low) }
+}
+fn poppy_art(m: Mark, p: V3, air: V3, h: f64, d2: f64, time: f64, low: f64) needs { Draw } {
     let hero = m.kind == 3
     let variant = soil_variant(m.seed)
     let a = 6.283185*m.seed+m.yaw
-    let wind = if d2 < 900.0 { 0.066*meadow_breeze(p,time)*sat((900.0-d2)/350.0) } else { 0.0 }
+    let wind = if d2 < 900.0 { 0.066*meadow_breeze(air,time)*sat((900.0-d2)/350.0) } else { 0.0 }
     let lean = 0.11+0.17*variant+wind
     Draw.push(p.x,p.y,p.z,a,0.0,0.0,h)
     if d2 > 196.0 {
@@ -244,7 +394,7 @@ fn wound_poppy(m: Mark, h: f64, d2: f64, time: f64) needs { Draw } {
                 Draw.shape(3,-0.38,0.607,0.036,0.016,0.027,0.01,0.19,0.26,0.14,0xe84123,7)
             }
         }
-        let open = soil_curve((time-m.born-0.26-0.104*variant)*3.4)
+        let open = soil_curve((time-m.born-0.26-0.104*variant)*3.4)*(if low < 1.0 { beat_in(low,0.3,0.95) } else { 1.0 })
         let tilt = 0.21+0.51*variant+0.68*(1.0-open)+0.097*sin(time*2.3+a)
         Draw.push(lean,1.0,0.04,0.0,tilt,0.42*cos(a),0.56+0.48*open)
         wound_corolla(m.seed,open,d2 < 10.0 && (hero || m.seed < 0.095),d2 < 64.0,hero)
@@ -252,16 +402,16 @@ fn wound_poppy(m: Mark, h: f64, d2: f64, time: f64) needs { Draw } {
     }
     Draw.pop()
 }
-fn wound_shoot(m: Mark, s: f64, age: f64, d2: f64, time: f64) needs { Draw } {
+// p is where it is drawn in the current frame, air where it is in the world.
+fn wound_shoot(m: Mark, p: V3, air: V3, s: f64, age: f64, d2: f64, time: f64, low: f64) needs { Draw } {
     let variant = soil_variant(m.seed)
     let growth = soil_curve((age-0.126-0.089*variant)*2.87)
-    let h = (s*(1.05+0.89*variant)).min(1.09)*growth
+    let h = (s*(1.05+0.89*variant)).min(1.09*m.size.max(1.0))*growth*(if d2 >= 900.0 && low < 1.0 { (low*7.0).ceil()/7.0 } else { low })
     if h < 0.007 { return }
     if m.kind == 3 || m.seed < 0.72 {
-        wound_poppy(m,h,d2,time)
+        wound_poppy(m,p,air,h,d2,time,low)
     } else if d2 < 484.0 {
-        let p = m.p.up(m.lift)
-        let wind = meadow_breeze(p,time)
+        let wind = meadow_breeze(air,time)
         let height = h*sat((484.0-d2)/228.0)
         Draw.push(p.x,p.y,p.z,m.yaw,0.0,-0.094*wind,height)
         if d2 > 100.0 {
@@ -284,7 +434,34 @@ fn wound_raft(m: Mark, p: V3, age: f64, fade: f64) needs { Draw } {
     Draw.shape(3,p.x,p.y+0.021,p.z,leaf*0.29,leaf*0.35,0.017,m.yaw+1.16,1.54,0.037,0x5b7e37,6)
     if m.kind == 3 || m.seed < 0.051 { wildflower(n.x,n.y,n.z,open*0.36,0xffe4ae,m.yaw) }
 }
-fn wound_ground(m: Mark, d2: f64, time: f64, garden: f64) needs { Draw } {
+// Everything of one mark but its flower, once it has finished growing and
+// the eye is in a band of distance where nothing about it fades.
+fn wound_settled(m: Mark, p: V3, s: f64, age: f64, d2: f64, garden: f64, low: f64) -> bool needs { Draw } {
+    let rooted = m.kind >= 2
+    let band: u64 = if d2 < 36.0 { 81 } else if d2 < 49.0 { 82 } else if d2 < 97.0 { 83 }
+        else if d2 >= 169.0 && d2 < 316.0 { 84 } else if rooted && d2 >= 576.0 && d2 < 1225.0 { 85 }
+        else if rooted && d2 > 2500.0 && d2 < 14400.0 { 86 } else { 0 }
+    if m.afloat || age < 0.95 || band == 0 { return false }
+    let place = pressed(pressed(pressed(pressed(band+16*m.kind.to_u64(),p.x),p.y),p.z),m.yaw)
+    let shape = pressed(pressed(pressed(pressed(pressed(place,s),m.pitch),m.roll),m.seed),m.run)
+    if Draw.recall(pressed(pressed(pressed(shape,m.color.to_f64()+(if m.metal { 0.5 } else { 0.0 })+0.25*low),m.edge),garden)) { return true }
+    Draw.push(p.x,p.y,p.z,m.yaw,m.pitch,m.roll,1.0)
+    if m.kind == 1 { fallen_petal(m,s) }
+    else {
+        if m.run > 0.0 && d2 < 576.0 { runner_art(m,age,d2) }
+        if s > 0.002 {
+            if d2 < 2304.0 { pool_art(m,age,d2,s,garden) }
+            if rooted { moss_art(m,s,age,d2,low) }
+        }
+    }
+    Draw.pop()
+    Draw.keep()
+    true
+}
+fn fallen_petal(m: Mark, s: f64) needs { Draw } {
+    Draw.shape(3,0.0,0.009+0.007*m.seed,0.0,s*(0.52+0.33*m.seed),s,s*0.28,0.0,1.48,0.09,m.color,7)
+}
+fn wound_ground(m: Mark, d2: f64, time: f64, garden: f64, low: f64) needs { Draw } {
     let rooted = m.kind >= 2
     let fade = if rooted { sat((32400.0-d2)/18000.0) } else { sat((2304.0-d2)/1600.0) }
     if fade <= 0.0 || m.room < 0.032 { return }
@@ -299,16 +476,84 @@ fn wound_ground(m: Mark, d2: f64, time: f64, garden: f64) needs { Draw } {
     }
     let size = if m.kind == 3 { 0.47*m.size.sqrt() } else { m.size }
     let s = size.min(m.edge*0.56).min(m.room*0.4)*fade
+    let since = time-m.fell
+    // Grass goes down in steps, so that it can still be drawn from memory.
+    let grass = if low < 1.0 { (low*7.0).ceil()/7.0 } else { 1.0 }
+    if m.fell > 0.0 && since < 1.9 && rooted { fallen_growth(m,p,s,age,since,d2,time); return }
+    if wound_settled(m,p,s,age,d2,garden,grass) {
+        if rooted { wound_shoot(m,p,p,s,age,d2,time,low) }
+        return
+    }
     Draw.push(p.x,p.y,p.z,m.yaw,m.pitch,m.roll,1.0)
-    if m.kind == 1 {
-        Draw.shape(3,0.0,0.009+0.007*m.seed,0.0,s*(0.52+0.33*m.seed),s,s*0.28,0.0,1.48,0.09,m.color,7)
-    } else {
+    if m.kind == 1 { fallen_petal(m,s) }
+    else {
         if m.run > 0.0 && d2 < 576.0 { wound_runner(m,age,d2) }
         if age >= 0.0 && s > 0.002 {
             if d2 < 2304.0 { wound_pool(m,age,d2,s,garden) }
-            if rooted { wound_moss(m,s,age,d2) }
+            if rooted { wound_moss(m,s,age,d2,grass) }
         }
     }
     Draw.pop()
-    if rooted && age > 0.126 { wound_shoot(m,s,age,d2,time) }
+    if rooted && age > 0.126 { wound_shoot(m,p,p,s,age,d2,time,low) }
+}
+// It lies where it dropped, spills a little, takes hold and stands up again.
+fn fallen_growth(m: Mark, p: V3, s: f64, age: f64, since: f64, d2: f64, time: f64) needs { Draw } {
+    let u = sat(since/1.62)
+    let lift = u*u*(3.0-2.0*u)
+    let lean = m.tip*(1.0-lift)-0.13*m.tip*sin(3.141592654*u)*u
+    let low = m
+    low.yaw = 0.0
+    Draw.push(p.x,p.y,p.z,m.yaw,m.pitch,m.roll,1.0)
+    if d2 < 2304.0 { wound_pool(m,since,d2,s,0.0) }
+    let bury = (1.0-lift)*0.55
+    if bury > 0.02 && d2 < 900.0 { torn_roots(m,s*bury,0.0,d2) }
+    Draw.push(0.0,0.0,0.0,0.0,lean,0.0,1.0)
+    wound_moss(m,s,age,d2,1.0)
+    Draw.pop()
+    Draw.pop()
+    if age > 0.126 {
+        Draw.push(p.x,p.y,p.z,m.yaw,lean,0.0,1.0)
+        wound_shoot(low,V3 {},p,s,age,d2,time,1.0)
+        Draw.pop()
+    }
+}
+// The underside nobody sees until the floor goes: a clod, still wet, and the
+// runners it was torn from. They trail behind the way it is turning.
+fn torn_roots(m: Mark, s: f64, swing: f64, d2: f64) needs { Draw } {
+    let r = s*(if m.kind == 3 { 0.62 } else { 0.5 })
+    if r < 0.012 { return }
+    Draw.shape(5,0.0,-0.19*r,-0.1*r,0.86*r,0.4*r,0.78*r,m.seed*6.3,0.09,0.0,0x3a1c1c,12)
+    if d2 > 900.0 { return }
+    Draw.shape(5,0.31*r,-0.36*r,0.08*r,0.42*r,0.27*r,0.45*r,m.seed*9.1,0.3,0.2,0x57262a,17)
+    let count: i64 = if d2 > 260.0 { 3 } else if m.kind == 3 { 9 } else { 5 }
+    for i in 0..count {
+        let n = i.to_f64()
+        let a = n*2.399963+6.28*m.seed
+        let long = r*(1.25+0.95*soil_variant(m.seed+0.137*n))
+        let x = 0.55*r*sin(a)
+        let z = 0.55*r*cos(a)
+        let drift = swing*long*0.55
+        Draw.sweep(x,-0.2*r,z,1.7*x,-0.42*long,1.7*z+0.4*drift,1.25*x+0.14*r*sin(4.0*a),-long,1.25*z+drift,
+            0.052*r,0.009*r,5,if i%3 == 0 { 0x9c2422 } else if i%3 == 1 { 0x5c2a22 } else { 0x6e4432 },if i%3 == 0 { 17 } else { 12 })
+    }
+}
+fn falling_sod(s: Sod, eye: V3, forward: V3, threshold: f64, time: f64) needs { Draw } {
+    let d = s.p.sub(eye)
+    let d2 = d.dot(d)
+    if d2 > 14400.0 || (d2 > 25.0 && d.dot(forward)+2.6 < threshold*d2.sqrt()) { return }
+    let fade = if s.frail { 1.0-soil_curve((s.age-0.16)/0.62) } else { 1.0 }
+    let size = s.size*fade
+    if size < 0.012 { return }
+    let age = time-s.m.born
+    let m = s.m
+    m.p = V3 {}
+    m.yaw = 0.0
+    Draw.push(s.p.x,s.p.y,s.p.z,s.yaw,s.turn,s.roll,1.0)
+    // Roots tear one after another: the ball shows as it lifts clear.
+    torn_roots(m,size*(0.35+0.65*soil_curve(s.age*5.0)),clamp(-0.21*s.spin,-1.0,1.0),d2)
+    if age > 0.0 {
+        wound_moss(m,size,age,d2,1.0)
+        if age > 0.126 { wound_shoot(m,V3 {},s.p,size,age,d2,time,1.0) }
+    }
+    Draw.pop()
 }

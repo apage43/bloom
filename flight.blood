@@ -9,13 +9,16 @@ fn BodyFrame.local(f: BodyFrame, v: V3) -> V3 { xyz(v.dot(f.x),v.dot(f.y),v.dot(
 fn Mob.frame(e: Mob) -> BodyFrame {
     let (sy,cy) = e.yaw.sin_cos()
     let x = floor_at(cy,-sy)
+    if e.entering() { return e.climb().frame(e.yaw) }
+    if e.toss == 0.0 && e.snare.bent() { return e.on_thorns(x) }
     if e.toss == 0.0 { return BodyFrame { p:e.p,x,y:V3 { y:1.0 },z:floor_at(sy,cy) } }
     let u = sat(e.flight/(1.31+0.123*e.temper.heft))
     // The first quarter is the hard kick. The outboard limbs splay, slow
     // the turn, and then fold in before the back comes round again.
     let t = mix(u,u*u*(3.0-2.0*u),0.57)
-    let pitch = -6.28318530718*t
-    let roll = sin(3.141592654*u)*(0.842*e.handed()+0.328*sin(8.2*u+e.phase))
+    let bound = e.leap > 0.0 && e.hp > 0
+    let pitch = if bound { clamp(-e.toss*0.034,-0.46,0.41) } else { -6.28318530718*t }
+    let roll = if bound { 0.0 } else { sin(3.141592654*u)*(0.842*e.handed()+0.328*sin(8.2*u+e.phase)) }
     let (sp,cp) = pitch.sin_cos()
     let (sr,cr) = roll.sin_cos()
     let y = xyz(sy*sp,cp,cy*sp)
@@ -54,11 +57,25 @@ fn Mob.tuck(mut e: Mob, dt: f64) {
 // metres behind the impact. Commit after enemy compaction: a second body
 // underneath this one can have an earlier or a later slot in that array.
 fn Game.break_fall(mut g: Game, index: u64) {
+    let short = g.enemies[index].flight < 0.36
     g.enemies[index].flight = 0.0
     let e = g.enemies[index]
     let p = e.p.up(0.53)
     let dead = e.hp == 0
-    if dead { g.feed_ground(e) }
+    if short && (!dead || e.sown) {
+        // A step down, not a fall.
+        g.enemies[index].stagger = 0.24
+        g.enemies[index].timer = e.timer.min(0.5)
+        return
+    }
+    if dead && e.sown {
+        // A body whose floor went. It has already flowered and paid out.
+        g.cue(6,p,0.9)
+        g.fx.sparks(p,9,0x5a4a47)
+        g.fx.spray(p,31,0.94)
+        return
+    }
+    if dead { g.feed_ground(e); g.enemies[index].sown = true }
     else { g.wound(index,83,e.contact_point(p),false,0) }
     let reach: f64 = if dead { 6.17 } else { 3.87 }
     g.cue(6,p,1.14)
@@ -67,7 +84,7 @@ fn Game.break_fall(mut g: Game, index: u64) {
     g.shake = g.shake.max(sat(1.0-p.distance(g.player.p)/19.1)*0.84)
     for i in 0..g.enemies.len() {
         let other = g.enemies[i]
-        if i == index || other.kind == 3 || other.hp <= 0 || other.birth > 0.0 || other.toss != 0.0 { continue }
+        if i == index || other.kind == 3 || other.hp <= 0 || !other.shows() || other.toss != 0.0 { continue }
         let delta = other.p.sub(e.p)
         if delta.dot(delta) > reach*reach { continue }
         let at = other.contact_point(p)

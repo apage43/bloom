@@ -1,0 +1,295 @@
+namespace bloom
+
+// The road above the basin, from the court to the aqueduct gate. It is older
+// than the waterworks and made of other stuff: basalt cut in courses where men
+// built, basalt standing in columns on red clinker where they did not, black
+// iron, burnt timber, and fire. The pale concrete starts beyond the gate.
+const BASALT: i64 = 61
+const CRAGS: i64 = 62
+const CHAR: i64 = 63
+const BASALT_WALL: i64 = 0x434144
+const BASALT_COPE: i64 = 0x575251
+const BASALT_FLAG: i64 = 0x45434a
+const BLACK_IRON: i64 = 0x272324
+// Where hands, wheels and chains have kept it bare.
+const WORN_IRON: i64 = 0x544d49
+const RUST_IRON: i64 = 0x532f24
+const BRONZE: i64 = 0x7c5630
+const CHAR_TONE: i64 = 0x3a302b
+// Ramps and stages are baulks of pitch pine, trodden bare.
+const DECK_TIMBER: i64 = 0x685546
+// Columns are cold and dark; the bed they stand on is red.
+const COLUMN_TONE: i64 = 0x4c4749
+const CLINKER: i64 = 0x5c3329
+const ROCK_TOP: i64 = 0x54494a
+
+fn in_upland(p: V3) -> bool { p.z > -118.0 && p.z < 62.0 && p.x > -325.0 && p.x < 90.0 && p.y > -2.0 && p.y < 96.0 }
+// The one landmark of the opening stands far outside it.
+fn at_wheel(p: V3) -> bool { let d = p.sub(wheel_origin()); d.x*d.x+d.z*d.z < 3400.0 && p.y > 1.0 }
+fn grain(a: f64, b: f64) -> f64 { let s = sin(a*12.9898+b*78.233)*4375.85453; s-s.floor() }
+
+// What older parts of the opening are made of.
+fn upland_finish(p: V3, rgb: i64, mat: i64) -> Finish {
+    let tint = shade(rgb)
+    let value = 0.35f32*tint.x+0.5f32*tint.y+0.15f32*tint.z
+    if mat == 22 || mat == 26 || mat == 10 || mat == 0 { return Finish { mat:BASALT,rgb:shade(BASALT_WALL).mul((0.80f32+0.9f32*value).min(1.2f32)) } }
+    if mat == 29 { return Finish { mat:CRAGS,rgb:shade(CLINKER) } }
+    if mat == 14 { return Finish { mat:FLAG,rgb:shade(BASALT_FLAG) } }
+    if mat == 23 { return Finish { mat:CHAR,rgb:shade(DECK_TIMBER) } }
+    if mat == 12 { return Finish { mat:CHAR,rgb:shade(CHAR_TONE).mul(0.75f32+1.4f32*value) } }
+    if rgb == 0xc08a35 { return Finish { mat:IRON,rgb:shade(0xa87a30) } }
+    if mat == 2 { return Finish { mat:IRON,rgb:shade(if value > 0.36 && p.z > -12.0 { BRONZE } else { 0x433934 }) } }
+    if mat == 1 || mat == 11 { return Finish { mat:IRON,rgb:shade(BLACK_IRON).mul((0.75f32+1.6f32*value).min(1.45f32)) } }
+    Finish { mat,rgb:tint }
+}
+
+// ---- Rock -------------------------------------------------------------------
+// A hill in two storeys. The upper one is basalt, split down into buttresses
+// of different heights; it stands on beds of red clinker that lie forward and
+// fall back by turns, so that every other one is a ledge with its own shade.
+fn rock_cut(s: Slab) needs { Draw } {
+    let h = s.depth
+    let x = s.half
+    let z = s.run
+    let key = s.p.x*0.371+s.p.z*0.829
+    let inset = (0.38*x).min(4.2)
+    let cap = clamp(0.42*h,2.0,19.0)
+    Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+    block(0.0,-0.5*h-0.9,0.0,2.0*(x-inset),h-1.8,2.0*z,CLINKER,CRAGS)
+    // The top is not a table: three tilted plates with their edges showing.
+    for i in 0..3i64 {
+        let u = grain(key,40.0+i.to_f64())
+        Draw.shape(2,(i.to_f64()-1.0)*0.42*x,-1.15-0.5*u,(0.6*u-0.3)*z,0.40*x,1.25+0.5*u,z*1.12,0.24*(u-0.5),0.03*(u-0.5),0.05*(0.5-u),ROCK_TOP,CRAGS)
+    }
+    for side in [-1.0f64,1.0] {
+        let out = s.p.add(s.side.mul(side*x))
+        // Nobody ever sees the side let into the mountain.
+        if out.z > 34.0 || (out.x < -230.0 && out.z > -14.0 && s.side.x*side < -0.4) || (out.x > 40.0 && s.side.x*side > 0.4) {
+            block(side*(x-0.5*inset),-0.5*h-0.6,0.0,inset,h-1.2,2.0*z,CLINKER,CRAGS)
+            continue
+        }
+        // Buttresses, broad and narrow by turns, none as tall as the next.
+        let q = -z
+        let i = 0.0
+        while q < z-0.4 {
+            let a = grain(key,i+17.0*side)
+            let b = grain(key+3.1,i+17.0*side)
+            let wide = (3.4+5.2*a*a).min(z-q+1.2)
+            let back = 0.2+2.0*b*b
+            let drop = 0.25+0.40*cap*b*b*b
+            let tall = cap*(1.02+0.2*a)-drop
+            Draw.shape(2,side*(x-back-1.9),-drop-0.5*tall,q+0.5*wide,2.1,0.58*tall,0.70*wide,0.5*(a-0.5),0.09*(b-0.5),side*0.09,COLUMN_TONE,CRAGS)
+            // A shoulder in front of it, broken off lower down.
+            let low = tall*(0.34+0.36*b)
+            Draw.shape(2,side*(x-back-1.0),-drop-tall+0.5*low,q+wide*(0.25+0.5*a),1.5,0.60*low,0.46*wide,0.6*(b-0.5),0.12*(a-0.5),side*0.16,if a > 0.5 { 0x443d3e } else { COLUMN_TONE },CRAGS)
+            q = q+wide
+            i = i+1.0
+        }
+        let y = -cap
+        let k = 0i64
+        while y > 0.8-h {
+            let g = grain(key+1.7,k.to_f64()+5.0*side)
+            let hard = k%2 == 0
+            let thick = (if hard { 1.5+1.2*g } else { 2.3+2.2*g })*(1.0+0.07*k.to_f64())
+            let deep = thick.min(y+h)
+            let m = 1+(2.0*z/8.6).to_i64()
+            for j in 0..m {
+                let u = grain(key+j.to_f64()*2.3,k.to_f64()+9.0*side)
+                let back = if hard { 0.1+0.8*u } else { 1.5+0.9*u }
+                let r = 1.9
+                let at = 2.0*z*((j.to_f64()+0.35+0.3*u)/m.to_f64()-0.5)
+                Draw.shape(2,side*(x-back-r),y-0.5*deep,at,r,0.60*deep,1.30*z/m.to_f64(),0.16*(u-0.5),0.03,side*0.05*(u-0.5),if hard { 0x4a302a } else { CLINKER },CRAGS)
+            }
+            y = y-deep
+            k = k+1
+        }
+        // What fell off lies on the first ledge.
+        for j in 0..3i64 {
+            let u = grain(key+j.to_f64()*4.1,21.0+side)
+            let r = 0.4+0.7*u
+            Draw.shape(2,side*(x-0.9),-cap+0.3*r,(1.8*u-0.9)*z,r,0.8*r,1.2*r,3.0*u,0.3,0.2,COLUMN_TONE,CRAGS)
+        }
+    }
+    Draw.pop()
+}
+// ---- Masonry ----------------------------------------------------------------
+// The wall the aqueduct gate is hung in. Men built this one, to hold the hill
+// off the gate: a plinth, coursed blocks, piers that lean back, one coping.
+fn gate_wall(s: Slab) needs { Draw } {
+    let h = s.depth
+    let x = s.half
+    let z = s.run
+    Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+    block(0.0,-0.5*h-0.3,0.0,2.0*x-1.0,h-0.6,2.0*z-0.6,BASALT_WALL,BASALT)
+    block(0.0,-0.55,0.0,2.0*x,1.1,2.0*z,BASALT_COPE,BASALT)
+    block(0.0,-1.4,0.0,2.0*x-0.5,0.6,2.0*z-0.3,BASALT_WALL,BASALT)
+    let n = std.num.max(1,(2.0*z/6.4).round().to_i64())
+    for side in [-1.0f64,1.0] {
+        for i in 0..=n {
+            let q = (z-1.05)*(2.0*i.to_f64()/n.to_f64()-1.0)
+            let tall = h-1.1
+            Draw.shape(0,side*(x-0.72),-1.1-0.5*tall,q,1.1,tall,2.1,0.0,0.0,side*(0.3/tall),BASALT_COPE,BASALT)
+        }
+    }
+    Draw.pop()
+}
+fn upland_cut(s: Slab) needs { Draw } {
+    if s.p.x < -231.0 && s.p.z < -16.0 { gate_wall(s) } else { rock_cut(s) }
+}
+// Piers, sills and plinths: one block of masonry under a dressed top.
+fn basalt_block(w: f64, t: f64, d: f64) needs { Draw } {
+    let cope = if t > 8.0 { 0.62 } else { 0.30 }
+    if t < 1.0 || w < 1.0 || d < 1.0 { block(0.0,-0.5*t,0.0,w,t,d,BASALT_COPE,BASALT); return }
+    let back = if t > 8.0 { 0.30 } else { 0.16 }
+    block(0.0,-0.5*(t+cope),0.0,w-back,t-cope,d-back,BASALT_WALL,BASALT)
+    block(0.0,-0.5*cope,0.0,w,cope,d,BASALT_COPE,BASALT)
+}
+// ---- Iron -------------------------------------------------------------------
+// The big drums held pitch for the furnace: riveted courses on a stone foot,
+// hoops, a domed lid, and one ladder up the side that faces the road. The
+// slim ones are flues, built in stone, with an iron cap.
+fn pitch_tank(s: Slab) needs { Draw } {
+    // The one over the casting floor is the blast stove (blast_main.blood).
+    if at_stove(s.p) { return }
+    let r = s.run/0.965926
+    let h = s.depth
+    let turn = (s.p.x*0.175+s.p.z*0.47).floor()*0.523598776
+    Draw.push(s.p.x,s.p.y-h,s.p.z,turn,0.0,0.0,1.0)
+    if r < 4.0 {
+        drum(r-0.16,0.0,h-1.5,BASALT_WALL,BASALT)
+        drum(r,h-3.4,h-2.7,BASALT_COPE,BASALT)
+        drum(r,h-1.5,h-0.75,BASALT_COPE,BASALT)
+        drum(r-0.1,h-0.75,h,BLACK_IRON,IRON)
+        drum(0.62*r,h,h+0.12,WORN_IRON,IRON)
+        Draw.pop()
+        return
+    }
+    let low = (h-13.6).max(0.0)
+    if low > 0.0 { drum(r,0.0,low,BASALT_WALL,BASALT) }
+    drum(r,low,low+0.9,BASALT_COPE,BASALT)
+    // Rolled plate, so round: just inside the twelve faces of the solid.
+    let c = s.run+0.04
+    let n = std.num.max(2,((h-low-1.6)/2.35).round().to_i64())
+    let step = (h-low-1.6)/n.to_f64()
+    for k in 0..n {
+        let y = low+0.9+step*k.to_f64()
+        Draw.rod(0.0,y,0.0,0.0,y+step,0.0,c-(if k%2 == 0 { 0.05 } else { 0.09 }),c-(if k%2 == 0 { 0.05 } else { 0.09 }),if k%2 == 0 { 0x2d2727 } else { 0x342c2b },IRON)
+        Draw.rod(0.0,y+step-0.12,0.0,0.0,y+step+0.12,0.0,c+0.05,c+0.05,BLACK_IRON,IRON)
+    }
+    Draw.rod(0.0,h-0.74,0.0,0.0,h-0.3,0.0,c+0.1,c+0.1,0x4a3730,IRON)
+    Draw.rod(0.0,h-0.4,0.0,0.0,h+0.02,0.0,r-0.25,0.55*r,BLACK_IRON,IRON)
+    Draw.rod(0.0,h-0.1,0.0,0.0,h+0.32,0.0,0.62,0.55,WORN_IRON,IRON)
+    let face = s.run+0.16
+    for side in [-1.0f64,1.0] { Draw.rod(side*0.26,low+0.6,face,side*0.26,h+0.5,face,0.04,0.04,WORN_IRON,IRON) }
+    let rungs = ((h-low-0.6)/0.36).to_i64()
+    for k in 0..rungs { block(0.0,low+0.9+0.36*k.to_f64(),face,0.5,0.035,0.035,WORN_IRON,IRON) }
+    Draw.pop()
+}
+// Cover on the pouring floor: pigs of iron, cast here and never carted away,
+// stacked crosswise on burnt baulks.
+fn pig_stack(s: Slab) needs { Draw } {
+    if s.p.distance(standpipe()) < 24.0 { charge_tub(s); return }
+    let h = s.depth
+    let wide = 2.0*s.half.max(s.run)
+    let deep = 2.0*s.half.min(s.run)
+    let turn = towards(s.axis)+(if s.half >= s.run { 0.0 } else { 1.570796327 })
+    Draw.push(s.p.x,s.p.y-h,s.p.z,turn,0.0,0.0,1.0)
+    let sill = 0.26
+    for q in [-0.36f64,0.0,0.36] { block(q*wide,0.5*sill,0.0,0.34,sill,deep-0.05,CHAR_TONE,CHAR) }
+    let rows = std.num.max(2,((h-sill)/0.44).round().to_i64())
+    let high = (h-sill)/rows.to_f64()
+    for k in 0..rows {
+        let along = k%2 == 0
+        let across = if along { deep } else { wide }
+        let long = if along { wide } else { deep }
+        let n = std.num.max(2,(across/0.5).round().to_i64())
+        let step = across/n.to_f64()
+        for j in 0..n {
+            let u = step*(j.to_f64()+0.5)-0.5*across
+            let g = grain(s.p.x+k.to_f64(),j.to_f64()+s.p.z)
+            let y = sill+(k.to_f64()+0.5)*high
+            let len = long-0.05-0.34*g
+            let tone = if g > 0.72 { 0x40302a } else if g > 0.35 { 0x2f2a29 } else { 0x262223 }
+            if along { block(0.05*(g-0.5),y,u,len,high-0.025,step-0.07,tone,IRON) }
+            else { block(u,y,0.05*(g-0.5),step-0.07,high-0.025,len,tone,IRON) }
+        }
+    }
+    Draw.pop()
+}
+// ---- Floors -----------------------------------------------------------------
+// The road is broad dark flags. Both its edges are one course of paler stone,
+// flush with it; then the kerb, the rail, and nothing.
+fn upland_edge(s: Slab) needs { Draw } {
+    let l = s.run
+    let grade = s.rise
+    let stone = s.mat == 14
+    let rot = grade.atan2(1.0)
+    let slope = (1.0+grade*grade).sqrt()
+    let lip = s.half-0.039
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
+    for side in [-1.0f64,1.0] {
+        let z = side*lip
+        ashBeam(-l,-l*grade-0.62,l,l*grade-0.62,z,if stone { 0.72 } else { 0.6 },0.36,if stone { BASALT_COPE } else { BLACK_IRON },if stone { BASALT } else { IRON })
+        let b = rail_run(s,side)
+        if b <= 0.0 { continue }
+        let length = 2.0*b*slope
+        if stone {
+            Draw.shape(0,0.0,-0.045,side*(lip-0.86),length,0.14,1.30,0.0,0.0,rot,BASALT_COPE,BASALT)
+            Draw.shape(0,0.0,0.07,z,length,0.24,0.46,0.0,0.0,rot,BASALT_COPE,BASALT)
+        } else { Draw.shape(0,0.0,0.07,z,length,0.2,0.3,0.0,0.0,rot,BLACK_IRON,IRON) }
+        works_rail(-b,-b*grade,b,b*grade,z,s.station < 5,RUST_IRON)
+    }
+    Draw.pop()
+}
+// Under the bell the floor is iron: bolted plates, scorched, inside a frame.
+fn casting_floor() needs { Draw } {
+    let c = bell_axis()
+    for i in 0..4i64 {
+        for j in 0..4i64 {
+            block(c.x+(i.to_f64()-1.5)*3.1,35.99,c.z+(j.to_f64()-1.5)*3.1,3.07,0.09,3.07,0x40322c,PLATING)
+        }
+    }
+    for side in [-1.0f64,1.0] {
+        block(c.x,35.99,c.z+side*6.42,13.3,0.11,0.42,BLACK_IRON,IRON)
+        block(c.x+side*6.42,35.99,c.z,0.42,0.11,12.4,BLACK_IRON,IRON)
+    }
+}
+// Each rail turns with the bisector of the bend.
+fn mitre(line: [V3], k: u64, off: f64) -> V3 {
+    let v = if k+1 < line.len() { line[k+1].sub(line[k]).unit() } else { line[k].sub(line[k-1]).unit() }
+    let u = if k > 0 { line[k].sub(line[k-1]).unit() } else { v }
+    let m = u.add(v).unit()
+    line[k].add(floor_at(-m.z,m.x).mul(off/m.dot(u).max(0.5)))
+}
+// The way iron went up to the furnace: two plate rails let into the road, from
+// the gate, round the turn and down to the bell, and on through both corners
+// to the aqueduct gate. On a bend they say which way before the walls do.
+fn tramway(land: Land) needs { Draw } {
+    let line = [floor_at(0.0,-10.6),floor_at(0.0,-36.4),floor_at(-0.7,-39.6),floor_at(-2.6,-41.6),floor_at(-5.6,-42.0),
+        floor_at(-45.0,-42.0),floor_at(-57.9,-42.0),floor_at(-68.1,-42.0),floor_at(-98.0,-42.0),floor_at(-105.5,-43.6),floor_at(-110.0,-46.2),
+        floor_at(-114.0,-46.9),floor_at(-119.0,-45.6),floor_at(-125.0,-43.9),floor_at(-138.3,-43.9),floor_at(-142.2,-44.3),floor_at(-145.4,-45.9),floor_at(-147.5,-48.6),floor_at(-148.2,-52.0),
+        floor_at(-148.2,-61.0),floor_at(-148.8,-68.0),floor_at(-150.4,-75.0),floor_at(-152.8,-81.0),floor_at(-156.0,-85.6),floor_at(-160.4,-88.8),floor_at(-166.0,-90.0),floor_at(-232.0,-90.0)]
+    for i in 1..line.len() {
+        let a = line[i-1]
+        let b = line[i]
+        let long = b.sub(a)
+        let n = 1+(long.len()/2.9).to_i64()
+        for side in [-1.0f64,1.0] {
+            let p = mitre(line,i-1,0.72*side)
+            let q = mitre(line,i,0.72*side)
+            for j in 0..n {
+                let c = between(p,q,j.to_f64()/n.to_f64())
+                let d = between(p,q,(j+1).to_f64()/n.to_f64())
+                c.y = floor_level(land,c.up(49.3))
+                d.y = floor_level(land,d.up(49.3))
+                if (c.y-d.y).abs() > 1.2 { continue }
+                let v = d.sub(c)
+                let m = between(c,d,0.5)
+                Draw.shape(0,m.x,m.y+(if m.distance(bell_axis().up(m.y)) < 7.4 { 0.034 } else { 0.004 }),m.z,0.17,0.05,v.len()+0.02,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,WORN_IRON,IRON)
+            }
+        }
+    }
+    // A turntable under the lip of the bell, flush with the setts.
+    Draw.rod(-138.3,35.96,-43.9,-138.3,36.036,-43.9,1.75,1.75,IRON_TONE,IRON)
+    Draw.rod(-138.3,35.96,-43.9,-138.3,36.05,-43.9,0.34,0.3,WORN_IRON,IRON)
+}

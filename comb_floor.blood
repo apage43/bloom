@@ -7,57 +7,15 @@ fn Land.pour(mut land: Land, left: f64, right: f64, north: f64, south: f64, h: f
     s.station = 80
     land.add(s)
 }
-fn Land.strand(mut land: Land, r: Race, lo: f64, hi: f64, dry: bool) {
-    let mid = (lo+hi)*0.5
-    let slope = -r.drop/r.length
-    let b = r.at(r.length*0.5,mid)
-    land.add(Slab { p:b,axis:floor_at(0.0,r.sign),side:floor_at(r.sign,0.0),half:(hi-lo)*0.5,
-        run:0.5*r.length+0.019,rise:slope,depth:1.25,mat:if dry { 23 } else { 26 },
-        color:if dry { 0x836856 } else { 0x573b36 },station:if dry { 81 } else { 80 } })
-}
-fn Land.fender(mut land: Land, r: Race, u: f64, v: f64, h: f64, radius: f64) {
-    let p = r.at(u,v)
-    // The nose is backed by a real round section, narrow enough to skirt
-    // while walking against the current, high enough to eat a broadside.
-    land.still(p.x,p.y-0.76,p.z,radius,h+0.76)
-}
-fn Land.sieve(mut land: Land, r: Race) {
-    let low = if r.sign > 0.0 { -12.68 } else { -14.46 }
-    let high = if r.sign > 0.0 { 12.66 } else { 14.57 }
-    land.strand(r,low,-3.14,true)
-    land.strand(r,-3.15,high,false)
-    let v = 6.13
-    // The broken end can be reached with a crest or a running double jump.
-    // Leave two player heights or more below it, including at the nose.
-    land.runway(r.perch(20.75,v),r.perch(25.0,v),3.79,82)
-    land.runway(r.perch(25.0,v),r.perch(34.28,v),3.79,82)
-    land.runway(r.perch(38.66,v+1.1),r.perch(if r.sign > 0.0 { 46.43 } else { 51.93 },v+1.1),4.1,82)
-    for u in [28.6f64,42.33] {
-        let end = u > 36.0
-        let foot = if end { v+4.32 } else { v+3.03 }
-        let q = r.perch(u,foot)
-        let h = q.y-r.at(u,foot).y
-        land.sill(q.x,q.y-h-0.51,q.z,1.24,h+0.49,2.05)
-    }
-    if r.sign > 0.0 {
-        land.fender(r,11.72,-4.87,2.34,1.91)
-        land.fender(r,26.4,-9.92,3.63,2.31)
-        land.fender(r,36.8,-4.56,1.59,1.81)
-    } else {
-        land.fender(r,7.71,-10.96,3.38,2.52)
-        land.fender(r,21.5,-4.36,2.27,2.01)
-        land.fender(r,36.91,-10.83,4.31,2.77)
-        land.fender(r,46.72,-5.31,1.73,1.87)
-    }
-}
 fn Land.runback(mut land: Land) {
     // Daylight reverses the circulation. Behind the wall, rather than
     // underneath the old deck, a lateral overflow looks into both runs.
     land.sill(36.67,33.0,-687.78,0.67,1.61,19.41)
-    land.pour(20.09,41.62,-677.47,-666.51,33.0)
+    land.pour(20.09,41.62,-677.47,-666.51,32.97)
+    // The old basins behind this wall are shut.
+    land.sill(28.0,0.0,-665.6,29.4,45.0,1.8)
     land.runway(xyz(41.54,33.0,-673.29),xyz(89.28,16.0,-673.29),4.79,83)
     land.pour(89.22,103.85,-678.12,-668.33,16.0)
-    land.pour(95.22,103.85,-668.34,-649.7,16.0)
     land.sill(69.87,13.41,-679.13,67.82,28.52,2.08)
     land.sill(67.4,13.41,-667.88,53.6,16.59,1.31)
     land.sill(67.4,36.8,-667.88,53.6,4.6,1.31)
@@ -69,50 +27,16 @@ fn Land.runback(mut land: Land) {
         let x = 45.27+i.to_f64()*0.65
         land.cover(x,30.0,-667.88,0.11,6.8,0.154)
     }
-    // Full height only beside the blade. A parapet beyond it leaves the
-    // crane pin in view from inside the gallery.
-    land.sill(104.42,13.56,-674.9,1.36,17.43,7.0)
-    land.sill(104.42,13.56,-667.59,1.36,3.62,7.62)
+    // No end wall: the crane pin stands in the doorway all the way down.
     land.door(DAYLIGHT,39.49,33.0,-673.28,0.81,10.02)
     land.door(DAYLIGHT,92.9,16.0,-673.28,0.81,10.02)
     land.sill(39.49,41.46,-673.28,2.56,4.39,10.53)
     land.sill(92.9,24.46,-673.28,2.56,12.07,10.53)
 }
 fn Land.comb(mut land: Land) {
-    land.pour(15.32,40.63,-666.66,-647.98,33.0)
-    land.pour(15.32,40.63,-605.02,-564.46,24.0)
-    land.pour(40.59,73.48,-591.02,-564.46,24.0)
-    land.pour(44.44,96.26,-667.37,-644.97,16.0)
-    land.pour(95.92,105.0,-665.0,-644.97,16.0)
-    land.sieve(race(1))
-    land.sieve(race(2))
-    land.sill(13.81,14.0,-609.08,3.18,26.8,89.16)
-    land.sill(42.55,13.7,-628.86,3.9,30.7,76.32)
-    land.sill(46.4,14.0,-562.81,62.0,22.5,3.38)
-    land.sill(75.4,13.7,-605.3,4.0,24.1,81.6)
-    // No forecourt shortcut between the south abutment and the blade.
-    // Upper edge of the west basin overlooks the pump shaft.
+    land.pour(15.32,40.63,-666.66,-664.7,33.0)
     land.sill(13.81,14.0,-660.05,3.18,21.86,13.84)
     land.sill(17.69,14.0,-667.52,5.46,23.61,2.51)
     land.sill(38.81,14.0,-667.81,3.7,26.22,1.47)
-    for z in [-592.0f64,-607.0,-622.0,-637.0] {
-        land.sill(58.95,35.3,z,28.9,2.6,4.0)
-    }
-    // Short pressure breaks conceal the crossing animal, not the turn.
-    land.still(32.89,23.12,-589.2,2.58,5.61)
-    land.still(47.41,23.12,-571.62,2.47,3.24)
-    land.sill(21.5,23.65,-571.12,11.93,4.32,5.9)
-    land.sill(70.39,23.67,-572.18,6.42,2.52,6.19)
-    land.still(55.19,15.48,-659.6,2.02,4.37)
-    land.sill(71.31,15.92,-664.33,13.08,2.78,6.09)
-    land.still(88.21,15.42,-650.28,3.24,3.74)
-    // Shields under the channel are full bearing arches. Keep the original
-    // low approach, its vents and the shutter over the press unobstructed.
-    for x in [13.81f64,42.55,75.4] {
-        for z in [-575.3f64,-610.4,-640.8] {
-            let h = if x < 18.0 { 24.0 } else if x < 50.0 { 23.12 } else { 16.0 }
-            land.sill(x,0.0,z,3.03,h,4.74)
-        }
-    }
     land.runback()
 }

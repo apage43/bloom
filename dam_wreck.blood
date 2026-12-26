@@ -1,0 +1,312 @@
+namespace bloom
+
+// What shows where the Breach has been broken: rope ends standing out of an
+// empty wrist, poppies round the older one, and the hole the shoulder slab
+// left, with the last strands across it and the reservoir finding its way
+// out. Like dam_break it is all read off the time since each wrist went.
+
+// ---- The open shoulder ------------------------------------------------------
+// Raw meat that lies inside the trunk until the slab comes off it: four thick
+// straps of it, run the way the load used to pull.
+fn dam_sore(p: Breach, k: Carrier, i: i64) -> Tissue {
+    let on = beat_in(p.ruin.tear(),0.0,0.5)*(1.0-p.fall.r)
+    // Never folded away to nothing: the grain is reckoned along its length.
+    let out = 0.2+0.8*on
+    let deep = xyz(24.0,34.0,-6.0)
+    let n = i.to_f64()
+    let a = xyz(15.4-1.5*n,43.4-4.3*n,3.6+0.25*n)
+    let m = xyz(22.4-0.7*n,43.6-3.9*n+0.7*sin(2.4*n),8.0-0.4*n+0.5*sin(2.0*n))
+    let d = xyz(29.6+0.2*n,40.2-4.0*n,2.6-1.6*n)
+    let r = 0.6+1.6*on
+    p.fall.string(k.band(between(deep,a,out),between(deep,m,out),between(deep,d,out),r,0.8*r,0.7,0.98).of(RAW).pleated(0.9))
+}
+fn dam_sores(p: Breach, k: Carrier, mut c: Carcass) {
+    for i in 0..4i64 { c.dress(dam_sore(p,k,i)) }
+}
+// From the hole to the back of the slab. Most part as it goes; the last few
+// are what it still hangs by, and they let go when the legs do.
+fn dam_strands(p: Breach, time: f64) needs { Draw } {
+    let r = p.ruin
+    let t = r.tear()
+    if t <= 0.0 || p.fall.r >= 1.0 { return }
+    let k = dam_carrier(p)
+    let w = dam_load(p)
+    let s = p.slip(SHOULDER)
+    let left = 1.0-p.fall.r
+    for i in 0..16i64 {
+        let n = i.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let v = 0.754878*n-(0.754878*n).floor()
+        // Rooted in the middle of a strap at one end and of the stone at the other.
+        let a = dam_sore(p,k,i%4).at(0.3+0.5*u)
+        let x = 17.0+9.0*u
+        let b = w.point(s.point(xyz(x,edge_low(SHOULDER,x)+1.2+4.2*v,8.3)))
+        let way = b.sub(a)
+        let part = if i%4 == 1 { SETTLED } else { 0.2+0.6*v }
+        let gone = if t < part { p.fall.t-0.3-0.3*v } else { (r.two-0.1-0.44*part.sqrt()).max(p.fall.t-0.3) }
+        // A bundle of fibres each, never a rope: they cross, and they part.
+        for j in 0..5i64 {
+            let m = j.to_f64()+0.3*n
+            let o = xyz(0.34*sin(2.4*m),0.34*cos(2.4*m),0.2*sin(5.1*m))
+            let thick = left*(0.07+0.05*sin(3.3*m).abs())
+            let tone = if j == 0 { 0xb06a58 } else if j%2 == 1 { 0x7c1a1c } else { 0x4e1016 }
+            if gone <= 0.0 {
+                // Taut while it is falling, slack once it has been caught.
+                let slack = (0.05+(0.12+0.05*sin(m))*beat_in(r.two,0.5,0.8))*way.len()
+                let mid = between(a,b,0.5).up(-slack).add(o.mul(0.5))
+                sinew(a.add(o),mid,b.sub(o),thick,0.8*thick,6,tone,4)
+                continue
+            }
+            // Parted: each end whips back, then hangs down the face it is on.
+            let whip = (-2.2*gone).exp()*sin(9.0*gone+m)
+            let hang = beat_in(gone,0.0,0.4)
+            let long = 1.8+2.6*sin(1.7*m).abs()
+            let sway = 0.14*sin(1.3*time+m)
+            let tip = a.add(between(way.unit().mul(1.0+0.6*long),xyz(o.x+sway+1.1*whip,-long,2.4+o.y),hang))
+            sinew(a.add(o),a.add(way.unit().mul(1.6)).add(o).up(0.4),tip,1.5*thick,0.2*thick,6,tone,4)
+            let end = b.add(between(way.unit().mul(-0.8*long),xyz(o.x-0.9*whip+sway,-0.9*long,-2.2+o.z),hang))
+            sinew(b.add(o),b.add(xyz(o.x,o.y+0.2,-1.6)),end,1.3*thick,0.2*thick,6,tone,4)
+        }
+    }
+    // The bars that ran from one slab into the next, drawn out of the keel
+    // and bent down after the piece that went.
+    let q = p.slip(KEEL)
+    for i in 0..5i64 {
+        let n = i.to_f64()
+        let y = 28.4+3.3*n+0.8*sin(2.3*n)
+        let x = 12.3+0.56*(y-29.0)
+        let long = 0.7+(1.3+1.2*sin(2.6*n))*t
+        let a = w.point(q.point(xyz(x-1.6,y,8.4+0.5*sin(1.9*n))))
+        let b = w.point(q.point(xyz(x+0.6*long,y+0.1,8.7+0.5*sin(1.9*n))))
+        let c = w.point(q.point(xyz(x+long,y-0.2-0.75*long*t,8.9+0.9*sin(2.9*n))))
+        sinew(a,b,c,0.15,0.13,6,0x3c2219,STEEL)
+    }
+}
+// Clean water, and very little of it: the wall behind is still holding.
+fn dam_leak(p: Breach, time: f64, eye: V3) needs { Draw } {
+    let r = p.ruin
+    let on = beat_in(r.two,0.75,1.9)*(1.0-beat_in(p.fall.t,0.3,0.6))
+    if on <= 0.0 { return }
+    let k = dam_carrier(p)
+    let head = k.at(xyz(21.4,31.6,6.7))
+    let foot = xyz(25.2,0.1,12.4)
+    let drop = head.y-foot.y
+    let front = sat((r.two-0.75)/1.15)
+    // A torn sheet of it, narrow, wider as it comes down.
+    for s in 0..2i64 {
+        let n = 1.9*s.to_f64()
+        let last = head
+        for j in 1..=11i64 {
+            let u = front*j.to_f64()/11.0
+            // Falling, it goes out along a parabola and thins as it speeds up.
+            let w = u.sqrt()
+            let c = xyz(mix(head.x,foot.x,w)+(0.1+0.4*u)*sin(2.4*n+3.0*u-1.3*time),head.y-drop*u,mix(head.z,foot.z,w)+(0.1+0.4*u)*cos(3.1*n+2.0*u))
+            if c.sub(eye).len() > 1.6 { torrent(last,c,xyz(0.93,0.0,-0.37),on*(0.4+0.8*(u-front/11.0)),on*(0.4+0.8*u),n,drop*u,false,time) }
+            last = c
+        }
+    }
+    for i in 0..26i64 {
+        let n = i.to_f64()
+        let f = time*(0.72+0.2*sin(n))+0.618034*n
+        let u = f-f.floor()
+        if u > front { continue }
+        let w = u.sqrt()
+        let q = xyz(mix(head.x,foot.x,w)+(0.5+1.1*u)*sin(4.1*n),head.y-drop*u*u,mix(head.z,foot.z,w)+0.7*u*cos(3.3*n))
+        if q.sub(eye).len() < 1.6 { continue }
+        stem(q,q.up(0.3+1.2*u),on*(0.05+0.035*sin(5.0*n)),0.0,0xe4f4f5,24)
+    }
+    if front < 1.0 { return }
+    // Where it lands it washes a pale ring in the blood.
+    for i in 0..34i64 {
+        let n = i.to_f64()
+        let f = time*(1.3+0.4*sin(n))+0.618034*n
+        let v = f-f.floor()
+        let a = 2.39996*n
+        let q = foot.add(facing(a).mul(0.4+2.5*v)).up(5.4*v*(1.0-v)*(0.4+0.6*sin(3.0*n).abs()))
+        if q.sub(eye).len() < 1.6 { continue }
+        stem(q,q.add(facing(a).mul(0.35)).up(0.7*(0.5-v)),on*0.075*(1.0-0.7*v),0.0,if i%3 == 0 { 0xffc9bd } else { 0xf3fbf9 },24)
+    }
+    for i in 0..18i64 {
+        let a = 0.34906585*i.to_f64()
+        let b = a+0.34906585
+        for j in 0..2i64 {
+            let f = 0.7*time+0.5*j.to_f64()
+            let v = f-f.floor()
+            let m = 0.7+2.6*v
+            let h = on*0.2*(1.0-v)
+            web(foot.add(facing(a).mul(m)).up(h),foot.add(facing(b).mul(m)).up(h),foot.add(facing(a).mul(m-1.0)).up(0.03),foot.add(facing(b).mul(m-1.0)).up(0.03),0.03,0xc08000+256*(70.0*v+50.0*(1.0-on)).to_i64(),17)
+        }
+    }
+}
+
+// ---- Rubble -----------------------------------------------------------------
+// One stone let go at `from`, `t` seconds ago. It is lost in the bed.
+fn dam_shed(from: V3, v: V3, t: f64, r: f64, seed: f64, eye: V3) needs { Draw } {
+    if t <= 0.0 { return }
+    let q = from.add(v.mul(t)).up(-6.4*t*t)
+    if q.y < -r || q.sub(eye).len() < 1.4+r { return }
+    let tint: i64 = if sin(7.0*seed) > 0.2 { 0xb5a68d } else { 0x8a7c6b }
+    // Broken slab, two flat faces to a piece; the small stuff is only gravel.
+    if r > 0.3 {
+        Draw.shape(0,q.x,q.y,q.z,1.7*r,(0.75+0.35*sin(3.0*seed))*r,1.35*r,seed+2.3*t,3.0*seed+3.1*t,seed,tint,15)
+        Draw.shape(2,q.x,q.y,q.z,0.98*r,0.62*r,0.85*r,seed+2.3*t,3.0*seed+3.1*t,seed+0.4,tint,15)
+    } else { Draw.shape(2,q.x,q.y,q.z,r,(0.7+0.3*sin(3.0*seed))*r,0.8*r,seed+2.3*t,3.0*seed+3.1*t,seed,tint,15) }
+}
+fn dam_rubble(e: Mob, p: Breach, eye: V3) needs { Draw } {
+    let r = p.ruin
+    let k = dam_load(p)
+    for go in 0..2i64 {
+        let t = if go == 0 { r.one } else { r.two }
+        if t <= 0.0 || t > 4.6 { continue }
+        let many: i64 = if go == 0 { 84 } else { 150 }
+        for i in 0..many {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let v = 0.754878*n-(0.754878*n).floor()
+            // The first lot down the opening crack and off the keel's foot;
+            // the second out of the hole and off the slab as it is caught.
+            let from = if go == 0 {
+                if i%3 == 0 { xyz(-9.0+12.0*u,27.4+17.0*u*u,10.9) } else { xyz(-9.0+20.0*u,edge_low(KEEL,-9.0+20.0*u)-0.4,9.8) }
+            } else if i%3 == 0 { p.slip(SHOULDER).point(xyz(15.0+15.0*u,edge_low(SHOULDER,15.0+15.0*u),9.4)) }
+            else { xyz(13.0+9.0*u,30.0+13.0*u,8.6+1.2*v) }
+            let late = if go == 0 { 0.06+0.5*v+0.9*v*v*v } else if i%3 == 0 { 0.5+0.7*v*v } else { 0.1+0.5*v }
+            let size = 0.16+0.95*sin(4.1*n).abs()*sin(4.1*n).abs()*sin(4.1*n).abs()+if i%23 == 7 { 0.9 } else { 0.0 }
+            dam_shed(k.point(from),xyz((if go == 0 { 0.7 } else { 1.9 })*sin(5.3*n),0.8*sin(3.7*n),1.2+2.1*v),t-late,size,n,eye)
+        }
+        // Mortar dust, as falling streaks: a cloud of it would be a boulder.
+        for i in 0..90i64 {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let late = 0.05+0.9*u*u
+            let a = t-late
+            if a <= 0.0 || a > 2.4 { continue }
+            let x = if go == 0 { -9.0+20.0*(0.7549*n-(0.7549*n).floor()) } else { 13.0+14.0*(0.7549*n-(0.7549*n).floor()) }
+            let q = k.point(xyz(x,if go == 0 { edge_low(KEEL,x) } else { 30.0+0.9*(x-13.0) },9.6+0.8*sin(n))).up(-5.2*a*a)
+            if q.y < 0.1 { continue }
+            stem(q,q.up(0.8+3.4*a),0.13,0.0,if i%2 == 0 { 0xc9b9a2 } else { 0x857664 },20)
+        }
+        let down = sat((t-0.2)/2.0)
+        if down > 0.0 && down < 1.0 && go == 1 { light(k.point(xyz(20.0,37.0,11.0)),0xffb59a,16.0,2.4*(1.0-down)) }
+    }
+}
+
+// ---- The empty wrists -------------------------------------------------------
+fn dam_wrist_wreck(e: Mob, p: Breach, i: i64, time: f64, eye: V3) needs { Draw } {
+    let t = e.gave[i.to_u64()]
+    if t <= 0.0 { return }
+    let a = dam_step(e,p,i)
+    let s = a.side
+    let old = beat_in(t,5.0,14.0)
+    // Every cord of the rope that drew the cut shut, let go at once. They
+    // burst outward, whip, and hang where they fell across the foot.
+    for j in 0..18i64 {
+        let n = j.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let v = 0.754878*n-(0.754878*n).floor()
+        let x = s*(-1.9+4.1*u)
+        let from = wrist_skin(x,(if j%2 == 0 { 0.42 } else { -0.4 })*(1.0-0.5*u*u),-0.1).add(xyz(17.0*s,2.8,13.0))
+        let long = (2.0+4.6*v*v)*beat_in(t,0.0,0.16)*(1.0-0.3*old)
+        let way = xyz(s*(0.9+0.9*u),0.3+0.55*sin(2.9*n),0.35+0.35*cos(2.1*n)).unit()
+        let fall = beat_in(t,0.12,1.1)
+        let whip = (-2.6*t).exp()*sin(13.0*t+n)
+        let tip = from.add(way.mul(long*(1.0-0.24*fall))).add(xyz(0.9*whip,0.7*whip-0.42*long*fall,0.35*sin(1.1*time+n)*fall*0.4))
+        tip.y = tip.y.max(0.35+0.2*v)
+        let mid = from.add(way.mul(0.5*long)).up(0.34*long*(1.0-0.5*fall)+0.3*whip)
+        let thick = 0.1+0.11*u*(1.0-v)
+        let tone = if j%3 == 0 { 0x7c1a1c } else if j%3 == 1 { 0xb77a64 } else { 0x9c4438 }
+        sinew(from,mid,tip,thick,0.02,7,tone,4)
+        if j%3 == 0 && long > 2.6 {
+            // Frayed: the longer ones split again near the end.
+            let f = arch_point(from,mid,tip,0.62)
+            sinew(f,f.add(way.mul(0.2*long)).up(0.25),f.add(way.mul(0.34*long)).add(xyz(0.3*s,0.5*sin(n)-0.4*fall,0.4)),0.6*thick,0.008,5,tone,4)
+        }
+    }
+    // It empties: a burst while it goes, then runnels down over the toes.
+    if t < 2.6 {
+        for j in 0..140i64 {
+            let n = j.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let v = 0.754878*n-(0.754878*n).floor()
+            let age = t-0.7*u*u
+            if age <= 0.0 { continue }
+            let speed = xyz(s*(1.0+7.0*v)+3.0*sin(3.0*n),2.0+7.5*sin(2.3*n).abs(),3.0+6.5*cos(1.7*n).abs()).mul(1.0-0.4*u)
+            let q = xyz(17.0*s,3.4,15.0).add(speed.mul(age)).up(-9.8*age*age*0.5)
+            if q.y < 0.05 { continue }
+            let w = q.sub(eye.sub(e.p)).len()
+            if w < 1.2 { continue }
+            blood_drop(q,speed.up(-9.8*age),w,0.08+0.22*v*v,1.2+0.06*speed.len(),0xd20a18)
+        }
+    }
+    let run = beat_in(t,0.1,0.8)
+    for j in 0..9i64 {
+        let n = j.to_f64()
+        let x = -2.3+0.56*n+0.2*sin(4.0*n)
+        // Out of the cut, over the backs of the toes and off the end of them.
+        let top = xyz(17.0*s+x,2.9,13.0+wrist_skin(x,-0.4,0.02).z)
+        let toe = xyz(17.0*s+1.1*x,2.02,15.95+0.1*sin(2.0*n))
+        let end = xyz(17.0*s+1.16*x,0.95,17.0+0.1*sin(2.0*n))
+        let r = (0.34+0.12*sin(5.0*n))*(1.0-0.3*old)
+        let last = top
+        let course = [between(top,toe,0.5).up(0.1),toe.up(0.05),toe.add(xyz(0.03*x,-0.22,0.72)),end,xyz(end.x,0.04,end.z+0.1)]
+        for k in 0..5u64 {
+            let far = sat(5.0*run-k.to_f64())
+            if far <= 0.0 { break }
+            let q = between(last,course[k],far)
+            let w = r*(1.0+0.12*k.to_f64())
+            web(last.sub(xyz(r,0.05,0.0)),q.sub(xyz(w,0.05,0.0)),last.add(xyz(r,-0.05,0.0)),q.add(xyz(w,-0.05,0.0)),0.07,0x740000+256*(6.0+14.0*old).to_i64(),17)
+            last = q
+        }
+    }
+    dam_poppies(a,t,s,time)
+}
+// They come up round the shin once it has stopped bleeding, thickest just
+// over the cut, all of them on the outside where they can be seen.
+fn dam_poppies(a: DamStep, t: f64, s: f64, time: f64) needs { Draw } {
+    let f = dam_leg(a)[2]
+    let fore = Tissue { c:f.c.add(xyz(0.0,0.8,1.0)),tip:3.6*a.size,..f }
+    for j in 0..26i64 {
+        let n = j.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let grow = beat_in(t,0.7+0.11*n,1.5+0.13*n)
+        if grow <= 0.01 { continue }
+        let ring = j%3
+        let v = (if ring == 0 { 0.93 } else if ring == 1 { 0.86 } else { 0.68 })+0.03*sin(5.0*n)
+        let section = fore.section_at(v)
+        let angle = -1.75+3.5*u
+        let out = section.outer.mul(cos(angle)).add(section.side.mul(sin(angle)))
+        if out.z < -0.35 { out = out.mul(-1.0) }
+        let root = fore.at(v).add(out.mul(fore.thickness(v)-0.15))
+        let nod = 0.08*sin(1.7*time+n)
+        let long = (0.9+0.7*sin(2.7*n).abs())*grow
+        let tip = root.add(out.mul(0.62*long)).add(xyz(nod,0.8*long,0.0))
+        sinew(root,root.add(out.mul(0.7*long)),tip,0.07*grow,0.04*grow,5,0x4f7230,6)
+        for q in 0..3i64 {
+            let c = n+2.1*q.to_f64()
+            let l = root.add(out.mul(0.25)).add(xyz(0.5*cos(c),0.3*sin(c),0.1).mul(grow))
+            Draw.shape(3,l.x,l.y,l.z,0.2*grow,0.62*grow,0.08*grow,out.x.atan2(out.z),0.7,c,if q == 0 { 0x7d9f38 } else { 0x45702c },6)
+        }
+        // Buds near the ends of the ring, open flowers in front.
+        if j%7 == 5 {
+            Draw.shape(8,tip.x,tip.y,tip.z,0.17*grow,0.3*grow,0.17*grow,n,0.5,0.2,0x6d8a3a,6)
+            continue
+        }
+        let size = (5.2+2.2*sin(3.9*n))*beat_in(t,1.1+0.12*n,2.3+0.13*n)
+        if size < 0.05 { continue }
+        Draw.push(tip.x,tip.y,tip.z,out.x.atan2(out.z)+0.3*sin(4.0*n),-0.25+0.2*sin(3.0*n),n,size)
+        pop_head(time+n,if t > 0.0 && j%2 == 0 { 3 } else { 2 })
+        Draw.pop()
+    }
+}
+fn dam_wreck(e: Mob, time: f64, eye: V3) needs { Draw } {
+    if e.kind != 3 { return }
+    let p = breach_pose(e)
+    if p.ruin.one <= 0.0 { return }
+    let near = eye.sub(e.p)
+    Draw.push(e.p.x,e.p.y,e.p.z,0.0,0.0,0.0,1.0)
+    for i in 0..2i64 { dam_wrist_wreck(e,p,i,time,eye) }
+    dam_strands(p,time)
+    dam_rubble(e,p,near)
+    dam_leak(p,time,near)
+    gate_burst(e,p,time,near)
+    Draw.pop()
+}

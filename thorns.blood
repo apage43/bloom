@@ -1,0 +1,965 @@
+namespace bloom
+
+// The thorn cast, from the hand to the hedge it leaves behind.
+//
+//   0.00  the left hand tears the lit flower off the stock
+//   0.10  and drives it into the floor; a root rips away from the player's feet
+//   hit   it reaches the mark; runners whip round every ankle in the circle
+//   +1/3 and +2/3 of the grip, the runners pull it down in two steps
+//   burst the floor has domed and cracked; canes come up through them
+//   +0.034 flesh, +0.052 the wood finds whoever stood next to the first
+//   +0.12 the first roll of briars, +0.34 the second, then it flowers
+//
+// The path is planned on the press and re-laid ahead of the tip while the
+// mark is moving. Everything stands on a Footing, which remembers its slab,
+// so a hedge on a sled, a tray or a lifting bridge goes along with it.
+const THORN_GRIP: f64 = 0.36 // three 120 ms intervals from ankle bite to floor break
+const THORN_ROLL_ONE: f64 = 0.12
+const THORN_ROLL_TWO: f64 = 0.34
+const THORN_CORE: f64 = 6.31
+const THORN_MID: f64 = 8.51
+const THORN_RIM: f64 = 10.73
+const THORN_FIRST: i64 = 143
+const THORN_ROLL: i64 = 58
+const THORN_HANG: f64 = 2.7
+const THORN_KEEP: u64 = 40
+const THORN_RUN: f64 = 1.55
+const THORN_CINCH: f64 = 0.05  // from a runner's touch to the loop closing
+const THORN_STILL: f64 = 0.042 // it has lost, and nothing moves, before the burst
+const THORN_FLESH: f64 = 0.034 // stone first, then what was standing on it
+const THORN_NEXT: f64 = 0.052  // the neighbours are run through this much later
+const THORN_SPARE: f64 = 0.04  // the grip outlasts the burst by this, to be sure of it
+
+const FX_TEAR: i64 = 96
+const FX_RIP: i64 = 97
+const FX_HOLD: i64 = 98
+const FX_BURST: i64 = 99
+const FX_PIERCE: i64 = 100
+const FX_BRIAR: i64 = 101
+const FX_SETTLE: i64 = 102
+const FX_GRILLE: i64 = 103   // the same root under a grate: loose iron, no stone
+const FX_SPLINT: i64 = 104   // one thin split: the far run, and the outer ring
+const FX_LODGE: i64 = 105    // flesh too far off to hear the wet of it
+const FX_LEAF: i64 = 106     // one flower head letting go of its folds
+
+@derive(Copy)
+struct Footing {
+    p: V3 = V3 {}, slab: i64 = -1, f: f64 = 0.0, u: f64 = 0.0,
+    mat: i64 = 15, color: i64 = 0x6a6a70,
+    // How fast it is going down since the floor went; see groundwork.blood.
+    fall: f64 = 0.0, pit: bool = false
+}
+// One station of the root. `air` marks the far end of a leap over a gap.
+@derive(Copy)
+struct Station { foot: Footing = Footing {}, s: f64 = 0.0, when: f64 = 0.0, air: bool = false }
+@derive(Copy)
+struct Spine {
+    foot: Footing = Footing {}, out: V3 = V3 {}, tall: f64 = 1.0, start: f64 = 0.0, r: f64 = 0.05,
+    seed: f64 = 0.0, ring: i64 = 0, impale: bool = false
+}
+// A piece of the real floor, hinged where it was still held.
+@derive(Copy)
+struct Slate {
+    foot: Footing = Footing {}, yaw: f64 = 0.0, w: f64 = 0.4, d: f64 = 0.4, start: f64 = 0.0,
+    lift: f64 = 0.0, lean: f64 = 0.0, seed: f64 = 0.0
+}
+@derive(Copy)
+struct Chunk {
+    from: V3 = V3 {}, v: V3 = V3 {}, rest: Footing = Footing {}, flight: f64 = 0.0, start: f64 = 0.0,
+    size: f64 = 0.1, seed: f64 = 0.0
+}
+// A sound of the hedge that belongs to a moment a little further on.
+@derive(Copy)
+struct Due { when: f64 = 0.0, id: i64 = 0, p: V3 = V3 {}, gain: f64 = 1.0 }
+struct Thicket {
+    age: f64 = 0.0, born: f64 = 0.0, hit: f64 = 0.3, burst: f64 = 0.46, live: bool = true,
+    mark: f64 = -1.0, reached: bool = false, burst_done: bool = false, rolls: i64 = 0,
+    torn: u64 = 0, bites: i64 = 0, panel: u64 = 0, seed: f64 = 0.0, dir: V3 = V3 {},
+    center: Footing = Footing {}, lip: bool = false, falling: bool = false,
+    // Everything inside the first circle on the press; it cannot simply run out.
+    prey: Vec<f64>,
+    // Held next to the first one, and run through a moment after it.
+    rest: Vec<f64>,
+    // In order of time; the first `said` of them have been heard.
+    due: Vec<Due>, said: u64 = 0,
+    path: Vec<Station>, spines: Vec<Spine>, plates: Vec<Slate>, chunks: Vec<Chunk>, roots: Vec<Station>
+}
+// What the wood does to one animal. The feet stay at e.p on the real floor;
+// lift and tip only move the body above it, through the shared body frame.
+@derive(Copy)
+struct Snare {
+    hold: f64 = 0.0, age: f64 = 0.0, from: V3 = V3 {}, out: V3 = V3 {},
+    lift: f64 = 0.0, rise: f64 = 0.0, goal: f64 = 0.0, pitch: f64 = 0.0, roll: f64 = 0.0,
+    hung: bool = false, hang: f64 = 0.0, air: bool = false, slide: V3 = V3 {},
+    // How hard the hold throws it about: more far off, more at a run.
+    strain: f64 = 1.0,
+    // Which way the line drags it, longer if it was running.
+    haul: V3 = V3 {}
+}
+fn Snare.aloft(s: Snare) -> bool { s.lift > 0.0 || s.hung || s.air }
+fn Snare.bent(s: Snare) -> bool { s.lift != 0.0 || s.pitch != 0.0 || s.roll != 0.0 || s.hung || s.air }
+
+// --- standing on the real floor -------------------------------------------
+fn Land.foot(land: Land, p: V3) -> Footing {
+    let best = Footing { p }
+    for id in land.cells[area_slot(p)].ids {
+        let s = land.slabs[id]
+        if s.gate != 0 || s.station == -6 { continue }
+        let d = p.sub(s.p)
+        let f = d.dot(s.axis)
+        let u = d.dot(s.side)
+        if f.abs() > s.run || u.abs() > s.half || (s.height(f,u)-p.y).abs() > 0.03 { continue }
+        best = Footing { p,slab:id.to_i64(),f,u,mat:s.mat,color:s.color }
+    }
+    if best.slab >= 0 && in_works(p) {
+        // Chips of the floor that is really there.
+        if best.iron() { best.mat = PLATING; best.color = PLATE_TONE }
+        else if best.mat == 14 { best.mat = FLAG; best.color = FLAG_TONE }
+    }
+    best
+}
+fn Footing.at(f: Footing, land: Land) -> V3 {
+    if f.slab < 0 { return f.p }
+    let s = land.slabs[f.slab.to_u64()]
+    let p = s.p.add(s.axis.mul(f.f)).add(s.side.mul(f.u))
+    p.y = s.height(f.f,f.u)
+    p
+}
+fn Footing.iron(f: Footing) -> bool { f.mat == 23 || f.mat == 1 || f.mat == 2 || f.mat == PLATING }
+fn thorn_hash(seed: f64, i: i64) -> f64 {
+    let v = sin(seed*91.7+i.to_f64()*12.9898)*43758.5453
+    v-v.floor()
+}
+// Seconds until the root arrives, for a run of d metres. Near is quick;
+// far is never slow enough to walk away from.
+fn thorn_arrival(d: f64) -> f64 { 0.11+0.385*(1.0-(-d/14.0).exp()) }
+
+// --- the run ---------------------------------------------------------------
+// Lay stations from a to b along the floor under the line of sight. Steps are
+// climbed, a drop is run down, and a gap with floor beyond is leapt.
+fn Game.lay(g: Game, mut path: Vec<Station>, a: V3, b: V3, eye: V3, seed: f64) {
+    let ray = b.sub(a).flat()
+    let d = ray.len()
+    let n = std.num.max(1,(d/0.46).ceil().to_i64())
+    let side = floor_at(-ray.z,ray.x).unit()
+    let heights = Vec.with_capacity<V3>(80)
+    let last = a.y
+    for k in 1..=n {
+        let t = k.to_f64()/n.to_f64()
+        let weave = 0.24*sin(t*d*0.93+seed*6.0)*(d*0.2).min(1.0)*sin(3.14159*t)
+        let p = a.add(ray.mul(t)).add(side.mul(weave))
+        p.y = support(g.land,p,(last+0.8).max(mix(eye.y,b.y,t)+0.08),0.0)
+        if k == n { p.y = b.y }
+        last = p.y
+        heights.push(p)
+    }
+    // One station on top of a handrail is not a floor.
+    for k in 1..heights.len()-1 {
+        let low = heights[k-1].y.max(heights[k+1].y)
+        if heights[k].y > low+0.4 { heights[k].y = low }
+    }
+    let from = a
+    let k: u64 = 0
+    while k < heights.len() {
+        let p = heights[k]
+        let air = false
+        if p.y < from.y-0.8 {
+            for j in k+1..heights.len() {
+                if heights[j].y > p.y+0.8 && heights[j].y > from.y-2.6 { air = true; k = j; p = heights[j]; break }
+            }
+        }
+        let step = p.sub(from)
+        if !air && step.y.abs() < 0.8 {
+            let level = step.len()
+            // Something thin and tall stands across the line: come up there.
+            if g.wall(from.up(0.45),step.unit(),level) < level-0.02 && g.wall(from.up(1.7),step.unit(),level) < level-0.02 { break }
+        }
+        let s = (if path.is_empty() { 0.0 } else { path[path.len()-1].s })+step.len()
+        path.push(Station { foot:g.land.foot(p),s,air })
+        from = p
+        k = k+1
+    }
+}
+// Give every station from `first` on its moment. The head start and the
+// arrival are fixed; the root gathers speed all the way between them.
+fn Thicket.pace(mut t: Thicket, first: u64, now: f64) {
+    // The fist lands first; see thorns_hand.blood.
+    let start = (0.1f64).min(0.7*t.hit)
+    let total = t.path[t.path.len()-1].s
+    let s0 = if first == 0 { 0.0 } else { t.path[first-1].s }
+    let u0 = sat((now-start)/(t.hit-start))
+    let x0 = if first == 0 { 0.0 } else { u0.pow(THORN_RUN) }
+    for i in first..t.path.len() {
+        let q = sat((t.path[i].s-s0)/(total-s0).max(0.01))
+        t.path[i].when = start+(t.hit-start)*(x0+(1.0-x0)*q).pow(1.0/THORN_RUN)
+    }
+}
+fn Game.marked(g: Game, t: Thicket) -> u64 {
+    for i in 0..g.enemies.len() { if g.enemies[i].phase == t.mark && g.enemies[i].hp > 0 { return i } }
+    g.enemies.len()
+}
+// Where the root has to come up to be under this animal.
+fn Game.beneath(g: Game, e: Mob) -> V3 {
+    let p = e.p
+    if e.kind == HINGE && e.cling.fall < 1.0 { p = p.add(e.front().mul(0.9)) }
+    p.y = support(g.land,p,e.p.y+0.41,0.0)
+    p
+}
+// The one place that decides whether an arriving animal is there to be hit.
+fn Mob.within_reach(e: Mob) -> bool { e.shows() }
+fn Game.catchable(g: Game, i: u64) -> bool {
+    let e = g.enemies[i]
+    e.hp > 0 && e.within_reach() && e.kind != 3
+}
+fn Game.cast_thorns(mut g: Game, point: V3, mark: f64) {
+    let p = g.player.p
+    let eye = g.player.eye()
+    let dir = point.sub(p).flat()
+    let d = dir.len()
+    dir = if d < 0.3 { facing(g.player.yaw) } else { dir.unit() }
+    // It leaves from under the left fist, clear of the line of the barrels.
+    let start = p.add(dir.mul((0.62f64).min(0.4*d))).sub(right(g.player.yaw).mul((0.34f64).min(0.1*d)))
+    start.y = support(g.land,start,p.y+0.41,0.0)
+    if (start.y-p.y).abs() > 0.5 {
+        start = p.add(dir.mul((0.62f64).min(0.4*d)))
+        start.y = support(g.land,start,p.y+0.41,0.0)
+    }
+    // In the air or over a hole the wood comes out of the nearest floor
+    // the sight passes over, not out of nothing.
+    let skip: i64 = 0
+    while skip < 60 && start.y < mix(p.y,point.y,sat(start.distance(p)/d.max(0.01)))-4.6 {
+        start = start.add(dir.mul(0.5))
+        if start.sub(p).flat().dot(dir) > d-0.3 { start = point; break }
+        start.y = support(g.land,start,p.y+0.41,0.0)
+        skip = skip+1
+    }
+    let seed = thorn_hash(g.clock,g.kills)
+    let path = Vec.with_capacity<Station>(80)
+    path.push(Station { foot:g.land.foot(start) })
+    g.lay(mut path,start,point,eye,seed)
+    let hit = thorn_arrival(path[path.len()-1].s)
+    let t = Thicket { born:g.clock,hit,burst:hit+THORN_GRIP,mark,seed,dir,center:g.land.foot(point),
+        path:move path,prey:Vec.new<f64>(),rest:Vec.new<f64>(),due:Vec.with_capacity<Due>(24),spines:Vec.with_capacity<Spine>(48),plates:Vec.with_capacity<Slate>(96),
+        chunks:Vec.with_capacity<Chunk>(24),roots:Vec.with_capacity<Station>(64) }
+    t.pace(0,0.0)
+    for i in 0..g.enemies.len() { if g.catchable(i) && g.in_reach(t,i,THORN_CORE) { t.prey.push(g.enemies[i].phase) } }
+    if g.thickets.len() >= THORN_KEEP { g.prune(g.thickets[1].born,1.0e9) }
+    g.briar_origin = point.up(0.42)
+    g.briar_time = t.burst+THORN_ROLL_TWO+0.12
+    g.thickets.push(move t)
+    g.cue(FX_TEAR,eye.add(facing(g.player.yaw).mul(0.5)),1.0)
+}
+
+// The animal under the sight, or the one it only just misses: a line that
+// goes between the legs of a bellows is not a cast at the wall behind it.
+fn Game.thorn_mark(g: Game) -> u64 {
+    let eye = g.player.eye()
+    let dir = direction(g.player.yaw,g.player.pitch)
+    let hit = trace(g,eye,dir)
+    if hit.index < g.enemies.len() && hit.d < 33.0 && g.enemies[hit.index].kind != 3 { return hit.index }
+    let best: f64 = 1.0
+    let mark = g.enemies.len()
+    for i in 0..g.enemies.len() {
+        if !g.catchable(i) { continue }
+        let v = g.enemies[i].chest().sub(eye)
+        let along = v.dot(dir)
+        if along < 0.5 || along > (hit.d+2.5).min(33.0) { continue }
+        // Measure to the nearest part of the body between belly and chest.
+        let low = g.enemies[i].p.up(0.5*g.enemies[i].size).sub(eye)
+        let reach = dir.mul(along)
+        let off = v.sub(reach).len().min(low.sub(dir.mul(low.dot(dir))).len())/(0.75+0.035*along)
+        if off >= best { continue }
+        let d = v.len()
+        if g.wall(eye,v.unit(),d) < d-0.1 { continue }
+        best = off
+        mark = i
+    }
+    mark
+}
+// At the dam the same hand picks and casts the flowers, and they come first.
+fn Game.thorny(g: Game) -> bool {
+    if g.stage != 5 { return g.stage < 5 }
+    if !g.engaged || g.owned != g.cast || g.spell_time > 0.0 { return false }
+    for k in 1..=2i64 { if button(g.braces,k) && !button(g.owned,k) && g.can_pluck(shrine(k)) { return false } }
+    true
+}
+fn Game.briar(mut g: Game, bits: i64, dt: f64) {
+    g.seed_miss = decay(g.seed_miss,dt)
+    if g.briar_time == 0.0 && g.sap == 3 && button(bits,512) {
+        let mark = -1.0
+        let i = g.thorn_mark()
+        let spot = if i < g.enemies.len() {
+            mark = g.enemies[i].phase
+            Option.Some(g.beneath(g.enemies[i]))
+        } else { g.root_cast() }
+        let .Some(point) = spot else { g.seed_miss = 0.82; return }
+        g.seed_miss = 0.0
+        g.sap = 0
+        g.cast_thorns(point,mark)
+    }
+    if g.briar_time == 0.0 && (g.thickets.is_empty() || !g.thickets[g.thickets.len()-1].live) { return }
+    g.briar_time = decay(g.briar_time,dt)
+    if g.thickets.is_empty() { return }
+    // The hedge works on the animals and the floor, never on other hedges.
+    let all = std.mem.take(mut g.thickets)
+    let last = all.len()-1
+    g.run_thorns(mut all[last],dt)
+    g.thickets = move all
+}
+fn Game.run_thorns(mut g: Game, mut t: Thicket, dt: f64) {
+    if !t.live { return }
+    t.age = t.age+dt
+    if !t.reached { g.travel(mut t) }
+    if !t.reached && t.age >= t.hit { g.take_hold(mut t) }
+    if t.reached && !t.burst_done && t.age < t.burst { g.dread(mut t,dt) }
+    if t.reached && !t.burst_done && t.age >= t.burst { g.erupt(mut t) }
+    if t.burst_done && !t.rest.is_empty() && t.age >= t.burst+THORN_NEXT { g.second(mut t) }
+    g.say(mut t)
+    if t.burst_done && t.rolls == 0 && t.age >= t.burst+THORN_ROLL_ONE { g.roll_out(mut t,1) }
+    if t.rolls == 1 && t.age >= t.burst+THORN_ROLL_TWO { g.roll_out(mut t,2); t.live = false }
+}
+fn Thicket.later(mut t: Thicket, id: i64, when: f64, p: V3, gain: f64) {
+    t.due.push(Due { when,id,p,gain })
+    let i = t.due.len()-1
+    while i > t.said && t.due[i-1].when > when { t.due[i] = t.due[i-1]; i = i-1 }
+    t.due[i] = Due { when,id,p,gain }
+}
+fn Game.say(mut g: Game, mut t: Thicket) {
+    while t.said < t.due.len() && t.due[t.said].when <= t.age {
+        let d = t.due[t.said]
+        g.cue(d.id,d.p,d.gain)
+        t.said = t.said+1
+    }
+}
+// Flesh, behind the stone or behind whatever ring caught it.
+fn Game.flesh(g: Game, mut t: Thicket, e: Mob, after: f64, gain: f64) {
+    let p = e.p.up(0.9)
+    t.later(if p.distance(g.player.p) > 16.0 { FX_LODGE } else { FX_PIERCE },t.age+THORN_FLESH+after,p,gain)
+}
+fn Game.travel(mut g: Game, mut t: Thicket) {
+    // Keep ahead of the mark: re-lay whatever floor is not yet broken.
+    let m = g.marked(t)
+    if m < g.enemies.len() && t.torn > 0 {
+        let e = g.enemies[m]
+        let to = g.beneath(e)
+        let tip = t.path[t.torn-1].foot.at(g.land)
+        let miss = to.sub(t.center.at(g.land))
+        if tip.distance(to) < 0.95*e.size+0.25 && (to.y-tip.y).abs() < 1.2 {
+            // It ran onto the tip.
+            t.path.truncate(t.torn)
+            t.center = g.land.foot(to)
+            t.hit = t.age
+            t.burst = t.age+THORN_GRIP
+            g.briar_time = THORN_GRIP+THORN_ROLL_TWO+0.12
+            return
+        }
+        if miss.dot(miss) > 0.04 && t.age < t.hit-0.035 && to.distance(g.player.p) < 37.0 {
+            t.path.truncate(t.torn)
+            g.lay(mut t.path,tip,to,g.player.eye().up(0.5),t.seed)
+            let end = t.path[t.path.len()-1].foot
+            t.center = end
+            // Less ground to cover is less time to wait; more is not.
+            let sooner = thorn_arrival(t.path[t.path.len()-1].s).max(t.age+0.05)
+            if sooner < t.hit {
+                g.briar_time = g.briar_time-(t.hit-sooner)
+                t.hit = sooner
+                t.burst = sooner+THORN_GRIP
+            }
+            t.pace(t.torn,t.age)
+        }
+    }
+    while t.torn < t.path.len() && t.path[t.torn].when <= t.age {
+        let q = t.path[t.torn]
+        let p = q.foot.at(g.land)
+        t.torn = t.torn+1
+        // Three breaks at the tip at most, each smaller than the last as it
+        // leaves; none still sounding when the floor starts to strain.
+        if t.bites < 3 && t.age < t.hit-0.012 && t.age >= 0.135+t.bites.to_f64()*(0.056f64).max((t.hit-0.165)/3.0) {
+            let small = 1.0-0.12*t.bites.to_f64()
+            // On a deck one whole panel is thrown, and rattles back into its frame.
+            if t.bites == 0 && q.foot.iron() { g.cue(FX_GRILLE,p.up(0.1),1.0); t.panel = t.torn-1 }
+            else { g.cue(if t.bites == 0 { FX_RIP } else { FX_SPLINT },p.up(0.1),if q.foot.iron() { 0.82*small } else { small }) }
+            t.bites = t.bites+1
+        }
+        g.shake = g.shake.max(0.13*sat(1.0-p.distance(g.player.p)/7.0))
+        // Whatever the root runs under is tripped on the way.
+        for i in 0..g.enemies.len() {
+            if !g.catchable(i) || g.enemies[i].snare.hold > 0.0 { continue }
+            let e = g.enemies[i]
+            if e.p.distance(p) < 0.75+0.62*e.size && (e.p.y-p.y).abs() < 1.1 { g.grip(i,p,t.burst-t.age+THORN_SPARE) }
+        }
+    }
+}
+// A runner has both ankles. The wind-up breaks here, before anything hurts.
+fn Game.grip(mut g: Game, i: u64, from: V3, time: f64) {
+    if g.enemies[i].sling > 0.0 { return }
+    // Cancel a crouched leap. In flight the line arrests horizontal
+    // motion and the animal still falls to its own landing surface.
+    if g.enemies[i].leap < 0.0 { g.enemies[i].leap = 0.0 }
+    if g.enemies[i].toss > 0.0 { g.enemies[i].toss = -0.01 }
+    let s = g.enemies[i].snare
+    if s.hold <= 0.0 {
+        let e = g.enemies[i]
+        let run: f64 = if e.lunge > 0.0 || e.stride > 2.0 { 0.45 } else { 0.0 }
+        // Dragged to the root, or, if it was coming at you, back off you.
+        let haul = from.sub(e.p).flat()
+        let off = e.p.sub(g.player.p).flat()
+        haul = if run > 0.0 && off.dot(off) > 0.01 { off.unit().mul(2.6) } else if haul.dot(haul) < 0.2 { e.front().mul(-1.0) } else { haul.unit() }
+        s = Snare { from,haul,out:e.p.sub(from).flat(),strain:1.0+run+0.028*(e.p.distance(g.player.p)-9.0).max(0.0).min(24.0) }
+    }
+    s.hold = s.hold.max(time)
+    g.enemies[i].snare = s
+    g.enemies[i].stagger = g.enemies[i].stagger.max(time+0.05)
+    g.enemies[i].wind = 0.0
+    g.enemies[i].lunge = 0.0
+    g.enemies[i].shunt = V3 {}
+    g.enemies[i].knock = V3 {}
+    g.enemies[i].stride = 0.0
+}
+fn Game.in_reach(g: Game, t: Thicket, i: u64, width: f64) -> bool {
+    let e = g.enemies[i]
+    let at = e.chest()
+    let origin = t.center.at(g.land).up(0.42)
+    let v = at.sub(origin)
+    let far = if e.phase == t.mark || t.prey.contains(e.phase) { width.max(9.5) } else { width }
+    if v.dot(v) > far*far { return false }
+    let d = v.len()
+    g.wall(origin,v.unit(),d) >= d-0.1
+}
+fn Game.take_hold(mut g: Game, mut t: Thicket) {
+    t.reached = true
+    t.torn = t.path.len()
+    let end = t.path[t.path.len()-1].foot
+    let c = end.at(g.land)
+    // Come up under the animal itself if it only sidestepped.
+    let m = g.marked(t)
+    if m < g.enemies.len() {
+        let to = g.beneath(g.enemies[m])
+        if to.distance(c) < 1.3 && (to.y-c.y).abs() < 0.5 { end = g.land.foot(to); c = to }
+    }
+    t.center = end
+    g.briar_origin = c.up(0.42)
+    if t.path.len() > 2 {
+        let v = c.sub(t.path[t.path.len()-3].foot.at(g.land)).flat()
+        if v.dot(v) > 0.01 { t.dir = v.unit() }
+    }
+    g.layout(mut t)
+    let held: i64 = 0
+    for i in 0..g.enemies.len() {
+        if !g.catchable(i) || !g.in_reach(t,i,THORN_CORE) { continue }
+        g.grip(i,c,THORN_GRIP+THORN_SPARE)
+        // Re-time an ankle already caught by the moving tip to this strike.
+        if g.enemies[i].snare.hold > 0.0 { g.enemies[i].snare.hold = THORN_GRIP+THORN_SPARE }
+        let e = g.enemies[i]
+        if held < 5 {
+            // The floor over each of them starts to lift as well.
+            let foot = g.land.foot(g.beneath(e))
+            for k in 0..5i64 {
+                t.plates.push(Slate { foot,yaw:1.2566*k.to_f64()+e.phase,w:0.62,d:0.5,start:t.hit+0.02,
+                    lift:0.16,lean:0.85,seed:thorn_hash(t.seed,60+7*held+k) })
+            }
+        }
+        held = held+1
+    }
+    g.cue(FX_HOLD,c.up(0.3),1.0)
+}
+// The dome, the roots under the rolls, and the hedge itself, all fitted to
+// the floor there is: stopped by walls, cut off at lips, bowed under roofs.
+fn Game.layout(mut g: Game, mut t: Thicket) {
+    let c = t.center.at(g.land)
+    let turn = towards(t.dir)
+    let count: i64 = 13
+    for k in 0..count {
+        let h = thorn_hash(t.seed,k)
+        let yaw = turn+(k.to_f64()+0.35*h)*6.28318/count.to_f64()
+        let r = 0.42+0.34*thorn_hash(t.seed,k+20)
+        let p = c.add(facing(yaw).mul(r))
+        p.y = support(g.land,p,c.y+0.4,0.0)
+        // Only floor that is really there can be heaved up.
+        let edge = p.add(facing(yaw).mul(0.55))
+        if (p.y-c.y).abs() > 0.4 || (support(g.land,edge,c.y+0.4,0.0)-c.y).abs() > 0.5 { t.lip = true; continue }
+        // Slabs standing up right in front of the eye would hide the kill.
+        let close = 0.45+0.55*sat((p.distance(g.player.p)-1.1)/2.6)
+        t.plates.push(Slate { foot:g.land.foot(p),yaw,w:(0.42+0.38*h)*close,d:(0.5+0.5*thorn_hash(t.seed,k+40))*close,
+            start:t.hit,lift:0.4,lean:(0.5+0.55*thorn_hash(t.seed,k+60))*close,seed:h })
+    }
+    for k in 0..9i64 {
+        let u = k.to_f64()
+        let yaw = turn+u*2.399963+0.3*thorn_hash(t.seed,k+80)
+        let axis = facing(yaw)
+        let bend = right(yaw).mul(1.1*(thorn_hash(t.seed,k+90)-0.5))
+        let last = c
+        let run = 0.0
+        for j in 1..=10i64 {
+            let v = j.to_f64()
+            let p = c.add(axis.mul(0.99*v)).add(bend.mul(sin(0.314*v)))
+            p.y = support(g.land,p,last.y+0.72,0.0)
+            if p.y < last.y-0.82 { break }
+            let step = p.sub(last)
+            let d = step.len()
+            if g.wall(last.up(0.28),step.unit(),d) < d-0.02 { break }
+            run = run+d
+            // The rolls run outwards under the floor before they come up.
+            let when = if v < 7.0 { t.burst+0.02+0.018*v } else { t.burst+0.2+0.028*(v-6.0) }
+            t.roots.push(Station { foot:g.land.foot(p),s:v,when,air:j == 1 })
+            last = p
+            let h = thorn_hash(t.seed,k*11+j+100)
+            // A clump, then open floor, a thick ring, open floor, a thin one.
+            let ring: i64 = if j <= 2 { 0 } else if j == 5 || j == 6 { 1 } else if j >= 9 { 2 } else { continue }
+            let come = if ring == 0 { j != 1 || k%2 == 0 } else if ring == 1 { true } else { (j+k)%2 == 0 }
+            if !come { continue }
+            let lean = axis.mul(if ring == 0 { 0.5+0.75*h } else { 0.65+0.35*h }).add(bend.mul(0.7)).add(t.dir.mul(if ring == 0 { 0.35 } else { 0.1 }))
+            let tall = if ring == 0 { 2.7+1.5*h } else if ring == 1 { 2.0+0.8*h } else { 1.25+0.6*h }
+            let start = if ring == 0 { t.burst+0.012*thorn_hash(t.seed,k+j) }
+                else if ring == 1 { t.burst+THORN_ROLL_ONE-0.03+0.014*(v-5.0)+0.03*h }
+                else { t.burst+THORN_ROLL_TWO-0.03+0.03*(v-9.0)+0.05*h }
+            g.spine(mut t,Spine { foot:g.land.foot(p),out:lean,tall,start,r:if ring == 0 { 0.088+0.045*h } else if ring == 1 { 0.075+0.035*h } else { 0.034+0.016*h },seed:h,ring })
+        }
+    }
+    // One spear out of the very middle, a little forward of upright. With a
+    // crowd round it there is something behind it to be seen.
+    g.spine(mut t,Spine { foot:t.center,out:t.dir.mul(0.5),tall:if t.prey.len() > 3 { 2.2 } else { 3.9 },start:t.burst,r:0.15,seed:0.31,ring:0 })
+}
+// Fit one cane to its headroom, to the wall beside it and to the player's eye.
+fn Game.spine(g: Game, mut t: Thicket, item: Spine) {
+    let s = item
+    let p = s.foot.at(g.land)
+    let near = p.distance(g.player.p)
+    let level = (g.player.p.y-p.y).abs() < 3.0
+    if level && near < 1.25 { return }
+    if level && near < 7.0 && !s.impale { s.tall = s.tall.min(0.5*near+0.1) }
+    let head = g.wall(p.up(0.15),xyz(0.0,1.0,0.0),s.tall*1.3)+0.1
+    s.tall = s.tall.min(head/1.24)
+    let reach = s.out.mul(if s.impale { 1.9 } else { s.tall*0.62 })
+    let d = reach.len()
+    if d > 0.05 {
+        let free = g.wall(p.up(0.6*s.tall),reach.unit(),d+0.25)-0.25
+        if free < d { s.out = s.out.mul((free/d).max(0.0)) }
+    }
+    if s.tall > 0.3 { t.spines.push(s) }
+}
+// Everything holds its breath: the plates creep, the dust stands off the floor.
+fn Game.dread(mut g: Game, mut t: Thicket, dt: f64) {
+    let before = t.age-dt
+    for beat in [1.0f64,2.0] {
+        let at = t.hit+beat*THORN_GRIP/3.0
+        if before >= at || t.age < at { continue }
+        let c = t.center.at(g.land)
+        g.shake = g.shake.max(0.12*beat*sat(1.3-c.distance(g.player.p)/16.0))
+    }
+}
+fn Game.erupt(mut g: Game, mut t: Thicket) {
+    t.burst_done = true
+    let c = t.center.at(g.land)
+    let range = c.sub(g.player.p).len()
+    g.cue(FX_BURST,c.up(0.8),1.0)
+    g.shake = g.shake.max(0.3+0.55*sat(1.15-range/24.0))
+    if t.center.iron() && range > 4.5 { g.fx.sparks(c.up(0.2),9,0xffb763) }
+    g.fx.spray(c.up(0.5),34,1.5)
+    for k in 0..(if t.center.iron() { 8i64 } else { 15 }) { g.hurl(mut t,c,k) }
+    // The one it was thrown at, or failing that the one nearest the middle.
+    let first = g.marked(t)
+    let best: f64 = 1.0e9
+    for i in 0..g.enemies.len() {
+        if !g.catchable(i) { continue }
+        // Caught is caught: only a wall that was in the way of the grip helps.
+        if g.enemies[i].snare.hold <= 0.0 && !g.in_reach(t,i,THORN_CORE) { continue }
+        t.rest.push(g.enemies[i].phase)
+        let d = if g.enemies[i].phase == t.mark { -1.0 } else { g.enemies[i].p.distance(c) }
+        if d < best { best = d; first = i }
+    }
+    if t.rest.is_empty() { return }
+    let kept = Vec.new<f64>()
+    for phase in t.rest { if phase != g.enemies[first].phase { kept.push(phase) } }
+    t.rest = move kept
+    g.enemies[first].snare.hold = 0.0
+    g.pierced(mut t,first,THORN_FIRST,c)
+    g.flesh(mut t,g.enemies[first],0.0,1.0)
+    // The others stay down in its grip until the wood gets to them.
+    for i in 0..g.enemies.len() { if t.rest.contains(g.enemies[i].phase) { g.grip(i,c,THORN_NEXT+0.012) } }
+}
+fn Game.second(mut g: Game, mut t: Thicket) {
+    let c = t.center.at(g.land)
+    let rest = std.mem.take(mut t.rest)
+    let n: i64 = 0
+    for i in 0..g.enemies.len() {
+        if !rest.contains(g.enemies[i].phase) || !g.catchable(i) { continue }
+        g.enemies[i].snare.hold = 0.0
+        g.pierced(mut t,i,THORN_FIRST,c)
+        if n < 3 { g.flesh(mut t,g.enemies[i],0.036*n.to_f64(),0.92-0.16*n.to_f64()) }
+        n = n+1
+    }
+}
+// The wood goes in low and comes out high, along its own direction. A kill,
+// or an animal the second roll is about to finish, stays up on it.
+fn Game.pierced(mut g: Game, mut t: Thicket, i: u64, amount: i64, from: V3) {
+    let e = g.enemies[i]
+    let away = e.p.sub(from).flat()
+    let out = if away.dot(away) < 0.5 { t.dir } else { away.unit().mul(0.75).add(t.dir.mul(0.5)).unit() }
+    // Still half in the hole, it is run through where it is stuck: its own
+    // climb keeps the body, and dead it takes root there.
+    let climbing = (e.kind == HINGE && e.cling.fall < 1.0) || e.entering()
+    let slung = e.toss != 0.0 || e.sling > 0.0
+    let left = e.hp-amount
+    let hang = !climbing && !slung && left <= THORN_ROLL
+    if hang && !e.snare.hung {
+        // Never hoist a carcass over the player's own head: the wood shoves it
+        // back to where all of it can be seen, along clear floor.
+        let gap = e.p.sub(g.player.p).flat()
+        let room = 2.5+1.1*e.size
+        if (e.p.y-g.player.p.y).abs() < 3.0 && gap.len() < room {
+            let dir = if gap.len() < 0.4 { facing(g.player.yaw) } else { gap.unit() }
+            let to = g.grounded_step(e.p,dir.mul(room-gap.len()),e.clearance())
+            g.enemies[i].p = to
+            e.snare.slide = e.p.sub(to)
+            e.p = to
+        }
+    }
+    if hang {
+        let head = g.wall(e.p.up(0.5),xyz(0.0,1.0,0.0),6.0)+0.5
+        let body = e.size*(if e.kind == 1 { 2.5 } else { 1.7 })
+        let goal = clamp(head-body,0.0,(if e.kind == 1 { 1.05 } else { 1.35 })+0.3*sin(e.phase*2.0))
+        // What hangs across the player's own view comes down soon; so does
+        // the back of a crowd. The rest is there to be looked at.
+        let others: i64 = 0
+        for o in g.enemies { if o.snare.hung { others = others+1 } }
+        let show = mix(0.3,1.0,sat((e.p.sub(g.player.p).len()-3.0)/6.0))*(if others > 2 { 0.42 } else { 1.0 })
+        g.enemies[i].snare = Snare { out,goal,hung:true,hang:(THORN_HANG+0.5*sin(e.phase))*show,lift:0.001,rise:9.0,slide:e.snare.slide }
+        if e.snare.hung { g.enemies[i].snare = e.snare }
+    }
+    g.strike(i,amount,e.chest(),false,0)
+    g.enemies[i].stagger = g.enemies[i].stagger.max(0.56)
+    g.enemies[i].wind = 0.0
+    g.enemies[i].lunge = 0.0
+    if hang {
+        g.enemies[i].knock = V3 {}
+        if !e.snare.hung { g.spears(mut t,g.enemies[i],out) }
+    } else if !climbing && !slung {
+        // Thrown by the lean of the wood, feet first off the floor.
+        g.enemies[i].knock = out.mul(8.2/e.size)
+        g.enemies[i].snare = Snare { out,air:true,rise:4.7/e.size,lift:0.001 }
+        g.enemies[i].stagger = 0.72
+        g.spears(mut t,g.enemies[i],out)
+    } else if climbing {
+        g.enemies[i].stagger = 0.56
+        g.spears(mut t,g.enemies[i],out)
+    }
+}
+fn Game.spears(mut g: Game, mut t: Thicket, e: Mob, out: V3) {
+    let base = g.beneath(e)
+    let high = (e.p.y-base.y).max(0.0)
+    for k in 0..3i64 {
+        let yaw = towards(out)+3.14159+(k.to_f64()-1.0)*1.35
+        let p = base.add(facing(yaw).mul(0.62*e.size))
+        p.y = support(g.land,p,base.y+0.45,0.0)
+        if (p.y-base.y).abs() > 0.6 { p = base }
+        let lean = base.sub(p).add(out.mul(0.12))
+        let tall = high+(if e.kind == 1 { 3.9 } else if t.prey.len() > 3 { 2.8 } else { 3.4 })+0.45*sin(k.to_f64()*2.3+e.phase)
+        g.spine(mut t,Spine { foot:g.land.foot(p),out:lean,tall,
+            start:t.age-0.014,r:0.105,seed:thorn_hash(e.phase,k),impale:true })
+    }
+}
+fn Game.hurl(g: Game, mut t: Thicket, c: V3, k: i64) {
+    let yaw = k.to_f64()*2.399963+t.seed*6.0
+    let h = thorn_hash(t.seed,k+300)
+    let speed = 1.6+3.4*h
+    // The first few are lumps too heavy to go far; they land first.
+    let heavy = k%5 == 0
+    let up = if heavy { 2.7+0.12*k.to_f64() } else { 4.4+4.2*thorn_hash(t.seed,k+320) }
+    if heavy { speed = 0.5*speed }
+    let from = c.add(facing(yaw).mul(0.5)).up(0.12)
+    let dir = facing(yaw)
+    // Keep it out of the player's face, and out of the walls.
+    let back = g.player.p.sub(c).flat()
+    if back.len() < 9.0 && dir.dot(back.unit()) > 0.45 { speed = speed*0.3 }
+    let time = up/6.0
+    let free = g.wall(from.up(0.5),dir,speed*time*1.3)
+    if free < speed*time*1.25 { speed = 0.75*free/(time*1.25) }
+    let rest = from.add(dir.mul(speed*time))
+    rest.y = support(g.land,rest,c.y+0.7,0.0)
+    let fall = (from.y-rest.y).max(-0.6)
+    time = (up+(up*up+2.0*12.0*fall).max(0.0).sqrt())/12.0
+    if fall > 12.0 { return }
+    rest = from.add(dir.mul(speed*time))
+    rest.y = support(g.land,rest,c.y+0.7,0.0)
+    t.chunks.push(Chunk { from,v:dir.mul(speed).up(up),rest:g.land.foot(rest),flight:time,start:t.age,
+        size:if heavy { 0.27 } else { 0.08+0.11*thorn_hash(t.seed,k+340) },seed:h })
+}
+// One lump of floor kicked straight up where a ring comes through.
+fn Game.toss_up(g: Game, mut t: Thicket, p: V3, c: V3) {
+    let h = thorn_hash(t.seed,t.chunks.len().to_i64()+700)
+    let out = p.sub(c).flat().unit()
+    if p.distance(g.player.p) < 2.2 || g.wall(p.up(0.5),out,1.4) < 1.3 { return }
+    let up = 2.9+1.6*h
+    let rest = p.add(out.mul(1.1*up/6.0))
+    rest.y = support(g.land,rest,p.y+0.6,0.0)
+    if (rest.y-p.y).abs() > 0.5 { return }
+    t.chunks.push(Chunk { from:p.up(0.1),v:out.mul(1.1).up(up),rest:g.land.foot(rest),flight:up/6.0,start:t.age,size:0.12+0.09*h,seed:h })
+}
+// The ring answers the burst from where it stands: dry wood on one side, then
+// on the other, with nothing in the middle.
+fn Thicket.answer(mut t: Thicket, land: Land) {
+    let side = right(towards(t.dir))
+    let c = t.center.at(land)
+    let ends = [c,c]
+    let far = [0.5f64,0.5]
+    for s in t.spines {
+        if s.ring != 1 { continue }
+        let p = s.foot.at(land)
+        let u = p.sub(c).dot(side)
+        if -u > far[0] { far[0] = -u; ends[0] = p }
+        if u > far[1] { far[1] = u; ends[1] = p }
+    }
+    let k: u64 = if t.seed < 0.5 { 0 } else { 1 }
+    if far[k] > 0.5 { t.later(FX_BRIAR,t.age,ends[k].up(0.6),1.0) }
+    if far[1-k] > 0.5 { t.later(FX_BRIAR,t.age+0.034,ends[1-k].up(0.6),0.8) }
+}
+// When a flower at the tip of a cane is half open; thorn_cane draws it so.
+fn Spine.opens(s: Spine) -> f64 { s.start+0.36+0.5*thorn_hash(s.seed,0)+0.16 }
+// A few of the heads in front of the player are heard, each as it opens.
+fn Game.flutter(g: Game, mut t: Thicket) {
+    let last = t.burst+0.52
+    let sight = facing(g.player.yaw)
+    for gap in [0.0f64,0.17,0.07,0.23,0.11] {
+        let best: f64 = 1.0e9
+        let at = V3 {}
+        for s in t.spines {
+            if s.seed < 0.2 && !s.impale { continue }
+            let when = s.opens()
+            if when < last+gap || when >= best { continue }
+            let p = s.foot.at(g.land)
+            let d = p.distance(g.player.p)
+            if d < 2.6 || d > 17.0 || p.sub(g.player.p).dot(sight) < 0.0 { continue }
+            best = when
+            at = p.up(s.tall*0.6)
+        }
+        if best > 1.0e8 { return }
+        t.later(FX_LEAF,best,at,1.0-0.35*sat((best-t.burst-0.5)/0.9))
+        last = best
+    }
+}
+fn Game.roll_out(mut g: Game, mut t: Thicket, roll: i64) {
+    t.rolls = roll
+    let c = t.center.at(g.land)
+    let width = if roll == 1 { THORN_MID } else { THORN_RIM }
+    if roll == 1 { t.answer(g.land) } else { g.cue(FX_SETTLE,c,1.0); g.flutter(mut t) }
+    g.shake = g.shake.max(0.3*sat(1.2-c.distance(g.player.p)/18.0))
+    let answer: i64 = 0
+    for s in t.roots {
+        if s.s != (if roll == 1 { 5.0 } else { 9.0 }) { continue }
+        let p = s.foot.at(g.land)
+        // The first ring throws lumps; the second is thin wood and splits.
+        if roll == 1 { g.toss_up(mut t,p,c) }
+        else if answer < 5 { t.later(if s.foot.iron() && answer == 1 { FX_GRILLE } else { FX_SPLINT },t.age+0.015*answer.to_f64()+0.02*thorn_hash(t.seed,answer+800),p.up(0.4),0.95-0.08*answer.to_f64()) }
+        answer = answer+1
+    }
+    for i in 0..g.enemies.len() {
+        if !g.catchable(i) { continue }
+        let e = g.enemies[i]
+        // Those the burst already opened wait for the second roll.
+        if roll == 1 && (e.snare.aloft() || e.stagger > 0.4) && g.in_reach(t,i,THORN_CORE+2.0) { continue }
+        if !e.snare.hung && !g.in_reach(t,i,width) { continue }
+        g.pierced(mut t,i,THORN_ROLL,c)
+        g.flesh(mut t,g.enemies[i],0.0,0.8)
+    }
+}
+
+// --- bodies on the wood ------------------------------------------------------
+fn Snare.step(snare: Snare, e: Mob, dt: f64) -> Snare {
+    let s = snare
+    s.age = s.age+dt
+    if s.hold > 0.0 {
+        s.hold = decay(s.hold,dt)
+        // The loop closes and it is thrown onto its own caught feet. One side
+        // of it tears back against that, and loses.
+        let caught = beat_in(s.age,THORN_CINCH-0.02,THORN_CINCH)
+        let since = (s.age-THORN_CINCH).max(0.0)
+        let g = s.tug(e)
+        let pull = g.left+g.right
+        let ran = s.haul.dot(s.haul) > 2.0
+        let slam = 1.0+(if ran { 0.1 } else { 0.55 })*(-since*40.0).exp()
+        s.pitch = s.strain*caught*(0.2*slam-0.17*pull+0.13*g.won)
+        s.roll = s.strain*caught*(0.04+0.13*pull-0.04*g.won)*(if g.right > 0.0 { 1.0 } else { -1.0 })
+        s.lift = -caught*(0.065*(1.0-pull)+0.105*g.won)
+        s.slide = s.haul.mul(0.16*s.strain*caught*(1.0-(if ran { 0.2 } else { 0.8 })*pull))
+        if s.hold == 0.0 && !s.hung && !s.air { return Snare {} }
+        return s
+    }
+    if s.hung {
+        s.hang = decay(s.hang,dt)
+        s.slide = s.slide.mul((-dt*19.0).exp())
+        // Dead weight: head and shoulders go over before the flowers open.
+        let dead = if e.hp <= 0 { beat_in(s.age,0.09,0.27) } else { 0.0 }
+        // Then it slides down the wood, until it is under the player's sight.
+        let goal = if s.hang > 0.0 { s.goal*(if e.hp <= 0 { 1.0-0.66*beat_in(s.age,0.3,0.85) } else { 1.0 }) } else { 0.0 }
+        let stiff = if s.hang > 0.0 { 520.0 } else { 9.0 }
+        let damp = if s.hang > 0.0 { 24.0 } else { 6.6 }
+        s.rise = s.rise+((goal-s.lift)*stiff-s.rise*damp)*dt
+        s.lift = (s.lift+s.rise*dt).max(0.0)
+        let slump = beat_in(s.age,0.12,0.62)
+        let limp = if s.hang > 0.0 { 1.0 } else { sat(s.lift/s.goal.max(0.1)) }
+        let front = e.front().dot(s.out)
+        let across = right(e.yaw).dot(s.out)
+        let kick = if e.hp > 0 { 0.2*sin(s.age*33.0+e.phase) } else { 0.09*sin(s.age*9.0)*(-s.age*2.6).exp() }
+        s.pitch = limp*(mix(front*(-0.62*beat_in(s.age,0.0,0.07)+0.4*slump),0.74+0.1*sin(e.phase),dead)+kick)
+        s.roll = limp*(-across*(0.6*beat_in(s.age,0.0,0.07)-0.24*slump)+0.6*kick)
+        if s.hang == 0.0 && s.lift < 0.05 { return Snare {} }
+        return s
+    }
+    if s.air {
+        s.rise = s.rise-17.0*dt
+        s.lift = s.lift+s.rise*dt
+        let u = sat(s.age/0.5)
+        let arc = sin(3.14159*u)
+        s.pitch = -e.front().dot(s.out)*0.75*arc
+        s.roll = -right(e.yaw).dot(s.out)*0.75*arc
+        if s.lift <= 0.0 { return Snare {} }
+        return s
+    }
+    Snare {}
+}
+// The fight against the grip. The hands stay where the wood has them; one
+// shoulder tears up and away, the other arm is drawn out straight, and just
+// before the floor goes the root takes the whole animal down. `won` is that.
+@derive(Copy)
+struct Tug { left: f64 = 0.0, right: f64 = 0.0, won: f64 = 0.0 }
+fn Snare.tug(s: Snare, e: Mob) -> Tug {
+    if s.hold <= 0.0 || e.hp <= 0 { return Tug {} }
+    let since = s.age-THORN_CINCH
+    // Count from the actual strike, even if the tip caught a foot early.
+    let beat = THORN_GRIP/3.0
+    let t = THORN_GRIP+THORN_SPARE-s.hold
+    let first = beat_in(t,beat,beat+0.04)
+    let last = beat_in(t,2.0*beat,2.0*beat+0.04)
+    let resist = beat_in(t,beat+0.05,2.0*beat-0.01)
+    let won = 0.48*first-0.19*resist+0.71*last
+    let pull = beat_in(since,-0.004,0.034)*(1.0-0.96*first+0.67*resist)*(1.0-last)
+    let far = 1.0+1.4*(s.strain-1.0)
+    if e.phase > 3.14159 { Tug { right:pull,won:won*far } } else { Tug { left:pull,won:won*far } }
+}
+fn Mob.tug(e: Mob) -> Tug { if e.entering() { Tug {} } else { e.snare.tug(e) } }
+// Caught: all of its feet are drawn in together in one jerk.
+fn Mob.hobble(mut e: Mob) {
+    let s = e.stance
+    let caught = beat_in(e.snare.age,THORN_CINCH-0.02,THORN_CINCH)
+    if caught == 0.0 { return }
+    let since = e.snare.age-THORN_CINCH
+    let near = 0.42*(-since*40.0).exp()+0.58
+    if e.kind == 0 {
+        s.a = between(s.a,xyz(0.62*near,0.0,-0.2),caught)
+        s.b = between(s.b,xyz(-0.52*near,0.0,-0.32),caught)
+        s.c = between(s.c,xyz(0.3*near,0.0,0.12),caught)
+        s.d = between(s.d,xyz(-0.34*near,0.0,0.1),caught)
+    } else if e.kind == 1 {
+        s.a = between(s.a,xyz(0.36*near,0.0,0.06),caught)
+        s.b = between(s.b,xyz(-0.36*near,0.0,-0.05),caught)
+    } else {
+        s.a = between(s.a,xyz(0.5*near,0.0,0.1),caught)
+        s.b = between(s.b,xyz(0.3*near,0.0,0.0),caught)
+        s.c = between(s.c,xyz(-0.5*near,0.0,-0.1),caught)
+        s.d = between(s.d,xyz(-0.3*near,0.0,0.0),caught)
+    }
+    s.bed.ready = false
+    e.stance = s
+}
+// How far the limbs of a carcass on the wood have dropped, in its own scale.
+fn Mob.dangling(e: Mob) -> f64 {
+    if e.hp > 0 || !e.snare.hung { return 0.0 }
+    0.62*beat_in(e.snare.age,0.07,0.21)*sat(e.snare.lift/(0.6*e.snare.goal).max(0.1))
+}
+// Petals of a kill close to the eye fly out over the bed, not at the player.
+fn Game.part_petals(mut g: Game, from: u64, at: V3) {
+    let back = g.player.p.sub(at).flat()
+    let d = back.len()
+    if d > 11.0 || d < 0.1 { return }
+    let toward = back.unit()
+    let side = right(g.player.yaw)
+    let crowd: i64 = 0
+    for e in g.enemies { if e.snare.hung { crowd = crowd+1 } }
+    let few: f64 = if crowd > 2 { 0.46 } else { 1.0 }
+    for i in from..g.fx.flying.len() {
+        let f = g.fx.flying[i]
+        let u: f64 = f.v.flat().dot(toward)
+        if u > 0.0 { f.v = f.v.sub(toward.mul(1.55*u)) }
+        // Low and dense; only the far side of it goes up.
+        if u > 0.0 || few < 1.0 { f.v.y = f.v.y*(0.42+0.38*sat(d/11.0)) }
+        if few < 1.0 && i%2 == 0 { f.size = f.size*0.55 }
+        // And it parts: nothing of it drifts across the middle of the view.
+        let across: f64 = f.v.dot(side)
+        f.v = f.v.add(side.mul((if across > 0.0 { 1.3 } else { -1.3 })*sat((12.0-d)/6.0)))
+        g.fx.flying[i] = f
+    }
+}
+// Legs off the floor hang from the hip; a live one still runs on nothing.
+fn Mob.dangle(mut e: Mob, dt: f64) {
+    let s = e.stance
+    let load = sat(dt*13.0)
+    let kick = if e.hp > 0 { 0.34*sin(e.snare.age*27.0+e.phase) } else { 0.05*sin(e.snare.age*7.0)*(-e.snare.age).exp() }
+    let drop = -0.17
+    s.a = between(s.a,xyz(0.0,drop+kick.max(0.0),kick),load)
+    s.b = between(s.b,xyz(0.0,drop-kick.min(0.0),-kick),load)
+    s.c = between(s.c,xyz(0.0,drop-kick.min(0.0),-kick),load)
+    s.d = between(s.d,xyz(0.0,drop+kick.max(0.0),kick),load)
+    s.bed.ready = false
+    e.stance = s
+}
+// Called once per tick after everything has moved.
+fn Game.tend(mut g: Game, dt: f64) {
+    for i in 0..g.thickets.len() { g.thickets[i].sink(g.land,dt) }
+    for i in 0..g.thickets.len() {
+        if g.thickets[i].live { continue }
+        g.thickets[i].age = g.thickets[i].age+dt
+        while g.thickets[i].said < g.thickets[i].due.len() && g.thickets[i].due[g.thickets[i].said].when <= g.thickets[i].age {
+            let d = g.thickets[i].due[g.thickets[i].said]
+            g.cue(d.id,d.p,d.gain)
+            g.thickets[i].said = g.thickets[i].said+1
+        }
+    }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if !e.snare.bent() && e.snare.hold <= 0.0 { continue }
+        if e.snare.hold > 0.0 && e.kind != HINGE && !e.entering() { g.enemies[i].hobble() }
+        if (e.toss != 0.0 && e.snare.hold <= 0.0) || e.sling > 0.0 { g.enemies[i].snare = Snare {}; continue }
+        let s = e.snare.step(e,dt)
+        if e.snare.air && !s.air {
+            g.cue(6,e.p,0.5)
+            g.enemies[i].stance.brake = 1.0
+        }
+        g.enemies[i].snare = s
+        if s.aloft() {
+            if e.kind != HINGE { g.enemies[i].dangle(dt) }
+            g.enemies[i].stride = 0.0
+            // The body keeps its shape up there and sinks into its flowers as it comes down.
+            if e.hp <= 0 { g.enemies[i].death = e.death.min(if !s.hung { 0.13 } else if s.hang > 0.0 { 0.5 } else { 1.0 }) }
+            else if s.hung { g.enemies[i].stagger = g.enemies[i].stagger.max(0.1) }
+        }
+    }
+}
+// Keep only hedges planted between two moments of the run.
+fn Game.prune(mut g: Game, from: f64, to: f64) {
+    let kept = Vec.new<Thicket>()
+    for t in move std.mem.take(mut g.thickets) {
+        if t.born >= from && t.born <= to { kept.push(move t) }
+    }
+    g.thickets = move kept
+}
+// The one body frame for drawing, hits and wounds while the wood has hold.
+fn Mob.on_thorns(e: Mob, x: V3) -> BodyFrame {
+    let s = e.snare
+    let (sy,cy) = e.yaw.sin_cos()
+    let limp = if e.hp <= 0 { 1.0-sat(s.lift/s.goal.max(0.1)) } else { 0.0 }
+    let tip = if limp > 0.0 { e.topple().mul(limp) } else { V3 {} }
+    let (sp,cp) = (s.pitch+tip.x).sin_cos()
+    let (sr,cr) = (s.roll+tip.z).sin_cos()
+    let y = xyz(sy*sp,cp,cy*sp)
+    let up = y.mul(cr).sub(x.mul(sr))
+    // Turn about the chest in the air, about the caught feet on the ground.
+    let pivot = e.size*(if e.kind == 1 { 1.233 } else { 0.832 })*sat(s.lift*3.0)
+    BodyFrame { p:e.p.add(s.slide).up(s.lift+pivot).sub(up.mul(pivot)),x:x.mul(cr).add(y.mul(sr)),y:up,
+        z:xyz(sy*cp,-sp,cy*cp),pitch:s.pitch+tip.x,roll:s.roll+tip.z }
+}
+// A cast that is still running when the room changes stops where it is.
+fn Game.drop_thorns(mut g: Game) {
+    g.briar_time = 0.0
+    for i in 0..g.thickets.len() { g.thickets[i].live = false; g.thickets[i].due.truncate(g.thickets[i].said) }
+}

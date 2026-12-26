@@ -1,0 +1,340 @@
+namespace bloom
+
+// The head giving way, and what comes out of it: fire and petals for a third
+// of a second, then the weight of the lake, first red and then clean. It runs
+// out over the bed in one long swell, and the mat the runner is standing on
+// (dam_ride) goes back on the front of it.
+//
+// Worked out from the seconds since the last shot, like the rest of the fall.
+const BURST_CLEARS: f64 = 0.3
+fn Fall.burst(f: Fall) -> f64 { if f.t <= 0.0 { 0.0 } else { sat(f.t/0.07) } }
+
+// ---- The iron ---------------------------------------------------------------
+// The drain splits down its length like a pipe that has frozen: six leaves of
+// it, curled back off the hole, each a different size and none of them flat.
+fn burst_iron(u: f64) needs { Draw } {
+    let from = 0.35
+    for i in 0..6i64 {
+        let n = i.to_f64()
+        let wide = 0.95+0.22*sin(2.3*n+0.7)
+        let long = 1.6+0.7*sin(3.1*n+1.0)
+        let curl = u*(1.0+0.35*sin(4.7*n))
+        let last_a = V3 {}
+        let last_b = V3 {}
+        for j in 0..=5i64 {
+            let v = j.to_f64()/5.0
+            // Along the leaf it leaves the bore and rolls outward.
+            let bend = 1.9*curl*v
+            let out = 2.12+long*(1.0-cos(bend))/(1.9*curl).max(0.05)
+            let ahead = -0.9+long*sin(bend)/(1.9*curl).max(0.05)*0.8
+            let half = 0.5*wide*(1.0-0.75*v*v+0.12*sin(9.0*v+3.0*n))
+            let skew = 0.18*v*sin(5.0*n)
+            let a = from+n*1.0471976+skew-half
+            let b = from+n*1.0471976+skew+half
+            let p = xyz(out*cos(a),out*sin(a),ahead+0.12*sin(3.0*n+4.0*v))
+            let q = xyz(out*cos(b),out*sin(b),ahead-0.1*sin(2.0*n+5.0*v))
+            if j > 0 {
+                web(last_a,last_b,p,q,0.05,if j == 5 { 0x4a2414 } else { 0x2a201c },STEEL)
+                // It is as thick as a hand; the torn side shows that.
+                let k = xyz(0.11*cos(a),0.11*sin(a),-0.05)
+                web(last_a,last_a.add(k),p,p.add(k),0.0,0x563220,STEEL)
+                let m = xyz(0.11*cos(b),0.11*sin(b),-0.05)
+                web(last_b,last_b.add(m),q,q.add(m),0.0,0x563220,STEEL)
+            }
+            last_a = p
+            last_b = q
+        }
+    }
+}
+
+// ---- Out of the hole ----------------------------------------------------------
+fn burst_line(m: V3, way: V3, u: f64, long: f64) -> V3 { m.add(way.mul(long*u)).up(1.4*u-(m.y+1.2)*u*u) }
+// t is seconds since the shot; m the middle of the hole; to where the runner is.
+// Out of the face, and only leaning towards whoever did it.
+fn head_burst(m: V3, face: V3, to: V3, t: f64, time: f64, eye: V3) needs { Draw } {
+    let way = between(face.flat().unit(),to.sub(m).flat().unit(),0.35).unit()
+    let across = floor_at(-way.z,way.x)
+    if t < 0.5 {
+        let hot = sat(1.0-t/0.24)
+        light(m.add(way.mul(2.6)),0xffc080,46.0,26.0*hot*hot)
+        for i in 0..150i64 {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let v = 0.754878*n-(0.754878*n).floor()
+            let a = 2.39996*n
+            let wide = 0.24+0.95*v
+            let dir = way.add(across.mul(wide*cos(a))).up(wide*sin(a).abs()+0.04).unit()
+            let speed = 34.0+30.0*u
+            let far = speed*t
+            // Past the runner and gone: nothing hangs in front of the lens.
+            let q = m.add(dir.mul(1.2+far)).up(-3.0*t*t)
+            let d = q.sub(eye)
+            if q.y < 0.1 || d.len() < 2.4 || t > 0.2+0.3*u { continue }
+            if i%5 != 0 {
+                let tail = dir.mul((0.5+3.4*u*v)*sat(9.0*t))
+                stem(q.sub(tail),q,(0.014+0.05*v*v*v)*(1.0-1.6*t),0.0,if u < 0.35 { 0xffe0a0 } else if u < 0.7 { 0xff8c26 } else { 0xe0420c },5)
+            } else {
+                let s = 0.13+0.2*v
+                Draw.shape(3,q.x,q.y,q.z,0.7*s,s,0.2*s,a+9.0*t,a+21.0*t,n,if i%2 == 0 { 0xe8261c } else { petal_color(i) },7)
+            }
+        }
+    }
+    // The first of it is what the animal had in it, and the rest is the lake.
+    // One jet, throbbing down its length: whole where it leaves, then in
+    // ropes, then in rags.
+    let on = beat_in(t,0.02,0.14)*(1.0-beat_in(t,1.75,2.7))
+    if on <= 0.0 { return }
+    let long = 7.0+8.5*beat_in(t,0.0,0.3)-7.0*beat_in(t,1.2,2.6)
+    let front = sat(t/0.24)
+    let clean = beat_in(t,0.3,0.95)
+    // It never reaches the lens: it comes to pieces in front of the runner.
+    let end = front
+    for j in 1..=16i64 {
+        let u = j.to_f64()/16.0
+        if burst_line(m,way,u,long).sub(eye).flat().dot(way) > -4.4 { end = front.min((j-1).to_f64()/16.0); break }
+    }
+    // Three skins of it, one inside the other, and each closed like a bowl deep
+    // in the bore, so that there is no looking down a pipe. Each patch is painted by its place in the flow: round
+    // it in red, along it and how clean it has run in green (lit.frag).
+    let clear = (31.0*clean).to_i64()
+    for shell in 0..3i64 {
+        let k = 1.0-0.33*shell.to_f64()
+        let last = [V3 {}; 17]
+        for j in 0..=8i64 {
+            let u = end*j.to_f64()/8.0
+            let c = burst_line(m,way,u,long).add(if j == 0 { way.mul(-1.1+0.5*shell.to_f64()).add(across.mul(0.3*shell.to_f64()-0.3)) } else { V3 {} })
+            let open = match j { 0 => 0.05, 1 => 0.74, 2 => 0.94, _ => 1.0 }
+            let next = [V3 {}; 17]
+            for i in 0..17u64 {
+                let n = (i%16).to_f64()
+                let a = 0.3926991*n+0.5*u+0.4*shell.to_f64()
+                let throb = 1.0+0.09*sin(3.0*a+8.0*u-15.0*time)+0.07*sin(5.0*a-13.0*u+21.0*time)+0.06*sin(7.0*a+23.0*u-29.0*time)
+                let r = on*k*(1.75+1.2*u+1.9*u*u)*throb*open
+                let q = c.add(across.mul(1.12*r*cos(a))).up(0.8*r*sin(a))
+                q.y = q.y.max(0.08+0.1*k)
+                next[i] = q
+                if j > 0 && i > 0 {
+                    web(last[i-1],next[i-1],last[i],q,0.05*sin(3.0*n+j.to_f64()),(i.to_i64()*65536)+((j-1)*32+clear)*256,24)
+                }
+            }
+            last = next
+        }
+    }
+    // Slugs of it off the outside, and the finer stuff torn off those.
+    for i in 0..90i64 {
+        let n = i.to_f64()
+        let f = time*(1.9+0.5*sin(1.9*n))+0.618034*n
+        let u = f-f.floor()
+        if u >= end { continue }
+        let c = burst_line(m,way,u,long)
+        let a = 2.39996*n
+        let r = on*(1.6+3.6*u*u)*(0.8+0.5*sin(3.3*n).abs())
+        let q = c.add(across.mul(r*cos(a))).up(0.9*r*sin(a))
+        let d = q.sub(eye).len()
+        if d < 7.0 || q.y < 0.05 { continue }
+        blood_drop(q,way.mul(16.0).up(-9.0*u),d,on*(0.02+0.055*sin(7.1*n)*sin(7.1*n))*(1.0-0.4*u),3.2,0xa40c16)
+    }
+    // Where it comes down.
+    let foot = burst_line(m,way,0.95*end,long)
+    for i in 0..7i64 {
+        let n = i.to_f64()
+        let q = xyz(foot.x,0.5,foot.z).add(facing(0.9*n).mul(1.1+0.9*sin(3.0*n).abs()))
+        spray(q,way.mul(1.8).up(2.2),1.7,on*front,n,1.3*time,if clean < 0.5 { 0xb03a3c } else { 0xc9b0b2 },eye)
+    }
+    for i in 0..70i64 {
+        let n = i.to_f64()
+        let f = 1.5*time+0.618034*n
+        let v = f-f.floor()
+        let a = 2.39996*n
+        let q = xyz(foot.x,0.1,foot.z).add(facing(a).mul(0.8+4.6*v)).add(way.mul(3.0*v)).up(on*8.0*v*(1.0-v)*(0.35+0.65*sin(3.0*n).abs()))
+        let d = q.sub(eye).len()
+        if d < 5.0 || q.y < 0.05 { continue }
+        blood_drop(q,facing(a).mul(4.0).up(8.0*(0.5-v)),d,on*(0.03+0.07*sin(5.0*n).abs())*(1.0-0.5*v),2.4,if i%3 == 0 { 0xd83038 } else { 0xa81018 })
+    }
+}
+
+// ---- The swell ----------------------------------------------------------------
+// From the hole to a little past the mat. Highest under the mat, where it has
+// to be, and it goes flat as the mat comes to rest.
+@derive(Copy)
+struct Outrun { from: V3, to: V3, way: V3, side: V3, long: f64, crown: f64, trail: f64, time: f64 }
+fn outrun_of(r: Ride, m: V3, time: f64) -> Outrun {
+    let from = m.flat()
+    let v = r.p.flat().sub(from)
+    let way = v.unit()
+    let spent = soft((r.t-1.35)/1.0)
+    Outrun { from,to:r.p,way,side:floor_at(-way.z,way.x),long:v.len()+3.6,crown:(r.p.y-0.34).max(0.0)*(1.0-0.2*spent)+0.12*(1.0-spent),trail:0.75*soft(r.t/0.25)*(1.0-spent),time }
+}
+fn Outrun.half(s: Outrun, u: f64) -> f64 { mix(2.6,8.4,soft(1.6*u)) }
+fn Outrun.point(s: Outrun, u: f64, c: f64) -> V3 {
+    let along = u*s.long
+    let off = along-(s.long-3.6)
+    let hump = if off < 0.0 { (-off*off/30.0).exp() } else { (-off*off/5.5).exp() }
+    let bank = (1.0-c*c).max(0.0)
+    let chop = 0.24*sin(1.1*along-9.0*s.time+2.0*c)+0.2*sin(0.7*along+3.7*c-6.0*s.time)+0.12*sin(2.3*along+5.1*c+4.0*s.time)
+    let h = s.crown*hump*bank.sqrt()*bank+s.trail*(0.55+chop)*(bank*4.0).min(1.0)*(1.0-hump*0.8)*sat(8.0*(1.0-u))
+    s.from.add(s.way.mul(along)).add(s.side.mul(c*(s.half(u)+0.9*sin(0.55*along-2.0*s.time+c)+0.45*sin(1.7*along+3.0*s.time)))).up(h-0.07)
+}
+const SURGE_RED: i64 = 0x5e070d
+fn surge(r: Ride, m: V3, time: f64, eye: V3) needs { Draw } {
+    let s = outrun_of(r,m,time)
+    if s.crown+s.trail < 0.04 { return }
+    let rows: i64 = 22
+    let cols: i64 = 10
+    for i in 0..rows {
+        let u = i.to_f64()/rows.to_f64()
+        let v = (i+1).to_f64()/rows.to_f64()
+        for j in 0..cols {
+            let a = 2.0*j.to_f64()/cols.to_f64()-1.0
+            let b = 2.0*(j+1).to_f64()/cols.to_f64()-1.0
+            web(s.point(u,a),s.point(u,b),s.point(v,a),s.point(v,b),0.04,SURGE_RED,17)
+        }
+    }
+    // Rollers running out along it, one behind another, each beaten up at its
+    // lip and dragging its scum after it.
+    let pace = 7.0
+    for k in 0..7i64 {
+        let n = k.to_f64()
+        let f = time*pace/4.6+n
+        let at = 4.6*(f-7.0*(f/7.0).floor())
+        let u = at/s.long
+        if u > 0.96 { continue }
+        let seed = (f/7.0).floor()*3.1+n
+        let strong = s.trail/0.75*sat(at/3.0)*sat(4.0*(1.0-u))
+        if strong < 0.05 { continue }
+        for j in 0..9i64 {
+            let a = 2.0*j.to_f64()/9.0-1.0
+            let b = 2.0*(j+1).to_f64()/9.0-1.0
+            let (p,h) = s.lip(u,a,seed)
+            let (q,l) = s.lip(u,b,seed)
+            if p.sub(eye).len() < 2.4 { continue }
+            let tall = strong*0.5*h
+            let next = strong*0.5*l
+            let on = s.way.mul(0.7)
+            let back = s.way.mul(-1.5)
+            web(p.add(back).up(-0.05),p.up(tall),q.add(back).up(-0.05),q.up(next),0.06,SURGE_RED,17)
+            web(p.up(tall),p.add(on).up(-0.1),q.up(next),q.add(on).up(-0.1),-0.12,SURGE_RED,17)
+            if tall+next < 0.12 { continue }
+            web(p.up(tall+0.03),q.up(next+0.03),p.add(back.mul(1.5)).up(0.05),q.add(back.mul(1.5)).up(0.05),0.08,0xc08000+256*(26.0*(1.0-strong)).to_i64(),17)
+        }
+    }
+    // Thrown up either side of the mat as it goes.
+    let quick = r.along(r.t+0.02)-r.along(r.t-0.02)
+    let force = sat(18.0*quick)
+    if force < 0.04 { return }
+    for i in 0..110i64 {
+        let n = i.to_f64()
+        let f = 1.9*time+0.618034*n
+        let v = f-f.floor()
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let q = s.to.add(s.side.mul(side*(2.1+3.4*v+0.6*sin(3.0*n)))).sub(s.way.mul(2.0+7.0*v)).up(-0.4+force*(7.5*v*(1.0-v))*(0.2+0.8*sin(5.0*n)*sin(5.0*n))-0.8*v)
+        let d = q.sub(eye).len()
+        if d < 2.4 || q.y < 0.0 { continue }
+        blood_drop(q,s.side.mul(5.0*side).up(6.0*(0.5-v)).sub(s.way.mul(9.0)),d,force*(0.015+0.045*sin(7.0*n).abs())*(1.0-0.6*v),2.2,0xa80c18)
+    }
+}
+// Where a roller's lip stands, bowed and broken, and how high there.
+fn Outrun.lip(s: Outrun, u: f64, c: f64, seed: f64) -> (V3, f64) {
+    let w = u-(2.4*c*c+0.7*sin(4.0*c+2.0*seed)+0.4*sin(9.0*c+5.0*seed))/s.long
+    (s.point(w.max(0.0),0.94*c),(1.0-c*c*c*c).max(0.0)*(0.55+0.45*sin(5.0*c+3.0*seed)*sin(2.0*c+seed)))
+}
+
+// The front of the flood that follows the daylight down the channel, from the
+// dam's side of it to ours: a torn crest, blood below and froth on top.
+fn flood_front(z: f64, high: f64, time: f64) needs { Draw } {
+    let x = channel_x(z)
+    let b = 1.04*bank_width(z)
+    let last = [V3 {}; 4]
+    for i in 0..=30i64 {
+        let c = i.to_f64()/15.0-1.0
+        let bow = -5.0*c*c+1.3*sin(5.0*c+1.7*time)+0.8*sin(11.0*c-2.3*time)
+        let h = high*(1.0-0.8*c*c)*(0.72+0.28*sin(7.0*c+3.0*time)*sin(3.0*c-1.9*time)+0.16*sin(19.0*c+5.0*time))
+        let p = xyz(x+b*c,0.0,z+bow)
+        let next = [p.add(xyz(0.0,0.04,-5.5)),p.add(xyz(0.0,0.82*h,-1.5)),p.add(xyz(0.0,h,0.0)),p.add(xyz(0.0,0.03,1.9+0.5*sin(9.0*c)))]
+        if i > 0 {
+            web(last[0],next[0],last[1],next[1],0.0,SURGE_RED,17)
+            web(last[1],next[1],last[2],next[2],0.12,SURGE_RED,17)
+            web(last[2],next[2],last[3],next[3],-0.35*h,0xffa000,17)
+        }
+        last = next
+    }
+}
+
+// ---- What it carries ------------------------------------------------------------
+// A mat of the roots that came up all over this floor during the fight, torn
+// loose with the moss and the flowers still on it.
+fn mat_art(r: Ride, time: f64) needs { Draw } {
+    if r.wide <= 0.05 { return }
+    let w = r.wide
+    let pace = if r.on { sat(18.0*(r.along(r.t+0.02)-r.along(r.t-0.02))) } else { 0.0 }
+    // Its lee edge drags. The way it is going is away from the dam.
+    let run = r.to.sub(r.from).flat().unit()
+    Draw.push(r.p.x,r.p.y,r.p.z,run.x.atan2(run.z),-0.07*pace,0.05*pace*sin(3.0*r.t),1.0)
+    // Black soil held together by what grew through it.
+    let cols: i64 = 15
+    for i in 0..cols {
+        let n = i.to_f64()
+        let a = 6.2831853*n/cols.to_f64()
+        let b = 6.2831853*(n+1.0)/cols.to_f64()
+        let e = w*(0.9+0.07*sin(3.0*a+1.0)+0.06*sin(7.0*a))
+        let f = w*(0.9+0.07*sin(3.0*b+1.0)+0.06*sin(7.0*b))
+        let p = xyz(e*sin(a),-0.2,e*cos(a))
+        let q = xyz(f*sin(b),-0.2,f*cos(b))
+        web(xyz(0.35*p.x,-0.04,0.35*p.z),xyz(0.35*q.x,-0.04,0.35*q.z),p,q,0.05,0x33241a,12)
+        web(p,q,p.mul(0.86).up(-0.22),q.mul(0.86).up(-0.22),0.05,0x241811,12)
+        // The roots it hung on by, dragging.
+        let out = xyz(sin(a),0.0,cos(a))
+        let root = out.mul(0.86*e).up(-0.2)
+        let trail = xyz(0.0,0.0,-(0.4+1.5*pace)*(1.0+0.5*sin(3.7*n)))
+        for k in 0..2i64 {
+            let c = n+0.5*k.to_f64()
+            sinew(root,root.add(out.mul(0.3)).up(-0.02-0.08*sin(2.0*c)),root.add(out.mul(0.4+0.25*sin(5.0*c))).add(trail.mul(1.0-0.4*k.to_f64())).up(-0.14),0.045+0.02*sin(4.0*c),0.008,6,if i%3 == 0 { 0x6b4a2a } else { 0x4c301c },12)
+        }
+    }
+    web(xyz(-0.35*w,-0.04,-0.35*w),xyz(0.35*w,-0.04,-0.35*w),xyz(-0.35*w,-0.04,0.35*w),xyz(0.35*w,-0.04,0.35*w),0.02,0x33241a,12)
+    // Woven through one another, over and under, the way they came up.
+    for i in 0..38i64 {
+        let n = i.to_f64()
+        let a = 2.39996*n
+        let c = a+3.1415927+1.5*sin(1.7*n)
+        let r = w*(0.88+0.06*sin(5.0*n))
+        let p = xyz(r*sin(a),-0.17,r*cos(a))
+        let q = xyz(r*sin(c),-0.17,r*cos(c))
+        let mid = xyz(0.55*w*sin(2.7*n)*sin(1.1*n+2.0),0.07+0.05*sin(3.0*n),0.55*w*cos(3.1*n)*cos(0.7*n))
+        let thick = 0.015+0.036*sin(4.3*n)*sin(4.3*n)
+        sinew(p,mid,q,thick,0.6*thick,6,match i%4 { 0 => 0x7c5a34, 1 => 0x5a3d24, 2 => 0x6d6a34, _ => 0x48311e },12)
+    }
+    for i in 0..54i64 {
+        let n = i.to_f64()
+        let a = 2.39996*n
+        let far = w*0.9*((n+0.5)/54.0).sqrt()
+        let q = xyz(far*sin(a),-0.02-0.13*(far/w)*(far/w),far*cos(a))
+        // Bent back by the wind of it, and nodding once it has stopped.
+        let lean = -0.55*pace-0.08*sin(2.1*time+n)
+        // Tall ones only on the far side, where they show in the foot of the view.
+        let ahead = sat(-q.z/w)
+        let high = (0.12+0.2*sin(3.1*n).abs()+0.22*(far/w))*(1.0+0.95*ahead)
+        if i%2 == 0 { Draw.shape(10,q.x,q.y,q.z,0.3+0.09*sin(3.0*n),0.1+0.07*sin(2.0*n).abs(),0.27,n,0.0,0.0,if i%4 == 0 { 0x4d6a2c } else { 0x34481f },6) }
+        if far < 0.45*w { continue }
+        for k in 0..2i64 {
+            let c = n+2.1*k.to_f64()
+            let foot = q.add(xyz(0.1*cos(c),0.0,0.1*sin(c)))
+            let tip = foot.add(xyz(0.16*cos(c),high*(0.8+0.2*sin(c)),lean*high+0.14*sin(c)))
+            sinew(foot,between(foot,tip,0.55).add(xyz(0.0,0.08,-0.3*lean*high)),tip,0.013,0.002,5,if k == 0 { 0x8fa24a } else { 0x5f7c34 },6)
+        }
+        if i%7 == 1 { wildflower(q.x,q.y,q.z,high*1.05,if i%2 == 1 { 0xf2331f } else { 0xfff0dc },n) }
+    }
+    Draw.pop()
+}
+// Everything between the shot and the garden that moves with the runner.
+fn outrush(g: Game, t: f64, time: f64, eye: V3) needs { Draw } {
+    if !g.enemies.is_empty() && g.enemies[0].kind == 3 && t < 3.2 {
+        let e = g.enemies[0]
+        let h = dam_head(e,breach_pose(e))
+        let m = e.p.add(h.iron.at(0.0,0.0,1.6))
+        let to = if g.ride.t > 0.0 { g.ride.from } else { g.player.p }
+        head_burst(m,h.iron.at(0.0,0.0,2.6).sub(h.iron.at(0.0,0.0,1.6)),to,t,time,eye)
+        if g.ride.t > 0.0 { surge(g.ride,m,time,eye) }
+    }
+    mat_art(g.ride,time)
+}

@@ -1,0 +1,538 @@
+namespace bloom
+
+// The cast, end to end: when things happen, who is held, what it costs them,
+// and where the wood is allowed to stand.
+fn thorn_yard(kind: i64, away: f64) -> Game {
+    let g = new_game()
+    g.lab_begin("thorns")
+    g.sap = 3
+    g.clock = 1.0
+    g.lab_put(kind,0.0,away,99.0)
+    for i in 0..24i64 { g.lab_aim(g.enemies[0].chest(),9.0) }
+    g.player.pitch = (g.enemies[0].chest().sub(g.player.eye())).unit().y.asin()
+    g
+}
+// Only the cast runs: nobody walks, so distances are exact.
+fn Game.grow(mut g: Game, time: f64) {
+    let steps = (time*100.0).round().to_i64()
+    for i in 0..steps { g.clock = g.clock+0.01; g.briar(0,0.01); g.tend(0.01) }
+}
+
+// Run until the thicket is this old.
+fn Game.ripen(mut g: Game, age: f64) { while g.thickets[0].age < age { g.grow(0.01) } }
+
+test "the thorns arrive, take hold and break the floor on time at any range" {
+    let last: f64 = 0.0
+    for away in [2.0f64,3.0,6.0,10.0,16.0,28.0,32.0] {
+        let g = thorn_yard(0,away)
+        g.briar(512,0.01)
+        assert g.sap == 0 && g.thickets.len() == 1 && g.briar_time > 0.0
+        let hit = g.thickets[0].hit
+        let burst = g.thickets[0].burst
+        assert hit > last && hit > 0.11 && hit <= 0.49
+        assert (burst-hit-0.36).abs() < 0.0001
+        last = hit
+        g.ripen(hit-0.02)
+        assert g.enemies[0].hp == 128
+        g.ripen(hit+0.01)
+        assert g.thickets[0].reached && g.enemies[0].snare.hold > 0.0 && g.enemies[0].hp == 128
+        // The last stride may be shorter than planned; never longer.
+        assert g.thickets[0].burst <= burst+0.011
+        burst = g.thickets[0].burst
+        g.ripen(burst-0.012)
+        assert g.enemies[0].hp == 128
+        g.ripen(burst+0.01)
+        assert g.enemies[0].hp == 0 && g.enemies[0].snare.hung
+    }
+}
+
+test "the root gathers speed all the way to the mark" {
+    let g = thorn_yard(0,24.0)
+    g.briar(512,0.01)
+    let t = g.thickets[0]
+    let n = t.path.len()
+    assert n > 30 && t.path[0].when < 0.11 && (t.path[n-1].when-t.hit).abs() < 0.001
+    for i in 2..n { assert t.path[i].when > t.path[i-1].when && t.path[i].when-t.path[i-1].when <= t.path[i-1].when-t.path[i-2].when+0.004 }
+}
+
+test "whatever the runners hold cannot walk, wind up or land a hit" {
+    for kind in [0i64,1,2] {
+        let g = thorn_yard(kind,7.0)
+        g.enemies[0].timer = 0.0
+        let before = g.player.health
+        g.tick(Input { bits:512,elapsed:0.01 },0.01)
+        while !g.thickets[0].reached { g.tick(Input {},0.01) }
+        let at = g.enemies[0].p
+        let burst = g.thickets[0].burst
+        while g.thickets[0].age < burst-0.015 {
+            g.tick(Input {},0.01)
+            let e = g.enemies[0]
+            assert e.p.sub(at).len() < 0.05 && e.wind == 0.0 && e.lunge == 0.0 && e.stagger > 0.0
+            // Held, not lifted: the hit test and the drawing share this pose.
+            assert e.snare.bent() == (e.snare.age > THORN_CINCH-0.02) && !e.snare.aloft()
+        }
+        assert g.player.health == before
+    }
+}
+
+test "the cast keeps its damage, reach and deadlines relative to the grip" {
+    // Old totals: 201 inside 6.31 m, 116 to 8.51 m, 58 to 10.73 m.
+    for (away,total) in [(0.0f64,201i64),(4.0,201),(7.6,116),(9.7,58),(11.6,0)] {
+        let g = thorn_yard(0,8.0)
+        g.enemies[0].hp = 900
+        g.enemies[0].max_hp = 900
+        g.lab_put(0,0.0,8.0+away.max(0.1),99.0)
+        g.enemies[1].hp = 900
+        g.enemies[1].max_hp = 900
+        g.briar(512,0.01)
+        g.grow(1.3)
+        assert 900-g.enemies[0].hp == 201
+        if away > 0.0 { assert 900-g.enemies[1].hp == total }
+    }
+    // Arm’s length means at most 0.20 s of travel. Only the bellows
+    // needs the last roll. Allow a tick for each contact.
+    for (kind,limit) in [(0i64,0.56f64),(2,0.56),(1,0.92)] {
+        let g = thorn_yard(kind,2.6)
+        g.briar(512,0.01)
+        g.grow(limit)
+        assert g.enemies[0].hp == 0
+    }
+}
+
+test "an animal that runs for it after the press is still caught" {
+    let g = thorn_yard(0,9.0)
+    g.lab_put(2,3.5,10.0,99.0)
+    g.briar(512,0.01)
+    // Both of them bolt three metres while the root is on its way.
+    for i in 0..12i64 {
+        for k in 0..2u64 { g.enemies[k].p = g.enemies[k].p.add(xyz(if k == 0 { -0.25 } else { 0.25 },0.0,0.0)) }
+        g.grow(0.01)
+    }
+    g.ripen(g.thickets[0].burst+THORN_NEXT+0.011)
+    assert g.enemies[0].hp == 0 && g.enemies[1].hp == 0
+}
+
+test "a charge meets the root half way" {
+    let g = thorn_yard(0,12.0)
+    g.briar(512,0.01)
+    let planned = g.thickets[0].hit
+    while !g.thickets[0].reached {
+        g.enemies[0].p = g.enemies[0].p.add(xyz(0.0,0.0,0.26))
+        g.grow(0.01)
+    }
+    assert g.thickets[0].age < planned-0.03 && g.enemies[0].snare.hold > 0.0
+    assert g.thickets[0].center.at(g.land).distance(g.enemies[0].p) < 1.3
+}
+
+test "a kill hangs on the wood, flowers there, comes down and goes" {
+    let g = thorn_yard(0,8.0)
+    g.tick(Input { bits:512,elapsed:0.01 },0.01)
+    let peak: f64 = 0.0
+    let held: f64 = 0.0
+    let gone: f64 = 0.0
+    for i in 0..900i64 {
+        g.tick(Input {},0.01)
+        if g.enemies.is_empty() { gone = 0.01*i.to_f64(); break }
+        let e = g.enemies[0]
+        if e.hp == 0 && e.snare.hung {
+            peak = peak.max(e.snare.lift)
+            if e.snare.lift > 0.3 { held = held+0.01 }
+            // Up to be seen, then out of the way of the next shot.
+            if e.snare.age > 0.9 { assert e.chest().y < g.player.eye().y }
+            // A shot at the body has to find it where it is drawn.
+            if e.snare.lift > 0.7 { assert e.chest().y > e.p.y+e.snare.lift*0.5 && (e.snare.hang == 0.0 || e.death <= 0.52) }
+        }
+    }
+    assert peak > 1.0 && held > 2.0 && gone > 2.4 && gone < 5.5
+}
+
+test "a survivor is thrown by the lean of the wood and lands on its feet" {
+    let g = thorn_yard(0,8.0)
+    g.enemies[0].hp = 460
+    g.enemies[0].max_hp = 460
+    g.tick(Input { bits:512,elapsed:0.01 },0.01)
+    let from = g.enemies[0].p
+    let high: f64 = 0.0
+    for i in 0..160 { g.tick(Input {},0.01); high = high.max(g.enemies[0].snare.lift) }
+    assert g.enemies[0].hp == 259 && high > 0.35 && !g.enemies[0].snare.bent()
+    assert floor_level(g.land,g.enemies[0].p) == g.enemies[0].p.y
+}
+
+test "every plate, root and cane stands on real floor and under its roof" {
+    for name in ["thorn10","thornstair","thorngrate","thornledge","thorngap","thorn5"] {
+        let g = new_game()
+        g.lab_begin(name)
+        for n in 0..150i64 { let input = g.lab_input(name,n); simulate(mut g,input) }
+        assert g.thickets.len() == 1 && g.thickets[0].reached && g.thickets[0].rolls == 2
+        let t = g.thickets[0]
+        assert t.spines.len() > 10
+        for s in t.spines {
+            let p = s.foot.at(g.land)
+            assert (floor_level(g.land,p)-p.y).abs() < 0.06
+            assert g.wall(p.up(0.15),xyz(0.0,1.0,0.0),s.tall) >= s.tall-0.16
+        }
+        for s in t.plates { let p = s.foot.at(g.land); assert (floor_level(g.land,p)-p.y).abs() < 0.06 }
+        for s in t.roots { let p = s.foot.at(g.land); assert (floor_level(g.land,p)-p.y).abs() < 0.06 }
+        for s in t.path { let p = s.foot.at(g.land); assert (floor_level(g.land,p)-p.y).abs() < 0.06 }
+        for c in t.chunks { let p = c.rest.at(g.land); assert (floor_level(g.land,p)-p.y).abs() < 0.06 }
+    }
+}
+
+test "a hedge rides the floor it grew through" {
+    let g = new_game()
+    let id = g.land.hinge
+    let s = g.land.slabs[id]
+    let p = s.p.add(s.axis.mul(0.3))
+    p.y = s.height(0.3,0.0)
+    let f = g.land.foot(p)
+    assert f.slab == id.to_i64() && f.at(g.land).sub(p).len() < 0.001
+    s.p = s.p.add(xyz(1.5,2.0,-3.0))
+    g.land.slabs[id] = s
+    assert f.at(g.land).sub(p.add(xyz(1.5,2.0,-3.0))).len() < 0.001
+}
+
+test "dying or retrying in the middle of a cast leaves nothing half done" {
+    for wait in [0.05f64,0.2,0.36,0.5,0.74] {
+        let g = thorn_yard(0,10.0)
+        g.briar(512,0.01)
+        g.grow(wait)
+        g.player.health = 0
+        let age = g.thickets[0].age
+        for i in 0..30 { g.tick(Input {},0.01) }
+        assert g.thickets[0].age == age
+        g.retry()
+        assert g.briar_time == 0.0 && g.thickets.is_empty() && g.enemies.is_empty() && g.player.health > 0
+        g.sap = 3
+        g.lab_put(0,0.0,8.0,99.0)
+        g.briar(512,0.01)
+        for i in 0..80 { g.tick(Input {},0.01) }
+        assert g.player.health > 0
+    }
+}
+
+test "older hedges survive a retry and younger ones do not" {
+    let g = thorn_yard(0,10.0)
+    g.briar(512,0.01)
+    g.grow(2.0)
+    g.store()
+    g.grow(1.0)
+    g.sap = 3
+    g.briar(512,0.01)
+    g.grow(1.5)
+    assert g.thickets.len() == 2
+    g.retry()
+    assert g.thickets.len() == 1 && !g.thickets[0].live && g.briar_time == 0.0
+}
+
+test "the target dying under way does not call the wood off" {
+    let g = thorn_yard(0,12.0)
+    g.lab_put(2,2.0,13.0,99.0)
+    g.briar(512,0.01)
+    g.grow(0.12)
+    g.wound(0,400,g.enemies[0].chest(),false,0)
+    assert g.enemies[0].hp == 0
+    g.enemies[0].death = 0.9
+    g.grow(1.0)
+    assert g.thickets[0].rolls == 2 && g.enemies[1].hp == 0
+}
+
+test "the cast never holds up the gun and works in the middle of a reload" {
+    let g = thorn_yard(0,14.0)
+    g.tick(Input { bits:512|32,elapsed:0.01 },0.01)
+    assert g.player.ammo == 7 && g.sap == 0
+    let h = thorn_yard(0,14.0)
+    h.player.ammo = 3
+    h.tick(Input { bits:256,elapsed:0.01 },0.01)
+    for i in 0..20 { h.tick(Input {},0.01) }
+    h.sap = 3
+    h.tick(Input { bits:512,elapsed:0.01 },0.01)
+    for i in 0..72 { h.tick(Input {},0.01) }
+    assert h.thickets.len() == 1 && h.enemies[0].hp == 0
+}
+
+test "a line that only just misses an animal still finds it" {
+    let g = thorn_yard(1,13.0)
+    // Between the legs of a bellows, at the floor a long way behind it.
+    g.player.pitch = -0.066
+    assert trace(g,g.player.eye(),direction(g.player.yaw,g.player.pitch)).index >= g.enemies.len()
+    g.briar(512,0.01)
+    assert g.thickets[0].mark == g.enemies[0].phase
+    // A deliberate cast at open floor stays where it was put.
+    let h = thorn_yard(1,13.0)
+    h.player.yaw = h.player.yaw+0.5
+    h.player.pitch = -0.2
+    h.briar(512,0.01)
+    assert h.thickets[0].mark < 0.0
+}
+
+// When each sound of one cast was asked for, in seconds of the thicket's age.
+fn Game.heard(mut g: Game, id: i64, time: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let steps = (time*100.0).round().to_i64()
+    for i in 0..steps {
+        let had = cues(g,id)
+        g.clock = g.clock+0.01
+        g.briar(0,0.01)
+        g.tend(0.01)
+        for k in had..cues(g,id) { out.push(g.thickets[0].age) }
+    }
+    out
+}
+fn thorn_heard(id: i64, away: f64) -> (Vec<f64>,f64,f64) {
+    let g = thorn_yard(0,away)
+    g.briar(512,0.01)
+    let times = g.heard(id,1.6)
+    (times,g.thickets[0].hit,g.thickets[0].burst)
+}
+test "the floor strains in two pulls, then stone, wood and flesh go in turn" {
+    for away in [3.0f64,10.0,27.0] {
+        for id in [FX_RIP,FX_SPLINT,FX_LODGE] {
+            let (times,hit,burst) = thorn_heard(id,away)
+            for t in times { assert t < hit-0.011 || t > burst+THORN_FLESH-0.011 }
+        }
+        let (stone,hit,burst) = thorn_heard(FX_BURST,away)
+        // Too far off to hear the wet of it, it is only a stake going in.
+        let (flesh,_,_) = thorn_heard(if away > 20.0 { FX_LODGE } else { FX_PIERCE },away)
+        let (other,_,_) = thorn_heard(if away > 20.0 { FX_PIERCE } else { FX_LODGE },away)
+        assert other.is_empty()
+        let (thick,_,_) = thorn_heard(FX_BRIAR,away)
+        let (thin,_,_) = thorn_heard(FX_SETTLE,away)
+        let (held,_,_) = thorn_heard(FX_HOLD,away)
+        assert held.len() == 1 && stone.len() == 1 && thick.len() == 2 && thin.len() == 1 && flesh.len() > 0
+        assert held[0] >= hit && held[0] < hit+0.011 && stone[0] >= burst
+        assert (stone[0]-held[0]-0.36).abs() < 0.011
+        assert flesh[0]-stone[0] > 0.024 && flesh[0]-stone[0] < 0.046
+        assert thick[0]-stone[0] > 0.09 && thick[1]-stone[0] < 0.175 && thick[1] > thick[0]
+        assert thin[0]-thick[1] > 0.15
+        // The leaves have the end to themselves.
+        let (leaves,_,_) = thorn_heard(FX_LEAF,away)
+        assert away > 20.0 || leaves.len() > 2
+        for i in 0..leaves.len() { assert leaves[i] > thin[0]+0.15 && (i == 0 || leaves[i]-leaves[i-1] > 0.05) }
+    }
+}
+test "the path breaks three times at the most, and smaller each time" {
+    for away in [3.0f64,10.0,27.0] {
+        let g = thorn_yard(0,away)
+        g.briar(512,0.01)
+        g.ripen(g.thickets[0].hit)
+        let last: f64 = 9.0
+        let n: i64 = 0
+        for c in g.sounds {
+            if c.id != FX_RIP && c.id != FX_SPLINT { continue }
+            assert c.gain < last
+            last = c.gain
+            n = n+1
+        }
+        assert n <= 3 && (away < 9.0 || n >= 2)
+    }
+}
+test "one side fights the grip, loses, and is still when the floor goes" {
+    let sides = [0i64,0]
+    for kind in [0i64,1,2] {
+        for phase in [0.8f64,5.0] {
+            let g = thorn_yard(kind,9.0)
+            g.enemies[0].phase = phase
+            g.briar(512,0.01)
+            while g.enemies[0].snare.hold <= 0.0 { g.grow(0.01) }
+            let peak: f64 = 0.0
+            let burst = g.thickets[0].burst
+            while g.thickets[0].age < burst-0.012 {
+                g.grow(0.01)
+                let u = g.enemies[0].tug()
+                assert u.left == 0.0 || u.right == 0.0
+                peak = peak.max(u.left+u.right)
+                if u.left > 0.0 { sides[0] = 1 }
+                if u.right > 0.0 { sides[1] = 1 }
+                let left = g.thickets[0].burst-g.thickets[0].age
+                if left < THORN_STILL-0.001 { assert u.left+u.right == 0.0 && u.won >= 1.0 }
+            }
+            assert peak > 0.7
+        }
+    }
+    assert sides[0] == 1 && sides[1] == 1
+    // Far off the drop is drawn bigger, or it is not seen at all.
+    let drop = [0.0f64,0.0]
+    for k in 0..2u64 {
+        let g = thorn_yard(0,if k == 0 { 8.0 } else { 27.0 })
+        g.briar(512,0.01)
+        g.ripen(g.thickets[0].hit+THORN_GRIP-0.02)
+        drop[k] = g.enemies[0].tug().won
+    }
+    assert drop[1] > 1.4*drop[0]
+}
+test "neighbours are run through one after the other and cannot leave in between" {
+    let g = thorn_yard(0,8.0)
+    g.lab_put(0,2.6,8.4,99.0)
+    g.lab_put(1,-2.8,9.0,99.0)
+    g.briar(512,0.01)
+    g.ripen(g.thickets[0].burst+0.005)
+    assert g.enemies[0].hp == 0 && g.enemies[1].hp > 0 && g.enemies[2].hp == 168
+    for i in 1..3u64 { assert g.enemies[i].snare.hold > 0.0 && g.enemies[i].stagger > 0.0 && g.enemies[i].tug().won >= 1.0 }
+    g.ripen(g.thickets[0].burst+THORN_NEXT+0.005)
+    assert g.enemies[1].hp == 0 && g.enemies[2].hp == 25
+    g.grow(0.4)
+    assert g.enemies[2].hp == 0 && cues(g,FX_PIERCE) >= 3
+}
+test "the run is heard as iron on grating and never as stone" {
+    let g = new_game()
+    g.lab_begin("thorngrate")
+    for n in 0..75i64 { let input = g.lab_input("thorngrate",n); simulate(mut g,input) }
+    assert cues(g,FX_GRILLE) > 0 && cues(g,FX_RIP) == 0
+}
+test "the hedge comes up as two rings with a gap between them" {
+    let g = thorn_yard(0,10.0)
+    g.briar(512,0.01)
+    g.ripen(1.4)
+    let t = g.thickets[0]
+    let c = t.center.at(g.land)
+    let inner: f64 = 0.0
+    let outer: f64 = 99.0
+    let one: i64 = 0
+    let two: i64 = 0
+    for s in t.spines {
+        let when = s.start-t.burst
+        let r = s.foot.at(g.land).sub(c).flat().len()
+        if when > 0.1 && when < 0.22 { inner = inner.max(r); one = one+1 }
+        else if when > 0.28 { outer = outer.min(r); two = two+1 }
+        else { assert when < 0.1 }
+    }
+    assert one > two && two > 4 && outer > inner+0.8
+}
+test "a carcass goes limp before its flowers open and a survivor does not" {
+    for hp in [128i64,460] {
+        let g = thorn_yard(0,8.0)
+        g.enemies[0].hp = hp
+        g.enemies[0].max_hp = hp
+        g.briar(512,0.01)
+        g.ripen(g.thickets[0].burst+0.23)
+        let e = g.enemies[0]
+        if hp == 128 { assert e.hp == 0 && e.dangling() > 0.4 && e.snare.pitch > 0.4 } else { assert e.hp > 0 && e.dangling() == 0.0 }
+    }
+}
+test "a charge is stopped dead and hauled back off the player" {
+    let g = thorn_yard(0,9.0)
+    g.enemies[0].lunge = 0.6
+    g.briar(512,0.01)
+    while g.enemies[0].snare.hold <= 0.0 { g.grow(0.01) }
+    let at = g.enemies[0].p
+    g.grow(THORN_CINCH+0.02)
+    let e = g.enemies[0]
+    assert e.lunge == 0.0 && e.p.distance(at) < 0.001
+    assert e.snare.slide.dot(e.p.sub(g.player.p).flat().unit()) > 0.3
+}
+
+test "a root takes hold of an animal that is still climbing out" {
+    for name in ["in_sho_floor","in_bel_floor"] {
+        for frail in [true,false] {
+            let g = new_game()
+            g.lab_begin("thorns")
+            g.enemies.clear()
+            g.lab_arrive(name)
+            assert g.enemies.len() > 0 && g.enemies[0].entering()
+            for i in 0..400 { if g.enemies[0].shows() { break }; g.tick(Input {},0.01) }
+            assert g.enemies[0].shows() && g.enemies[0].entering()
+            g.sap = 3
+            if frail { g.enemies[0].hp = 1 } else { g.enemies[0].hp = 900; g.enemies[0].max_hp = 900 }
+            g.lab_aim(g.enemies[0].p.up(0.8),9.0)
+            g.cast_thorns(g.enemies[0].p,g.enemies[0].phase)
+            let held = false
+            let from: f64 = 0.0
+            for i in 0..120 {
+                let e = g.enemies[0]
+                if e.entering() && e.snare.hold > 0.02 && e.hp > 0 {
+                    if held { assert e.birth == from }
+                    held = true
+                    from = e.birth
+                }
+                g.tick(Input {},0.01)
+                if g.enemies.len() == 0 { break }
+                assert !g.enemies[0].snare.hung || !g.enemies[0].entering()
+                assert g.enemies[0].p.y.abs() < 1.0e6 && g.enemies[0].snare.lift.abs() < 6.0
+            }
+            assert held
+            if frail { assert g.kills == 1 } else { assert g.enemies[0].hp < 900 && g.enemies[0].hp > 0 }
+        }
+    }
+}
+test "a shot fired across the burst keeps its crack and gives up its weight" {
+    // One record is all weight, a steady level; the other is all edge.
+    for weight in [true,false] {
+        let data: Vec<f32> = []
+        for i in 0..9600i64 { data.push(if weight || i%2 == 0 { 0.5 } else { -0.5 }) }
+        let heard: [f32;2] = [0.0;2]
+        for k in 0..2u64 {
+            let part: f32 = if k == 0 { 0.0 } else { 0.92 }
+            let v = Voice { source:Trigger { gain:1.0,id:GUN },take:Take { frames:9600,channels:1 },route:audio_route(GUN),local:true }
+            let out: [f32;512] = [0.0;512]
+            for block in 0..12 {
+                for x in mut out { x = 0.0 }
+                let _ = v.shot(Ear { mode:PLAY,volume:1.0 },1.0,0.0,1.0,1.0,1.0,Pair { l:part,r:part },data,mut out,256)
+            }
+            heard[k] = out[500].abs()
+        }
+        if weight { assert heard[1] < 0.15*heard[0] } else { assert heard[1] > 0.97*heard[0] }
+    }
+    // It lets go again by itself, well inside the time between two shots.
+    assert heave_at(0) == 0.0 && heave_at(RATE/20) == 1.0 && heave_at(RATE/5) == 1.0 && heave_at(RATE/3) == 0.0
+    assert FX_BURST.to_u64() == HEAVE
+}
+
+test "both strains lower the shoulders before the final stillness at any distance" {
+    for away in [2.0f64,9.0,28.0] {
+        let g = thorn_yard(0,away)
+        g.briar(512,0.01)
+        while !g.thickets[0].reached { g.grow(0.01) }
+        let hit = g.thickets[0].hit
+        let beat = THORN_GRIP/3.0
+        g.ripen(hit+beat-0.03)
+        let high = g.enemies[0].snare.lift
+        g.ripen(hit+beat+0.044)
+        let one = g.enemies[0].snare.lift
+        g.ripen(hit+2.0*beat-0.018)
+        let back = g.enemies[0].snare.lift
+        g.ripen(hit+2.0*beat+0.05)
+        let two = g.enemies[0].snare.lift
+        assert one < high-0.07 && back > one+0.025 && two < one-0.035
+        g.ripen(hit+THORN_GRIP-0.015)
+        assert g.enemies[0].snare.lift == two && g.enemies[0].hp == 128
+    }
+}
+
+test "a crouch, a leap and a loaded blow all yield to the grip through the strike" {
+    for k in [0i64,1,2,HINGE] {
+        for mode in 0..4i64 {
+            let g = thorn_yard(k,5.0)
+            let e = g.enemies[0]
+            e.hp = 900
+            e.max_hp = 900
+            if k == HINGE { e.cling.fall = 1.0 } // already on its feet
+            if mode == 0 { e.wind = 0.99 }
+            if mode == 1 { e.lunge = 0.35 }
+            if mode == 2 { e.leap = -0.02 }
+            if mode == 3 { e.leap = 1.0; e.toss = 2.0; e.shunt = e.front().mul(10.0); e.p = e.p.up(0.65) }
+            g.enemies[0] = e
+            g.grip(0,g.beneath(e),THORN_GRIP+THORN_SPARE)
+            for i in 0..36 {
+                g.tick(Input {},0.01)
+                let a = g.enemies[0]
+                assert a.wind == 0.0 && a.lunge == 0.0 && a.snare.hold > 0.0
+                assert a.p.sub(e.p).flat().len() < 0.06 && a.p.y <= e.p.y+0.01
+                assert g.player.health == 100 && g.bolts.is_empty()
+            }
+            assert g.enemies[0].leap == 0.0 && g.enemies[0].toss == 0.0
+        }
+    }
+}
+
+test "the hammer catches throughout the longer grip without waiting for the eruption" {
+    for age in [0.06f64,0.20,0.32] {
+        let g = in_act(0,xyz(0.0,0.0,14.0))
+        let e = g.enemies[0]
+        e.target = g.player.p
+        g.cast_thorns(e.target,0.0)
+        g.ripen(g.thickets[0].hit+age)
+        assert !g.thickets[0].burst_done
+        g.impale(mut e)
+        assert g.drill.held == HELD && cues(g,FX_FIST_CATCH) == 1
+    }
+}

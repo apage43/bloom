@@ -17,9 +17,11 @@ typedef struct {
     int32_t title,width,height;
     uint32_t shadows;
     float sheltered,unfurl;
+    int32_t stirred;
+    float stirs[48][4];
 } Exposure;
 typedef struct { int32_t x,y,w,h; float u,v,width,height; Basis light; } Crop;
-typedef struct { uint32_t pass,slot,mesh,first,count; } Dispatch;
+typedef struct { uint32_t pass,slot,mesh,first,count,kind; } Dispatch;
 typedef struct { GLuint count,instances,index,base_vertex,first; } Command;
 typedef struct {
     const Exposure *frame;
@@ -30,7 +32,9 @@ typedef struct {
     size_t length;
     const Command *work;
 } DrawList;
-enum { MESHES=24, LAYERS=5 };
+enum { MESHES=32, LAYERS=6 };
+// What moves: animals, tools and sparks in one layer, plants in the other.
+static bool moves(unsigned slot) { return slot/MESHES==2 || slot/MESHES==5; }
 static struct { GLuint vao,buffer; } streams[LAYERS*MESHES];
 
 static void attribute(GLuint loc,int size,int stride,size_t offset,int divisor) {
@@ -40,6 +44,7 @@ static void attribute(GLuint loc,int size,int stride,size_t offset,int divisor) 
 }
 void bl_mesh(uint64_t k,const Vertex *vertices,size_t nv,const uint16_t *indices,size_t ni) {
     assert(k<MESHES);
+    dump_mesh(k,vertices,nv*sizeof(Vertex),indices,ni*sizeof(uint16_t));
     GLuint mesh,idx;
     glGenBuffers(1,&mesh); glGenBuffers(1,&idx);
     glBindBuffer(GL_ARRAY_BUFFER,mesh);
@@ -62,6 +67,7 @@ void bl_mesh(uint64_t k,const Vertex *vertices,size_t nv,const uint16_t *indices
 }
 void bl_instances(uint64_t slot,int64_t fixed,const Instance *items,size_t count) {
     assert(slot<LAYERS*MESHES);
+    dump_instances(slot,fixed,items,count*sizeof(Instance));
     glBindBuffer(GL_ARRAY_BUFFER,streams[slot].buffer);
     glBufferData(GL_ARRAY_BUFFER,count*sizeof(Instance),items,fixed?GL_STATIC_DRAW:GL_STREAM_DRAW);
 }

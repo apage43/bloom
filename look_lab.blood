@@ -1,0 +1,225 @@
+namespace bloom
+
+// Animals on show: no gun, no opponent, nobody thinking. The scene name is
+// look:<kinds>:<set>:<what>, for example BLOOM_SCENE=look:1:pump:near.turn
+//   kinds   digits, left to right: 0 shoulder, 1 bellows, 2 trip, 4 hinge
+//   set     salt pump pool sky, or w31.e: waypoint 31 looking east
+//   what    near (4 m) mid (12) far (25) line (all three), then any of
+//           turn walk wind hurt hung side back front, and s1..s9 for other animals;
+//           fall drops it dead every 3.4 s, struck shoots it somewhere else every 0.7 s
+//           fray0..fray9 how far a pair's cord is shot through
+//           n0..n8 so many of the (first) kind side by side, for frame times
+@derive(Copy)
+struct LookSpot { p: V3, yaw: f64, pitch: f64 = -0.03 }
+fn look_name(name: str) -> bool { name.starts_with("look:") }
+fn look_part(name: str, i: u64) -> str {
+    let parts = name.split(":")
+    if i < parts.len() { parts[i].clone() } else { "" }
+}
+fn look_spot(set: str) -> LookSpot {
+    match set {
+        "pump" => LookSpot { p:waypoint(29).add(xyz(0.0,0.0,6.0)),yaw:0.0 },
+        "pool" => LookSpot { p:waypoint(25),yaw:0.0 },
+        "sky" => LookSpot { p:waypoint(43).add(xyz(-6.0,0.0,0.0)),yaw:-1.5708,pitch:0.05 },
+        _ => {
+            // w31.e stands at waypoint 31 and looks east.
+            let n = std.num.parse_i64(set.replace("w","").split(".")[0]) ?? -1
+            let yaw = if set.contains(".e") { -1.5708 } else if set.contains(".w") { 1.5708 } else if set.contains(".s") { 3.14159 } else { 0.0 }
+            if n < 0 { LookSpot { p:LAB_FIELD,yaw:0.0 } } else { LookSpot { p:waypoint(n),yaw } }
+        }
+    }
+}
+fn look_seed(what: str) -> f64 {
+    for i in 1..10i64 { if what.contains("s${i}") { return 0.71*i.to_f64() } }
+    0.0
+}
+// look:3:<x>,<z>[,<pitch>]:<what> stands that far from the dam. What: rise0..rise9
+// for its lift, hammer crush spread for the three attacks, aside to aim them at
+// someone else, cast for the wound.
+fn look_number(text: str, i: u64) -> f64 {
+    let parts = text.split(",")
+    if i < parts.len() { (std.num.parse_i64(parts[i]) ?? 0).to_f64() } else { 0.0 }
+}
+fn Game.look_dam(mut g: Game, name: str, n: i64) {
+    let at = look_part(name,2)
+    let what = look_part(name,3)
+    if n == 0 {
+        g.enemies.clear(); g.bolts.clear()
+        g.opened = 510|DRAINED
+        g.player = Player { p:waypoint(55),pitch:0.1 }
+        g.arrive(55)
+        g.bare = true
+        g.engaged = true
+        g.enemies.clear()
+        g.enemies.push(Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:99.0 })
+        if what.contains("cast") { g.braces = 3; g.owned = 3; g.cast = 3; g.left_hp = 0; g.right_hp = 0; g.boss_hp = 1000 }
+    }
+    g.clock = g.clock+1.0/60.0
+    let p = plug().add(floor_at(look_number(at,0),look_number(at,1)))
+    p.y = floor_level(g.land,p.up(2.0))
+    g.player = Player { p,yaw:0.01*look_number(at,3),pitch:0.01*look_number(at,2) }
+    // x,z,pitch,yaw,height: the eye goes anywhere. "model" lifts the animal
+    // out of its slot into open sky, to be seen from the side and from below.
+    if look_number(at,4) != 0.0 { g.player.p.y = look_number(at,4) }
+    let sky = if what.contains("model") { 300.0 } else { 0.0 }
+    g.player.p.y = g.player.p.y+sky
+    let time = (n.to_f64()/60.0/3.4).fract()*3.4
+    for i in 0..g.enemies.len() {
+        if g.enemies[i].kind != 3 { continue }
+        let e = g.enemies[i]
+        e.anim = g.clock
+        e.rise = 1.0
+        e.p = plug().up(sky)
+        for k in 0..30i64 { e.attend(p,1.0/60.0) }
+        for k in 0..10i64 { if what.contains("rise${k}") { e.rise = 0.1*k.to_f64() } }
+        e.action = if what.contains("hammer") { 0 } else if what.contains("crush") { 1 } else { 2 }
+        e.target = p.up(sky)
+        // Seen by a bystander, the blow falls on someone else.
+        if what.contains("aside") { e.target = plug().add(floor_at(if look_number(at,0) < 0.0 { 20.0 } else { -20.0 },33.0)).up(sky) }
+        let go = what.contains("hammer") || what.contains("crush") || what.contains("spread")
+        e.wind = if go && time > 0.5 && time < 1.9 { (time-0.5)/1.4 } else { 0.0 }
+        e.lunge = if go && time >= 1.9 && time < 2.5 { 1.0-(time-1.9)/0.6 } else { 0.0 }
+        e.braces = g.braces
+        // left, right, both: which wrists are gone; "breaks" loses the last of
+        // them half a second in, and otherwise all that is long past.
+        let lost: i64 = if what.contains("both") { 3 } else if what.contains("lefty") { 1 } else if what.contains("righty") { 2 } else { 0 }
+        if lost != 0 {
+            let newest: u64 = if lost == 1 || what.contains("lastleft") { 0 } else { 1 }
+            e.braces = lost
+            for k in 0..2u64 {
+                let gone = button(lost,k.to_i64()+1)
+                e.gave[k] = if !gone { 0.0 } else if k != newest { 20.0 } else if what.contains("breaks") { (n.to_f64()/60.0-0.5).max(0.0) } else { 9.0 }
+            }
+            g.left_hp = if button(lost,1) { 0 } else { g.left_hp }
+            g.right_hp = if button(lost,2) { 0 } else { g.right_hp }
+            if e.gave[newest] == 0.0 { e.braces = lost & (3-(1i64<<newest.to_i64())) }
+        }
+        // "gate": the second flower takes hold half a second in.
+        if what.contains("gate") { e.jolt = (n.to_f64()/60.0-0.5).max(0.001) }
+        else if what.contains("cast") { e.jolt = 9.0 }
+        // "dying": the last shot lands half a second in.
+        if what.contains("dying") { e.death = clamp((n.to_f64()/60.0-0.5)/FAILING,0.0,0.995) }
+        e.cast = if what.contains("cast") || what.contains("gate") && e.jolt > 0.001 { 3 } else { 0 }
+        // The cross grip at this many seconds; "catch" shoots its nail at 3.
+        if what.contains("rake") {
+            let age = n.to_f64()/60.0
+            e.grip = Grip { kind:if what.contains("left") { 2 } else { 1 },age,caught:if what.contains("catch") && age > 3.0 { 3.0 } else { 0.0 } }
+            if !e.grip.live() && !e.grip.pinned() { e.grip = Grip {} }
+        }
+        // The wound: "sprung" wide apart, "bitten" shut; "springs" is open at
+        // first, gives at half a second and is drawn back in at 2.4.
+        if what.contains("sprung") { e.lid = -1.0 }
+        if what.contains("bitten") { e.lid = 1.0 }
+        if what.contains("springs") {
+            let t = n.to_f64()/60.0-0.5
+            e.lid = -(0.42*beat_in(t,0.0,0.05)+0.58*beat_in(t,0.13,0.21))*(1.0-beat_in(t,1.9,2.15))
+        }
+        // The two places its head can be thrown to, and the crest between.
+        if what.contains("spill1") { e.gape = xyz(6.34,1.13,2.36) }
+        if what.contains("spill2") { e.gape = xyz(-5.96,-0.73,3.04) }
+        if what.contains("spill3") { e.gape = xyz(7.1,-1.04,3.1) }
+        g.enemies[i] = e
+    }
+}
+fn Game.look(mut g: Game, name: str, n: i64) {
+    if look_part(name,1) == "3" { g.look_dam(name,n); return }
+    let kinds = look_part(name,1)
+    let what = look_part(name,3)
+    let spot = look_spot(look_part(name,2))
+    let time = n.to_f64()/60.0
+    if n == 0 {
+        g.enemies.clear(); g.bolts.clear()
+        g.rooms.visited = [-1,-1,-1]
+        g.stage = 2; g.zone = 2; g.next = 23
+        g.opened = 510|DRAINED
+        g.bare = true
+        let count = 0i64
+        for d in [0i64,1,2,4] { if kinds.contains("${d}") { count = count+1 } }
+        let ranges = if what.contains("line") { 3i64 } else { 1 }
+        let slot = 0i64
+        let herd = -1i64
+        for k in 0..9i64 { if what.contains("n${k}") { herd = k } }
+        if herd >= 0 { count = herd; ranges = herd }
+        for d in [0i64,1,2,4] {
+            if !kinds.contains("${d}") { continue }
+            for r in 0..ranges {
+                let ahead = if herd >= 0 { (if what.contains("far") { 25.0 } else if what.contains("mid") { 12.0 } else { 4.3 })+0.9*(r%2).to_f64() }
+                    else if ranges == 3 { if r == 0 { 4.6 } else if r == 1 { 12.0 } else { 25.0 } }
+                    else if what.contains("far") { 25.0 } else if what.contains("mid") { 12.0 } else { 4.3 }
+                let across = if herd < 0 && ranges == 3 { (r-1).to_f64()*ahead*0.52 } else { (slot.to_f64()-0.5*(count-1).to_f64())*(1.5+0.13*ahead) }
+                let p = spot.p.add(right(spot.yaw).mul(across)).add(facing(spot.yaw).mul(ahead))
+                p.y = floor_level(g.land,p.up(0.6))
+                let phase = 1.17+1.31*d.to_f64()+2.09*r.to_f64()+look_seed(what)
+                g.enemies.push(Mob { kind:d,p,size:1.02,hp:200,max_hp:200,phase,timer:99.0,
+                    temper:new_temper(d,phase),stance:Stance { phase:phase/6.28318 },yaw:towards_mob(spot.yaw) })
+                if d == HINGE && what.contains("hung") {
+                    let last = g.enemies.len()-1
+                    g.enemies[last].cling = Cling { hung:true,fall:0.0 }
+                }
+                slot = slot+1
+            }
+        }
+    }
+    g.clock = g.clock+1.0/60.0
+    g.player = Player { p:spot.p,yaw:spot.yaw,pitch:spot.pitch }
+    let cycle = (time/3.4).fract()*3.4
+    for i in 0..g.enemies.len() {
+        let old = g.enemies[i]
+        let e = old
+        e.anim = g.clock
+        let face = towards_mob(spot.yaw)
+        if what.contains("side") { face = face+1.5708 } else if what.contains("back") { face = face+3.14159 } else if what.contains("half") { face = face+0.7 }
+        if what.contains("turn") { face = face+6.28318*time/12.0 }
+        e.yaw = face
+        // fold0..fold9: packed that far. limb0..limb4: packed, that many out.
+        for k in 0..10i64 { if what.contains("fold${k}") { e.furl = k.to_f64()/9.0 } }
+        for k in 0..5i64 { if what.contains("limb${k}") { e.furl = 1.0; e.freed = k.to_f64() } }
+        if what.contains("hurt") && e.scar.group == 0 && time > 0.2 {
+            // Shot where the camera is looking, high, then low.
+            for k in 0..3u64 {
+                let from = g.player.eye()
+                let aim = if k == 0 { e.chest().up(0.35) } else if k == 1 { e.p.up(0.8) } else { e.chest() }
+                let dir = aim.add(right(spot.yaw).mul(0.22*(k.to_f64()-1.0))).sub(from).unit()
+                let hit = anatomy_hit(from,dir,e,0)
+                if hit.d < 1000.0 {
+                    e.wound = e.relative(from.add(dir.mul(hit.d)))
+                    e.tear(bind_scar(e,e.wound),if k == 0 { 57 } else { 34 },false,g.clock)
+                }
+            }
+        }
+        if what.contains("struck") && n%42 == 20 {
+            let shot = n/42
+            let from = g.player.eye()
+            let across = 0.34*sin(2.1*shot.to_f64())
+            let dir = e.p.up(0.55+0.37*(shot%4).to_f64()).add(right(spot.yaw).mul(across)).sub(from).unit()
+            let hit = anatomy_hit(from,dir,e,0)
+            if hit.d < 1000.0 {
+                e.wound = e.relative(from.add(dir.mul(hit.d)))
+                e.tear(bind_scar(e,e.wound),if shot%2 == 0 { 52 } else { 26 },false,g.clock)
+            }
+        }
+        // fray0..fray9: a hauling pair whose cord has been shot so far through.
+        for k in 0..10i64 { if what.contains("fray${k}") { e.frayed = k.to_f64()/9.0 } }
+        if what.contains("fall") {
+            if cycle >= 0.4 { e.frayed = 1.0 }
+            e.hp = if cycle < 0.4 { 200 } else { 0 }
+            e.death = if cycle < 0.4 { 0.0 } else { ((cycle-0.4)*FALL_RATE).min(0.99) }
+        }
+        if what.contains("wind") {
+            e.wind = if cycle > 0.5 && cycle < 1.9 { (cycle-0.5)/1.4 } else { 0.0 }
+            e.lunge = if cycle >= 1.9 && cycle < 2.5 { 1.0-(cycle-1.9)/0.6 } else { 0.0 }
+            e.cling.flare = e.wind
+            e.target = g.player.eye().up(-0.5)
+        }
+        if what.contains("walk") {
+            // A treadmill: the feet see ground go by, the camera does not.
+            let from = old
+            from.p = old.p.sub(e.front().mul(2.3/60.0))
+            e.gait = e.gait+2.3/60.0*1.9
+            settle_feet(mut e,from,1.0/60.0)
+        } else { settle_feet(mut e,old,1.0/60.0) }
+        g.enemies[i] = e
+    }
+}
+// facing() looks down -z at zero, an animal's front() down +z: this meets the eye.
+fn towards_mob(yaw: f64) -> f64 { let d = facing(yaw).mul(-1.0); d.x.atan2(d.z) }

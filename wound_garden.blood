@@ -176,13 +176,35 @@ fn wound_garden(h: Hide, f: Tissue, s: Scar) needs { Draw } {
     Draw.cavity(bow)
     frayed_hide(seed,age,h.lod,bow)
     Draw.pop()
+    wound_growth(h,f,s)
+}
+// What comes up out of the hole. Skinned animals bring their own hole.
+fn wound_growth(h: Hide, f: Tissue, s: Scar) needs { Draw } {
+    if h.quiet && (s.group == 1 || s.group == 10) { return }
+    let n = s.axis(f)
+    let p = s.mouth(f,n)
+    // Round the open furnace it keeps to the rim, small, until the fire is
+    // out: the fire is what has to be read.
+    let rim = h.furnace.z > 0.0 && (s.group == 1 || s.group == 10)
+    if rim {
+        let out = xyz(p.x-h.furnace.x,p.y-h.furnace.y,0.0)
+        let way = if out.len() > 0.2 { out.unit() } else { xyz(cos(7.0*s.born),sin(7.0*s.born),0.0) }
+        p = xyz(h.furnace.x,h.furnace.y,h.furnace.z-0.35).add(way.mul(3.1))
+        n = way.add(xyz(0.0,0.0,0.18)).unit()
+    }
+    let age = h.time-s.born
+    let yaw = n.x.atan2(n.z)
+    let up = n.flat().len()
+    let r = (if rim { 0.3*s.radius.min(1.2) } else { s.radius })*(1.0+0.144*(beat_in(age,0.0,0.051)-beat_in(age,0.051,0.193)))
+    let seed = s.normal.x*5.434+s.normal.y*16.173+3.471*s.side+s.u*4.293
     let left = s.group == 2 || s.group == 12
     let pressure = if left { h.binding[0] } else if s.group == 3 || s.group == 13 { h.binding[1] } else { -1 }
     let side = if left { -1.0 } else { 1.0 }
     let bend = if pressure >= 0 { beat_in(age,0.21,0.72) } else { 0.0 }
     // In the wrist the first shoot leans away with the direction of
     // water pressure. When the seal parts it falls toward the new root.
-    let scale = 1.0-bend*(if pressure == 0 { 0.34 } else { 0.22 })
+    // As the teeth come down it is pressed flat behind them.
+    let scale = (1.0-bend*(if pressure == 0 { 0.34 } else { 0.22 }))*(1.0-0.8*h.pressed)
     let lean = if pressure == 0 { 1.41 } else { 0.54 }
     Draw.push(p.x,p.y,p.z,yaw,(-n.y).atan2(up)+bend*lean,-side*bend*0.67,r*scale)
     if h.open > 0.0 { colonize(seed,h.t,age,h.lod,up) }
@@ -198,6 +220,8 @@ fn settle_in(h: Hide, s: Scar, seed: f64, age: f64, up: f64) needs { Draw } {
     if since <= 0.0 { shoots(seed,h.t,age-0.13,h.lod,up); return }
     let fatal = s.born == h.scar.born
     let grow = if fatal { 0.7+0.78*beat_in(since,0.0,0.42) } else { 0.7+0.16*beat_in(since,0.13,0.6) }
+    // It takes root now and opens to its full size once the fight is over.
+    grow = grow*(1.0-0.5*h.hush)
     Draw.push(0.0,0.0,0.0,0.0,0.0,0.0,grow)
     colonize(seed,h.t,since*(if fatal { 0.92 } else { 0.67 }),h.lod,up)
     Draw.pop()

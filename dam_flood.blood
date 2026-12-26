@@ -1,0 +1,159 @@
+namespace bloom
+
+// Behind the Breach stands a whole lake. While it lived it was the plug; when
+// its load goes over, the water comes over the sill behind it, over the edge
+// of the road and down the face of the slabs, and the last of the red goes.
+const SILL_Y: f64 = 44.7
+const SILL_Z: f64 = -21.2
+const MIST_TINT: i64 = 0x9db0b8    // steam.frag draws this one out into wisps
+
+// White water between two places, three torn skins of it over one another. s
+// is how many metres it has already run, so that its edges carry on from one
+// length into the next. The one that leads comes down in rags.
+fn torrent(a: V3, b: V3, across: V3, wide: f64, next: f64, k: f64, s: f64, lead: bool, time: f64) needs { Draw } {
+    let to = s+b.sub(a).len()
+    let out = xyz(0.0,0.04,0.11)
+    for i in 0..2i64 {
+        let n = i.to_f64()+1.7*k
+        let c = 0.5*sin(2.6*n)
+        let x = wide*(c+0.16*sin(0.7*s-3.0*time+n))
+        let y = next*(c+0.16*sin(0.7*to-3.0*time+n))
+        let u = wide*(0.8+0.15*sin(0.9*s-7.0*time+2.0*n))*(1.0-0.24*i.to_f64())
+        let v = next*(0.8+0.15*sin(0.9*to-7.0*time+2.0*n))*(1.0-0.24*i.to_f64())
+        let p = a.add(out.mul(i.to_f64()))
+        let q = b.add(out.mul(i.to_f64()))
+        web(p.add(across.mul(x-u)),q.add(across.mul(y-v)),p.add(across.mul(x+u)),q.add(across.mul(y+v)),0.12*sin(n+2.0*time),if lead { 0xffff90 } else { 0xffffff },24)
+    }
+}
+// One bank of spray: it leaves p, goes the way it is thrown, and is gone.
+fn spray(p: V3, way: V3, size: f64, on: f64, n: f64, clock: f64, tint: i64, eye: V3) needs { Draw } {
+    let f = clock*(0.85+0.3*sin(5.0*n).abs())+0.754878*n
+    let v = f-f.floor()
+    let r = size*(0.55+0.75*v)*on*sat(5.0*v)*sat(2.2*(1.0-v))*(0.75+0.35*sin(7.0*n))
+    let q = p.add(way.mul(v))
+    if r < 0.1 || q.sub(eye).len() < 1.4*r+1.5 { return }
+    Draw.shape(2,q.x,q.y,q.z,1.5*r,0.8*r,r,n,0.3*sin(n),0.0,tint,27)
+}
+fn dam_flood(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
+    let t = p.fall.t
+    // Over the sill, from the middle outwards.
+    let over = beat_in(t,1.62,2.7)
+    if over > 0.0 {
+        for i in -11i64..=11 {
+            let n = i.to_f64()
+            let x = 3.35*n
+            let late = 0.045*n.abs()+0.05*sin(3.0*n)
+            let front = sat((t-1.65-late)/0.95)
+            // Behind the stone nobody sees it, once the stone is down.
+            if front <= 0.0 || t > SECOND_LEG+0.35 { continue }
+            let bulge = 2.2+0.8*sin(2.3*n)
+            let last = xyz(x,SILL_Y+0.35*over,SILL_Z-0.6)
+            for j in 1..=6i64 {
+                let u = front*j.to_f64()/6.0
+                let q = xyz(x+0.3*sin(4.0*u+n),SILL_Y+0.35-33.0*u*u,SILL_Z+0.8*u.sqrt()*bulge)
+                torrent(e.p.add(last),e.p.add(q),xyz(1.0,0.0,0.0),2.3,2.3,n,30.0*u,j == 6 && front < 1.0,time)
+                last = q
+            }
+        }
+    }
+    let load = dam_load(p)
+    dam_lake(e,p,time,eye)
+    // And what it throws up, which is most of what there is to see: off the
+    // sill, off the back where the road lets go of it, and out of the pool.
+    let haze = beat_in(t,1.8,3.1)
+    if haze > 0.0 {
+        let gone = 1.0-beat_in(t,FAILING+0.9,FAILING+2.1)
+        for i in 0..14i64 {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            spray(e.p.add(xyz(-38.0+76.0*u,40.5+1.5*sin(3.0*n),-16.0)),xyz(0.0,6.0,2.0),6.4,haze*gone,n,0.2*time,MIST_TINT,eye)
+        }
+        // Where it comes down across the arms, and where it goes in.
+        for i in 0..16i64 {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let x = -34.0+62.0*u
+            let q = load.point(p.slip(if x < -9.0 { FACE } else if x < 14.6 { KEEL } else { SHOULDER }).point(xyz(x,(if x < -9.0 { edge_low(FACE,x) } else if x < 14.6 { edge_low(KEEL,x) } else { edge_low(SHOULDER,x) }),11.0)))
+            spray(e.p.add(xyz(q.x,mix(q.y,9.0,0.75),q.z+4.6)),xyz(1.6*sin(3.7*n),2.6,2.4),4.4,gone*beat_in(t,2.8+0.25*u,3.6+0.25*u),n+0.75,0.5*time,MIST_TINT,eye)
+        }
+        for i in 0..26i64 {
+            let n = i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let x = -36.0+72.0*u
+            spray(e.p.add(xyz(x,1.4,18.0+4.0*sin(2.3*n).abs())),xyz(0.8*sin(4.1*n),4.2,3.6),5.0,gone*beat_in(t,2.9+0.3*u,3.7+0.2*u),n+0.25,0.4*time,MIST_TINT,eye)
+        }
+        light(e.p.add(xyz(0.0,34.0,-20.0)),0xbfe0ea,58.0,5.0*haze*gone)
+        light(e.p.add(xyz(-20.0,16.0,14.0)),0xbfe0ea,34.0,2.2*haze*gone)
+        light(e.p.add(xyz(22.0,14.0,14.0)),0xbfe0ea,34.0,2.2*haze*gone)
+    }
+}
+// Each side of it, as it comes down on the bed.
+fn dam_lands(e: Mob, p: Breach, eye: V3) needs { Draw } {
+    let t = p.fall.t
+    for side in [-1.0f64,1.0] {
+        let at = t-if side < 0.0 { FIRST_LEG } else { SECOND_LEG }
+        if at <= -0.06 { continue }
+        let c = e.p.add(xyz(27.0*side,0.1,11.0))
+        Crown { at:c,foot:8.0,high:26.0,wide:9.0,seed:1.9+side,lean:floor_at(2.5*side,1.5) }.draw(at+0.02,eye,1.25)
+        if side > 0.0 { Crown { at:e.p.add(xyz(0.0,0.1,12.5)),foot:4.4,high:15.0,wide:7.0,seed:5.3,lean:floor_at(0.0,2.0) }.draw(at,eye,0.9) }
+    }
+    // Stone goes with it, off every edge that has just been jarred.
+    let load = dam_load(p)
+    for i in 0..110i64 {
+        let n = i.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let v = 0.754878*n-(0.754878*n).floor()
+        let x = -35.0+52.0*u
+        let low = edge_low(if x < -9.0 { FACE } else { KEEL },x)
+        let size = 0.18+1.0*sin(4.1*n).abs()*sin(4.1*n).abs()*sin(4.1*n).abs()+if i%19 == 4 { 0.8 } else { 0.0 }
+        let start = if i%3 == 0 { 0.78+0.45*v } else if i%3 == 1 { FIRST_LEG+0.25*v } else { 1.95+0.65*v }
+        dam_shed(e.p.add(load.point(xyz(x,low-0.3,9.6))),xyz(2.2*sin(5.3*n),1.6*sin(3.7*n),2.0+4.0*v),t-start,size,n,eye)
+    }
+}
+// Then the garden closes over what is left, off the arms and the brow and
+// along the wet lower edge of the stone.
+fn dam_garden(e: Mob, p: Breach, time: f64) needs { Draw } {
+    let t = p.fall.t
+    // The lake takes them again as it comes over them.
+    let under = 1.0-beat_in(t,3.2,3.5)
+    if t < 2.85 || under <= 0.0 { return }
+    for i in 0..4i64 {
+        let a = dam_step(e,p,i)
+        let f = dam_leg(a)
+        for j in 0..34i64 {
+            let n = j.to_f64()+9.0*i.to_f64()
+            let u = 0.618034*n-(0.618034*n).floor()
+            let bone = if j%2 == 0 { f[2] } else { f[0] }
+            let v = if j%2 == 0 { 0.12+0.8*(0.7549*n-(0.7549*n).floor()) } else { 0.55+0.4*(0.7549*n-(0.7549*n).floor()) }
+            let section = bone.section_at(v)
+            let angle = 6.283185*u
+            let out = section.outer.mul(cos(angle)).add(section.side.mul(sin(angle)))
+            if out.y < 0.1 && out.z < 0.35 { continue }
+            let q = e.p.add(bone.at(v).add(out.mul(bone.thickness(v)-0.1)))
+            let grow = beat_in(t,2.9+0.5*u,3.3+0.5*u)*under
+            if grow <= 0.02 || q.y < 0.4 { continue }
+            dam_tuft(q,out,n,grow,time)
+        }
+    }
+    let load = dam_load(p)
+    for j in 0..40i64 {
+        let n = j.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let x = -34.0+53.0*u
+        let id = if x < -4.0 { FACE } else { KEEL }
+        let grow = beat_in(t,3.0+0.45*u,3.4+0.4*u)*under
+        if grow <= 0.02 { continue }
+        dam_tuft(e.p.add(load.point(p.slip(id).point(xyz(x,edge_low(id,x)+0.3+1.2*sin(3.1*n).abs(),10.9)))),xyz(0.0,0.35,0.9),n,grow,time)
+    }
+}
+fn dam_tuft(q: V3, out: V3, n: f64, grow: f64, time: f64) needs { Draw } {
+    Draw.shape(10,q.x,q.y,q.z,1.5*grow,1.2*grow,1.5*grow,n,0.5*out.z,-0.5*out.x,if sin(3.0*n) > 0.0 { 0x3d5a26 } else { 0x567a30 },6)
+    let kind = (n%5.0).to_i64()
+    let tip = q.add(out.mul(0.6*grow)).up(0.5*grow)
+    if kind == 1 || kind == 3 { wildflower(tip.x,tip.y-0.4,tip.z,(1.6+0.8*sin(2.0*n).abs())*grow,if kind == 1 { 0xf2331f } else { 0xfff0dc },n) }
+    if kind == 2 {
+        Draw.push(tip.x,tip.y,tip.z,out.x.atan2(out.z),-0.4,n,(4.6+2.4*sin(3.9*n))*grow)
+        pop_head(time+n,2)
+        Draw.pop()
+    }
+}

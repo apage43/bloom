@@ -63,11 +63,11 @@ fn Game.tumble(mut g: Game, dt: f64) {
     }
     g.hands.truncate(kept)
 }
-fn fallen_hand(f: LostHand, eye: V3) needs { Draw } {
+fn fallen_hand(f: LostHand) needs { Draw } {
     let sink = beat_in(f.rest,0.21,0.71)
-    let d = f.p.sub(eye).len()
     let s = f.arm.side
     Draw.push(f.p.x,f.p.y-0.249*sink,f.p.z,f.yaw+s*0.63*f.spin,f.spin,0.781*sin(1.17*f.spin),f.size*(1.0-0.94*sink))
-    shed_palm(f.arm,if d < 14.0 { 3 } else if d < 31.0 { 1 } else { 0 })
+    let c = shed_flesh(f.arm)
+    Draw.pelt(hinge_coat(f.arm.seed),c.parts,c.parts,[])
     Draw.pop()
 }

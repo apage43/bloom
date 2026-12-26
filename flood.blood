@@ -1,0 +1,176 @@
+namespace bloom
+
+const DAYLIGHT: i64 = 12
+
+// What the chamber lets go runs out through the glazed overflow, past the
+// crane and down to the toe of the dam. The garden comes with it, round
+// whoever is running, and stays. The water waits at any gate still shut.
+const FLOOD_MARKS: i64 = 11
+fn flood_mark(i: i64) -> V3 {
+    match i {
+        0 => xyz(28.6,33.0,-697.0), 1 => xyz(29.8,33.0,-679.6),
+        2 => xyz(41.54,33.0,-673.29), 3 => xyz(89.28,16.0,-673.29),
+        4 => xyz(104.0,16.0,-673.3), 5 => crane_site().at(114.0,16.0,-656.0),
+        6 => crane_site().at(122.0,16.0,-656.0), 7 => crane_site().at(128.0,16.0,-656.0),
+        8 => crane_brow(), 9 => crane_toe(),
+        _ => waypoint(54)
+    }
+}
+@derive(Copy)
+struct FloodPoint { p: V3, axis: V3 }
+fn flood_length(marks: i64) -> f64 {
+    let s: f64 = 0.0
+    for i in 1..marks { s = s+flood_mark(i).sub(flood_mark(i-1)).flat().len() }
+    s
+}
+// Walls it turns against, the foot of a drop, the posts of the gate, the lip
+// it has to climb.
+const FLOOD_STOPS: i64 = 6
+fn flood_stop(i: i64) -> f64 {
+    match i {
+        0 => flood_length(3), 1 => flood_length(4), 2 => flood_length(6), 3 => flood_length(7)+2.0,
+        4 => flood_length(9), _ => flood_length(10)
+    }
+}
+fn flood_at(s: f64) -> FloodPoint {
+    let left = s
+    for i in 1..FLOOD_MARKS {
+        let a = flood_mark(i-1)
+        let d = flood_mark(i).sub(a)
+        let n = d.flat().len()
+        if left <= n || i == FLOOD_MARKS-1 { return FloodPoint { p:a.add(d.mul(clamp(left/n,0.0,1.0))),axis:d.flat().unit() } }
+        left = left-n
+    }
+    FloodPoint { p:flood_mark(0),axis:floor_at(0.0,1.0) }
+}
+// Distance down the run, or -1 away from it.
+fn flood_along(p: V3, reach: f64) -> f64 {
+    let base: f64 = 0.0
+    let best: f64 = -1.0
+    let gap = reach*reach
+    for i in 1..FLOOD_MARKS {
+        let a = flood_mark(i-1)
+        let d = flood_mark(i).sub(a)
+        let n = d.flat().len()
+        let u = clamp(p.sub(a).flat().dot(d.flat())/(n*n),0.0,1.0)
+        let q = p.sub(a.add(d.mul(u)))
+        if q.y.abs() < 2.6 && q.flat().dot(q.flat()) < gap { gap = q.flat().dot(q.flat()); best = base+n*u }
+        base = base+n
+    }
+    best
+}
+fn Game.flood_run(mut g: Game, dt: f64) {
+    if !button(g.opened,DRAINED) || g.stage < 4 || g.stage > 5 { return }
+    let here = flood_along(g.player.p,6.4)
+    if g.flood == 0.0 {
+        if here < 0.0 || !g.player.grounded { return }
+        g.flood = here+0.1
+        if g.player.health == 100 { g.cue(FX_GIFT,g.player.p,0.68) }
+        g.store()
+        // Flowers spring up at the checkpoint. Keep the water out
+        // in front, where the channel fills, away from the player's ears.
+        g.cue(FX_BUCKET_SPILL,flood_at(here+9.0).p,0.38)
+        g.shake = g.shake.max(0.61)
+        g.fx.spray(g.player.p,72,1.8)
+    }
+    let last = flood_length(if button(g.opened,256) { FLOOD_MARKS } else { 7 })
+    let head = if here < 0.0 { g.flood } else { (g.flood+dt*31.0).min(here+13.5).min(last).max(g.flood) }
+    if head > g.flood {
+        let q = flood_at(head)
+        g.fx.trail = g.fx.trail+(head-g.flood)*0.9
+        while g.fx.trail > 1.0 {
+            g.fx.trail = g.fx.trail-1.0
+            let side = 9.0*(rand01(mut g.random)-0.5)
+            g.fx.spray(q.p.add(floor_at(q.axis.z,-q.axis.x).mul(side)).up(0.3),7,1.4)
+        }
+        // It only slaps where there is something to slap.
+        for i in 0..FLOOD_STOPS {
+            let s = flood_stop(i)
+            if s > g.flood && s <= head { g.cue(FX_FRONT,q.p.add(q.axis.mul(1.6)),if i%2 == 0 { 1.05 } else { 0.8 }); g.shake = g.shake.max(0.21) }
+        }
+        for i in 0..g.enemies.len() {
+            let e = g.enemies[i]
+            if e.hp <= 0 || e.kind == 3 || e.birth > 0.0 || e.sling > 0.0 { continue }
+            let d = e.p.sub(q.p)
+            if d.y.abs() > 2.7 || d.dot(q.axis).abs() > 1.8 || d.flat().len() > 6.2 { continue }
+            g.strike(i,185,e.contact_point(e.p.sub(q.axis).up(1.02)),true,0)
+        }
+    }
+    g.flood = head
+}
+fn flood_growth(g: Game, time: f64) needs { Draw } {
+    if g.flood == 0.0 || g.stage > 5 { return }
+    let p = g.player.p
+    let last = (g.flood-0.4).to_i64()
+    let steel = flood_length(5)
+    let brow = flood_length(9)
+    let toe = flood_length(10)
+    for row in 0..=last {
+        // Nothing grows on a plate or a grating. Past the house the grass
+        // stands in the two beds of the slope, and again on the yard.
+        let s = row.to_f64()
+        if s > steel-1.0 && s < brow { continue }
+        let bed = s >= brow && s < toe-1.0
+        let mid = flood_at(row.to_f64()+0.5)
+        let d = mid.p.distance(p)
+        if d > 47.0 { continue }
+        let gap = g.flood-row.to_f64()
+        let behind = mid.p.sub(p).dot(facing(g.player.yaw)) < -4.0
+        let count: i64 = if behind { 5 } else if d < 13.0 { 27 } else if d < 24.0 { 18 } else { 10 }
+        let across = floor_at(mid.axis.z,-mid.axis.x)
+        let seed = meadow_seed(row,411,8)
+        let streams = channels_near(mid.p,5.4)
+        for j in 0..count {
+            let v = 9.4*(rand01(mut seed)-0.5)
+            if bed { v = (if v < 0.0 { -1.0 } else { 1.0 })*mix(BED_IN+0.25,BED_OUT-0.2,v.abs()/4.7) }
+            let u = row.to_f64()+rand01(mut seed)
+            let k = rand01(mut seed)
+            let a = rand01(mut seed)*6.28318
+            // The bow runs ahead at the walls and folds back onto the middle.
+            let t = gap-(u-row.to_f64())+0.045*v*v
+            let rise = beat_in(t,0.3,2.4+1.7*k)
+            let size = (0.45+0.97*k)*rise*(1.0-beat_in(d,34.0,47.0))
+            if size < 0.021 { continue }
+            let surge = 1.0-beat_in(t,1.0,7.4)
+            let toss = 0.16*cos(2.19*time+a*4.63)
+            let at = flood_at(u)
+            let q = at.p.add(across.mul(v)).up(0.029)
+            if streams != 0 && bankside_of(streams,q).clear < 0.1 { continue }
+            let reach = (0.31+0.22*cos(u*0.73+v*1.67)+0.4*k+0.89*surge)*size
+            let color: i64 = if k < 0.28 { 0x385e24 } else if k < 0.85 { 0x678d22 } else { 0xbfcb49 }
+            let tilt = 0.19+0.85*surge+toss
+            Draw.shape(10,q.x,q.y,q.z,1.3*size,reach,1.2*size,a,tilt*cos(a),tilt*sin(a),color,13)
+            if j%4 == 0 && d < 32.0 {
+                let m = Mark { p:q.up(0.047),size:1.0,yaw:a,color,kind:2,born:time-0.12*t,seed:0.63+0.31*k,prev:0 }
+                wound_poppy(m,m.p,V3 {},0.95*size*(0.69+0.44*surge),d*d,time)
+            } else if j%3 == 2 {
+                Draw.shape(22,q.x,q.y,q.z,0.87*size,reach*1.29,0.61*size,a,tilt,-0.3*tilt,color,6)
+                if j%6 == 2 && d < 19.0 && k > 0.37 {
+                    let b = q.add(across.mul(0.114*cos(a))).up(reach*0.94)
+                    sinew(q,between(q,b,0.46).up(0.14*reach),b,0.023*size,0.012*size,5,0x567a32,6)
+                    morning_glory(b,a,0.157*size,time+a)
+                }
+            }
+        }
+    }
+    // The bore itself: a red lip thrown up on both sides of the runner.
+    let q = flood_at(g.flood)
+    if q.p.distance(p) > 40.0 || g.flood >= flood_length(FLOOD_MARKS)-0.2 { return }
+    let across = floor_at(q.axis.z,-q.axis.x)
+    // It carries no light of its own: it washes past the lamps over the doors.
+    for i in 0..3i64 {
+        let o = flood_opening(i)
+        let near = 1.0-sat(o.p.sub(q.p).flat().len()/11.0)
+        if near > 0.0 { light(o.foot().sub(o.d.mul(0.7)).up(3.5),0xffcf8a,9.5,4.4*near) }
+    }
+    for i in 0..46i64 {
+        let n = i.to_f64()
+        let c = time*(1.9+0.31*sin(n))+n*0.618
+        let f = c-c.floor()
+        let v = 4.6*sin(n*2.4)
+        let b = q.p.add(across.mul(v*(1.0+0.2*f))).add(q.axis.mul(2.6*f-1.3))
+        let r = 0.13*(1.0-f)*(1.0+0.5*sin(n*3.7))
+        Draw.shape(3,b.x,b.y+0.15+(2.0+0.1*v*v)*f*(1.0-f)*1.4,b.z,r,2.1*r,r*0.5,n+f*9.0,4.1*f,n,
+            if i%3 == 0 { 0xfff4c9 } else if i%3 == 1 { 0xe01220 } else { 0xd7f86b },7)
+    }
+}

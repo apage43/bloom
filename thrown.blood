@@ -1,0 +1,34 @@
+namespace bloom
+
+// Ballistic flight of an animal knocked clear of the ground.
+fn Game.thrown(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let old = e.p
+    e.flight = e.flight+dt
+    e.toss = e.toss-22.0*dt
+    if e.toss == 0.0 { e.toss = -0.000001 }
+    let goal = old.add(e.shunt.up(e.toss).mul(dt))
+    e.p = g.slide(old,goal,e.clearance())
+    e.tuck(dt)
+    let floor = support(g.land,e.p,old.y+0.32,0.31)
+    if e.toss > 0.0 && e.p.y < goal.y-0.017 { e.toss = -0.01 }
+    if e.toss > 0.0 || e.p.y > floor { return e }
+    e.p.y = floor
+    e.toss = 0.0
+    if e.leap > 0.0 && e.hp > 0 {
+        // It meant to. Down on its feet, with a moment to load them again.
+        e.leap = 0.0
+        e.flight = 0.0
+        e.shunt = V3 {}
+        e.grade = contact_grade(g.land,e)
+        e.stance.brake = 1.0
+        e.timer = e.timer.max(0.95)
+        return e
+    }
+    e.shunt = V3 {}
+    e.grade = contact_grade(g.land,e)
+    e.stance.brake = 1.0
+    e.stagger = 0.91
+    e.timer = 1.39
+    e
+}

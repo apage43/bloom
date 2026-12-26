@@ -13,22 +13,29 @@ struct Pair { l: f32 = 0.0, r: f32 = 0.0 }
 struct Voice {
     source: Trigger = Trigger {}, take: Take = Take {}, route: AudioRoute = AudioRoute {},
     level: Pair = Pair {}, filtered: f32 = 0.0, pos: i64 = 0,
-    local: bool = false, echo: bool = false, stop: bool = false
+    rapid: bool = false, strike_side: f32 = 0.0,
+    local: bool = false, echo: bool = false, stop: bool = false,
+    // What is left of a voice that has been told to die away over 90 ms.
+    fading: bool = false, keep: f32 = 1.0
 }
 @repr(C) @derive(Copy)
 struct MixStats { samples: u64 = 0, peak: u64 = 0, stolen: u64 = 0, missed: u64 = 0,
     // Master limiter: deepest gain, and samples held down by over 1 and 3 dB.
     limited1: u64 = 0, limited3: u64 = 0, floor: f32 = 1.0,
-    // Score: samples sounding, with the full version up, and ducked past 1 dB.
-    scored: u64 = 0, full: u64 = 0, ducked: u64 = 0, shifts: u64 = 0 }
+    // Score: samples sounding, in a fight, and ducked past 1 dB.
+    scored: u64 = 0, full: u64 = 0, ducked: u64 = 0 }
 @repr(C)
 struct Mixer {
-    bank: [AudioBank;64] = [AudioBank {};64], voices: [Voice;48] = [Voice {};48],
+    bank: [AudioBank;197] = [AudioBank {};197], voices: [Voice;48] = [Voice {};48],
+    tip: i64 = 0, // remaining fibre contacts before the grip
     count: u64 = 0, forced: u64 = 0, take_seed: u32 = 0, ear: Ear = Ear {}, ready: bool = false,
     score: Director = Director {}, pinned: Bed = Bed {}, works: Bed = Bed {},
-    meadow: Bed = Bed {}, water: Bed = Bed {}, wind: Bed = Bed {},
+    meadow: Bed = Bed {}, wind: Bed = Bed {}, flows: [Flow;8] = [Flow {};8],
     music: f32 = 0.0, effects: f32 = 0.0, master: f32 = 0.0, pressure: f32 = 0.0,
-    duck: f32 = 1.0, focus: f32 = 0.0, crowd: f32 = 0.0, calls: f32 = 0.0, limiter: f32 = 1.0, stats: MixStats = MixStats {}
+    duck: f32 = 1.0, focus: f32 = 0.0, crowd: f32 = 0.0, calls: f32 = 0.0, limiter: f32 = 1.0,
+    // Samples left of the room made for a landing, and until the next one.
+    landing: i64 = 0, landed: i64 = 0, lean: f32 = 1.0, stats: MixStats = MixStats {},
+    given: Pair = Pair {} // music and effects as opened, before the player's own levels
 }
 
 // Only these exports touch the running mixer. The device lends disjoint
@@ -70,6 +77,15 @@ fn AudioBank.choose(mut bank: AudioBank, mut seed: u32, event: Trigger) -> Take 
     bank.takes[bank.last]
 }
 fn Mixer.start(mut m: Mixer, source: Trigger, take: Take, delay: i64) {
+    // A cluster of pellets can finish several animals in the same shot.
+    // Share a single wet tear and a single unfurling between them.
+    if source.id == FX_GIFT.to_u64() || source.id == FX_KILL.to_u64() {
+        let gap = if source.id == FX_GIFT.to_u64() { RATE/5 } else { RATE/14 }
+        for i in 0..m.count {
+            let old = m.voices[i]
+            if old.source.id == source.id && !old.stop && old.pos < gap { return }
+        }
+    }
     let route = audio_route(source.id)
     if delay != 0 { route.priority = 0 }
     let slot = m.count
@@ -90,7 +106,36 @@ fn Mixer.start(mut m: Mixer, source: Trigger, take: Take, delay: i64) {
     } else { m.count = m.count+1 }
     // A player's own mechanism must not drift behind them during a dash.
     let local = route.player && delay == 0 && m.ear.distance(source) < 3.0
-    m.voices[slot] = Voice { source, take, route, pos: -delay, echo:delay != 0, local }
+    let v = Voice { source, take, route, pos: -delay, echo:delay != 0, local }
+    if contact(source.id) {
+        // Keep the impact on this ear for the whole 154 ms, even in a dash.
+        let dx = source.x-m.ear.x
+        let dz = source.z-m.ear.z
+        v.strike_side = (0.78*(dx*m.ear.cosine-dz*m.ear.sine)).clamp(-0.87,0.87)
+        v.local = true
+    }
+    if source.id == GUN && delay == 0 {
+        for i in 0..m.count {
+            let old = m.voices[i]
+            if old.source.id == GUN && !old.echo && old.pos < RATE*2/5 {
+                m.voices[i].rapid = true
+                v.rapid = true
+            }
+        }
+    }
+    // The strands part just behind the muzzle crack, ahead of the next pull.
+    if fraying(source.id.to_i64()) { v.pos = -RATE*38/1000 }
+    if source.id == FX_TEAR.to_u64() { m.tip = 2 }
+    if source.id == FX_HOLD.to_u64() || source.id == FX_BURST.to_u64() { m.tip = 0 }
+    if source.id == FX_SPLINT.to_u64() && m.tip > 0 {
+        // Flex before the middle snap, then the loaded fibre gives
+        // immediately. Keep the path, take order and eruption untouched.
+        if m.tip == 2 { v.pos = -RATE*18/1000 }
+        v.source.gain = source.gain*(if m.tip == 2 { 1.55 } else { 2.06 })
+        v.route.priority = 5
+        m.tip = m.tip-1
+    }
+    m.voices[slot] = v
 }
 fn Mixer.reflect(mut m: Mixer, source: Trigger, take: Take, right: f32, forward: f32, send: f32) {
     let e = m.ear
@@ -104,18 +149,25 @@ fn Mixer.reflect(mut m: Mixer, source: Trigger, take: Take, right: f32, forward:
 }
 @export("bl_audio_accept")
 pub fn audio_accept(mut stream: AudioStream, ear: Ear, events: [Trigger]) {
-    stream.mixer.accept(ear,events)
+    stream.hear(ear,events)
 }
 fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
-    if !m.ready { m.master = ear.volume*0.80; m.ready = true }
+    if !m.ready { m.given = Pair { l:m.music,r:m.effects }; m.music = m.music*ear.music; m.effects = m.effects*ear.effects; m.master = ear.volume*0.76; m.ready = true }
     let restart = m.ear.mode == DEAD && ear.mode == PLAY
     if restart || (m.ear.stage == RESTORED) != (ear.stage == RESTORED) {
         // Retire old tails (including delayed reflections) with a short ramp.
-        for i in 0..m.count { m.voices[i].stop = true }
+        for i in 0..m.count {
+            // Both sheets are still falling across the daylight cut.
+            let id = m.voices[i].source.id.to_i64()
+            if !restart && ear.stage == RESTORED && (id == FX_LAKE_LEFT || id == FX_LAKE_RIGHT) { continue }
+            m.voices[i].stop = true
+        }
+        m.tip = 0
         m.pressure = 0.0
     }
     m.score.listen(m.ear,ear)
     m.ear = ear
+    m.hear_flows(ear)
     for t in events {
         if t.id == GUN || t.id == RACK {
             // Cut only the interrupted pull. A shot can follow the seat
@@ -123,11 +175,59 @@ fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
             for i in 0..m.count {
                 let old = m.voices[i].source
                 if old.id == RACK && old.gain >= 1.0 { m.voices[i].stop = true }
+                // The final seat can share a frame with a shot into the gate
+                // or the second stamp. Keep the click without stacking peaks.
+                if ear.stage == 5 && t.id == GUN && old.id == FX_BREECH.to_u64() && m.voices[i].pos == 0 {
+                    m.voices[i].source.gain = old.gain*0.61
+                }
             }
         }
+        if t.id == 41 || t.id == 42 {
+            // Shot out of its breath: whatever that animal was saying ends.
+            for i in 0..m.count {
+                let old = m.voices[i].source
+                if !from_a_body(old.id) { continue }
+                let x = old.x-t.x
+                let z = old.z-t.z
+                if x*x+z*z < 7.3 { m.voices[i].stop = true }
+            }
+        }
+        if t.id == FX_DAM_FALL.to_u64() {
+            for i in 0..m.count { if m.voices[i].source.id == FX_SECOND_RING.to_u64() { m.voices[i].stop = true } }
+        }
+        if ends_spring(t.id) { for i in 0..m.count { if is_spring(m.voices[i].source.id) { m.voices[i].fading = true } } }
+        if t.id == FX_FIST_FREE.to_u64() { for i in 0..m.count { if m.voices[i].source.id == FX_FIST_HOLD.to_u64() { m.voices[i].stop = true } } }
+        if bears_weight(t.id.to_i64()) {
+            // Falling stone gets out of the way of the body landing in it.
+            for i in 0..m.count {
+                let old = m.voices[i].source
+                let x = old.x-t.x
+                let z = old.z-t.z
+                if is_rubble(old.id.to_i64()) && x*x+z*z < 90.0 { m.voices[i].source.gain = old.gain*0.3 }
+            }
+            // The closest one also has the tune lean back for a moment, but
+            // not again before a couple of seconds have gone by.
+            if m.landed <= 0 && t.gain >= 1.0 && ear.distance(t) < LANDING_REACH { m.landing = RATE*16/100; m.landed = RATE*22/10; m.lean = LEAN }
+        }
+        // A big machine let go nearby gets the same, less deep and held through
+        // its latch and first load. One wait covers both kinds.
+        let hold = machine_hold(t.id)
+        if hold > 0 && m.landed <= 0 && ear.distance(t) < MACHINE_REACH { m.landing = hold; m.landed = hold+RATE*3; m.lean = MACHINE_LEAN }
+        // The wound springing open has to be heard through rapid fire. It isn't
+        // played louder: the tune, the gun and the rest give way under it.
+        if is_spring(t.id) { m.landing = std.num.max(m.landing,RATE*22/100); m.landed = std.num.max(m.landed,RATE); m.lean = SPRING_LEAN }
         let take = m.bank[t.id].choose(mut m.take_seed,t)
-        m.start(t,take,0)
+        let said = t
+        // Nor does more stone come down on top of it in the next moment.
+        if is_rubble(t.id.to_i64()) {
+            for i in 0..m.count {
+                let v = m.voices[i]
+                if bears_weight(v.source.id.to_i64()) && v.pos < RATE/4 { said.gain = t.gain*0.45; break }
+            }
+        }
+        m.start(said,take,0)
         let shaft = ear.space == SPIRAL || ear.space == SCOURED
+        if (shaft || ear.space == UNDER_DECK) && is_sole(t.id) { m.reflect(t,take,3.5,-4.0,if shaft { 0.34 } else { 0.24 }) }
         if shaft && (t.id == GUN || t.id == SLAM) {
             m.reflect(t,take,-7.0,6.0,0.29)
             m.reflect(t,take,16.0,-19.0,0.18)
@@ -145,7 +245,35 @@ fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
     m.stats.peak = std.num.max(m.stats.peak,m.count)
 }
 
-fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, share: f32, data: [f32], mut out: [f32], n: i64) -> bool {
+// The floor breaking has the low end to itself for a quarter of a second: a
+// shot fired across it keeps its crack and lends out its weight.
+const HEAVE: u64 = 99
+// How near a landing has to be for the score to notice, and what is left of
+// the score under it: 3.5 dB down, back within a second.
+const LANDING_REACH: f32 = 15.0
+const LEAN: f32 = 0.67
+// Machines: 2.5 dB, for as long as the hand that set them off wants to hear it.
+const MACHINE_REACH: f32 = 72.0
+const MACHINE_LEAN: f32 = 0.75
+// The spring: 5 dB off the tune and 6 off everything of lesser standing, for
+// its two cracks and the burst of fire behind them. Warnings keep their level.
+const SPRING_LEAN: f32 = 0.56
+const SPRING_ROOM: f32 = 0.5
+fn spring_at(pos: i64) -> f32 {
+    let t = pos.to_f32()/RATE.to_f32()
+    (0.4+t*60.0).min((0.44-t)*8.0).clamp(0.0,1.0)
+}
+fn machine_hold(id: u64) -> i64 {
+    match id.to_i64() { 56 => RATE*9/10, 137 => RATE*9/10, 135 => RATE*14/10, 138 => RATE*22/10, _ => 0 }
+}
+// Under a roof a boot is answered by it; in the open it is not.
+fn is_sole(id: u64) -> bool { id == 4 || id == 5 || id == 108 || id == 130 || id == 131 }
+fn heave_at(pos: i64) -> f32 {
+    let t = pos.to_f32()/RATE.to_f32()
+    (t*250.0).min((0.32-t)*9.0).clamp(0.0,1.0)
+}
+fn contact(id: u64) -> bool { id >= FX_BLUNT.to_u64() && id <= FX_WHIP.to_u64() }
+fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, share: f32, give: f32, thin: Pair, data: [f32], mut out: [f32], n: i64) -> bool {
     let wait: i64 = 0
     if v.pos < 0 {
         if v.stop { return false }
@@ -155,22 +283,45 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
     }
     let t = v.source
     let gain = effects*t.gain*v.route.level
-    if v.route.priority < 6 {
-        let depth: f32 = if v.echo { 1.6 } else if t.id == HURT { 0.45 }
+    let id = t.id.to_i64()
+    let bite = id == FX_HOLD || id == FX_RIP || (id == FX_SPLINT && v.route.priority == 5)
+    let strand = fraying(id)
+    let ledge = id == FX_SCRABBLE && t.gain > 1.5
+    let clear = ledge || contact(t.id) || bite || id == FX_SNAP || id == FX_BREECH || id == FX_SEAT || strand
+    if v.route.priority < 6 && !clear {
+        let depth: f32 = if v.echo { 1.6 } else if bears_weight(t.id.to_i64()) { 0.45 }
             else if t.id == GUN { 0.35+0.65*(v.pos.to_f32()/(0.060*RATE.to_f32())).min(1.0) } else { 0.8 }
-        gain = gain*(1.0-depth*focus)
+        gain = gain*(1.0-depth*focus).max(0.0)
     }
     // In a crowd the small sounds step back together, before the limiter has
     // to. Warnings, kills and the runner's own gun keep their level.
-    if v.route.priority < 5 && !v.route.player { gain = gain*(if v.route.priority < 4 { crowd } else { crowd.sqrt() }) }
+    if v.route.priority < 5 && !v.route.player && !clear { gain = gain*(if v.route.priority < 4 { crowd } else { crowd.sqrt() }) }
     // Several animals warning at once share the room one warning had.
-    if v.route.priority == 6 && !v.local { gain = gain*share }
+    if v.route.priority == 6 && !v.local {
+        gain = gain*(if id == FX_DROP || id == FX_RAKE || id == FX_OUTLET || id == FX_LASH { share.max(0.82) } else { share })
+    }
     // The bass of a recorded report lasts longer than the 265 ms action.
     // Clear space for the next pull without flattening the initial crack.
     if t.id == GUN {
         gain = gain*(1.0-0.56*((v.pos.to_f32()-0.21*RATE.to_f32())/(0.12*RATE.to_f32())).clamp(0.0,1.0))
     }
-    let side: f32 = 0.0
+    let age = v.pos.to_f32()/RATE.to_f32()
+    if t.id == GUN && (v.rapid || v.echo) && ear.victory == 0.0 {
+        // Leave the front intact. Clear the room before the next shell.
+        gain = gain*(1.0-0.67*((age-0.078)/0.141).clamp(0.0,1.0))
+    }
+    if id == FX_HAMMER || id == FX_SPIKE {
+        gain = gain*(1.0-0.56*((age-0.073)/0.165).clamp(0.0,1.0))
+    }
+    if id == FX_STAGGER { gain = gain*(1.0-0.75*((age-0.054)/0.11).clamp(0.0,1.0)) }
+    // Leave only the puncture and the short crack on a live target.
+    // The killing shot has its own uncut tear and touchdown (FX_KILL).
+    if (t.id == 2 || t.id == 3) && !v.echo && ear.victory == 0.0 {
+        gain = gain*((0.124-age)/0.064).clamp(0.0,1.0)
+    }
+    if v.route.priority < 6 && !is_spring(t.id) && !clear { gain = gain*give }
+    if v.fading { v.keep = (v.keep-n.to_f32()/(0.09*RATE.to_f32())).max(0.0); gain = gain*v.keep }
+    let side = v.strike_side
     let filter: f32 = 1.0
     if !v.local {
         let d = ear.distance(t)
@@ -180,11 +331,17 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
         let range = d/v.route.reach
         side = 0.92*(dx*ear.cosine-dz*ear.sine)*inv
         let behind = ((dx*ear.sine+dz*ear.cosine)*inv).max(0.0)
+        if id == FX_DROP { side = side*0.79 }
+        if ledge {
+            // Keep the upper ledge on its correct bearing even with a steep elevation.
+            side = 0.86*(dx*ear.cosine-dz*ear.sine)/(dx*dx+dz*dz).sqrt().max(1.0)
+        }
+        if id == FX_RAKE || id == FX_OUTLET || id == FX_PASS { side = (side*1.52).clamp(-0.91,0.91) }
         gain = gain/(1.0+range*range).sqrt()
         // Roll off the far field and the rear hemisphere independently.
         // Leave enough top on a warning for the clack to read from behind.
         let air: f32 = if v.route.priority == 6 { 0.16 } else { 0.36 }
-        filter = if v.echo { 0.19 } else { (1.0-0.65*behind)/(1.0+air*range) }
+        filter = if ledge || bite || strand || id == FX_DROP || id == FX_PASS { 1.0 } else if v.echo { 0.19 } else { (1.0-0.65*behind)/(1.0+air*range) }
     }
     let target = pan(if v.stop { 0.0 } else { gain },side)
     if v.pos == 0 { v.level = target }
@@ -198,6 +355,12 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
             v.filtered = v.filtered+filter*((a.l+a.r)*0.5-v.filtered)
             a.l = v.filtered
             a.r = v.filtered
+        } else if thin.l+thin.r > 0.0 && t.id == GUN {
+            // One pole at 190 Hz, taken out of the shot by as much as is wanted.
+            v.filtered = v.filtered+0.0246*((a.l+a.r)*0.5-v.filtered)
+            let low = v.filtered*(thin.l+(thin.r-thin.l)*(i.to_i64()-wait).to_f32()/count.to_f32())
+            a.l = a.l-low
+            a.r = a.r-low
         }
         let tail = ((v.take.frames-v.pos).to_f32()*(1.0/144.0)).min(1.0)
         v.level.l = v.level.l+dl
@@ -205,10 +368,10 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
         out[i*2] = out[i*2]+a.l*v.level.l*tail
         out[i*2+1] = out[i*2+1]+a.r*v.level.r*tail
     }
-    !v.stop && v.pos < v.take.frames
+    !v.stop && v.keep > 0.0 && v.pos < v.take.frames
 }
 
-// The master scales the output to 0.80 afterwards, so this peaks at 0.93.
+// The master scales the output to 0.76 afterwards, so this peaks at 0.88.
 // The score needs the headroom that a 0.97 ceiling here used to throw away.
 const CEILING: f32 = 1.16
 fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
@@ -217,13 +380,45 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     m.stats.samples = m.stats.samples+n.to_u64()
     let paused = m.ear.mode == PAUSE
     if !m.ready || (paused && m.master == 0.0) { return }
+    m.heed(n)
     let priority: f32 = 0.0
     let duck: f32 = 1.0
     let warning: f32 = 1.0
     let near: f32 = 0.0
     let calls: f32 = 0.0
+    let thin = Pair {}
+    let give: f32 = 1.0
+    let hold: f32 = 1.0
+    let feet: f32 = 1.0
     for i in 0..m.count {
         let v = m.voices[i]
+        if is_spring(v.source.id) && !v.stop && !v.fading && v.pos >= 0 { give = give.min(1.0-(1.0-SPRING_ROOM)*spring_at(v.pos)) }
+        // A warning that begins on the very tick of a shot is let through it.
+        if v.route.priority == 6 && !v.stop && !v.echo && v.pos >= 0 { hold = hold.min(1.0-0.45*(1.0-(v.pos.to_f32()-0.12*RATE.to_f32())/(0.10*RATE.to_f32())).clamp(0.0,1.0)) }
+        // Open a little space in the report only while a tip is on
+        // its way, or a close boot is throwing up the sump.
+        if !v.stop && !v.echo && v.pos >= 0 {
+            let tip = v.source.id == FX_RIP.to_u64() || v.source.id == FX_GRILLE.to_u64() ||
+                (v.source.id == FX_SPLINT.to_u64() && v.route.priority == 5)
+            let id = v.source.id.to_i64()
+            if tip && v.pos < RATE/7 { hold = hold.min(0.54) }
+            if id == FX_HOLD { give = give.min(0.45) }
+            if fraying(id) { give = give.min(0.48) }
+            if id == FX_RING && v.pos < RATE/8 { hold = hold.min(0.52) }
+            if id == FX_SECOND_RING && v.pos < RATE*2/5 { give = give.min(0.66) }
+            if id == FX_DROP || (id == FX_LASH && v.source.gain >= 1.0) {
+                if v.pos < RATE/5 { hold = hold.min(0.36); feet = feet.min(0.23) }
+            }
+            if contact(v.source.id) {
+                feet = feet.min(0.08)
+                if v.pos < RATE/9 { give = give.min(0.40) }
+            }
+            if v.local && v.source.id == FX_PLUNGE.to_u64() && v.pos < RATE/5 { hold = hold.min(0.64) }
+        }
+        if v.source.id == HEAVE && !v.stop && v.pos >= 0 {
+            let near = 0.92*(v.source.gain*(v.route.reach/v.route.reach.max(m.ear.distance(v.source)))).min(1.0)
+            thin = Pair { l:thin.l.max(near*heave_at(v.pos)),r:thin.r.max(near*heave_at(v.pos+n)) }
+        }
         if !v.stop && !v.echo && v.pos >= 0 && !v.route.player && v.pos < RATE*2/5 { near = near+(v.route.reach/v.route.reach.max(m.ear.distance(v.source))) }
         if v.stop || v.echo || v.pos >= v.route.attack_ms*(RATE/1000) { continue }
         let strength = v.source.gain
@@ -237,6 +432,8 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     m.focus = follow(m.focus,priority,n,if priority > m.focus { 0.004 } else { 0.115 })
     m.crowd = follow(m.crowd,near,n,if near > m.crowd { 0.006 } else { 0.2 })
     m.calls = follow(m.calls,calls,n,if calls > m.calls { 0.02 } else { 0.25 })
+    if m.landing > 0 { warning = warning.min(m.lean); m.landing = m.landing-n }
+    if m.landed > 0 { m.landed = m.landed-n }
     let share = 1.0/(1.0+0.35*(m.calls-1.0).max(0.0))
     let room = 1.0/(1.0+0.2*(m.crowd-2.0).max(0.0))
     // Duck the room tones after their slow scene fades, before any attacks.
@@ -254,10 +451,13 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     m.play_score(warning,data,mut out,n)
     let i: u64 = 0
     while i < m.count {
-        if m.voices[i].shot(m.ear,m.effects,m.focus,room,share,data,mut out,n) { i = i+1 }
+        let id = m.voices[i].source.id.to_i64()
+        let pace = id == FX_PALM || id == FX_PAD || id == FX_FORD || id == FX_WADE || id == 6 || id == 18 || is_sole(m.voices[i].source.id)
+        let space = if m.voices[i].source.id == GUN { give.min(hold) } else if pace { give.min(feet) } else { give }
+        if m.voices[i].shot(m.ear,m.effects,m.focus,room,share,space,thin,data,mut out,n) { i = i+1 }
         else { m.count = m.count-1; m.voices[i] = m.voices[m.count] }
     }
-    let target = if paused { 0.0 } else { m.ear.volume*0.80 }
+    let target = if paused { 0.0 } else { m.ear.volume*0.76 }
     let step = (target-m.master).clamp(-n.to_f32()/384.0,n.to_f32()/384.0)/n.to_f32()
     for j in 0..n.to_u64() {
         // Stereo-linked peak limiting preserves the direction of loud transients.
@@ -279,7 +479,7 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
 // or layout at the next callback, including in the middle of a voice.
 @repr(C)
 struct AudioStream {
-    mixer: Mixer = Mixer {}, scratch: [f32;258] = [0.0;258], phase: f64 = 0.0,
+    mixer: Mixer = Mixer {}, trial: Mixer = Mixer {}, scratch: [f32;258] = [0.0;258], phase: f64 = 0.0,
     valid: bool = false, fractional_frames: f64 = 0.0
 }
 @export("bl_audio_output")
@@ -290,13 +490,13 @@ pub fn audio_output(mut stream: AudioStream, data: [f32], mut out: [f32], channe
         let i: u64 = 0
         while i < out.len() {
             let end = std.num.min(i+block*2,out.len())
-            stream.mixer.render(data,mut out[i..end])
+            both(mut stream.mixer,mut stream.trial,data,mut out[i..end])
             i = end
         }
         return
     }
     if !stream.valid {
-        stream.mixer.render(data,mut stream.scratch)
+        both(mut stream.mixer,mut stream.trial,data,mut stream.scratch)
         stream.valid = true
         stream.phase = 0.0
     }
@@ -305,7 +505,7 @@ pub fn audio_output(mut stream: AudioStream, data: [f32], mut out: [f32], channe
         while stream.phase >= block.to_f64() {
             stream.scratch[0] = stream.scratch[2*block]
             stream.scratch[1] = stream.scratch[2*block+1]
-            stream.mixer.render(data,mut stream.scratch[2..])
+            both(mut stream.mixer,mut stream.trial,data,mut stream.scratch[2..])
             stream.phase = stream.phase-block.to_f64()
         }
         let j = stream.phase.to_u64()
@@ -327,7 +527,7 @@ pub fn audio_capture(mut stream: AudioStream, data: [f32], dt: f64) needs { Audi
     stream.fractional_frames = stream.fractional_frames-frames.to_f64()
     while frames > 0 {
         let n = std.num.min(frames.to_u64(),stream.scratch.len()/2-1)
-        stream.mixer.render(data,mut stream.scratch[..n*2])
+        both(mut stream.mixer,mut stream.trial,data,mut stream.scratch[..n*2])
         AudioDevice.write(stream.scratch[..n*2])
         frames = frames-n.to_i64()
     }

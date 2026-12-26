@@ -1,0 +1,201 @@
+namespace bloom
+
+// What water does about something heavy standing in it. Every footfall that
+// is heard in water (body_beats, arrivals) leaves a Ripple: a hole that fills
+// again, a ring that runs out at the speed shallow water carries one, a torn
+// collar and some drops, all by the weight of that step. The rings are not
+// drawn as things. They go to lit.frag, which bends the skin of the water
+// itself with them, so the mirror breaks up over them too; and with them goes
+// every limb that is standing in it now, so that the water climbs its skin and
+// is pushed ahead of it when it moves.
+const RIPPLES: u64 = 14        // the last of them; a ring is spent long before its turn comes
+const RIPPLE_LIFE: f64 = 1.5
+const STIRS: u64 = 24          // what the shader is given at most: limbs first, then rings
+const STIR_REACH: f64 = 42.0
+
+@derive(Copy)
+struct Ripple { p: V3 = V3 {}, born: f64 = -9.0, load: f64 = 0.0, r: f64 = 0.3, way: V3 = V3 {} }
+struct Stirred { marks: [Ripple;14] = [Ripple {};14], next: u64 = 0 }
+// One limb as it is drawn. `half`: it comes down on the half beat of the
+// stride, together with the one across from it. `down`: its stride has it on
+// the floor; if it is in the air all the same, the body has thrown it there.
+// `rest`: how high p is over the floor when it stands.
+@derive(Copy)
+struct Sole { p: V3, half: bool, down: bool, r: f64, rest: f64, share: f64 }
+
+fn Mob.waders(e: Mob) -> Vec<Sole> {
+    let v = Vec.with_capacity<Sole>(5)
+    let s = e.stance
+    match e.kind {
+        0 => {
+            let c = charge_pose(e)
+            v.push(Sole { p:e.body_point(c.high.hand),half:true,down:s.a.y == 0.0,r:0.27,rest:shoulder_print(-1.0).y,share:1.0 })
+            v.push(Sole { p:e.body_point(c.low.hand),half:false,down:s.b.y == 0.0,r:0.27,rest:shoulder_print(1.0).y,share:1.0 })
+            v.push(Sole { p:e.body_point(c.left.foot),half:false,down:s.c.y == 0.0,r:0.13,rest:shoulder_heel(-1.0).y,share:0.4 })
+            v.push(Sole { p:e.body_point(c.right.foot),half:true,down:s.d.y == 0.0,r:0.13,rest:shoulder_heel(1.0).y,share:0.4 })
+        },
+        1 => {
+            let b = bellows_pose(e)
+            v.push(Sole { p:e.body_point(b.left.foot),half:false,down:s.a.y == 0.0,r:0.16,rest:bellows_print(-1.0).y,share:1.0 })
+            v.push(Sole { p:e.body_point(b.right.foot),half:true,down:s.b.y == 0.0,r:0.16,rest:bellows_print(1.0).y,share:1.0 })
+        },
+        2 => {
+            let t = trip_pose(e)
+            v.push(Sole { p:e.body_point(t.left.heel),half:false,down:s.a.y == 0.0,r:0.15,rest:trip_heel(-1.0).y,share:0.9 })
+            v.push(Sole { p:e.body_point(t.left.instep),half:true,down:s.b.y == 0.0,r:0.14,rest:trip_instep(-1.0).y,share:0.7 })
+            v.push(Sole { p:e.body_point(t.right.heel),half:true,down:s.c.y == 0.0,r:0.15,rest:trip_heel(1.0).y,share:0.9 })
+            v.push(Sole { p:e.body_point(t.right.instep),half:false,down:s.d.y == 0.0,r:0.14,rest:trip_instep(1.0).y,share:0.7 })
+        },
+        _ => {}
+    }
+    v
+}
+// How far into the water it is: none with its sole over the skin, all of it
+// half a hand further down, or wherever the floor is.
+fn Game.soaked(g: Game, s: Sole, size: f64) -> f64 {
+    let top = g.water_at(s.p.flat().up(if s.p.y < 1.2 { 0.0 } else { s.p.y-s.rest*size }))
+    if top <= 0.0 { 0.0 } else { sat((top+0.02-s.p.y+s.rest*size)/0.055) }
+}
+// How high the water stands over the floor at p; nought if there is none.
+fn Game.water_at(g: Game, p: V3) -> f64 {
+    let q = p.flat()
+    q.y = if p.y < 0.6 { 0.0 } else { p.y }
+    if g.in_sump(q) { return 0.36*(1.0-beat_in(drain_age(g),0.12,1.9))-0.01 }
+    underfoot(q)
+}
+fn Game.stir(mut g: Game, p: V3, load: f64, r: f64, way: V3) {
+    let top = g.water_at(p)
+    if top <= 0.0 { return }
+    let s = g.stirred.next
+    // A film on the stone has less to give than a pool.
+    let deep = top-if p.y < 0.6 { 0.0 } else { p.y }
+    g.stirred.marks[s] = Ripple { p:xyz(p.x,top,p.z),born:g.clock,load:load*(0.5+0.5*sat(deep/0.3)),r,way }
+    g.stirred.next = (s+1)%RIPPLES
+}
+// Weight put down by something that is not walking yet: a splash in the wet,
+// and dust anywhere else.
+fn Game.lands_at(mut g: Game, p: V3, load: f64) {
+    let q = p.flat().up(floor_level(g.land,p))
+    if g.water_at(q) > 0.0 { g.stir(q,load,0.26,V3 {}) } else { g.openings.puff(p,g.fx.time) }
+}
+// The runner's own boots, a step at a time. Small, but they are the nearest.
+fn Game.boots_in_water(mut g: Game, before: Player) {
+    let p = g.player
+    if !p.grounded || g.ride.on { return }
+    let step = footfall(p.step)
+    let landed = !before.grounded
+    if !landed && step == footfall(before.step) { return }
+    let way = p.p.sub(before.p).flat().unit()
+    let side = right(p.yaw).mul(if step%2 == 0 { 0.13 } else { -0.13 })
+    g.stir(p.p.add(side),if landed { 0.4+0.5*sat(-before.vel.y/14.0) } else if p.dash > 0.0 { 0.55 } else { 0.32 },0.11,way.mul(0.5))
+}
+// The whole of it, when it is killed: once, as the trunk meets the floor.
+fn Game.falls_in_water(mut g: Game, was: Mob, e: Mob) {
+    if e.hp > 0 || e.kind > 2 || e.aloft() || e.toss != 0.0 || was.fallen() >= 0.19 || e.fallen() < 0.19 { return }
+    g.stir(e.chest().flat().up(e.p.y),if e.kind == 0 { 1.5 } else { 1.0 },0.5*e.size,V3 {})
+}
+// The feet that come down on this beat, on the tick it is heard.
+fn Game.tread_water(mut g: Game, e: Mob, load: f64) {
+    if g.water_at(e.p) <= 0.0 { return }
+    let half = e.stance.phase >= 0.5
+    let way = e.front().mul(if e.lunge > 0.0 { 1.0 } else { 0.35 })
+    for s in e.waders() { if s.half == half && g.soaked(s,e.size) > 0.0 { g.stir(s.p,load*s.share,s.r*e.size,way) } }
+}
+// A hand the body has thrown up comes down when the body says so, not on the
+// beat of a stride: out of a threat, or at the end of a blow.
+fn Game.hands_in_water(mut g: Game, was: Mob, e: Mob) {
+    if e.kind != 0 || (e.wind == 0.0 && e.stance.effort.weight == 0.0) || g.water_at(e.p) <= 0.0 { return }
+    let old = was.waders()
+    let now = e.waders()
+    for i in 0..2u64 {
+        if !now[i].down { continue }
+        let a = g.soaked(old[i],was.size)
+        let b = g.soaked(now[i],e.size)
+        if a == 0.0 && b > 0.0 { g.stir(now[i].p,1.0,now[i].r*e.size,e.front().mul(0.4)) }
+        else if a > 0.0 && b == 0.0 { g.stir(now[i].p,0.3,now[i].r*e.size,V3 {}) }
+    }
+}
+
+// ---- Drawn ----------------------------------------------------------------
+fn draw_stirs(g: Game, time: f64, eye: V3) needs { Draw } {
+    let left = STIRS
+    for e in g.enemies {
+        if e.kind > 2 || e.entering() || e.p.sub(eye).len() > STIR_REACH || g.water_at(e.p) <= 0.0 { continue }
+        // A planted foot stands still; one in the air is thrown forward, and
+        // drags in the water until it is out of it.
+        let speed = if e.lunge > 0.0 { 6.0 } else { 2.3 }
+        // A dead one lies on the water with its limbs anywhere, and then is gone.
+        let hold = if e.hp > 0 { 1.0 } else { 1.0-beat_in(e.fallen(),0.0,0.24) }
+        for s in e.waders() {
+            let deep = hold*g.soaked(s,e.size)
+            if deep <= 0.0 || left == 0 { continue }
+            let v = if s.down { V3 {} } else { e.front().mul(speed*deep) }
+            Draw.stir(s.p.x,s.p.z,s.r*e.size,g.water_at(s.p),-1.0,deep,v.x,v.z)
+            left = left-1
+        }
+    }
+    for i in 0..RIPPLES {
+        // Newest first: if there are too many, the oldest go without.
+        let m = g.stirred.marks[(g.stirred.next+2*RIPPLES-1-i)%RIPPLES]
+        let t = time-m.born
+        if t < 0.0 || t >= RIPPLE_LIFE || left == 0 || m.p.sub(eye).len() > STIR_REACH { continue }
+        Draw.stir(m.p.x,m.p.z,m.r,m.p.y,t,m.load,m.way.x,m.way.z)
+        left = left-1
+        m.splash(t,eye,basin_clear(m.p))
+    }
+}
+// The scour basin's is water; everything else they stand in is red.
+fn basin_clear(p: V3) -> bool { p.x > -56.0 && p.x < 100.0 && p.z < -600.0 }
+// How hard it is thrown up in direction i of the collar, and which way that is.
+fn Ripple.spoke(m: Ripple, step: f64, i: i64) -> (V3, f64) {
+    let n = i.to_f64()
+    let k = 0.5+0.5*sin(2.7*n+5.0*m.p.z)*cos(1.3*n+2.0*m.p.x)
+    let d = facing(step*(n+0.3*sin(4.1*n))+3.1*m.p.x)
+    (d,m.load.sqrt()*(0.55+0.75*k)*(1.0+0.5*d.dot(m.way)))
+}
+// What leaves the water: a low lip that opens outward, thin jets off the top
+// of it that break into drops, and behind a heavy step a breath of spray.
+fn Ripple.splash(m: Ripple, t: f64, eye: V3, clear: bool) needs { Draw } {
+    let near = m.p.sub(eye).len()
+    if near < 1.8 || near > 34.0 || m.load < 0.12 || t > 0.75 { return }
+    let mat: i64 = if clear { 24 } else { 17 }
+    let far = near > 14.0
+    let cols: i64 = if far { 7 } else { 13 }
+    let step = 6.2831853/cols.to_f64()
+    let last = 0.17+0.10*m.load
+    let u = t/last
+    for i in 0..cols {
+        let (d,v) = m.spoke(step,i)
+        let foot = m.p.add(d.mul(m.r*(0.92+0.35*sat(u))))
+        if u < 1.0 {
+            let (o,w) = m.spoke(step,(i+1)%cols)
+            let high = 0.42*u*(1.0-u)
+            let a = foot.add(d.mul(0.8*high*v)).up(high*v)
+            let b = m.p.add(o.mul(m.r*(0.92+0.35*u)+0.8*high*w)).up(high*w)
+            web(a,b,foot.up(-0.02),m.p.add(o.mul(m.r*(0.92+0.35*u))).up(-0.02),0.03*m.load,if clear { 0xffff90 } else { 0x9c0000+256*(40.0+70.0*u).to_i64() },mat)
+        }
+        // Two lengths of the same jet: the later one left the water slower.
+        for j in 0..2i64 {
+            let late = 0.55+0.45*j.to_f64()
+            let up = 2.7*v*late
+            let out = (0.75+0.5*sin(3.3*i.to_f64()+j.to_f64()).abs())*v*late
+            let h = up*t-4.9*t*t
+            if h < 0.0 { continue }
+            let q = foot.add(d.mul(out*t)).up(h)
+            // A drop, drawn out along the way it is going.
+            let r = ((0.008+0.008*sin(2.9*i.to_f64()+2.0*j.to_f64()).abs())*(0.6+0.6*m.load)*(if far { 1.7 } else { 1.0 })).min(0.0032*near)
+            let fall = up-9.8*t
+            let long = r*(1.3+0.9*(fall*fall+out*out).sqrt())
+            Draw.shape(1,q.x,q.y,q.z,r,r,long,towards(d),fall.atan2(out),0.0,if clear { 0xe3eeec } else { 0x8d1018 },if clear { 24 } else { 18 })
+        }
+    }
+    if m.load > 0.55 && t < 0.42 {
+        let k = t/0.42
+        for i in 0..3i64 {
+            let d = facing(2.1*i.to_f64()+m.p.x)
+            let q = m.p.add(d.mul(m.r*(0.8+1.2*k))).up(0.10+0.55*m.load*k*(1.4-k))
+            let s = (0.16+0.42*k)*m.load
+            Draw.shape(2,q.x,q.y,q.z,s,0.8*s*(1.0-0.55*k),s,2.1*i.to_f64(),0.0,0.0,if clear { 0x8b9a9b } else { 0x7a2a22 },27)
+        }
+    }
+}

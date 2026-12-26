@@ -1,0 +1,64 @@
+namespace bloom
+
+// Moving floors, staged for a film (feel_lab.blood, BLOOM_SCENE=<name>).
+//   tray      the press tray from the deck beside it: three kills flower on
+//             it, then the hung load is shot down through it
+//   tray_low  the same from the floor below, looking up
+//   tray_side the same from the deck, looking across at the lip
+fn floor_scene(name: str) -> bool { name == "tray" || name == "tray_low" || name == "tray_side" }
+fn Game.floor_begin(mut g: Game, name: str) {
+    g.stage = 4
+    g.zone = 4
+    g.next = 51
+    g.opened = 254
+    // No room calls in its own pack.
+    g.rooms.visited = [-1,-1,-1]
+    let spot = if name == "tray_low" { floor_at(-28.5,-724.0) } else if name == "tray_side" { xyz(-10.4,21.0,-736.2) } else { xyz(-10.2,21.0,-725.2) }
+    g.player = Player { p:spot,yaw:towards(tray().sub(spot)),pitch:-0.2 }
+    g.hoist()
+    g.summon(0,tray().add(floor_at(-1.9,2.7)),0.0)
+    g.summon(1,tray().add(floor_at(-3.4,-2.6)),0.0)
+    g.summon(0,tray().add(floor_at(2.4,-1.5)),0.0)
+    for i in 1..4u64 { g.enemies[i].timer = 99.0; g.enemies[i].stagger = 3.0 }
+}
+fn Game.floor_input(mut g: Game, name: str, n: i64) -> Input {
+    let input = Input { elapsed:1.0/60.0 }
+    g.player.health = 100
+    g.player.ammo = 8
+    let low = name == "tray_low"
+    // Out of reach from below, so the kills are given.
+    if low || name == "tray_side" {
+        for k in 0..3i64 {
+            if n == 30+45*k { for i in 0..g.enemies.len() {
+                let e = g.enemies[i]
+                if e.sling <= 0.0 && e.hp > 0 { g.wound(i,e.hp,e.chest(),true,0); break }
+            } }
+        }
+        if n == 400 { g.release_load(g.enemies[0].knot()) }
+        let aim = if low { if n < 500 { tray().up(-1.0) } else { tray().flat().up(0.5) } } else { tray().add(xyz(-1.5,-0.6,1.0)) }
+        g.lab_aim(aim,if low && n > 500 { 0.021 } else { 0.05 })
+        return input
+    }
+    let near = g.enemies.len()
+    let best = 10000.0
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        let d = e.p.sub(g.player.p)
+        if e.hp > 0 && e.sling <= 0.0 && e.p.y > 20.0 && d.dot(d) < best { best = d.dot(d); near = i }
+    }
+    if n < 300 && near < g.enemies.len() {
+        g.lab_aim(g.enemies[near].chest(),0.09)
+        if n > 40 && n%26 == 0 { input.bits = 32 }
+    } else if n < 400 { g.lab_aim(tray().up(0.2),0.05) }
+    else if n < 442 {
+        if !g.enemies.is_empty() && g.enemies[0].sling > 0.0 { g.lab_aim(g.enemies[0].knot(),0.12) }
+        if n == 438 { input.bits = 32 }
+    } else if n < 640 { g.lab_aim(tray().add(xyz(-2.2,-0.9,-0.8)),0.035) }
+    else {
+        // Up to the lip and look over it.
+        g.lab_aim(tray().flat().add(floor_at(-1.5,-1.0)),0.035)
+        if n < 700 && g.player.p.x > -11.2 { input.bits = 2 }
+    }
+    input
+}
+

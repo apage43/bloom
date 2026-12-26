@@ -1,0 +1,40 @@
+namespace bloom
+
+// A hatch boarded onto a gate would be left standing in the road when the
+// gate goes up. Every boarded hole needs a wall that stays where it is.
+fn unbacked(o: Opening, name: str) -> str {
+    if o.mount != PANEL { return "" }
+    let g = new_game()
+    let p = o.foot().add(o.d.mul(0.75)).up(1.35)
+    for id in g.land.cells[area_slot(p)].ids {
+        let s = g.land.slabs[id]
+        let v = p.sub(s.p)
+        let u = v.dot(s.axis)
+        let w = v.dot(s.side)
+        if s.gate != 0 || u.abs() > s.run || w.abs() > s.half { continue }
+        let top = s.height(u,w)
+        if top > p.y && top-s.depth < p.y { return "" }
+    }
+    "\n$name ${o.p.x} ${o.p.y} ${o.p.z}"
+}
+test "no hatch is boarded onto a gate" {
+    let out = ""
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { out = "$out${unbacked(bout_opening(id,k),"bout $id door $k")}" } }
+    for i in 0..STRAYS { out = "$out${unbacked(stray_opening(i),"stray $i")}" }
+    assert out == ""
+}
+// The new solids stand behind the fitting: the ground it opens on is clear.
+// A pipe's flange may stand out from its wall by its own thickness.
+test "nothing solid stands where an animal comes out" {
+    let g = new_game()
+    let out = ""
+    for id in 0..=BOUTS {
+        for k in 0..arena(id).doors {
+            let o = bout_opening(id,k)
+            if o.gap == 0.0 { continue }
+            let clear = o.gap-(if o.mount == OUTFALL { 0.68 } else { 0.1 })
+            if g.wall(o.p.up(1.2),o.d,clear) < clear { out = "$out\nblocked $id/$k ${o.p.x} ${o.p.z}" }
+        }
+    }
+    assert out == ""
+}

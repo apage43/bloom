@@ -1,0 +1,220 @@
+namespace bloom
+
+// What the bed does when the Breach puts its weight into it. Everything here
+// is worked out afresh from how long ago the weight landed, so it is only
+// ever a picture: nobody is hit by it and nothing has to remember it.
+//
+// A crown first: the blood leaves the edge of the fist in one torn sheet,
+// fastest at the first instant, so its rim runs ahead of its foot. It stands
+// up in tongues of unequal height, the rim breaks into beads, and all of it
+// comes down again slowly, because it is as tall as a house.
+const CROWN_FALL: f64 = 11.0
+@derive(Copy)
+struct Crown { at: V3, foot: f64, high: f64, wide: f64, seed: f64, lean: V3 }
+// One bead of the sheet: a round the foot, given off s seconds after the blow.
+fn Crown.bead(c: Crown, a: f64, k: f64, s: f64, t: f64) -> V3 {
+    let age = (t-s).max(0.0)
+    let gone = (1.0-(-1.2*age).exp())/1.2
+    let out = c.wide*(0.8+0.3*k)*(1.0-0.9*s)
+    // No two parts of it leave quite the same way, so tongues cross and fold.
+    let a = a+0.34*sin(4.0*a+c.seed)*gone
+    let out = out*(1.0+0.42*sin(7.0*a-1.7*c.seed))
+    c.at.add(facing(a).mul(c.foot+out*gone)).add(c.lean.mul(age)).up(c.high*k*(1.0-2.0*s)*gone-0.5*CROWN_FALL*age*age)
+}
+// How hard this part of the edge was thrown. A few tongues get nearly all.
+fn Crown.force(c: Crown, i: i64, cols: i64) -> f64 {
+    let a = i.to_f64()*6.2831853/cols.to_f64()
+    let broad = 0.5+0.28*sin(3.0*a+c.seed)+0.22*sin(5.0*a-2.0*c.seed)
+    0.42+0.55*broad*broad+0.16*shard(i.to_f64()+0.5,c.seed+5.0)
+}
+fn Crown.draw(c: Crown, t: f64, eye: V3, size: f64) needs { Draw } {
+    if t <= 0.0 || t > 2.3 { return }
+    let ray = c.at.sub(eye).len()
+    let cols: i64 = if size < 0.78 { 24 } else if ray > 60.0 { 30 } else { 56 }
+    let step = 6.2831853/cols.to_f64()
+    let last = 0.4
+    // Standing in it, the runner sees out between the tongues.
+    let clear = 2.6
+    let floor = c.at.y-0.15
+    for i in 0..cols {
+        let a = step*i.to_f64()+0.05*c.seed
+        let k = c.force(i,cols)
+        let n = c.force((i+1)%cols,cols)
+        // The sheet, foot to rim, each course torn a little further apart.
+        let hole = shard(i.to_f64()*0.9+3.0,c.seed+3.0)
+        for j in 0..5i64 {
+            let u = last*(1.0-j.to_f64()/5.0)
+            let v = last*(1.0-(j+1).to_f64()/5.0)
+            if t <= v { break }
+            // It parts from the rim down as it comes over the top.
+            let open = sat(1.25*t+0.26*j.to_f64()-0.5+0.42*hole)
+            if open >= 0.95 { continue }
+            let p = c.bead(a,k,u.min(t),t)
+            let q = c.bead(a+step,n,u.min(t),t)
+            let r = c.bead(a,k,v,t)
+            let s = c.bead(a+step,n,v,t)
+            if r.y < floor && s.y < floor { continue }
+            p.y = p.y.max(floor)
+            q.y = q.y.max(floor)
+            r.y = r.y.max(floor)
+            s.y = s.y.max(floor)
+            // Close to the eye there is only spray, never a sheet across the view.
+            if between(p,s,0.5).sub(eye).len() < clear+2.6+size { continue }
+            web(p,q,r,s,(0.3+0.14*j.to_f64())*shard(i.to_f64()+0.3*j.to_f64(),c.seed+8.0)*size,(if j == 4 { 0xff0000 } else if j == 3 { 0xe00000 } else { 0x9c0000 })+256*(64.0*sat(open+if j == 4 { 0.3 } else { 0.0 })).to_i64(),17)
+        }
+        for j in 0..6i64 {
+            let m = i*6+j
+            let b = shard(m.to_f64()*1.31,c.seed+13.0)
+            let f = shard(m.to_f64()*0.77+4.0,c.seed+17.0)
+            let q = c.bead(a+step*(0.5+0.9*b),k*(1.08+0.36*f+0.07*j.to_f64()),0.0,t)
+            if q.y < c.at.y { continue }
+            let d = q.sub(eye).len()
+            if d < clear { continue }
+            let v = q.sub(c.bead(a+step*(0.5+0.9*b),k*(1.08+0.36*f+0.07*j.to_f64()),0.0,t-0.04)).mul(25.0)
+            let r = size*(0.03+0.085*(0.5+0.5*b)*(0.5+0.5*f))*(0.42+0.58*sat(d/24.0))
+            if m%3 == 0 { stem(q,q.sub(v.mul(0.045)),0.5*r,0.0,0xe0342c,17) }
+            else { blood_drop(q,v,d,r,1.2+0.09*v.len(),0xd20a18) }
+        }
+    }
+    // Finer than drops: it hangs, and the light from the sky catches in it.
+    for i in 0..12i64 {
+        let a = 0.5235988*i.to_f64()+c.seed
+        let k = c.force(i*3,cols)
+        let q = c.bead(a,k*0.72,0.06,t.min(0.75)).up(-0.5*(t-0.75).max(0.0))
+        if q.y < c.at.y || q.sub(eye).len() < 5.0*size+2.0 { continue }
+        let r = size*(1.5+2.2*t.min(1.2))*sat(6.0*t)*sat(1.5-0.8*t)
+        if r > 0.05 { Draw.shape(2,q.x,q.y,q.z,r,1.15*r,r,a,0.0,0.0,0x7c1418,27) }
+    }
+    // The lip that runs out over the bed, broken wherever a tongue came down.
+    let run = c.foot+c.wide*1.3*t*(1.0-0.22*t)
+    let lip = 0.34*size*sat(4.0*t)*sat(1.6-0.8*t)
+    if lip > 0.02 {
+        for i in 0..36i64 {
+            let a = 0.17453293*i.to_f64()
+            let b = a+0.17453293
+            let h = lip*(0.55+0.45*shard(i.to_f64(),c.seed+21.0))
+            let g = lip*(0.55+0.45*shard((i+1).to_f64(),c.seed+21.0))
+            let p = c.at.add(facing(a).mul(run-0.9*size))
+            let q = c.at.add(facing(b).mul(run-0.9*size))
+            let r = c.at.add(facing(a).mul(run)).up(h)
+            let s = c.at.add(facing(b).mul(run)).up(g)
+            let x = c.at.add(facing(a).mul(run+0.5*size))
+            let y = c.at.add(facing(b).mul(run+0.5*size))
+            if r.sub(eye).len() < 1.6 { continue }
+            web(p.up(-0.12),q.up(-0.12),r,s,0.06,0x8c0c16,17)
+            web(r,s,x.up(-0.12),y.up(-0.12),-0.05,0x8c0c16,17)
+            // Its froth trails back over ground it has crossed already.
+            web(r.up(0.02),s.up(0.02),p.sub(facing(a).mul(1.1*size)).up(0.03),q.sub(facing(b).mul(1.1*size)).up(0.03),0.1*h,0xc08000+256*(74.0*sat(t/1.1)).to_i64(),17)
+        }
+    }
+}
+
+// Seconds since the last blow of this kind, for as long as there is anything
+// to see of it.
+fn Mob.blow_age(e: Mob, act: i64) -> f64 {
+    if e.kind != 3 || e.death > 0.0 { return -1.0 }
+    let t = e.anim-e.blow[act.to_u64()]
+    if t >= 0.0 && t < 2.4 { t } else { -1.0 }
+}
+fn dam_blows(e: Mob, center: V3, eye: V3, time: f64) needs { Draw } {
+    if e.kind != 3 || e.rise < 1.0 { return }
+    dam_wreck(e,time,eye)
+    let t = e.blow_age(0)
+    if t >= 0.0 {
+        let at = clear_of_crates(e.fell.sub(e.p)).add(e.p).flat().up(e.fell.y)
+        let high = at.y < 0.9
+        let seed = (e.action%7).to_f64()*3.1
+        // Thrown outward, away from the arm that struck.
+        let away = at.sub(e.p.add(floor_at(if at.x < e.p.x { -30.0 } else { 30.0 },8.0))).flat().unit()
+        Crown { at,foot:3.9,high:if high { 23.0 } else { 12.0 },wide:if high { 8.0 } else { 5.0 },seed,lean:away.mul(0.9) }.draw(t,eye,1.0)
+        // A second one inside it, a moment behind, out of the hole it left.
+        if high { Crown { at,foot:2.4,high:27.0,wide:2.6,seed:seed+1.7,lean:away.mul(1.6) }.draw(t-0.09,eye,0.8) }
+    }
+    // The whole weight at once: up round every foot it is standing on.
+    let s = e.blow_age(1)
+    if s >= 0.0 {
+        for i in 0..4i64 {
+            let foot = dam_seat(if i%2 == 0 { -1.0 } else { 1.0 },i/2)
+            let up = Crown { at:e.p.add(foot.flat()).up(0.1),foot:5.0,high:19.0,wide:7.0,seed:2.3*i.to_f64(),lean:floor_at(0.0,1.4) }
+            up.draw(s-0.05*(i/2).to_f64(),eye,0.75)
+            if e.twin { up.draw(s-TWIN-0.05*(i/2).to_f64(),eye,0.75) }
+        }
+    }
+    // The fire comes up with it a second time, over a floor that is already lit.
+    if e.twin { light(e.organ().add(xyz(0.0,1.5,7.0)),0xff5a1c,30.0,10.0*e.again()) }
+    if e.action%3 == 1 && e.wind > 0.0 { dam_gathers(e,center,e.wind,eye,time) }
+}
+// Before the ring. It heaves the road up off its shoulders, grit pours out
+// from under the slabs, the fire behind the bars comes up, and the bed it
+// stands in begins to shake and crawl in towards it.
+fn dam_gathers(e: Mob, center: V3, w: f64, eye: V3, time: f64) needs { Draw } {
+    let on = beat_in(w,0.02,0.2)
+    let full = beat_in(w,0.1,0.85)
+    let c = center.flat().up(0.1)
+    light(e.organ().add(xyz(0.0,1.5,7.0)),0xff5a1c,30.0,(1.0+9.0*full)*on)
+    // Swells of it, closing, each with a torn crest that leans the way it runs
+    // and a wake of froth behind. The one that hurts goes the other way.
+    for j in 0..3i64 {
+        let u = 1.9*w+j.to_f64()/3.0
+        let v = u-u.floor()
+        let r = mix(21.0,6.5,v)
+        let h = on*sat(5.0*v)*sat(5.0*(1.0-v))*(0.3+0.5*full)
+        if h < 0.02 { continue }
+        for i in 0..72i64 {
+            let a = facing(0.0872664626*i.to_f64())
+            let b = facing(0.0872664626*(i+1).to_f64())
+            let x = r+dam_wander(i,j,time)
+            let y = r+dam_wander(i+1,j,time)
+            let p = c.add(a.mul(x))
+            if p.z < e.p.z-6.0 || p.sub(eye).len() < 3.0 { continue }
+            let m = h*(0.75+0.25*sin(4.0*0.0872664626*i.to_f64()+5.0*time+2.0*j.to_f64()))
+            let n = h*(0.75+0.25*sin(4.0*0.0872664626*(i+1).to_f64()+5.0*time+2.0*j.to_f64()))
+            let q = c.add(b.mul(y)).up(n)
+            p = p.up(m)
+            web(c.add(a.mul(x+1.9)).up(-0.16),c.add(b.mul(y+1.9)).up(-0.16),p,q,0.14*h,0x8c0c16,17)
+            web(p,q,c.add(a.mul(x-0.8)).up(-0.16),c.add(b.mul(y-0.8)).up(-0.16),0.1*h,0x8c0c16,17)
+            // Green says it lies as froth, and how much of it has gone.
+            let worn = 0xc08000+256*(40.0*(1.0-on*(0.45+0.55*full))).to_i64()
+            web(p.up(-0.05),q.up(-0.05),p.sub(a.mul(0.7*m)).up(0.8*m),q.sub(b.mul(0.7*n)).up(0.8*n),0.1*h,worn,17)
+            web(p.up(0.02),q.up(0.02),c.add(a.mul(x+3.4)).up(0.04),c.add(b.mul(y+3.4)).up(0.04),0.2*h,worn,17)
+        }
+    }
+    // Every bead lying loose in the bed starts to jump.
+    for i in 0..340i64 {
+        let k = i.to_f64()
+        let r = 5.0+25.0*((k+0.5)/340.0).sqrt()
+        let q = c.add(facing(2.39996*k).mul(r))
+        let beat = time*(3.1+0.9*sin(3.7*k))+0.618*k
+        let u = beat-beat.floor()
+        let h = 4.0*u*(1.0-u)*(0.4+2.4*full)*(0.5+0.5*sin(5.1*k).abs())
+        let d = q.sub(eye).len()
+        if q.z < e.p.z || d < 4.0 { continue }
+        blood_drop(q.up(h),xyz(0.0,3.0*(1.0-2.0*u),0.0),d,on*(0.05+0.08*sin(2.3*k).abs())*(0.4+0.6*sat(d/26.0)),1.12,0xc00c18)
+    }
+    // Grit, sieved out along the lower edge of the slabs.
+    let p = breach_pose(e)
+    let k = dam_carrier(p)
+    for i in 0..110i64 {
+        let n = i.to_f64()
+        let x = -34.0+64.0*(0.618034*n-(0.618034*n).floor())
+        let low = if x < -9.0 { edge_low(FACE,x) } else if x < 14.6 { edge_low(KEEL,x) } else { edge_low(SHOULDER,x) }
+        let beat = time*0.62+0.387*n
+        let u = beat-beat.floor()
+        let q = e.p.add(k.at(xyz(x,low+0.3,9.9))).up(-26.0*u*u)
+        if q.y < 0.2 { continue }
+        let r = on*(0.09+0.46*sin(4.1*n).abs()*sin(4.1*n).abs())
+        for j in 0..3i64 {
+            let m = j.to_f64()
+            let o = q.add(xyz(1.3*sin(5.3*n+2.1*m),1.1*m,0.7*cos(3.1*n+m)))
+            stem(o,o.up(0.5+4.2*u),0.05*on,0.0,if j == 1 { 0xc9b9a2 } else { 0x857664 },20)
+        }
+        Draw.shape(2,q.x,q.y,q.z,r,1.1*r,0.8*r,n+4.0*u,n+6.0*u,n,if i%4 == 0 { 0xb7a790 } else { 0x6e6154 },15)
+    }
+}
+// No swell runs true: each point of a ring has its own lead or lag, and the
+// last point is the first one again.
+fn dam_wander(i: i64, j: i64, time: f64) -> f64 {
+    let a = 0.0872664626*(i%72).to_f64()
+    0.42*sin(3.0*a+1.7*j.to_f64()+1.3*time)+0.22*sin(8.0*a-2.1*time+j.to_f64())
+}
+fn edge_low(id: u64, x: f64) -> f64 { edge_at(slab_low(id),x).y }

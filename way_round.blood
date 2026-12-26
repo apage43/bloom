@@ -1,0 +1,92 @@
+namespace bloom
+
+// The way out of a corner. A runner heads straight for the player and slips
+// sideways along whatever stops it. Where a rail meets the edge of a deck
+// both sides are shut, and it used to stand there for the rest of the fight.
+// Then, and only then, it looks for a walk round with its own steps: a short
+// search over the floor it is on, nearest to the player first.
+@derive(Copy)
+struct Round { to: V3 = V3 {}, time: f64 = 0.0, rest: f64 = 0.0, held: f64 = 0.0, more: bool = false }
+const ROUND_NODES: u64 = 180
+const ROUND_STEP: f64 = 1.15
+
+// How far a body gets from here towards there, in its own steps.
+fn Game.marches(g: Game, from: V3, to: V3, far: f64, r: f64) -> f64 {
+    let p = from
+    let gone: f64 = 0.0
+    while gone < far {
+        let d = to.sub(p).flat()
+        let n = d.len()
+        if n < 0.05 { return far }
+        let step = d.mul(0.4f64.min(n)/n)
+        let q = g.grounded_step(p,step,r)
+        if q.sub(p).dot(step) < 0.92*step.dot(step) { return gone }
+        gone = gone+step.len()
+        p = q
+    }
+    far
+}
+fn Game.way_round(g: Game, e: Mob) -> Round {
+    let goal = g.player.p
+    let r = e.clearance()
+    let p = [e.p;180]
+    let from = [0u64;180]
+    let cost = [0.0f64;180]
+    let done = [false;180]
+    let n: u64 = 1
+    for turn in 0..ROUND_NODES {
+        let at: u64 = ROUND_NODES
+        let least: f64 = 1.0e9
+        for i in 0..n {
+            if done[i] { continue }
+            let f = cost[i]+p[i].distance(goal)
+            if f < least { least = f; at = i }
+        }
+        if at == ROUND_NODES || least > 60.0 { return Round {} }
+        done[at] = true
+        let d = p[at].distance(goal)
+        // Good enough once the straight run at the player is open again.
+        if at != 0 && g.marches(p[at],goal,(d-2.6*e.size).min(7.5),r) >= (d-2.6*e.size).min(7.5) {
+            // The furthest turn it can already walk straight to.
+            let k = at
+            while from[k] != 0 && g.marches(e.p,p[k],p[k].distance(e.p),r) < p[k].distance(e.p) { k = from[k] }
+            return Round { to:p[k],time:0.5+p[k].distance(e.p)/3.2,more:k != at }
+        }
+        for k in 0..8i64 {
+            if n >= ROUND_NODES { break }
+            let step = facing(0.7854*k.to_f64()+0.3).mul(ROUND_STEP)
+            // In thirds: one long stride would carry it through a thin rail.
+            let q = p[at]
+            for i in 0..3i64 { q = g.grounded_step(q,step.mul(0.3334),r) }
+            if q.sub(p[at]).dot(step) < 0.8*ROUND_STEP*ROUND_STEP || (q.y-goal.y).abs() > 2.2f64.max((e.p.y-goal.y).abs()) { continue }
+            let old = false
+            for i in 0..n { if p[i].sub(q).len() < 0.74 { old = true; break } }
+            if old { continue }
+            p[n] = q
+            from[n] = at
+            cost[n] = cost[at]+ROUND_STEP
+            n = n+1
+        }
+    }
+    Round {}
+}
+// Both sides shut: look once, and not again for a while if there is nothing.
+fn Game.boxed_in(g: Game, mut e: Mob) {
+    if e.round.rest > 0.0 || e.round.time > 0.0 || g.player.p.distance(e.p) < 4.0 { return }
+    e.round = g.way_round(e)
+    e.round.rest = if e.round.time > 0.0 { 0.2 } else { 1.3 }
+    e.round.held = 0.0
+}
+// The way it wants to go while it is walking round something, or nowhere.
+fn Game.rounding(g: Game, mut e: Mob, dt: f64) -> V3 {
+    e.round.rest = decay(e.round.rest,dt)
+    if e.round.time <= 0.0 { return V3 {} }
+    e.round.time = decay(e.round.time,dt)
+    let d = e.round.to.sub(e.p).flat()
+    if d.len() < 0.4 {
+        e.round = if e.round.more { g.way_round(e) } else { Round {} }
+        if e.round.time <= 0.0 { return V3 {} }
+        d = e.round.to.sub(e.p).flat()
+    }
+    d.unit()
+}

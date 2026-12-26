@@ -6,7 +6,9 @@ namespace bloom
 struct Slab {
     p: V3, axis: V3, side: V3, half: f64, run: f64, rise: f64, depth: f64,
     mat: i64, color: i64, station: i64 = -1, gate: i64 = 0, visible: bool = true,
-    hip: bool = false
+    hip: bool = false,
+    // Driven by a machine: change it only through Land.pose (groundwork.blood).
+    moves: bool = false
 }
 // A hipped corner joins two equal gradients at a diagonal crease. Both
 // edges start flush with the riverbed; there is no exposed riser at the join.
@@ -20,8 +22,8 @@ struct Cell { ids: Vec<u64> }
 struct Land {
     slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0, filter_leaf: u64 = 0,
     press_index: u64 = 0, cradle_slot: u64 = 0,
-    shovel: u64 = 0, sled: u64 = 0,
-    decks_end: u64 = 0, trees: Vec<TreeSite>, bed: Nursery = Nursery {}, reeds: Vec<Reed>
+    decks_end: u64 = 0, trees: Vec<TreeSite>, bed: Nursery = Nursery {}, reeds: Vec<Reed>,
+    stirred: Vec<Stir>
 }
 fn sector(n: f64) -> u64 { clamp((n/32.0).floor()+28.0,0.0,39.0).to_u64() }
 fn area_slot(p: V3) -> u64 { sector(p.x)+40*sector(p.z) }
@@ -102,6 +104,12 @@ fn Land.door(mut land: Land, id: i64, x: f64, y: f64, z: f64, w: f64, d: f64) {
     s.gate = id
     land.add(s)
 }
+// Most doors are square to the survey. The crane's faces down its own road.
+fn skew(d: V3) -> f64 { if d.x.abs() < 1.0e-9 || d.z.abs() < 1.0e-9 { 0.0 } else { (-d.z).atan2(d.x) } }
+fn Slab.door_yaw(s: Slab) -> f64 {
+    if s.axis.x != 0.0 && s.axis.z != 0.0 { skew(if s.half > s.run { s.side } else { s.axis.mul(-1.0) }) }
+    else if s.half > s.run { 0.0 } else { 1.57079633 }
+}
 fn Land.intake(mut land: Land) {
     // The two slots are real skylights. The galleries cross at different elevations.
     land.wall(-301.0,64.0,-737.0,2.0,65.0,134.0)
@@ -113,35 +121,38 @@ fn Land.intake(mut land: Land) {
     land.wall(-85.0,56.0,-803.0,24.0,57.0,2.0)
     land.wall(-68.5,64.0,-803.0,9.0,65.0,2.0)
     land.wall(-182.5,64.0,-690.0,237.0,1.8,38.0)
-    land.wall(-182.5,64.0,-745.0,237.0,1.8,36.0)
+    // No roof over the crane landing: it comes up into the sky.
+    land.wall(-199.8,64.0,-745.0,202.4,1.8,36.0)
+    land.wall(-81.3,64.0,-731.0,34.6,1.8,8.0)
     land.wall(-199.0,64.0,-792.0,204.0,1.8,22.0)
     land.wall(-68.5,64.0,-792.0,9.0,1.8,22.0)
     land.door(5,-174.0,0.0,-671.0,26.0,1.0)
     land.door(7,-85.0,55.0,-777.0,15.0,1.1)
     for side in [-1.0f64,1.0] {
         land.cover(-174.0+side*7.9,0.0,-698.0,2.7,3.15,3.6)
-        land.cover(-174.0+side*6.9,4.0,-744.0,3.2,2.4,2.0)
-        land.cover(-276.0+side*6.75,4.0,-731.5,2.1,2.4,3.6)
-        land.cover(-155.0,42.0,-786.0+side*7.7,3.5,2.25,2.1)
     }
-    // Screen the piston from stray pellets until the shooter rounds the crate.
-    land.cover(-196.6,4.0,-759.96,4.8,3.17,4.6)
-    land.cover(-257.0,4.0,-767.7,4.0,2.55,3.2)
+    // None on the left: between the top of the ramp and the pump there is
+    // nothing but floor.
+    land.cover(-167.1,4.0,-744.0,3.2,2.4,2.0)
+    // Out of the way against the far kerb, clear of the wall animal. The piston is out of gunshot of
+    // the ramp (55 m) and in plain sight from it.
+    land.cover(-193.4,4.0,-768.9,4.8,3.17,3.4)
     // The first bay remains reachable from below; an extra side stair skirts the drop.
     land.deck(xyz(-161.0,0.0,-701.0),xyz(-161.0,4.0,-745.0),3.2,28)
     land.landing(xyz(-163.0,4.0,-745.0),4.6,29)
 }
 fn make_land() -> Land {
     let land = Land { slabs: Vec.with_capacity<Slab>(3072), cells: Vec.with_capacity<Cell>(1600),
-        trees:Vec.new<TreeSite>(), reeds:Vec.new<Reed>() }
+        trees:Vec.new<TreeSite>(), reeds:Vec.new<Reed>(), stirred:Vec.new<Stir>() }
     for i in 0..1600 { land.cells.push(Cell { ids: Vec.new<u64>() }) }
     for i in 0..last_point() {
         let a = waypoint(i)
         let b = waypoint(i+1)
         let width = half_width(i)
         if (a.y == 0.0 && b.y == 0.0) || i == 51 || i == 52 { continue }
+        if closed_run(i) { if i == 31 || i == 45 { land.landing(a,half_width(i-1),i) }; continue }
         if i == 30 { land.pump_crossing() }
-        else if i == 48 { land.catwalk() }
+        else if i == 50 { land.runway(a,xyz(28.0,33.0,-666.0),width,i) }
         else if i == 3 {
             // Both routes meet on a flat bearing. A sloping main line here
             // used to leave a step and a rail across the end of the stair.
@@ -185,7 +196,7 @@ fn make_land() -> Land {
         land.cover(-268.0+side*6.4,22.0,-230.0,2.9,2.1,4.4)
         land.cover(-42.0,waypoint(44).y,-822.0+side*6.5,3.0,1.65,2.4)
         land.cover(180.0+side*24.0,0.0,-762.0,4.6,3.8,5.3)
-        land.cover(180.0+side*9.5,0.0,-777.92,3.8,1.85,3.2)
+        land.cover(180.0+side*9.5,0.0,-777.92,3.8,1.15,3.2) // low enough to see the dam over
         land.deck(xyz(180.0+side*31.0,0.0,-741.0),xyz(180.0+side*31.0,3.8,-765.0),5.0,55)
         land.return_heel(side)
     }
@@ -203,6 +214,12 @@ fn make_land() -> Land {
     land.cradle_bed()
     land.hatches()
     land.guyline()
+    land.drifts()
+    land.home_passage()
+    land.closures()
+    land.plaza()
+    land.openings()
+    land.pipework()
     land.decks_end = land.slabs.len()
     land.scenery()
     land.underflow()
@@ -212,10 +229,13 @@ fn make_land() -> Land {
     land.wing_frame()
     land.kite_frame()
     land.kiln_tail()
+    land.climb_weir()
+    land.tunnel_mouth()
     land.rails()
     let sites = meadow_plan(land)
     sites.sort_by_key { tree => (tree.front*256.0).to_i64() }
     land.trees = move sites
+    land.stirred.clear()
     land
 }
 fn support(land: Land, p: V3, ceiling: f64, radius: f64) -> f64 {
@@ -273,7 +293,7 @@ fn deck_height(land: Land, p: V3) -> f64 {
 // The grille telescopes into its header. The pump intake has a full
 // storey above the lintel, so its bars (and all five stems) stay in view.
 fn Game.gate_travel(g: Game, id: i64) -> f64 {
-    if !button(g.opened,1i64<<id) { return 0.0 }
+    if !button(g.opened,1i64<<id) { return if ((id == DAYLIGHT || (id >= 2 && id <= 4)) && button(g.opened,1i64<<STRAY)) || (id == STRAY && button(g.opened,1i64<<THAW)) { 7.448 } else { 0.0 } }
     if g.door_id != id { return 7.448 }
     let t = g.door_lift.max(0.0)
     if t <= 0.8 { 9.31*t*t } else { 7.448-37.24*(1.0-t)*(1.0-t) }

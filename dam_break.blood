@@ -1,0 +1,84 @@
+namespace bloom
+
+// What each lost wrist costs the Breach, for good. The load comes down on
+// that side, the other legs catch it a little too high, and it settles lower
+// than it stood. The first loss opens the crack across the face; the second,
+// whichever it is, tears the right-hand slab out of the shoulder.
+//
+// All of it follows from how long ago each wrist went (Mob.gave), so it is
+// only ever a picture. The feet, the three targets and what the runner can
+// bump into are where they always were.
+@derive(Copy)
+struct Ruin {
+    // Seconds since the first wrist went, and since the second.
+    one: f64 = 0.0, two: f64 = 0.0,
+    // How far the shoulder over each wrist has come down, 0 to 1.
+    sag: [f64;2] = [0.0,0.0],
+    roll: f64 = 0.0, slump: f64 = 0.0,
+    // Seconds since the second flower forced the gate, 0 while it is shut.
+    gate: f64 = 0.0,
+    // Lying down it rests on the bed instead: none of this shows until it stands.
+    up: f64 = 1.0
+}
+const SETTLED: f64 = 9.0
+// Called on every tick of the fight, with the wrist that has just gone or 0.
+fn Mob.give(mut e: Mob, fresh: i64, dt: f64) {
+    for k in 0..2u64 {
+        e.gave[k] = if !button(e.braces,k.to_i64()+1) { 0.0 } else if e.gave[k] > 0.0 { e.gave[k]+dt } else if fresh == k.to_i64()+1 { dt } else { SETTLED }
+    }
+}
+// Down hard, caught, up a little, and down again on to what is left.
+fn lurch(t: f64, rest: f64) -> f64 {
+    if t <= 0.0 { return 0.0 }
+    let u = sat(t/0.27)
+    u*u-(1.0-rest+0.07)*beat_in(t,0.29,0.66)+0.17*beat_in(t,0.68,0.84)-0.1*beat_in(t,0.88,1.3)
+}
+fn Mob.ruin(e: Mob) -> Ruin {
+    let l = e.gave[0]
+    let r = e.gave[1]
+    let gate = if e.cast == 3 { e.jolt } else { 0.0 }
+    if l <= 0.0 && r <= 0.0 { return Ruin { gate,..Ruin {} } }
+    let one = l.max(r)
+    let two = if l <= 0.0 || r <= 0.0 { 0.0 } else { l.min(r) }
+    // It ends up leaning on the side that went last.
+    let last = if two > 0.0 && l < r { 1.0 } else { -1.0 }
+    let first = if two > 0.0 { -last } else if l > 0.0 { 1.0 } else { -1.0 }
+    let up = beat_in(e.rise,0.4,1.0)
+    let roll = first*0.054*lurch(one,0.5)+if two > 0.0 { last*0.072*lurch(two,0.64) } else { 0.0 }
+    Ruin { one,two,sag:[up*lurch(l,0.72),up*lurch(r,0.72)],roll:up*roll,slump:up*(2.0*lurch(one,0.45)+1.9*lurch(two,0.5)),gate,up }
+}
+// How far the torn slab has come away, 0 to 1. It hangs by its roots a
+// moment, goes, and is caught in the flesh below.
+fn Ruin.tear(r: Ruin) -> f64 {
+    let u = sat((r.two-0.1)/0.44)
+    r.up*(u*u-0.054*beat_in(r.two,0.54,0.76))
+}
+
+// ---- The slabs --------------------------------------------------------------
+// Each hangs from one point of itself. `at` is that point as it was cast,
+// `by` how far it has come, `turn` roll and pitch about it.
+@derive(Copy)
+struct Slip { at: V3, by: V3 = V3 {}, turn: V3 = V3 {} }
+fn slab_slip(r: Ruin, id: u64) -> Slip {
+    let a = r.up*lurch(r.one,0.8)
+    let b = r.up*lurch(r.two,0.8)
+    match id {
+        // The long face parts from the road, most at the crack.
+        FACE => Slip { at:xyz(-34.0,46.0,8.7),by:xyz(0.0,-0.12*a-0.1*b,0.0),turn:xyz(-0.015*a-0.008*b,0.0,0.0) },
+        STUB => slab_slip(r,FACE),
+        // The keel drops out of it and swings its foot forward, off the neck.
+        KEEL => Slip { at:xyz(9.0,48.0,8.7),by:xyz(1.3*a+0.5*b,-2.0*a-1.1*b,0.25*a+0.1*b),turn:xyz(-0.062*a-0.03*b,-0.05*a-0.03*b,0.0) },
+        SHOULDER => {
+            let t = r.tear()
+            Slip { at:xyz(24.0,37.0,8.6),by:xyz(0.5*a+5.9*t,-0.7*a-6.2*t,0.2*a+3.2*t),turn:xyz(-0.03*a+0.27*t,0.1*t-0.02*a,0.16*t) }
+        },
+        _ => Slip { at:V3 {} }
+    }
+}
+fn Slip.point(s: Slip, p: V3) -> V3 { s.at.add(s.by).add(tissue_turn(p.sub(s.at),s.turn)) }
+fn slipped_stone(p: Breach, id: u64, tint: i64) needs { Draw } {
+    let s = p.slip(id)
+    let o = s.point(V3 {})
+    Draw.push(o.x,o.y,o.z,s.turn.z,s.turn.y,s.turn.x,1.0)
+    stone(id,tint,CONCRETE)
+}

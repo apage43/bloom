@@ -7,11 +7,11 @@ fn lantern_run(x: f64, width: f64, south: f64, low: f64, north: f64, high: f64) 
     s.rise = (low-high)/(south-north)
     s
 }
-fn lantern_walk() -> [Slab;5] {
+// It has no balcony: that hung between the head of the ramp and the pump.
+fn lantern_walk() -> [Slab;4] {
     [lantern_run(-192.06,7.04,-695.0,0.0,-716.5,7.76),
      lantern_run(-192.06,7.04,-716.5,7.76,-737.0,7.76),
      lantern_run(-196.72,16.36,-737.0,7.76,-742.0,7.76),
-     lantern_run(-193.22,9.36,-742.0,7.76,-751.2,7.76),
      lantern_run(-201.4,7.0,-742.0,7.76,-752.0,4.0)]
 }
 fn lantern_edges() -> [Slab;5] {
@@ -25,11 +25,10 @@ fn lantern_elbow() -> Flange { shoe(7.76,-204.81,-737.18,-195.47,-737.18) }
 
 @derive(Copy)
 struct Bonnet { p: V3, r: f64, h: f64 }
-fn test_bonnets() -> [Bonnet;5] {
+fn test_bonnets() -> [Bonnet;4] {
     [Bonnet { p:floor_at(-185.97,-702.14),r:1.83,h:2.58 },
      Bonnet { p:floor_at(-154.41,-705.91),r:2.34,h:2.08 },
      Bonnet { p:xyz(-195.04,7.76,-739.72),r:1.23,h:1.92 },
-     Bonnet { p:xyz(-190.53,7.76,-749.16),r:1.49,h:1.12 },
      Bonnet { p:xyz(-188.63,4.0,-769.24),r:1.78,h:1.26 }]
 }
 
@@ -163,8 +162,8 @@ fn lantern_stair() needs { Draw } {
 // Wired milk glass set back inside the rebate, with a broken reflection
 // along each lead came. A few panes are still amber from the oil smoke.
 fn lantern_glass(x: f64, y: f64, z: f64, w: f64, d: f64, bay: i64) needs { Draw } {
-    let tone: i64 = match bay%7 { 0 => 0xb8ae90, 3 => 0x7c919b, 6 => 0x9cafb2, _ => 0xc2d2d5 }
-    block(x,y,z,w,0.069,d,tone,5)
+    let tone: i64 = match bay%7 { _ if bay < 0 => 0x16171a, 0 => 0x6b553c, 3 => 0x5a4a3c, 6 => 0x7a654c, _ => 0x927a5e }
+    block(x,y,z,w,0.069,d,tone,if bay < 0 { 1 } else { 5 })
     for sign in [-1.0f64,1.0] {
         block(x+sign*w*0.49,y-0.067,z,0.153,0.24,d+0.08,0x544435,1)
         block(x,y-0.067,z+sign*d*0.49,w,0.24,0.136,0x433935,1)
@@ -178,7 +177,7 @@ fn lantern_bank(side: f64, west: bool) needs { Draw } {
     Draw.push(s.p.x,s.p.y,s.p.z,0.0,(-s.rise).atan2(1.0),0.0,1.0)
     for i in 0..n {
         let x = 3.5-s.half+7.0*i.to_f64()
-        lantern_glass(x,-0.46,-side*0.39,5.91,4.64,if side > 0.0 { i } else { i+4 })
+        lantern_glass(x,-0.46,-side*0.39,5.91,4.64,if !west && i > 1 { -1 } else if side > 0.0 { i } else { i+4 })
         for j in 0..3 {
             let z = side*(2.16+j.to_f64()*0.35)
             Draw.shape(0,x,-0.61,z,5.97,0.11,0.48,0.0,side*0.59,0.0,0x8b7556,1)
@@ -193,10 +192,6 @@ fn lantern_bank(side: f64, west: bool) needs { Draw } {
     Draw.push(s.p.x,s.p.y-1.27,s.p.z+side*3.5,0.0,0.0,0.0,1.0)
     block(0.0,-0.96,0.0,s.half*2.0+0.65,0.23,0.89,0x816451,1)
     block(0.0,-1.24,0.0,s.half*2.0+0.51,0.16,0.55,0x302c2a,1)
-    for i in 0..n {
-        let x = 3.5-s.half+7.0*i.to_f64()
-        block(x,-1.3,0.0,5.91,0.13,0.23,0xabcad6,5)
-    }
     Draw.pop()
 }
 fn lantern_roof() needs { Draw } {
@@ -208,10 +203,9 @@ fn lantern_roof() needs { Draw } {
             let z = -714.19-i.to_f64()*3.987
             lantern_glass(x,10.9,z,3.54,3.19,i)
         }
-        for z in [-719.24f64,-731.31] { Draw.light(x,8.5,z,0xe6f7ff,13.4,20.7) }
-        for u in [-195.32f64,-178.57] {
-            Draw.light(u,9.02,-760.8+side*4.57,if side < 0.0 { 0xfff2cd } else { 0xd6edff },14.12,27.4)
-        }
+        for z in [-719.24f64,-731.31] { Draw.light(x,8.5,z,0xffe6cc,13.4,20.7) }
+        // Only the bays over the way to the pump are still lit.
+        Draw.light(-197.6,9.02,-760.8+side*4.57,0xffe6cc,14.12,24.0)
     }
     // The western bearing and the seal carry the high vent between them.
     for y in [4.38f64,11.36,24.72,34.28] {
@@ -222,9 +216,9 @@ fn lantern_roof() needs { Draw } {
         let z = -762.0+side*6.75
         Draw.rod(-238.0,36.1,z-0.52,-238.0,36.1,z+0.52,0.92,0.92,0x70523a,1)
         Draw.rod(-238.0,36.1,z-0.64,-238.0,36.1,z+0.64,0.42,0.42,0xd59e59,2)
-        Draw.light(-229.58,9.32,-762.0+side*4.38,0xfff1d8,15.24,24.6)
+        Draw.light(-229.58,9.32,-762.0+side*4.38,0xffe6cc,15.24,13.0)
     }
-    Draw.light(-214.72,9.17,-758.51,0xd9efff,14.8,24.1)
+    Draw.light(-214.72,9.17,-758.51,0xffe6cc,14.8,24.1)
     // The north bearing is cantilevered out of the pressure drum.
     for x in [-192.11f64,-189.89] {
         Draw.rod(x,14.26,-767.58,x,14.26,-775.23,0.38,0.38,0x866046,1)
@@ -242,7 +236,7 @@ fn lantern_castings() needs { Draw } {
     for side in [-1.0f64,1.0] {
         let x = side*12.48
         for h in [-3.34f64,3.34] {
-            block(side*7.58,h,-0.26,5.09,1.67,0.16,0xb8d7df,5)
+            block(side*7.58,h,-0.26,5.09,1.67,0.16,0x7d684f,5)
             for j in 0..5 {
                 block(side*(5.57+j.to_f64()),h,-0.08,0.103,1.84,0.29,0x534739,1)
             }
@@ -284,9 +278,10 @@ fn lantern_castings() needs { Draw } {
                 Draw.rod(u,h,4.64,u,h,4.79,0.12,0.096,0x4e3e32,1)
             }
         }
-        block(side*7.51,-5.67,2.11,6.81,0.18,0.79,0xf6ebcf,5)
-        Draw.light(side*7.51,-8.37,2.59,0xffe6bb,12.9,16.3)
-        Draw.light(side*6.13,0.39,6.82,0xe6f5ff,12.32,13.86)
+        block(side*7.51,-5.63,2.11,3.2,0.20,0.9,0x3a302c,1)
+        block(side*7.51,-5.75,2.11,2.7,0.07,0.5,0xb98a56,5)
+        Draw.light(side*7.51,-8.37,2.59,0xffd8bf,12.9,16.3)
+        Draw.light(side*6.13,0.39,6.82,0xffe6cc,12.32,13.86)
     }
     Draw.rod(0.0,0.0,-0.39,0.0,0.0,-0.11,4.74,4.74,0x25272a,1)
     ashRing(0.0,0.0,0.51,4.24,0.71,1.11,32,0x385853,11)
@@ -341,9 +336,11 @@ fn lantern_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     if d > 106.0 { return }
     let restored = g.stage == 6 && g.garden()*1060.0 > shaft.flat().distance(g.center.flat())+0.6*shaft.y
     let a = if restored { 0.84 } else { 1.73*time+swale(g.seal,0.0,2.72) }
+    Draw.kit(true)
     Draw.push(shaft.x,shaft.y,shaft.z,0.0,0.0,0.0,1.0)
     lantern_crank(a)
     Draw.pop()
+    Draw.kit(false)
     if restored {
         // The quiet side is the one seen on the homeward walk: ivy roots
         // inside the two broken drain shoes over the north threshold.

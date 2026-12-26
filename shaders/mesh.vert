@@ -10,7 +10,7 @@ layout(location=7) in vec2 properties;
 layout(location=8) in vec2 bladeUV;
 uniform int layer,mesh,cascade;
 layout(binding=4) uniform sampler3D field;
-uniform bool zeroToOne;
+uniform bool zeroToOne,laying;
 uniform vec4 windowUV[4];
 uniform mat3 solar,cam;
 uniform vec3 eye,epicenter,lightCenter;
@@ -21,13 +21,28 @@ out vec2 leafUV;
 out vec3 local;
 out float ao;
 flat out int mat,incisions;
+invariant gl_Position;
 out float radius;
+flat out vec3 span,seat;
 
 void main() {
     vec3 q=vertex,n=normal;
     mat=int(properties.x)&63;
     int tag=int(properties.x)>>6;
     incisions=layer==1?0:tag;
+    // The garden behind its front (tree_growth). `sap` is how many metres of
+    // wood there has been time for since this part's turn came.
+    float taper=properties.y,sap=1e6,stout=1.;
+    float turn=8.;
+    if (layer==1 && tag!=0) { turn=floor(taper)*.1; taper=fract(taper)*8.; }
+    bool waiting=layer==1 && tag!=0 && tag==int(nursery.x);
+    bool rising=cascade<2 && layer==1 && (waiting || (garden>0. && garden<1.)) && (tag!=0 || mat==6 || mat==7 || mat==12 || mat==13 || mat==33 || mat==3);
+    if (rising) {
+        float off=distance(center.xz,epicenter.xz);
+        // The last trees on the rim have less time than the rest.
+        sap=waiting?nursery.y-.3*off:.3*(front-off-(tag==0?.6*max(center.y,0.):0.))*max(1.,235./max(60.,1060.-off));
+        sap+=8.-turn;
+    }
     mat3 basis=mat3(axisX,axisY,axisZ);
     vec3 scale2=max(vec3(1e-12),vec3(dot(axisX,axisX),dot(axisY,axisY),dot(axisZ,axisZ)));
     radius=sqrt(scale2.x);
@@ -43,7 +58,7 @@ void main() {
     if (mesh==14) {
         q*=.5;
         basis[1].xz=vec2(0.);
-        basis[0]*=sign(axisZ.z)*mix(1.,properties.y,q.z+.5);
+        basis[0]*=sign(axisZ.z)*mix(1.,taper,q.z+.5);
     }
     if (mesh==16 || mesh==17) {
         vec3 at=(center+basis*q)*vec3(.12,.065,.12);
@@ -64,10 +79,17 @@ void main() {
         cut.y*=.32;
         q+=sign(q)*edge*cut/sqrt(scale2);
     }
-    if (mesh==7) {
-        q.xz*=mix(1.,properties.y,q.y);
-        n.y+=(1.-properties.y)*(1.-abs(n.y));
-        if (abs(normal.y)<.5 && (mat==4 || mat==3 || mat==8 || mat==18 || mat==12 || mat==16 || mat==25 || mat==28)) {
+    if (rising && (mesh==7 || mesh==23 || mesh==12 || mesh==13)) {
+        // A shoot lengthens at its tip and thickens behind it.
+        float run=mesh==7 || mesh==23?length(axisY):.5*(length(axisX)+length(axisY)+length(axisX+axisY));
+        q.y=min(q.y,clamp(sap/max(run,1e-4),0.,1.));
+        stout=clamp((sap-q.y*run)/8.,0.,1.);
+        stout*=2.-stout;
+    }
+    if (mesh==7 || mesh==23) {
+        q.xz*=mix(1.,taper,q.y)*stout;
+        n.y+=(1.-taper)*(1.-abs(n.y));
+        if (mesh==7 && abs(normal.y)<.5 && (mat==4 || mat==3 || mat==8 || mat==18 || mat==12 || mat==16 || mat==25 || mat==28)) {
             n.xz=vertex.xz;
         }
     }
@@ -94,7 +116,10 @@ void main() {
         float count=abs(axisZ.y)>.11*lengthXZ ? floor(lengthXZ/.86) : 0.;
         leafUV=vec2((q.z+.5)*count,normal.y>.9?count:0.);
     }
-    local=q;
+    local=q; seat=center;
+    // Flags and plates are laid out in metres on their own deck.
+    span=mesh==0?sqrt(scale2):vec3(0.);
+    if (mat>=56 && mesh==0) local=q*span;
     vec3 offset=basis*q;
     N=normalize(basis*(n/scale2));
     if (mesh==14) {
@@ -102,6 +127,7 @@ void main() {
         float slope=mix(axisY.x,axisY.z,q.z+.5);
         N=abs(n.y)>.5?vec3(0.,n.y,0.):abs(n.x)>.5?normalize(vec3(1.,0.,-slope))*n.x*sign(axisZ.z):n;
         local=vec3(q.x,normalize(vec2(slope,1.))*sign(axisZ.z));
+        radius*=mix(1.,taper,q.z+.5);
     }
     bool sweep=mesh==12 || mesh==13;
     if (sweep) {
@@ -112,11 +138,11 @@ void main() {
         vec3 across=cross(tangent,binormal);
         vec3 radial=binormal*q.x+across*q.z;
         float r=sqrt(scale2.z);
-        float taper=properties.y-1.;
+        float thins=taper-1.;
         float flex=mat==4?.22:mat==3?.073:mat==18?.17:0.;
         float belly=1.+flex*sin(t*3.141593);
-        float size=r*(1.+t*taper);
-        float slope=(r*taper*belly+size*flex*3.141593*cos(t*3.141593))/max(1e-7,length(derivative));
+        float size=r*(1.+t*thins)*stout;
+        float slope=(r*thins*belly+size*flex*3.141593*cos(t*3.141593))/max(1e-7,length(derivative));
         offset=t*((2.-t)*axisX+t*axisY)+radial*(size*belly);
         N=abs(normal.y)>.5?tangent*normal.y:normalize(radial-tangent*slope);
         local=vec3(q.x*.29,q.y,q.z*.29);
@@ -131,7 +157,7 @@ void main() {
     if (mesh==20) {
         // Inverse of the bowed, asymmetric tool used in both fragment
         // passes. Seat the rim lower on narrow wrists and ankles.
-        float theta=q.z*(1.385-.314*properties.y);
+        float theta=q.z*(1.385-.314*taper);
         float r=sin(theta)+q.z*n.x;
         float x=1.223*r*q.x;
         float y=.808*r*q.y-.202*x*x;
@@ -146,12 +172,18 @@ void main() {
         vec3 du=axisX+q.y*axisZ,dv=axisY+q.x*axisZ;
         vec3 normal0=cross(du,dv);
         normal0*=inversesqrt(max(1e-16,dot(normal0,normal0)));
-        vec3 rise=normal0*properties.y;
+        vec3 rise=normal0*taper;
         offset=q.x*axisX+q.y*axisY+q.x*q.y*axisZ+q.z*rise;
         vec3 face=cross(du+n.x*rise,dv+n.y*rise);
         N=face*inversesqrt(max(1e-16,dot(face,face)));
         local=vec3(q.xy,q.z*.22);
-        radius=abs(properties.y)*.75;
+        radius=abs(taper)*.75;
+    }
+    if (rising && mesh!=7 && mesh!=23 && !sweep) {
+        // A leaf opens where it belongs, some time after its twig has got there.
+        float late=fract(dot(center,vec3(3.17,5.71,4.33)));
+        float open=clamp((sap-6.-4.*late)/9.,0.,1.);
+        offset*=open*open*(3.-2.*open)+.10*sin(3.14159*open)*open;
     }
     P=center+offset;
     if (mat==36) {
@@ -184,6 +216,24 @@ void main() {
     }
     albedo=tint*tint;
     ao=1.;
+    if (mat==38) {
+        // A cut channel's own frame: across, half its width or length, and
+        // along, in metres, with the way it runs in world space.
+        vec3 way;
+        if (mesh==21) {
+            way=axisY+q.x*axisZ;
+            float wide=length(axisX+q.y*axisZ);
+            local=vec3((q.x-.5)*wide,.5*wide,q.y*length(way)+floor(tint.g*255.+.5)*.1);
+            ao=q.y;
+        } else {
+            way=axisZ;
+            local=vec3(q.x*sqrt(scale2.x),.5*sqrt(scale2.z),q.z*sqrt(scale2.z));
+        }
+        way=normalize(way);
+        leafUV=way.xz;
+        radius=way.y;
+        albedo=tint;
+    }
     if (cascade<2 && (mat==13 || mat==6 || mat==7)) {
         bool stalk=mesh==4 || mesh==10;
         if (layer==1 || layer==4 || mat==13) {
@@ -205,14 +255,15 @@ void main() {
             if (layer!=3) P=mix(P,center,smoothstep(51.,80.,distance(eye,center)));
         }
     }
-    if (cascade<2 && layer<2 && garden>0. && garden<1.) {
-        // Rise in one connected sheet. Branches and petals meeting at one
-        // point share its trajectory even if their instance centres differ.
+    if (cascade<2 && layer<2 && !rising && garden>0. && garden<1.) {
+        // The ruins sink and the clean water rises, each as one sheet. The falls
+        // stand behind the lake from when it hides them (LAKE_COVERS), and are
+        // there when it goes.
         float travel=length(P.xz-epicenter.xz)+.6*max(P.y,0.);
         float wave=smoothstep(0.,50.,front-travel);
-        P.y=mix(-2.,P.y,layer==0?1.-wave:wave);
+        if (layer==1 && mesh==15) { if (front<.62*81.54) P=vec3(0.,-9.,0.); }
+        else P.y=mix(-2.,P.y,layer==0?1.-wave:wave);
     }
-    if (layer==1 && tag!=0 && tag==int(nursery.x)) P.y=mix(-2.,P.y,smoothstep(0.,1.,nursery.y));
     shadowUV=transpose(solar)*(P-lightCenter);
     shadowUV.z=.5-shadowUV.z/3072.;
     if (cascade>=0) {
@@ -224,4 +275,7 @@ void main() {
         float near=layer==3?.025:.10;
         gl_Position=vec4(view.xy*vec2(f/aspect,f),zeroToOne?near:2.*near+view.z,-view.z);
     }
+    // Laying the scene down as depth: whatever lit.frag may cut a hole in waits.
+    if (laying && (incisions!=0 || mat==38 || mat==21 || mat==34 || mat==35 || mat==37 || mat==8 || mat==17 ||
+        mat==24 || mat==30 || mat==44 || mat==45 || mat==18 || mat==36)) gl_Position=vec4(2.,2.,2.,1.);
 }

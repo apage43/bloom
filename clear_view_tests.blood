@@ -1,0 +1,107 @@
+namespace bloom
+
+fn bare_arena() -> Game {
+    let g = new_game()
+    g.enemies.clear()
+    g
+}
+fn spot_ahead(g: Game, across: f64, ahead: f64) -> V3 {
+    let p = g.player.p.add(facing(g.player.yaw).mul(ahead)).add(right(g.player.yaw).mul(across))
+    p.y = floor_level(g.land,p.up(0.6))
+    p
+}
+fn stood(g: Game, kind: i64, across: f64, ahead: f64, phase: f64) -> Mob {
+    Mob { kind,p:spot_ahead(g,across,ahead),hp:128,max_hp:128,size:1.0,phase,timer:0.6,temper:new_temper(kind,phase) }
+}
+
+test "no fist goes up behind another body, and one in the open does" {
+    for kind in [0i64,2] {
+        let g = bare_arena()
+        g.enemies.push(stood(g,0,0.0,2.4,0.4))
+        let e = stood(g,kind,0.1,5.2,2.1)
+        g.enemies.push(e)
+        assert g.screened(e)
+        assert !g.opening(e)
+        g.enemies[0].p = spot_ahead(g,2.6,2.4)
+        assert !g.screened(e)
+        // The dead and the ones behind it hide nothing.
+        g.enemies[0].p = spot_ahead(g,0.0,2.4)
+        g.enemies[0].hp = 0
+        assert !g.screened(e)
+    }
+}
+
+test "of two on one patch of the view, each makes room to its own side; a spent one hauls itself out of the middle" {
+    let g = bare_arena()
+    let a = stood(g,0,-0.1,3.0,0.4)
+    let b = stood(g,0,0.2,4.0,2.1)
+    g.enemies.push(a); g.enemies.push(b)
+    let side = right(g.player.yaw)
+    let ga = g.stands_clear(a,V3 {},3.0).dot(side)
+    let gb = g.stands_clear(b,V3 {},4.0).dot(side)
+    assert ga*gb < 0.0
+    assert ga.abs() > 0.5 && gb.abs() > 0.5
+    // Far apart, nobody steps aside.
+    g.enemies[1].p = spot_ahead(g,3.6,3.0)
+    assert g.stands_clear(a,V3 {},3.0).len() < 0.01
+    g.enemies.truncate(1)
+    let c = a
+    c.action = 1
+    c.connected = true
+    c.timer = 1.0
+    let run = g.stands_clear(c,V3 {},3.0)
+    assert run.dot(side).abs() > 1.0
+    // Aside, not away: it stays in reach of the fight.
+    assert run.dot(facing(g.player.yaw)).abs() < 1.5
+}
+
+test "a shot that tells on the cord thins it and lets it sag, one that doesn't leaves it, and death parts it" {
+    let g = bare_arena()
+    g.enemies.push(stood(g,2,0.0,6.0,0.4))
+    g.enemies[0].hp = 200
+    g.enemies[0].max_hp = 200
+    let fresh = trip_pose(g.enemies[0])
+    g.wound(0,20,g.enemies[0].p.up(0.9),false,0)
+    assert g.enemies[0].frayed == 0.0
+    let last = 0.0
+    for i in 0..3 {
+        g.wound(0,20,g.enemies[0].body_point(fresh.knot),true,0)
+        assert g.enemies[0].frayed > last+0.1
+        last = g.enemies[0].frayed
+    }
+    let e = g.enemies[0]
+    e.hurt = 0.0
+    assert trip_pose(e).slack > fresh.slack+0.08
+    assert trip_pose(e).fray == last
+    assert last < 1.0
+    g.wound(0,400,g.enemies[0].body_point(fresh.knot),true,0)
+    assert g.enemies[0].frayed == 1.0
+    g.enemies[0].death = 0.9
+    assert trip_pose(g.enemies[0]).parted > 0.99
+}
+
+test "one that leaps down after the runner marks its landing half a second before it leaves the ground, and lands there" {
+    for (w,x,z) in [(14i64,-159.8f64,-309.8f64),(41i64,-85.0,-738.0)] {
+        let g = quiet_works(254,w)
+        g.player = Player { p:below(g,x,waypoint(w).y-2.5,z) }
+        g.enemies.push(loner(0,-1,waypoint(w),0.31))
+        let marked: i64 = 0
+        let mark = V3 {}
+        let flying = false
+        let done = false
+        for i in 0..1500i64 {
+            g.player.health = 100
+            g.tick(Input {},1.0/60.0)
+            g.sounds.clear()
+            if g.enemies.is_empty() { break }
+            let e = g.enemies[0]
+            if e.leap < 0.0 && !flying {
+                if marked == 0 || e.target.distance(mark) > 0.01 { marked = 0; mark = e.target }
+                marked = marked+1
+            }
+            if e.leap > 0.0 { flying = true; assert e.target.distance(mark) < 0.01 }
+            if flying && e.leap == 0.0 { assert e.p.sub(mark).flat().len() < 0.9; done = true; break }
+        }
+        assert done && marked >= 29
+    }
+}

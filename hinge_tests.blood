@@ -1,5 +1,11 @@
 namespace bloom
 
+fn fire_iron(mut g: Game, target: V3) {
+    let dir = target.sub(g.player.eye())
+    g.player.yaw = towards(dir)
+    g.player.pitch = dir.y.atan2(dir.flat().len())
+    g.shoot()
+}
 fn beneath_hatch(i: i64) -> Game {
     let g = new_game()
     let h = hatch(i)
@@ -78,24 +84,3 @@ test "evading a locked reach makes the climber miss and come down; standing stil
     }
 }
 
-test "crossing the mountain or its salt bed cannot spend the later wall ambush" {
-    let g = new_game()
-    g.opened = 6
-    g.player = Player { p:turnout(6) }
-    g.haul_fights()
-    g.player.p = floor_at(-326.18,-75.0)
-    g.haul_fights()
-    g.enemies.clear()
-    for i in [0i64,1i64] {
-        let h = hatch(i)
-        g.player.p = h.at(-10.0*h.direction,0.0,4.36)
-        g.aqueduct_fights()
-        g.aqueduct_fights()
-        let perched: i64 = 0
-        for e in g.enemies {
-            if e.kind == HINGE && e.cling.hung && (e.p.y-h.face.y).abs() < 3.1 { perched = perched+1 }
-        }
-        assert perched == 1
-        g.enemies.clear()
-    }
-}

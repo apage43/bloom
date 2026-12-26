@@ -19,16 +19,16 @@ fn Land.press_bed(mut land: Land) {
     land.add(slab(-19.0,21.0,-740.37,14.6,1.28,4.14,0x5f5146,23))
     land.add(slab(-19.0,21.0,-721.37,14.6,1.28,2.26,0x5f5146,23))
     land.press_index = land.slabs.len()
-    land.add(cheek_leaf(-1.0,0.0))
-    land.add(cheek_leaf(1.0,0.0))
+    land.add_moving(cheek_leaf(-1.0,0.0))
+    land.add_moving(cheek_leaf(1.0,0.0))
 }
 fn Land.part_tray(mut land: Land, t: f64) {
     // The last sliver hides inside the outer lip, never under a runner.
     let left = cheek_leaf(-1.0,t)
     let right = cheek_leaf(1.0,t)
     if t == 1.0 { left.p.x = left.p.x-0.28; right.p.x = right.p.x+0.28 }
-    land.slabs[land.press_index] = left
-    land.slabs[land.press_index+1] = right
+    land.pose(land.press_index,left)
+    land.pose(land.press_index+1,right)
 }
 fn Mob.knot(e: Mob) -> V3 {
     let q = charge_pose(e)
@@ -54,7 +54,7 @@ fn Game.release_load(mut g: Game, p: V3) {
     g.fx.jet(p,p.up(2.0),1.64)
     g.fx.spray(p,57,1.23)
     g.cue(3,p,1.2)
-    g.cue(18,p,1.23)
+    g.cue(FX_BEND,p,1.0)
     g.shake = g.shake.max(0.49)
 }
 fn Game.hit_tray(mut g: Game, p: V3, hard: bool) {
@@ -104,6 +104,10 @@ fn Game.swing_load(mut g: Game, dt: f64) {
         if e.sling <= 0.0 { continue }
         let t = g.scour.cut
         let load = load_point(g.clock-t)
+        // The sling takes its load at each end of the swing.
+        if t == 0.0 && g.player.p.distance(load) < 44.0 && (g.clock*1.94/std.f64.PI).floor() > ((g.clock-dt)*1.94/std.f64.PI).floor() {
+            g.cue(FX_GRIP,load.up(2.0),1.12)
+        }
         let hitch = beat_in(t,0.0,0.23)
         let down = sat((t-0.18)/0.96)
         let fall = sat((t-1.62)/1.38)
@@ -149,12 +153,13 @@ fn Game.washout(mut g: Game) {
     g.fx.plant(q.flat().add(floor_at(0.0,-1.26)),2.1)
     g.cue(12,q,1.42)
     g.cue(FX_SLUICE,relief_jet(14).base,1.2)
+    g.cue(FX_DRAIN,sump().up(0.2),1.1)
     // Dump the pressure through the opening, not through the wall behind
     // it. Hit the pack in the throat even when a player arrived unarmed.
     let mouth = q.add(xyz(0.0,-0.53,-0.57))
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.kind == 3 || e.sling > 0.0 || e.hp <= 0 || e.birth > 0.0 { continue }
+        if e.kind == 3 || e.sling > 0.0 || e.hp <= 0 || !e.shows() { continue }
         let d = e.p.up(0.86*e.size).sub(mouth)
         let r = d.len()
         if d.z > -0.27 || r > 13.6 || g.wall(mouth,d.unit(),r) < r-0.16 { continue }
@@ -193,7 +198,7 @@ fn Game.scour_drive(mut g: Game, dt: f64) {
     }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.kind == 3 || !beam.reaches(e.p,e.clearance()*0.74) { continue }
+        if e.hp <= 0 || !e.shows() || e.sling > 0.0 || e.kind == 3 || !beam.reaches(e.p,e.clearance()*0.74) { continue }
         let cut = e.p.up(0.61)
         g.wound(i,e.hp,cut,true,0)
         g.fx.jet(cut,beam.a.up(-2.5),1.37)

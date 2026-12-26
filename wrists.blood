@@ -1,0 +1,25 @@
+namespace bloom
+
+// Which part of a wall this size can be hurt has to be plain from the far end
+// of the apron. As the dam gets up its weight comes onto the two front
+// wrists, and the seed packed behind their teeth lights with the strain. The
+// lamps go out with the wrist they belong to.
+fn wrist_strain(g: Game, kind: i64) -> f64 {
+    if g.stage != 5 || !g.engaged || button(g.braces,kind) { return 0.0 }
+    beat_in(g.timer,0.55+0.38*kind.to_f64(),1.35+0.38*kind.to_f64())
+}
+fn wrist_lamps(g: Game, time: f64) needs { Draw } {
+    for kind in 1..=2i64 {
+        let lit = wrist_strain(g,kind)
+        if lit <= 0.0 { continue }
+        let side = if kind == 1 { -1.0 } else { 1.0 }
+        let p = brace_organ(kind)
+        let beat = 0.5+0.5*sin(time*4.4+kind.to_f64()*1.7)
+        let arrival = 1.0+1.1*beat_in(g.timer,0.9,1.4)*(1.0-beat_in(g.timer,1.9,3.1))
+        let source = p.add(xyz(-1.4*side,0.7,4.2))
+        // Shut teeth put them out; sprung wide they flare.
+        let lid = g.enemies[0].lid
+        let flare = 0.55*(1.0-lid.max(0.0))+1.9*(-lid).max(0.0)
+        light(source,0xff8420,15.0,lit*(4.2+2.6*beat)*arrival*flare)
+    }
+}

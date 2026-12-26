@@ -1,0 +1,89 @@
+namespace bloom
+
+// How a wood stands up. Behind the front the flood drives across the basin,
+// each tree of the garden puts up its trunk, then its boughs out of the trunk
+// and its twigs out of the boughs, and only then do the leaves open, each in
+// the place it will keep. Nothing is ever stretched: a shoot lengthens along
+// its own line and thickens behind its tip, a leaf grows from its own stalk.
+//
+// The garden is baked, so each part has to carry the moment its turn comes.
+// While a tree is laid down this keeps every shoot of it, and gives each new
+// part the length of wood between the root and the place where it joins. That
+// goes in front of the taper of tagged parts in the garden layer: tenths of a
+// metre, then the taper in eighths (mesh.vert takes them apart again).
+const SHOOTS_PER_METRE: f32 = 0.30   // metres of wood for each metre the front goes, 24 a second
+const SEASON: f64 = 70.0             // metres of wood a tree has had time for once all its leaves are out
+const TAPERS: f32 = 8.0
+
+@derive(Copy)
+struct Shoot { a: F3, b: F3, from: f32, to: f32 }
+struct Tree { shoots: Vec<Shoot>, root: F3 = F3 {} }
+
+fn front_from(p: F3) -> f32 {
+    let x = p.x-plug().x.to_f32()
+    let z = p.z-plug().z.to_f32()-13.0f32
+    (x*x+z*z).sqrt()
+}
+// A tree that stands where the lake comes down starts when the water has gone
+// past its foot (dam_lake), or it would hang in the face of it. In metres of
+// wood, since that is what its parts are counted in.
+fn under_lake(p: F3) -> f32 {
+    let x = p.x.to_f64()-plug().x
+    let u = (p.z.to_f64()-plug().z-SILL_Z)/40.0
+    if x.abs() > 48.0 || u < 0.0 || u > 1.0 { return 0.0 }
+    let high = (SILL_Y-3.0-0.02*(x+3.0)*(x+3.0))*(1.0-u*u*(1.4-0.4*u))-p.y.to_f64()
+    let gone = LAKE_COVERS+0.05+(high.max(0.0)/19.0+0.034).sqrt()-0.184
+    (SHOOTS_PER_METRE.to_f64()*(81.54*(gone-0.4)-front_from(p).to_f64())).max(0.0).to_f32()
+}
+// Along the wood to the point nearest p, and then across to it.
+fn Tree.reached(t: Tree, p: F3) -> f32 {
+    let best: f32 = 1.0e9
+    let at: f32 = 0.0
+    for s in t.shoots {
+        let v = s.b.sub(s.a)
+        let u = (p.sub(s.a).dot(v)/v.squared().max(1.0e-9)).max(0.0).min(1.0)
+        let d = p.sub(s.a.add(v.mul(u))).squared()
+        if d < best-0.0004 { best = d; at = s.from+(s.to-s.from)*u }
+    }
+    at+best.sqrt()
+}
+fn Tree.lay(mut t: Tree, k: u64, f: Basis, taper: f32) -> f32 {
+    let wood = k == ROD || k == DRUM || k == TENDON || k == ARCH
+    let at: f32 = 0.0
+    if t.shoots.is_empty() {
+        // What lies about under a tree before it is drawn comes down last.
+        if wood { t.root = f.p } else { at = 30.0 }
+    } else { at = t.reached(f.p) }
+    if wood {
+        if k == ROD || k == DRUM { t.shoots.push(Shoot { a:f.p,b:f.p.add(f.b),from:at,to:at+f.b.squared().sqrt() }) }
+        else {
+            let long = bough(f)
+            let last = f.p
+            for i in 1..=4i64 {
+                let u = 0.25f32*i.to_f32()
+                let here = f.p.add(f.a.mul(u*(2.0f32-u))).add(f.b.mul(u*u))
+                t.shoots.push(Shoot { a:last,b:here,from:at+long*(u-0.25),to:at+long*u })
+                last = here
+            }
+        }
+    }
+    // Counted from the root's own moment, not from this part's.
+    let root = if t.shoots.is_empty() { f.p } else { t.root }
+    let turn = at+under_lake(root)-SHOOTS_PER_METRE*(front_from(f.p)-front_from(root))+8.0
+    (turn*10.0).round().max(0.0).min(4000.0)+(taper/TAPERS).max(0.0).min(0.999)
+}
+fn bough(f: Basis) -> f32 { 0.5f32*(f.a.squared().sqrt()+f.b.squared().sqrt()+f.a.add(f.b).squared().sqrt()) }
+// The taper a part of the garden was drawn with, for whoever measures it.
+fn Instance.thinning(item: Instance, garden: bool) -> f32 {
+    if garden && item.surface >= 64.0 { (item.taper-item.taper.floor())*TAPERS } else { item.taper }
+}
+// One tree waits while the runner stands on its root, and starts when they
+// step off. The shader gets the same clock for it as for the others.
+fn Land.nursed(land: Land) -> Nursery {
+    let bed = land.bed
+    if bed.sheltered > 0 {
+        let p = land.trees[bed.sheltered-1].p
+        bed.unfurl = if bed.unfurl > 0.0 { SEASON*bed.unfurl } else { -8.0 }+(SHOOTS_PER_METRE*front_from(packed(p.x,p.y,p.z))).to_f64()
+    }
+    bed
+}

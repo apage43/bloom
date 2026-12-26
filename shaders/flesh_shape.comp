@@ -1,0 +1,102 @@
+// Each tissue throws rays outward from its own axis and stops where the whole
+// body ends. A limb's patch therefore flows up over the shoulder it grows from;
+// where the shoulder is thicker it dives inside and the shoulder's patch shows.
+// It keeps what it is nearest to and two squares more; past that it stays at
+// its own depth, inside its neighbour, and never spans the hollow between.
+// Solved once a frame; the shadows, the veil and the skin all read the answer.
+layout(local_size_x=64) in;
+layout(std430,binding=8) writeonly buffer Shapes { vec4 shapes[]; };
+uniform int base,start,total;
+uniform ivec2 grid;
+uniform bool shade;
+uvec2 all;
+float felt(vec3 p) { return body(p,all.x,all.y); }
+// Where a patch looks from: the ray for one corner of its grid, from the
+// tissue's own axis outward, and how far that tissue reaches along it.
+void ray(Strand f,vec2 at,ivec2 grid,out vec3 o,out vec3 dir,out float reach) {
+    float s=6.283185307*at.x/float(grid.x),v=at.y/float(grid.y);
+    if (f.a.w==0.) {
+        float lat=(v-.5)*3.14159265;
+        vec3 n=vec3(cos(lat)*sin(s),sin(lat),cos(lat)*cos(s));
+        dir=turn(spin(f.c.xyz),n*f.b.xyz);
+        reach=max(1e-6,length(dir)); dir/=reach; o=f.a.xyz;
+        return;
+    }
+    // Hemispheres close both ends; the rest advances along the quadratic.
+    const float cap=.17;
+    float u=clamp((v-cap)/(1.-2.*cap),0.,1.);
+    float lean=v<cap?(v-cap)/cap:v>1.-cap?(v-1.+cap)/cap:0.;
+    lean*=1.5707963;
+    vec3 ab=f.b.xyz-f.a.xyz,bc=f.c.xyz-f.b.xyz;
+    vec3 t=normalize(mix(ab,bc,u)),side=cross(ab,bc);
+    side=dot(side,side)<1e-12*dot(ab,ab)*dot(bc,bc)+1e-18?(abs(t.y)<.9?cross(t,vec3(0,1,0)):cross(t,vec3(1,0,0))):side;
+    side=normalize(side);
+    o=along(f.a.xyz,f.b.xyz,f.c.xyz,u);
+    dir=(side*cos(s)+cross(t,side)*sin(s))*cos(lean)+t*sin(lean);
+    reach=girth(f.a.w,f.b.w,f.more.y,u);
+}
+// How far out it may follow the melt before it gives up.
+float leash(Strand f,float reach) { return reach*1.3+f.c.w*.7; }
+// Every corner also feels ahead for open sky, and back for how thick it is.
+const float AHEAD=.27,BACK=.16;
+// Whether that tissue's own ray, thrown the same way, gets as far as here:
+// within its leash, and without coming out into the open on the way.
+bool covers(Strand g,vec3 p) {
+    vec3 o=g.a.xyz; float wide;
+    if (g.a.w==0.) { vec3 v=p-o; wide=length(v)/max(1e-6,length(unturn(spin(g.c.xyz),v)/g.b.xyz)); }
+    else { float u=foot(g,p); o=along(g.a.xyz,g.b.xyz,g.c.xyz,u); wide=girth(g.a.w,g.b.w,g.more.y,u); }
+    float all=distance(p,o),past=all-wide;
+    if (past>.24*wide+.6*g.c.w) return false;
+    return past<=0. || felt(mix(o,p,(wide+.5*past)/all))<0.;
+}
+void main() {
+    int id=int(gl_GlobalInvocationID.x),cols=grid.x+1,each=cols*(grid.y+1);
+    if (id>=total) return;
+    Patch q=patches[base+id/each];
+    Strand f=strands[q.strand];
+    int at=id%each,row=at/cols,col=at%cols;
+    vec3 o,dir; float reach;
+    ray(f,vec2(col%grid.x,row),grid,o,dir,reach);
+    // Out of sight, only its shadow counts, and that needs no melt.
+    if (!shade) { shapes[start+id]=vec4(o+dir*reach,0.); return; }
+    all=uvec2(q.first,q.count);
+    float limit=leash(f,reach),t=reach,slack=reach*.008;
+    float off=felt(o+dir*t),move=-off*.96;
+    // The field cannot rise faster than one goes: this deep, no way out.
+    if (off<-1.02*(limit-reach)) { shapes[start+id]=vec4(o+dir*t,80.+256.*255.+131072.+262144.); return; }
+    for (int i=0;i<7 && abs(off)>slack;i++) {
+        float to=clamp(t+move,0.,limit);
+        if (to==t) break;
+        float now=felt(o+dir*to),fall=(now-off)/(to-t);
+        // Newton along the ray, never shorter than the gap itself.
+        move=-now*clamp(1./max(fall,.2),.96,4.);
+        t=to; off=now;
+    }
+    // w: how open the sky is above this corner and how thick the flesh under
+    // it, a byte each, then whether it hangs in the air at the end of its
+    // leash, or was sent down inside its neighbour.
+    float sunk=0.;
+    if (t>reach) {
+        vec3 there=o+dir*t;
+        // Two depths part at most twice as fast as the skin runs on, so with
+        // not quite two squares' grace both reach the crease before they yield.
+        float square=max(6.3*reach/float(grid.x),(f.a.w==0.?3.2*reach:1.52*distance(f.a.xyz,f.c.xyz))/float(grid.y));
+        float mine=solid(leans[q.strand],there)-1.8*square,other=mine; uint rival=q.strand;
+        for (uint i=0u;i<q.count;i++) {
+            uint n=nears[q.first+i];
+            if (n==q.strand || beyond(n,there,other)) continue;
+            if (leans[n].d.w<0. || strands[n].rc.w!=0.) continue;
+            float gap=solid(leans[n],there);
+            if (gap<other) { other=gap; rival=n; }
+        }
+        // Only the nearest is asked: two patches too many are never seen,
+        // one too few is a hole.
+        if (rival!=q.strand && covers(strands[rival],there)) { t=reach; sunk=131072.; off=felt(o+dir*t); }
+    }
+    vec3 X=o+dir*t;
+    if (sunk>0. && off<-.06*pelts[q.pelt].state.x) { shapes[start+id]=vec4(X,80.+256.*255.+sunk); return; }
+    float unit=pelts[q.pelt].state.x,far=AHEAD*unit,deep=BACK*unit,here=off;
+    float open=clamp((felt(X+dir*far)-here)/far,0.,1.);
+    float thick=clamp((here-felt(X-dir*deep))/deep,0.,1.);
+    shapes[start+id]=vec4(X,floor(open*255.)+256.*floor(thick*255.)+(here<max(.02*reach,slack*3.)?0.:65536.)+sunk);
+}

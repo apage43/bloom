@@ -1,0 +1,108 @@
+namespace bloom
+
+// The liquid in the cut channels. Everything it does is in its own surface:
+// streaks and broken froth carried along at the speed the current pushes a
+// player, a wake round whoever stands in it, and rough water only where the
+// channel gives it a reason. Nothing floats on it. Material 38 in lit.frag
+// reads the numbers packed into the colour here.
+const CURRENT: i64 = 38
+
+// What a run of channel does at its two ends. A bend is the tangent of half
+// the turn, positive towards the run's own right hand; a run that joins
+// nothing gives out in rags.
+struct Knit { before: f64 = 0.0, after: f64 = 0.0, open_start: bool = true, open_end: bool = true, slam: bool = false, under: bool = false }
+fn Flume.flat_way(r: Flume) -> V3 { r.b.sub(r.a).flat().unit() }
+fn half_turn(a: Flume, b: Flume) -> f64 {
+    let u = a.flat_way()
+    let v = b.flat_way()
+    clamp((v.x*u.z-v.z*u.x)/(1.0+u.dot(v)).max(0.4),-1.2,1.2)
+}
+fn Flume.fall(r: Flume) -> f64 { let v = r.b.sub(r.a); -v.y/v.flat().len() }
+fn next_run(runs: [Flume], i: u64) -> i64 {
+    for k in 0..runs.len() { if k != i && runs[k].a.distance(runs[i].b) < 0.3 { return k.to_i64() } }
+    -1
+}
+fn last_run(runs: [Flume], i: u64) -> i64 {
+    for k in 0..runs.len() { if k != i && runs[k].b.distance(runs[i].a) < 0.3 { return k.to_i64() } }
+    -1
+}
+fn knit(runs: [Flume], i: u64) -> Knit {
+    let k = Knit {}
+    let run = runs[i]
+    let next = next_run(runs,i)
+    let last = last_run(runs,i)
+    if next >= 0 {
+        k.open_end = false
+        // A side run that joins another at its elbow slips in under it.
+        if last_run(runs,next.to_u64()) == i.to_i64() { k.after = half_turn(run,runs[next.to_u64()]) } else { k.under = true }
+    }
+    if last >= 0 {
+        let from = runs[last.to_u64()]
+        k.open_start = false
+        k.before = half_turn(from,run)
+        // Off a grade on to something flatter the water stands up.
+        k.slam = from.fall() > run.fall()+0.06
+    }
+    k
+}
+fn packed_turn(t: f64, open: bool) -> i64 { if open { 0 } else { 128+(t*100.0).round().to_i64() } }
+fn Knit.tint(k: Knit, speed: f64) -> i64 {
+    let pace = (speed*8.0).round().to_i64()+(if k.slam { 128 } else { 0 })
+    (pace<<16)|(packed_turn(k.before,k.open_start)<<8)|packed_turn(k.after,k.open_end)
+}
+
+fn Knit.depth(k: Knit) -> f64 { if k.under { -0.043 } else { 0.0 } }
+const FLUME_HALF: f64 = 2.32
+// A channel cut into the road: dressed stone copings standing over it, mitred
+// where one run turns into the next, and the dry bed the liquid runs on. The
+// depth between the two is drawn by material 38; the road itself stays whole.
+fn flume_bed(run: Flume, k: Knit) needs { Draw } {
+    let v = run.b.sub(run.a)
+    let mid = between(run.a,run.b,0.5).up(k.depth())
+    let d = v.len()
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    let back = FLUME_HALF*k.before.abs()
+    let on = FLUME_HALF*k.after.abs()
+    block(0.0,0.052,0.5*(on-back),2.0*FLUME_HALF,0.03,d+back+on+0.03,k.tint(0.0),CURRENT)
+    for side in [-1.0f64,1.0] {
+        let x = side*(FLUME_HALF+0.25)
+        let z0 = -0.5*d+x*k.before-0.25*k.before.abs()
+        let z1 = 0.5*d-x*k.after+0.25*k.after.abs()
+        block(x,0.055,0.5*(z0+z1),0.5,0.21,z1-z0,LIME_COPE,LIME)
+    }
+    // Where a run starts or stops on the road it comes up or goes down through
+    // a grating the width of the bed, so the wet edge is never left to end.
+    if k.open_start { flume_grate(-0.5*d+0.62) }
+    if k.open_end { flume_grate(0.5*d-0.62) }
+    Draw.pop()
+}
+fn flume_grate(z: f64) needs { Draw } {
+    block(0.0,0.06,z,2.0*FLUME_HALF,0.12,1.5,0x0e0a0a,IRON)
+    for side in [-1.0f64,1.0] { block(0.0,0.09,z+side*0.75,2.0*FLUME_HALF,0.15,0.17,WORN_IRON,IRON) }
+    for i in 0..11i64 { block((i.to_f64()-5.0)*0.4,0.085,z,0.11,0.13,1.4,BLACK_IRON,IRON) }
+}
+// Its surface lies a hand's breadth under the copings, never proud of them.
+fn flume_water(run: Flume, k: Knit, speed: f64) needs { Draw } {
+    let v = run.b.sub(run.a)
+    let mid = between(run.a,run.b,0.5).up(k.depth())
+    let d = v.len()
+    let back = FLUME_HALF*k.before.abs()
+    let on = FLUME_HALF*k.after.abs()
+    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
+    block(0.0,0.078,0.5*(on-back),2.0*FLUME_HALF,0.026,d+back+on+0.03,k.tint(speed),CURRENT)
+    Draw.pop()
+}
+// One step of a sheet falling clear between two rails: step `i` of `n`, and a
+// fall is drawn in either three steps or seven. It stays one skin nearly to
+// the bottom, where material 38 breaks it up.
+fn current_sheet(a: V3, b: V3, c: V3, d: V3, along: f64, speed: f64, i: i64, n: i64) needs { Draw } {
+    let start = ((along-(along/25.6).floor()*25.6)*10.0).round().to_i64()
+    web(a,b,c,d,0.0,((speed*8.0).round().to_i64()<<16)|(std.num.min(start,255)<<8)|((if n == 3 { 210 } else { 200 })+i),CURRENT)
+}
+// A strip of the same liquid between two rails, `along` metres down its run.
+// Past `tear` it comes apart: a pour is a sheet at the mouth, strands lower
+// down, and broken light by the time it lands.
+fn current_strip(a: V3, b: V3, c: V3, d: V3, along: f64, speed: f64, tear: f64) needs { Draw } {
+    let start = ((along-(along/25.6).floor()*25.6)*10.0).round().to_i64()
+    web(a,b,c,d,0.0,((speed*8.0).round().to_i64()<<16)|(std.num.min(start,255)<<8)|(clamp(tear,0.0,0.78)*255.0).round().to_i64(),CURRENT)
+}

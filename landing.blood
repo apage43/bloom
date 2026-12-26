@@ -1,0 +1,157 @@
+namespace bloom
+
+// ---- Where the launch lands you. The throw goes up past the lock wall and
+// under the top road's edge. The wall is a dam against the next basin and is
+// built like one; the road stands on it; and the edge you come down over is lit.
+const LOCK_FACE: f64 = 16.38
+const DECK_EDGE: f64 = -704.0
+fn lock_wall() needs { Draw } {
+    // Steel soldiers up the face, each with a shoe and a tie through the wall.
+    for i in 0..13i64 {
+        let z = -731.0+5.9*i.to_f64()
+        let low = if z < -707.3 { 15.4 } else { 13.0 }
+        block(LOCK_FACE-0.16,0.5*(low+26.1),z,0.32,26.1-low,0.62,IRON_TONE,IRON)
+        block(LOCK_FACE-0.36,0.5*(low+26.1),z,0.1,26.1-low,0.86,IRON_DARK,IRON)
+        block(LOCK_FACE-0.2,26.2,z,0.6,0.5,1.1,IRON_DARK,IRON)
+        for y in [19.6f64,25.0] {
+            block(LOCK_FACE-0.44,y,z,0.1,0.9,1.1,IRON_WORN,IRON)
+            Draw.rod(LOCK_FACE-0.4,y,z,LOCK_FACE-0.66,y,z,0.2,0.16,IRON_DARK,IRON)
+        }
+    }
+    // One walling along all of them.
+    block(LOCK_FACE-0.52,25.0,-695.6,0.3,0.36,71.0,IRON_DARK,IRON)
+    // Twin mains on saddles, climbing with you; at the road they turn up into it.
+    for k in 0..2i64 {
+        let y = 21.2+1.45*k.to_f64()
+        let x = LOCK_FACE-1.0
+        let up = DECK_EDGE+1.6+1.5*k.to_f64()
+        let line = [xyz(x+1.4,y-1.2,-729.6),xyz(x,y-1.2,-729.0),xyz(x,y,up),xyz(x,32.4,up)]
+        for i in 1..4u64 {
+            stem(line[i-1],line[i],0.46,0.46,PIPE_TONE,IRON)
+            if i < 3 { orb(line[i].x,line[i].y,line[i].z,0.475,0.475,0.475,PIPE_TONE,IRON) }
+        }
+        let way = line[2].sub(line[1])
+        for j in 1..5i64 { main_joint(between(line[1],line[2],j.to_f64()/5.0),way.unit(),0.46) }
+        main_joint(line[2].up(1.2),xyz(0.0,1.0,0.0),0.46)
+        main_joint(line[2].up(7.0),xyz(0.0,1.0,0.0),0.46)
+        for i in 0..5i64 {
+            let z = -728.05+5.9*i.to_f64()
+            let t = (z-line[1].z)/(line[2].z-line[1].z)
+            block(LOCK_FACE-0.72,y-1.2+1.2*t-0.56,z,1.5,0.18,0.4,IRON_DARK,IRON)
+        }
+    }
+}
+const CRAB_PAINT: i64 = 0x84602a
+const PIPE_TONE: i64 = 0x4f4038
+// Under the top road: how it stands on the wall, and what it is for.
+fn road_belly() needs { Draw } {
+    for x in [17.4f64,19.0] {
+        block(x,26.86,-698.0,0.7,0.34,3.0,IRON_DARK,IRON)
+        for side in [-1.0f64,1.0] {
+            Draw.rod(x,26.95,-698.0+side*0.7,x,31.1,-698.0+side*5.4,0.24,0.24,IRON_TONE,IRON)
+            Draw.rod(x,26.95,-698.0+side*0.3,x,31.6,-698.0+side*1.9,0.2,0.2,IRON_TONE,IRON)
+            block(x,31.0,-698.0+side*5.45,0.9,0.5,0.7,IRON_DARK,IRON)
+        }
+    }
+    // Wind bracing between the two girders.
+    for i in 0..5i64 {
+        let x = -11.0+6.1*i.to_f64()
+        for side in [-1.0f64,1.0] { Draw.rod(x,31.1,-698.0-side*5.4,x+6.1,31.1,-698.0+side*5.4,0.13,0.13,IRON_WORN,IRON) }
+    }
+    // The hoist that serves the lock: a runway beam, a crab on it, its block.
+    block(4.0,30.55,-702.2,33.0,0.12,0.6,IRON_TONE,IRON)
+    block(4.0,30.25,-702.2,33.0,0.6,0.14,IRON_DARK,IRON)
+    block(4.0,29.95,-702.2,33.0,0.12,0.6,IRON_TONE,IRON)
+    for i in 0..6i64 { block(-10.0+5.6*i.to_f64(),31.2,-702.2,0.3,1.3,0.5,IRON_DARK,IRON) }
+    let x = 8.6
+    block(x,29.35,-702.2,2.3,0.7,1.5,CRAB_PAINT,IRON)
+    for side in [-1.0f64,1.0] {
+        for end in [-0.75f64,0.75] { Draw.rod(x+end,30.12,-702.2+side*0.1,x+end,30.12,-702.2+side*0.34,0.22,0.22,IRON_WORN,IRON) }
+        Draw.rod(x+side*0.5,28.75,-702.85,x+side*0.5,28.75,-701.55,0.42,0.42,IRON_DARK,IRON)
+        for end in [-0.24f64,0.24] { Draw.rod(x+side*0.3,28.7,-702.2+end,x+side*0.24,24.9,-702.2+end,0.035,0.035,IRON_WORN,IRON) }
+    }
+    block(x,24.5,-702.2,0.95,1.0,0.7,CRAB_PAINT,IRON)
+    Draw.rod(x,24.6,-702.65,x,24.6,-701.75,0.36,0.36,IRON_DARK,IRON)
+    Draw.sweep(x,24.0,-702.2,x+0.05,23.0,-702.2,x+0.5,23.1,-702.2,0.15,0.13,8,IRON_DARK,IRON)
+    Draw.sweep(x+0.5,23.1,-702.2,x+0.75,23.5,-702.2,x+0.45,23.75,-702.2,0.13,0.05,8,IRON_DARK,IRON)
+}
+// Lamps let into the edge, closer together as they come to the landing, and
+// two floods on brackets where you come over.
+fn edge_lamps() -> [f64;8] { [-6.0,1.0,7.0,12.0,16.0,19.5,30.6,33.0] }
+fn landing_floods() -> [V3;2] { [xyz(22.6,33.0,-704.9),xyz(28.4,33.0,-704.9)] }
+fn landing_edge() needs { Draw } {
+    for x in edge_lamps() {
+        block(x,32.45,DECK_EDGE-0.2,1.0,0.44,0.22,IRON_DARK,IRON)
+        block(x,32.45,DECK_EDGE-0.32,0.8,0.24,0.08,0xffae52,5)
+    }
+    for p in landing_floods() {
+        for side in [-0.5f64,0.5] { Draw.rod(p.x+side,31.6,DECK_EDGE-0.1,p.x+side,p.y-0.5,p.z,0.08,0.08,IRON_DARK,IRON) }
+        Draw.push(p.x,p.y-0.4,p.z,std.f64.PI,0.5,0.0,1.0)
+        block(0.0,0.0,0.0,1.7,0.95,0.5,IRON_TONE,IRON)
+        block(0.0,0.0,0.27,1.45,0.7,0.06,0xffd08a,5)
+        for i in 0..4i64 { block(0.42*(i.to_f64()-1.5),0.0,0.33,0.05,0.9,0.06,IRON_DARK,IRON) }
+        block(0.0,0.56,0.28,1.8,0.08,0.7,IRON_DARK,IRON)
+        Draw.pop()
+    }
+}
+fn landing_iron() needs { Draw } { lock_wall(); road_belly(); landing_edge() }
+fn landing_lights(time: f64, eye: V3) needs { Draw } {
+    if eye.x < -45.0 || eye.x > 48.0 || eye.z > -662.0 || eye.z < -752.0 { return }
+    light(xyz(25.5,34.4,-706.2),0xffb868,17.0,17.0)
+    light(xyz(12.5,28.0,-705.6),0xffa95a,15.0,7.0)
+    light(xyz(12.6,25.6,-715.0),0xffb070,16.0,6.0)
+    // A brighter light runs along the edge to where you will come down.
+    let t = 1.15*time-(1.15*time).floor()
+    let x = mix(-6.0,25.5,t)
+    block(x,32.45,DECK_EDGE-0.36,1.5,0.16,0.06,0xffe2b0,5)
+}
+
+// ---- The climb to the crest: what a steep concrete road needs. Laid flush in
+// the frame of its own slab: x across, z up the slope, y off the surface.
+fn climb_iron(land: Land) needs { Draw } {
+    for i in 0..land.decks_end {
+        let s = land.slabs[i]
+        if s.station != 42 || s.rise == 0.0 || !on_crest(s.p) { continue }
+        let l = s.run*(1.0+s.rise*s.rise).sqrt()
+        let wide = 2.0*(s.half-1.45)
+        Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),(-s.rise).atan2(1.0),0.0,1.0)
+        trench_drain(-0.5*l,wide)
+        trench_drain(0.5*l,wide)
+        finger_joint(0.0,wide)
+        // The crest is armoured where every wheel came over it.
+        block(0.0,0.012,l-0.42,wide,0.05,0.8,IRON_WORN,IRON)
+        block(0.0,0.02,l-0.84,wide,0.05,0.07,IRON_DARK,IRON)
+        for k in 0..14i64 { Draw.rod(wide*((k.to_f64()+0.5)/14.0-0.5),0.02,l-0.6,wide*((k.to_f64()+0.5)/14.0-0.5),0.055,l-0.6,0.09,0.07,IRON_DARK,IRON) }
+        Draw.pop()
+        // Up on the flat a last drain, and a cast post to end each rail.
+        let top = s.p.add(s.axis.mul(s.run)).up(s.rise*s.run)
+        Draw.push(top.x,top.y,top.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+        block(0.0,0.004,0.32,wide,0.05,0.62,IRON_WORN,IRON)
+        trench_drain(1.25,wide)
+        for side in [-1.0f64,1.0] {
+            block(side*(s.half-0.04),0.56,0.0,0.52,1.24,0.62,LIME_PIER,LIME)
+            block(side*(s.half-0.04),1.2,0.0,0.6,0.14,0.7,LIME_COPE,LIME)
+        }
+        Draw.pop()
+    }
+}
+fn trench_drain(z: f64, wide: f64) needs { Draw } {
+    block(0.0,0.0,z,wide,0.012,0.5,0x080707,IRON)
+    for side in [-1.0f64,1.0] { block(0.0,0.008,z+side*0.27,wide,0.04,0.07,IRON_WORN,IRON) }
+    let n = (wide/0.17).to_i64()
+    for k in 0..n { block(wide*((k.to_f64()+0.5)/n.to_f64()-0.5),0.012,z,0.075,0.026,0.5,IRON_TONE,IRON) }
+    for k in 1..8i64 { block(wide*(k.to_f64()/8.0-0.5),0.016,z,0.1,0.034,0.5,IRON_WORN,IRON) }
+}
+// Two combs of steel with room between their teeth.
+fn finger_joint(z: f64, wide: f64) needs { Draw } {
+    block(0.0,0.0,z,wide,0.014,0.44,0x080707,IRON)
+    for side in [-1.0f64,1.0] {
+        block(0.0,0.01,z+side*0.36,wide,0.045,0.34,IRON_WORN,IRON)
+        let n = (wide/0.62).to_i64()
+        for k in 0..n {
+            let x = wide*((k.to_f64()+0.5)/n.to_f64()-0.5)
+            block(x+side*0.155,0.01,z+side*0.07,0.24,0.045,0.3,IRON_WORN,IRON)
+            if k%3 == 1 { Draw.rod(x,0.02,z+side*0.42,x,0.05,z+side*0.42,0.05,0.04,IRON_DARK,IRON) }
+        }
+    }
+}

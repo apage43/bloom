@@ -5,86 +5,102 @@ namespace bloom
 // as the plug unloads. Its feet and the two targets stay in the bed.
 struct Breach {
     rise: f64, crouch: f64, crush: f64, breath: f64, recoil: f64, spread: f64,
-    stroke: f64, hammer: f64, cast: i64, braces: i64, bank: f64, shock: f64, effort: Effort, entry: f64, gape: V3, give: f64
+    stroke: f64, hammer: f64, cast: i64, braces: i64, bank: f64, shock: f64, effort: Effort, entry: f64, gape: V3, ruin: Ruin, fall: Fall,
+    // As on the animal: 1 shut, 0 open, -1 wide. Nothing of it is left once it is dying.
+    lid: f64,
+    // Its weight on the wrist beside the arm that missed, and which side that is.
+    sag: f64, lean: f64
 }
 struct DamStep {
     root: V3, elbow: V3, hand: V3, wrist: V3, side: f64, size: f64, brace: i64,
-    broken: bool, planted: bool, raised: f64, reach: f64, grip: bool, bare: bool
+    broken: bool, planted: bool, raised: f64, reach: f64, grip: bool, bare: bool,
+    // How far the limb has left its place under the load, and closed its hand.
+    work: f64, fist: f64,
+    // Torn off and planted for good, the one foot that may go into the bed.
+    sunk: bool,
+    // How far the raking hand has shut round its torn nail.
+    clench: f64,
+    // And how far it is spread again to cross the floor.
+    rake: f64,
+    // How far it is thrown open, high over the floor, before it comes down.
+    aloft: f64,
+    // The pose its hide was painted in, where every part has its full size.
+    painted: bool,
+    // Where the elbow is seen: thrown up and out, ahead of the hand. The
+    // forearm the runner is kept clear of still ends at `elbow`, below it.
+    crook: V3,
+    // Metres the elbow rises with each metre the hand is lifted.
+    follow: f64,
+    // How far its cut gapes, once the wrist is lost.
+    agape: f64,
+    // And how far it is sprung round the heart while it still holds one.
+    sprung: f64
 }
+// Asleep it lies on the floor with its legs folded under the slabs, this far
+// below its standing height.
+const ABED: f64 = 15.5
 fn breach_lift(rise: f64) -> f64 {
-    -1.161*beat_in(rise,0.0,0.089)+11.612*beat_in(rise,0.086,0.794)-1.271*beat_in(rise,0.794,1.0)
+    -0.1*beat_in(rise,0.0,0.089)+(ABED+1.8)*beat_in(rise,0.086,0.794)-1.5*beat_in(rise,0.794,1.0)
+}
+// Between two rings it heaves itself up again and comes down on the second.
+const TWIN_LIFT: f64 = 0.14
+const TWIN: f64 = 0.8
+fn Mob.again(e: Mob) -> f64 {
+    if !e.twin { return 0.0 }
+    let t = e.blow_age(1)
+    beat_in(t,TWIN_LIFT,0.60)-beat_in(t,0.68,TWIN)
 }
 fn breach_pose(e: Mob) -> Breach {
     let effort = e.effort()
     let stroke = effort.hold(0.034,0.763,0.51)
-    let breath = (0.617*breath_cycle(e.anim*0.209)-0.267)*beat_in(e.rise,0.05,0.64)
+    let breath = (0.617*breath_cycle(e.anim*0.209)-0.267)*beat_in(e.rise,0.05,0.64)*(1.0-beat_in(e.death*FAILING,0.0,0.5))
     let hammer = if e.action%3 == 0 { stroke } else { 0.0 }
     let crush = if e.action%3 == 1 { stroke } else { 0.0 }
     let spread = if e.action%3 == 2 { stroke } else { 0.0 }
     // The apron entry drives e.rise once. First take the weight in the
-    // wrists; then lift nearly ten metres, overshoot and settle. The last
+    // wrists; then lift sixteen metres, overshoot and settle. The last
     // fold stretches below the moving sternum but its target stays put.
     let take = beat_in(e.rise,0.0,0.089)
     let unfold = beat_in(e.rise,0.086,0.794)
-    let crouch = 9.18-breach_lift(e.rise)
+    let crouch = ABED-breach_lift(e.rise)
     let shock = effort.weight*(beat_in(effort.wind,0.807,1.0)+beat_in(effort.lunge,0.18,0.78))
     let recoil = e.flinch()
     let side = if e.target.x < e.p.x { -1.0 } else { 1.0 }
     let pull = e.grip.sectors()
-    let bank = 5.2*(e.leg(0.42,FIRST_LEG)-e.leg(1.16,SECOND_LEG))+side*hammer*(1.94-3.52*shock)-1.13*e.scar.side*recoil+1.94*take*(1.0-unfold)-e.grip.side()*2.81*pull
-    let rise = breath+hammer*1.67+crush*2.41+spread*0.98-3.98*shock-crouch+pull*1.39+e.haul()-23.0*e.sinking()
-    Breach { rise,crouch,crush,breath,recoil,spread,stroke,hammer,cast:e.cast,braces:e.braces,bank,shock,effort,entry:e.rise,gape:e.gape,give:e.sinking() }
+    // It falls, hits the end of the leg, and gives a little back.
+    let sag = (e.slump*e.slump+0.16*sin(3.14159*sat((e.slump-0.72)/0.28)))*(1.0-beat_in(e.death*FAILING,0.0,0.5))
+    let bank = side*hammer*(1.94-3.52*shock)-1.13*e.scar.side*recoil+0.5*take*(1.0-unfold)-e.grip.side()*2.81*pull-side*2.3*sag
+    let rise = breath+hammer*1.67+crush*4.0+2.6*e.again()+spread*0.98-3.98*shock-crouch+pull*1.39+e.haul()-2.1*sag
+    Breach { rise,crouch,crush,breath,recoil,spread,stroke,hammer,cast:e.cast,braces:e.braces,bank,shock,effort,entry:e.rise,gape:e.gape,ruin:e.ruin(),fall:e.falling(),lid:if e.death > 0.0 { 0.0 } else { e.lid },sag,lean:side }
 }
-fn bank_roll(p: Breach, s: f64) -> Tissue {
-    mass(xyz(s*(12.11+0.96*p.spread),35.83+p.rise+s*(0.436+p.bank),-3.87+0.24*s),
-        xyz(17.63,22.56,13.14+0.32*s+0.64*p.crush),-s*0.081,if s < 0.0 { 0x593a40 } else { 0x624549 },25)
+// The ramps at either side of the bed, in the dam's own metres.
+fn apron_rise(x: f64, z: f64) -> f64 { 0.4524*clamp((x.abs()-17.6).min(z-16.4),0.0,8.4) }
+// A fist this size doesn't fit beside a crate. It lands against it, close
+// enough to be on top of the runner; the blow itself is where it always was.
+fn clear_of_crates(at: V3) -> V3 {
+    let p = at
+    for box in [xyz(24.0,3.8,46.0),xyz(-24.0,3.8,46.0),xyz(9.5,1.15,30.08),xyz(-9.5,1.15,30.08)] {
+        if p.y > box.y-0.4 { continue }
+        let low = box.y < 2.0
+        let dx = p.x-box.x
+        let dz = p.z-box.z
+        let wide = (if low { 1.9 } else { 2.3 })+4.05-dx.abs()
+        let deep = (if low { 1.6 } else { 2.65 })+3.95-dz.abs()
+        if wide <= 0.0 || deep <= 0.0 { continue }
+        if wide < deep { p.x = p.x+(if dx < 0.0 { -wide } else { wide }) }
+        else { p.z = p.z+(if dz < 0.0 { -deep } else { deep }) }
+    }
+    p
 }
-fn shoulder_bank(p: Breach, s: f64) -> Tissue {
-    mass(xyz(29.81*s,36.335+p.rise*0.7+(1.22*p.bank-0.26)*s,-5.24+0.28*s),
-        xyz(15.432,21.04,12.65),-0.221*s,0x553940,25)
-}
-fn lower_bank(p: Breach, s: f64) -> Tissue {
-    mass(xyz(14.42*s,25.414+p.rise+0.27*p.crouch+(0.35+0.612*p.bank)*s,-1.652-0.73*p.recoil+0.139*p.crouch),
-        xyz(15.63,14.516,12.44+0.44*p.breath),-s*0.376,0x68474a,25)
-}
-// Two short, recessed throats push out through the lower bank. The
-// foremost edge is at the salvo origin on the release frame.
-fn dam_vent(p: Breach, s: f64) -> Tissue {
-    let press = p.spread
-    let root = xyz(11.73*s,17.33+p.rise+0.54*p.crouch,5.46)
-    let tip = xyz(8.4*s,9.1+0.77*(1.0-press),8.93+1.93*press)
-    bundle(root,xyz(9.82*s,10.73+0.24*p.rise,8.35),tip,3.284,1.618,0x552e38,25)
-}
-fn breach_body(p: Breach) -> [Tissue; 22] {
-    let seam = mass(xyz(0.0,3.1,12.0).add(p.gape),xyz(2.56,1.922,2.112),0.031,0x78343b,25)
-    let spine = xyz(0.0,14.41+p.rise+0.52*p.crouch,7.38)
-    [bank_roll(p,-1.0),bank_roll(p,1.0),shoulder_bank(p,-1.0),shoulder_bank(p,1.0),
-     lower_bank(p,-1.0),lower_bank(p,1.0),
-     mass(xyz(-31.483,27.03+p.rise,-3.94),xyz(12.21,14.14,10.31),-0.245,0x50353b,25),
-     mass(xyz(32.63,26.44+p.rise,-3.68),xyz(11.38,13.86,10.73),0.219,0x593b3c,25),
-     mass(xyz(0.0,36.62+p.rise,-9.21),xyz(32.23,20.37,14.45),0.026,0x5a3c41,25),
-     mass(xyz(0.0,31.667+p.rise+0.28*p.crouch,6.042),xyz(3.94,22.026-0.28*p.crouch,3.782),0.008,0x422732,25),
-     mass(xyz(0.0,17.952+p.rise+0.473*p.crouch,1.13),xyz(12.81,9.384,8.965),0.014,0x593b41,25),
-     bundle(spine,xyz(-1.21,8.54+p.rise+0.734*p.crouch,10.731).add(p.gape.mul(0.65)),seam.a,3.663,1.733,0x5c353c,25),
-     bundle(xyz(0.0,24.31+p.rise+0.473*p.crouch,7.25),xyz(1.663,10.71+p.rise+0.716*p.crouch,10.95).add(p.gape.mul(0.43)),seam.a,3.088,1.639,0x41212c,25),
-     if p.cast == 3 { vital(seam,3) } else { seam },
-     // Continuous upper load and torn side webs occupy the channels that
-     // would otherwise admit sky between the failing masonry and the hide.
-     mass(xyz(-12.131,48.412+p.rise,0.531),xyz(13.262,9.248,9.491),0.058,0x674447,25),
-     mass(xyz(12.217,48.131+p.rise,0.948),xyz(14.291,9.705,9.162),-0.125,0x59363a,25),
-     mass(xyz(-29.031,47.662+p.rise*0.736,-1.775),xyz(12.378,8.551,8.826),-0.096,0x664246,25),
-     mass(xyz(30.212,46.548+p.rise*0.751,-1.373),xyz(12.134,9.187,8.672),0.164,0x5b383c,25),
-     mass(xyz(-39.018,36.578+p.rise*0.41,-5.861),xyz(4.626,17.397,8.285),0.036,0x503339,25),
-     mass(xyz(39.231,36.704+p.rise*0.45,-5.336),xyz(4.214,17.281,8.156),-0.055,0x4e313a,25),
-     dam_vent(p,-1.0),dam_vent(p,1.0)]
-}
-fn dam_step(e: Mob, p: Breach, i: i64) -> DamStep {
+fn dam_step(e: Mob, whole: Breach, i: i64) -> DamStep {
     let s = if i%2 == 0 { -1.0 } else { 1.0 }
+    let p = whole.folded(s)
+    let down = p.fall.side(s)
     let row = i/2
     let home = dam_seat(s,row)
     let size = dam_pad_size(row)
     let root = xyz(home.x-s*2.04,21.76+p.rise+s*p.bank+2.64*size,home.z-7.13)
-    let target = e.target.sub(e.p)
+    let target = clear_of_crates(e.target.sub(e.p))
     let active = row == 1 && e.action%3 == 0 && (target.x < 0.0) == (s < 0.0)
     // Lift, reach, commit in the last fifth of the tell. The hand reaches
     // the chosen patch of ground on the simulation's damage frame, then
@@ -99,137 +115,175 @@ fn dam_step(e: Mob, p: Breach, i: i64) -> DamStep {
     } else { 0.0 }
     if row == 1 { lift = lift+e.compression[(i-2).to_u64()] }
     let hand = between(home,target.up(3.16*size),reach).up(lift)
+    // Out and home it swings round the front of its neighbour's leg, and
+    // clears the foot of it and the ramp. Where and when it lands is fixed.
+    if active {
+        let arc = 4.0*reach*(1.0-reach)*beat_in(34.0-s*target.x,4.0,16.0)
+        hand.z = hand.z+7.0*arc
+        if a.lunge > 0.0 { hand.y = (hand.y+3.4*arc).max(3.16*size+apron_rise(hand.x,hand.z)) }
+    }
+    // It missed: the fist ploughs on, and pulls the arm out straight.
+    if active && a.lunge > 0.0 && p.sag > 0.0 { hand = hand.add(hand.sub(home).flat().unit().mul(1.9*p.sag*reach)) }
     let grip = row == 1 && s == e.grip.side() && (e.grip.live() || e.grip.pinned())
     if grip {
         hand = e.grip.palm().sub(e.p)
+        // Going home it swings out round the front of its neighbour's foot.
+        if e.grip.caught == 0.0 { hand.z = hand.z+8.0*(beat_in(e.grip.age,4.48,4.96)-beat_in(e.grip.age,5.2,5.54)) }
+        // Shot through the nail it flinches home over the crates, no higher
+        // than the load it hangs from and well out in front of its neighbour.
+        if e.grip.caught > 0.0 && !e.grip.pinned() {
+            let t = e.grip.age-e.grip.caught
+            let from = e.grip.sweep(e.grip.caught)
+            let f = beat_in(t,0.0,1.22)
+            let jump = 10.31*(beat_in(t,0.0,0.23)-beat_in(t,0.23,1.22))
+            hand.y = hand.y-jump*(1.0-clamp((15.5-from.y)/10.31,0.1,1.0))
+            hand.z = hand.z+10.0*(4.0*f*(1.0-f)).max(0.0).sqrt()*beat_in(36.0-s*(from.x-e.p.x),2.0,11.0)
+        }
+        // Torn off it still has the same leg to get round on its way down.
+        if e.grip.pinned() {
+            let f = beat_in(e.grip.age-e.grip.caught,0.0,0.86)
+            let from = s*(e.grip.sweep(e.grip.caught).x-e.p.x)
+            hand.z = hand.z.max((hand.z+9.0*(4.0*f*(1.0-f)).max(0.0).sqrt()*beat_in(from,6.0,16.0)).min(24.0))
+        }
+        // Killed in the middle of a rake it lets the arm down where it stands.
+        if p.fall.t > 0.0 && !e.grip.pinned() {
+            let f = beat_in(p.fall.t,0.0,0.95)
+            hand = between(hand,home,f).add(xyz(0.0,5.0*f*(1.0-f),36.0*f*(1.0-f)))
+        }
         lift = (hand.y-3.16*size).max(0.0)
         reach = sat(hand.distance(home)/26.2)
     }
+    if row == 1 && !grip { hand.z = hand.z+2.2*down }
     let brace: i64 = if row == 0 { i+1 } else { 0 }
     let hit = if e.scar.group == 2+i { p.recoil } else { 0.0 }
-    let wrist = if grip { e.grip.radius_end(hand.add(e.p)).sub(e.p) } else { hand }
-    let elbow = between(root,wrist,0.573).add(xyz(s*(1.24+7.6*p.give+1.41*reach+0.173*p.crouch+1.93*hit),
-        0.196*lift+0.553*size-1.21*p.shock-1.06*hit,
-        0.784+1.052*s-1.5*reach+0.53*p.crush+0.213*p.crouch-2.08*hit))
+    let wrist = if grip { between(e.grip.radius_end(hand.add(e.p)).sub(e.p),hand,if e.grip.pinned() { 0.0 } else { beat_in(p.fall.t,0.0,0.95) }) } else { hand }
+    // The stump goes home the same way, round the front.
+    if grip && e.grip.pinned() { wrist.z = wrist.z+46.0*e.grip.tear()*(1.0-e.grip.tear()) }
+    // The leg under it all buckles outward.
+    let bend = if row == 0 { p.sag*(if s == p.lean { 1.0 } else { 0.35 }) } else { 0.0 }
+    let load = between(root,wrist,0.573).add(xyz(s*((match row { 0 => 1.9, 1 => -1.1, _ => 1.24 })+1.7*down+1.41*reach+(if row == 1 { -0.09 } else { 0.1 })*p.crouch+(if row == 1 { -0.9 } else { 1.93 })*hit+2.6*bend),
+        0.1*lift+0.553*size-1.21*p.shock-1.06*hit-1.9*bend,
+        0.784+1.052*s-1.5*reach+0.53*p.crush+(if row == 0 { 0.09 } else { 0.213 })*p.crouch-2.08*hit+1.7*bend))
+    // Reaching inwards the free arm goes round the front of its neighbour:
+    // the elbow swings forward of the brace before the hand comes past it.
+    let free = active || grip
+    let roof = 20.4+p.rise
+    let held = free && load.y > roof
+    if held { load.y = roof }
+    let round = if free { beat_in(36.0-s*wrist.x,1.0,12.0) } else { 0.0 }
+    let elbow = between(load,xyz(29.0*s,clamp(wrist.y+1.0,14.5,18.5),(wrist.z-0.5).max(22.0)),round)
+    let follow = mix(if held { 0.0 } else { 0.673 },if wrist.y > 13.5 && wrist.y < 17.5 { 1.0 } else { 0.0 },round)
+    let work = if free { beat_in(hand.flat().sub(home.flat()).len()+1.3*lift,0.4,9.0) } else { 0.0 }
+    // The blow hangs from an elbow as high as the load on its back, out past the
+    // end of the slabs, and nearer the front the farther the hand has to go.
+    let away = if free { beat_in(wrist.flat().sub(home.flat()).len()+1.3*(wrist.y-3.16*size).max(0.0),1.0,13.0) } else { 0.0 }
+    let half = between(root,wrist,0.5)
+    let out = s*half.x+6.0
+    let front = (half.z+3.0).max(23.8)
+    let peak = half.y+12.0-4.0*sat((wrist.sub(root).len()-32.0)/30.0)
+    let crook = between(elbow,xyz(s*out.max(mix(38.5,out,beat_in(front,21.0,29.0))),peak,front),away).add(xyz(12.0*s*away*(1.0-away),0.0,0.0))
+    // Folded under it asleep, the knee stays behind the stone.
+    crook.y = crook.y.max(5.4*size)
+    // An arm that was up when it died comes down with that side: elbow and
+    // wrist end on the bed with the rest, where the water goes over them.
+    if down > 0.0 {
+        crook = between(crook,xyz(s*(s*crook.x).min(31.0),crook.y.min(7.4*size),crook.z.min(21.0)),down)
+        wrist.y = mix(wrist.y,wrist.y.min(3.6*size),down)
+        if !(grip && e.grip.pinned()) { hand.y = mix(hand.y,hand.y.min(3.6*size),down) }
+    }
+    if row == 0 { crook.z = crook.z-0.22*p.crouch.max(0.0) }
     DamStep { root,elbow,hand,wrist,side:s,size,brace,broken:(p.braces & brace) != 0,
-        planted:(p.cast & 1) != 0,raised:lift,reach,grip,bare:grip && e.grip.bare() }
+        planted:(p.cast & 1) != 0,crook,raised:lift,reach,grip,bare:grip && e.grip.bare(),
+        work,fist:if grip { 0.45*work } else { work },sunk:grip && e.grip.pinned(),clench:if grip && e.grip.caught == 0.0 { beat_in(e.grip.age,0.6,1.15) } else { 0.0 },rake:if grip { e.grip.raking() } else { 0.0 },aloft:if grip && e.grip.age < 3.0 { e.grip.raking()*beat_in(lift,4.0,10.0) } else { 0.0 },painted:e.grip.age < 0.0,follow,
+        agape:if row == 0 { beat_in(e.gave[i.to_u64()],0.0,0.16) } else { 0.0 },
+        sprung:if row == 0 && (p.braces & brace) == 0 { swale((-p.lid).max(0.0),0.0,1.0) } else { 0.0 } }
 }
 fn dam_leg(a: DamStep) -> [Tissue; 5] {
     let s = a.side
     let k = a.size
-    let brace = mass(xyz(17.0*s,2.8,13.0),xyz(2.541,2.009,1.923),0.223*s,0x9c6254,25)
-    [bundle(a.root,between(a.root,a.elbow,0.39).add(xyz(-1.26*s,1.23,3.166)),a.elbow,
-        7.433*k,4.537*k,0x53383e,25),
-     mass(a.elbow,xyz(4.761*k,5.722*k,4.941*k),0.321*s,0x57333b,25),
-     bundle(a.elbow,between(a.elbow,a.wrist,0.541).add(xyz(-0.932*s,0.728,-0.422)),a.wrist,
-        4.586*k,3.981*k,0x634145,25),
-     mass(a.hand,xyz(4.932*k,3.642*k,3.804*k),-0.011*s,0x624044,25),
+    let back = k < 0.9
+    let brace = mass(xyz(17.0*s,2.8,13.0),xyz(2.6,2.06,1.98),0.223*s,0x9c6254,25)
+    let r = if back { 3.3*k } else { 4.25*k }
+    let tip = if back { 2.75*k } else { 3.12*k }
+    let palm = xyz(if a.brace != 0 { 4.05 } else { mix(4.5,3.9,a.fist) },mix(3.15,3.3,a.fist),mix(if a.brace != 0 { 3.3 } else { 3.2 },3.7,a.fist)).mul(k)
+    if a.rake > 0.0 { palm = between(palm,xyz(3.5,1.3,2.35).mul(k),a.rake) }
+    // Leaning on the bed it spreads instead of sinking in.
+    if !a.sunk && a.hand.y > 1.0 {
+        palm.y = palm.y.min(a.hand.y)
+        tip = tip.min(a.hand.y)
+    }
+    // The low crates stand just inside its reach: it draws up short of them.
+    if a.grip { palm.z = palm.z.min((28.35-a.hand.z).max(2.6)) }
+    let shy = if a.grip { (a.hand.z+palm.z-28.35).max(0.0) } else { 0.0 }
+    [bundle(a.root,between(a.root,a.crook,0.39).add(xyz(-1.26*s,1.23,3.166)),a.crook,
+        6.0*k,r,0x53383e,25),
+     mass(a.crook,(if back { xyz(3.4,4.3,3.6) } else { xyz(4.35,5.1,4.5) }).mul(k),0.12*s,0x57333b,25),
+     bundle(a.crook,between(a.crook,a.wrist,0.541).add(xyz(-0.932*s,0.728,-0.422)),a.wrist,
+        r,mix(tip,2.5*k,a.work),0x634145,25),
+     mass(a.hand.add(xyz(0.0,0.0,-shy)),palm,-0.011*s,0x624044,25),
      if a.brace != 0 { vital(brace,a.brace) } else if a.grip {
+        // The quick, where the nail has been torn up off the thumb.
         let nail = mass(grip_nail(a.hand,s),xyz(2.21,1.91,2.03),0.31*s,0x88382f,16)
         if a.bare { vital(nail,4) } else { nail }
      } else {
-        mass(a.hand.add(xyz(0.652*s,-0.648,1.162)),xyz(4.138*k,3.131*k,3.692*k),0.112*s,0x604044,25)
+        mass(a.hand.add(xyz(0.2*s,mix(-0.95,0.3,a.fist),mix(0.3,0.6,a.fist)).mul(k)),xyz(3.9,mix(2.1,3.0,a.fist),mix(2.8,3.3,a.fist)).mul(k),0.0,0x604044,25)
      }]
 }
-// The inner hand braces on a low crescent of callus. Its leading seam
-// survives the break; discharged sap drains between the spread toes.
-fn chin_bed(side: f64) -> [Tissue;2] {
-    let x = side*17.0
-    [mass(xyz(x,0.41,14.09),xyz(3.65,0.804,2.61),0.021*side,0x51313c,25),
-     bundle(xyz(x-3.46,0.48,13.41),xyz(x,0.33,19.19),xyz(x+3.46,0.44,13.41),
-        0.741,0.547,0x472734,25)]
-}
-fn chin_folds(h: Hide, a: DamStep) needs { Draw } {
-    let f = chin_bed(a.side)
-    h.skin(9+a.brace,f)
-    if h.lod == 0 { return }
-    let count: i64 = if h.lod == 1 { 5 } else { 13 }
-    let pressure = 0.051*sin(h.t*5.14+2.44*a.side)
-    for i in 0..count {
-        let t = (i.to_f64()+0.5)/count.to_f64()
-        let base = f[1].at(t)
-        let k = sin(t*47.14)
-        let bulb = base.add(xyz(0.79*(t-0.5),0.19+0.104*k+pressure,0.321))
-        let tip = bulb.add(xyz(0.064*k,-0.31,0.49))
-        let heel = between(base,f[0].a,0.33).up(0.98)
-        ridge(heel,bulb.up(0.31),tip,0.23+0.057*k,0.143,if i%3 == 0 { 0x673b40 } else { 0x4e2b32 },16)
-        if h.lod < 2 { continue }
-        let cut = tip.add(xyz(0.13,0.011,-0.048))
-        ridge(bulb.up(0.21),cut.up(0.27),cut,0.046,0.021,0x1a1115,28)
-        if i%3 == 1 {
-            Draw.shape(8,tip.x,tip.y,tip.z,0.179,0.139,0.096,0.44*k,0.18,0.64*k,0x7a5041,3)
-        }
-    }
-}
 
+// The cut that carries the load: one long mouth across the front of the wrist,
+// drawn shut by nine cords. Each cord goes once, in this order, as the wrist
+// is shot; the last only with the last hit point.
+fn cord_rank(j: i64) -> i64 {
+    let order = [3i64,8,6,1,4,0,7,2,5]
+    order[j.to_u64()]
+}
+// The cut runs round the front of the wrist above the foot, in the target's own
+// frame: y up from its middle, z off the skin there.
+const WRIST_CUT: f64 = 0.62
+const WRIST_TILT: f64 = 0.09
+fn wrist_skin(x: f64, y: f64, off: f64) -> V3 {
+    let v = WRIST_CUT+y
+    xyz(x,v,2.0*(1.0-x*x/9.6-v*v/6.4).max(0.05).sqrt()+off)
+}
 fn dam_binding(h: Hide, a: DamStep, p: Breach) needs { Draw } {
     let s = a.side
-    Draw.push(17.0*s,2.8,13.0,0.0,0.0,0.223*s,1.0)
+    Draw.push(17.0*s,2.8,13.0,0.0,0.0,WRIST_TILT*s,1.0)
     let opened = a.broken
     let fresh = if h.scar.group == 1+a.brace { h.hurt } else { 0.0 }
     let remaining = h.binding[(a.brace-1).to_u64()]
-    let strain = 0.093*p.breath+0.14*p.crush-0.086*s*p.bank
     let split = beat_in(1.0-fresh,0.0,0.51)
     let wear = 1.0-0.001*remaining.to_f64()
-    let gap = 0.72+strain+0.35*wear+0.21*fresh+if opened { 0.29*split } else { 0.0 }
-    // Intact: short straps of pale gristle pulled tight across a cleft.
-    // Broken: the cut ends draw back with the lips, exposing a torn bed.
-    orb(0.0,0.0,1.47,2.17,1.39,0.549,0x361523,4)
-    if !opened {
-        orb(0.0,0.0,1.66,1.76,gap,0.366,0x832327,4)
-        // Once the first cord goes, a glint of taut wet pith is still
-        // visible deep in the split. The spent side loses it completely.
-        if wear > 0.0 {
-            let pulse = 0.5+0.5*sin(8.11*h.time+s)
-            let r = 0.043+0.069*wear+0.034*pulse
-            welt(xyz(-1.61,0.0,1.82),xyz(0.31*s,strain*1.61,2.41),xyz(1.61,-0.08,1.92),r,0xff981c,5)
-        }
-    } else {
-        Draw.shape(18,0.0,-0.23,1.69,1.76,0.971,0.389,0.0,0.0,-0.089*s,0x460d1b,31)
-        welt(xyz(-1.81,0.19,1.61),xyz(0.26*s,-0.87,2.079),xyz(1.73,-0.14,1.51),0.201,0x39151a,8)
-    }
-    for sign in [-1.0f64,1.0] {
-        let upper = sign*gap
-        let left = xyz(-2.743,-0.119*sign,0.112)
-        let centre = xyz(-0.226*s,upper+0.307*sign,1.846)
-        let right = xyz(2.771,0.038,0.199)
-        ridge(left,centre,right,0.559,0.334,0x824040,16)
-        if h.lod >= 1 {
-            let wet = centre.add(xyz(0.093*s,-0.212*sign,0.246))
-            welt(left,wet,right,0.187,if opened { 0xac2326 } else { 0x9e5850 },4)
-            ridge(left.up(0.31*sign),centre.up(0.39*sign),right,0.196,0.057,0x4b2432,16)
-        }
-    }
-    // Interlaced strands carry the load in opposing pairs. Each pulls
-    // free once; later shots can't reassemble the ones already gone.
-    let order = [3i64,8,6,1,4,0,7,2,5]
+    let shut = if opened { 0.0 } else { swale(p.lid.max(0.0),0.0,1.0) }
+    let wide = if opened { 0.0 } else { swale((-p.lid).max(0.0),0.0,1.0) }
+    let gap = 0.075+0.008*p.breath+0.02*p.crush+0.09*wear+0.05*fresh+if opened { 0.12*split } else { 0.0 }
+    // The side of the heart lies against the bottom of the cut until it is spent.
+    if !opened { banked_core(gap*(1.0-0.9*shut),wide.max(beat_in(shut,0.8,1.0)),h.time,2.0+s) }
     for j in 0..9i64 {
-        let rank = order[j.to_u64()]
         let n = (j.to_f64()-4.0)*s
-        let x = 0.389*n
-        let y = gap*(1.0-0.021*n*n)
-        let z = 1.986-0.024*n*n
-        let pull = 0.13*s+0.061*sin(3.91*n+s)
-        let start = xyz(x-pull,-y,z)
-        let end = xyz(x+pull,y,z)
-        let mid = xyz(x+0.04*s,0.17*sin(n),2.245-0.028*n*n)
-        let r = 0.164+0.037*cos(n*1.517+s)
+        let x = 0.46*n+0.07*sin(4.7*n)
+        // Sprung, the ends of them ride out on the lips.
+        let tall = mix(0.66+0.07*sin(3.9*n),0.08+1.14*(1.0-x*x/5.7).max(0.05).sqrt(),wide)
+        let lean = 0.05*sin(6.1*n+1.0)
+        let foot = wrist_skin(x-lean,-tall,-0.04)
+        let head = wrist_skin(x+lean,tall,-0.04)
+        let rank = cord_rank(j)
         let carried = 9*(1000-remaining)-1000*rank
-        if carried <= 0 || (rank == 8 && !opened) {
-            let load = 1.0+0.63*wear
-            ridge(start,mid.add(xyz(0.0,0.0,0.23*wear)),end,r*load,r*0.87,if j%3 == 0 { 0xe4af86 } else { 0xffdfad },4)
-        } else if h.lod > 0 || j%2 == 0 {
-            let tear = 0.24+0.14*cos(n*5.24+s)
-            let recoil = if carried > 2450 { 1.0 } else { split }
-            let flick = sin((1.0-fresh)*14.0)*fresh
-            let tip = between(mid,start,tear+0.52*recoil)
-            let stump = between(mid,end,0.42-tear+0.56*recoil)
-            let hook = 0.19*cos(n*4.26)+0.11*flick
-            let wet = if opened { 0x5c2924 } else { 0xbb5140 }
-            sinew(start,start.up(0.23),tip.add(xyz(hook,-0.13,0.23*flick)),r,0.31*r,6,0x752020,31)
-            sinew(end,end.up(-0.16),stump.add(xyz(-hook,0.09,0.13*flick)),r,0.62*r,6,wet,31)
+        if wide > 0.3 && !opened {
+            // Let go in the middle while it is sprung, and hauled right back.
+            sinew(foot,foot.add(xyz(0.0,-0.12,0.24)),foot.add(xyz(0.1*n,-0.36,0.30)),0.08,0.035,6,0xc9b08a,3)
+            sinew(head,head.add(xyz(0.0,0.12,0.24)),head.add(xyz(0.1*n,0.36,0.30)),0.08,0.035,6,0xc9b08a,3)
+        } else if carried <= 0 || (rank == 8 && !opened) {
+            // Drawn tight over both lips: straight, and hard against them.
+            let over = wrist_skin(x,0.0,0.0).z.max(0.5*(foot.z+head.z))+0.05
+            ridge(foot,xyz(x,WRIST_CUT,over),head,0.085,0.085,if j%3 == 0 { 0xc9b08a } else { 0xe2cfa9 },3)
+        } else {
+            let curl = 0.16*sin(5.2*n)
+            sinew(foot,foot.add(xyz(0.0,0.3,0.32)),foot.add(xyz(curl,0.08,0.5)),0.08,0.035,6,0xc9b08a,3)
+            sinew(head,head.add(xyz(0.0,-0.3,0.32)),head.add(xyz(-curl,-0.42,0.46)),0.08,0.035,6,0xc9b08a,3)
         }
     }
+    if !opened && shut < 0.9 { hot_core(xyz(0.0,WRIST_CUT-0.08,2.05),xyz(0.2*s,0.0,0.0),0.84,xyz(2.05,1.24,0.95),0.10,1.35,wide,0.0,h.time,1.0+s) }
+    if !(opened && split > 0.9) { wrist_teeth(shut,wide,if opened { split } else { 0.0 }) }
     if opened && fresh < 0.69 {
         let grow = beat_in(1.0-fresh,0.31,1.0)
         for j in 0..5 {
@@ -237,7 +291,7 @@ fn dam_binding(h: Hide, a: DamStep, p: Breach) needs { Draw } {
             let n = xyz(1.82*cos(a),1.193*sin(a),1.633)
             let tip = n.add(xyz(0.52*cos(a)+0.46*s,0.62*sin(a)-0.74,0.31).mul(grow))
             sinew(n,n.up(0.224*grow),tip,0.111*grow,0.033*grow,6,0x567233,6)
-            Draw.shape(3,tip.x,tip.y,tip.z,0.276*grow,0.661*grow,0.136*grow,a,0.773,a,0x88a33f,6)
+            Draw.shape(3,tip.x,tip.y,tip.z,0.17*grow,0.45*grow,0.1*grow,a,0.773,a,0x55752f,6)
             if j == 0 || j == 3 {
                 Draw.push(tip.x,tip.y,tip.z,0.47*s,0.67,a,2.36*grow)
                 pop_head(h.t,h.lod)
@@ -247,6 +301,44 @@ fn dam_binding(h: Hide, a: DamStep, p: Breach) needs { Draw } {
     }
     Draw.pop()
 }
+// Two rows of bone, as long as a man is tall, hinged above and below the cut.
+// Open they stand straight out round it, like a mouth; on a blow they fall
+// across it and lock; sprung, they lie right back against the skin. With the
+// wrist lost they are thrown out of it.
+const TEETH: i64 = 7
+fn wrist_teeth(shut: f64, wide: f64, lost: f64) needs { Draw } {
+    for j in 0..TEETH {
+        for up in [-1.0f64,1.0] {
+            // The upper row falls between the teeth of the lower.
+            let n = j.to_f64()-3.0+0.25*up
+            let seed = 3.1*n+up
+            let x = 0.62*n+0.06*sin(2.3*seed)
+            let root = wrist_skin(x.min(2.35).max(-2.35),up*(1.28-0.035*n*n),0.10)
+            root.x = x
+            // 0 lies across the cut, a right angle stands straight out of it.
+            let swing = mix(mix(1.22+0.07*sin(seed),0.05,shut),2.45+0.12*sin(seed),wide)
+            // No two alike: one snapped short, one chipped, all worn.
+            let k = (j+(if up > 0.0 { 7 } else { 0 })).to_u64()
+            let long = (1.72-0.05*n*n)*TOOTH_LONG[k]
+            let r = 0.29*TOOTH_WIDE[k]*(1.0-0.9*lost)
+            let way = xyz(0.13*sin(2.7*seed),-up*cos(swing),sin(swing)).unit()
+            let at = root.add(xyz(0.0,0.0,0.34*shut)).add(xyz(0.5*n,up*1.4+2.0,4.2).mul(lost)).up(-5.0*lost*lost)
+            let reach = long*(1.0-0.8*lost)
+            let side = way.cross(xyz(1.0,0.0,0.0)).unit()
+            let bow = side.mul(up*0.17*reach)
+            let neck = at.add(way.mul(0.30*reach)).add(bow.mul(0.8))
+            let waist = at.add(way.mul(0.68*reach)).add(bow)
+            let tip = at.add(way.mul(reach)).add(xyz(0.09*sin(5.0*seed),0.0,0.0))
+            // Brown and swollen where it leaves the gum, dirty bone at the end.
+            sinew(at.sub(way.mul(0.34)),at.sub(way.mul(0.08)),at.add(way.mul(0.12)),0.8*r,1.22*r,7,0x5e2a24,16)
+            sinew(at.sub(way.mul(0.05)),between(at,neck,0.5).add(bow.mul(0.2)),neck,1.04*r,0.95*r,7,0x7a5f41,HORN_PLATE)
+            sinew(neck,between(neck,waist,0.5).add(bow.mul(0.1)),waist,0.95*r,0.72*r,7,0xb59d74,HORN_PLATE)
+            sinew(waist,between(waist,tip,0.5),tip,0.72*r,(if TOOTH_LONG[k] < 0.8 { 0.55 } else { 0.24 })*r,7,0xe0cda4,HORN_PLATE)
+        }
+    }
+}
+const TOOTH_LONG: [f64;14] = [0.86,1.08,0.94,1.12,0.66,1.02,0.9,1.04,0.82,1.14,0.98,1.06,0.72,0.95]
+const TOOTH_WIDE: [f64;14] = [1.12,0.92,1.2,1.0,1.24,0.86,1.06,0.94,1.22,1.02,0.84,1.16,1.1,0.96]
 // The travelling shoot and the permanent binding meet at the same node.
 // The heel stays rooted even as the weight comes off the outside hand.
 fn bind_heel(side: f64, row: i64) -> V3 {
@@ -411,21 +503,13 @@ fn pin_wrist(a: DamStep, h: Hide) needs { Draw } {
 }
 fn dam_hand(e: Mob, p: Breach, h: Hide, i: i64) needs { Draw } {
     let a = dam_step(e,p,i)
-    let f = dam_leg(a)
-    h.skin(2+i,f)
-    dam_pad(a,h,i >= 4)
     if i < 4 {
         if a.brace != 0 {
-            chin_folds(h,a)
             dam_binding(h,a,p)
         }
         if a.grip { bite_grip(a,e.grip,h.t) }
         if a.planted { pin_wrist(a,h) }
         if a.grip && e.grip.tear() > 0.0 { avulsion(a,e.grip,h) }
-        // The bearing follows the recoil, not the dislocated pad.
-        a.hand = a.wrist
-        dam_flex(h,a,f[0],f[2])
-        dam_bearing(h,a,p,f[0],f[2])
     }
     if a.raised > 0.23 {
         for j in 0..21 {
@@ -438,125 +522,9 @@ fn dam_hand(e: Mob, p: Breach, h: Hide, i: i64) needs { Draw } {
         }
     }
 }
-// A vascular bed pulled open from both ends, with an irregular hot tear
-// running into it. No target-coloured light until both casts have landed.
-fn dam_burn(h: Hide, p: Breach) needs { Draw } {
-    let pulse = 0.015*sin(7.54*h.t)-0.044*p.recoil
-    Draw.shape(18,0.0,-0.013,0.364,0.537,0.276+pulse,0.146,0.0,0.0,-0.052,0xf04017,19)
-    let a = xyz(-0.397,0.056,0.452)
-    let b = xyz(0.088,-0.027,0.518+pulse)
-    let c = xyz(0.329,0.036,0.483)
-    welt(a,b,c,0.066,0xffd773,5)
-    if h.lod >= 2 {
-        for i in 0..7i64 {
-            let u = i.to_f64()-3.0
-            let s = if i%2 == 0 { -1.0 } else { 1.0 }
-            let root = xyz(0.143*u,0.31*s,0.37)
-            let tip = xyz(0.102*u+0.043*s,0.063*s,0.483+pulse-0.006*u*u)
-            let mid = between(root,tip,0.44).add(xyz(0.041*s,0.0,0.085))
-            ridge(root,mid,tip,0.056,0.007,if i%3 == 0 { 0xa22a15 } else { 0xff882b },19)
-        }
-    }
-    Draw.light(0.0,0.0,0.79,0xff4916,6.63,5.6+0.89*sin(h.t*7.54))
-}
-fn dam_mouth(h: Hide, p: Breach, at: V3, radius: f64, open: f64, phase: f64, final: bool) needs { Draw } {
-    let y = 0.078+open*0.318
-    let skew = 0.053*sin(phase*1.76)
-    Draw.push(at.x,at.y,at.z,0.0,0.0,0.074*sin(phase),radius)
-    Draw.shape(18,0.0,0.0,-0.031,0.927,0.424+0.151*open,0.441,0.0,0.0,skew,0x552732,25)
-    let live = final && p.cast == 3
-    let lining: i64 = if open < 0.16 && !final { 25 } else { 4 }
-    orb(0.0,0.0,0.313,0.714,y+0.061,0.147,0x25111d,lining)
-    if live { dam_burn(h,p) }
-    let show = beat_in(open,0.175,0.52)
-    for s in [-1.0f64,1.0] {
-        let a = xyz(-0.88,skew,0.084)
-        let b = xyz(-0.097*s+skew,y*s,0.427-0.018*s)
-        let c = xyz(0.913,-0.51*skew,0.104)
-        let gum: i64 = if final && (p.cast & 2) != 0 { 0x52222a } else if s > 0.0 { 0x8c4642 } else { 0x703338 }
-        ridge(a,b,c,0.149+skew*0.35,0.117,gum,25)
-        if final || (h.lod >= 2 && at.y < 14.0) {
-            let edge = b.add(xyz(0.042*s,-0.063*s,0.096))
-            welt(a,edge,c,0.065,if live { 0xb04629 } else { 0x863937 },4)
-            welt(a,b.up(0.132*s),c,0.071,0x401c28,25)
-        }
-        if show <= 0.0 || (!final && (h.lod < 2 || (at.y > 19.0 && open < 0.46))) { continue }
-        let count: i64 = if final { 9 } else { 5 }
-        for j in 0..count {
-            let u = 2.0*j.to_f64()/(count-1).to_f64()-1.0
-            let x = 0.54*u+s*0.027
-            let tilt = 0.023*cos(phase+17.96*u+s)
-            let depth = 0.531-0.158*u*u
-            let root = xyz(x,s*(y*(1.0-0.336*u*u)-0.019),depth-0.037)
-            let tip = xyz(x+tilt-0.019*u,root.y-s*(0.115+tilt)*show,depth)
-            let mid = between(root,tip,0.42).add(xyz(tilt,0.0,0.047))
-            let r = (0.064+0.41*tilt)*show
-            sinew(root,mid,tip,r,r*0.62,6,if j%3 == 0 { 0xc38d69 } else { 0xe7c496 },3)
-        }
-    }
-    Draw.pop()
-}
-fn dam_bite(p: Breach, j: i64, u: f64) -> f64 {
-    // Five banks take the load at the apron clicks. Entry is the same
-    // eased fraction used by the simulation, not a second animation clock.
-    let click = 0.16+0.21*(j*5/26).to_f64()
-    let start = swale((click-0.153)/1.95,0.0,1.0)
-    let peak = swale((click-0.058)/1.95,0.0,1.0)
-    let shut = swale(click/1.95,0.0,1.0)
-    let lift = beat_in(p.entry,start,peak)-beat_in(p.entry,peak,shut)
-    // Wind counts up. The crest closes first; the last fold snaps on
-    // release, then stays clenched through the down-counting lunge.
-    let wind = p.effort.wind
-    let snap = 1.0-0.622*u
-    let gape = beat_in(wind,snap-0.366,snap-0.09)-beat_in(wind,snap-0.09,snap)
-    let ease = 1.0-beat_in(p.effort.lunge,0.0,0.42)-beat_in(wind,0.76,1.0)
-    sat(0.067*ease+0.719*lift+(0.673+0.209*p.crush)*p.effort.weight*gape)
-}
-fn dam_seam(p: Breach, h: Hide) needs { Draw } {
-    let scorched = (p.cast & 2) != 0
-    // Keep all sockets registered at distance. LOD sheds the enamel,
-    // small burns and wet gum edges instead of re-spacing the whole jaw.
-    for j in 0..26i64 {
-        let u = j.to_f64()/26.0
-        let phase = 15.7*u+0.123*sin(31.0*u)
-        let y = 6.31+u*(49.42+p.rise)+0.113*cos(phase*4.26)
-        let z = 10.423+1.64*sat((18.32-y)/12.1)-4.843*sat((y+p.crouch-46.7)/9.3)
-        let radius = 2.051+0.161*cos(2.36*phase)+0.094*sin(phase*4.21)
-        let open = dam_bite(p,j,u)
-        let pull = p.gape.mul(1.0-beat_in(y,3.1,16.75))
-        dam_mouth(h,p,xyz(0.144*sin(phase),y,z).add(pull),radius,open,phase,false)
-        if scorched && h.lod > 0 && j < 9 {
-            let s = if j%2 == 0 { -1.0 } else { 1.0 }
-            let lip = xyz(1.32*s,y-0.42,z+0.54).add(pull)
-            let ash = xyz((2.37+0.32*sin(phase))*s,y+0.41,z+0.46).add(pull)
-            let root = xyz(3.42*s,y+1.71,z-1.63).add(pull.mul(0.83))
-            welt(lip,ash,root,0.434,0x231521,28)
-            ridge(lip,ash.add(xyz(-0.12*s,0.03,0.32)),root,0.118,0.013,0xe8531b,19)
-        }
-    }
-    let gap = if p.cast == 3 { 1.0 } else if scorched { 0.493 } else { 0.082+0.107*p.stroke }
-    dam_mouth(h,p,xyz(0.0,3.1,13.116).add(p.gape),2.771,gap,0.71,true)
-}
 fn draw_breach(e: Mob, h: Hide) needs { Draw } {
     let p = breach_pose(e)
-    let f = breach_body(p)
-    h.skin(1,f)
     for i in 0..8i64 { dam_hand(e,p,h,i) }
-    dam_mantle(h,p,-1.0)
-    dam_mantle(h,p,1.0)
-    dam_abutment(h,p,-1.0)
-    dam_abutment(h,p,1.0)
-    dam_throat(h,p)
-    dam_seam(p,h)
-    for i in 20..22 {
-        let vent = f[i].c.add(xyz(0.0,0.0,0.846))
-        // A cast cancels future salvos, not one already winding up.
-        let rest = if (p.cast & 2) != 0 { 0.0 } else { 0.054 }
-        dam_mouth(h,p,vent,1.72,rest+0.91*p.spread,1.74*i.to_f64(),false)
-        if p.spread > 0.02 {
-            let full = beat_in(p.spread,0.02,0.89)
-            Draw.shape(18,vent.x,vent.y,vent.z+0.716,0.784*full,0.413*full,0.102*full,0.0,0.0,0.021,0xe85e26,19)
-        }
-    }
-    if h.lod > 0 { dam_chalk(e,p,h) }
+    dam_stone(e,p)
+    dam_chalk(e,p)
 }

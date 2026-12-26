@@ -1,0 +1,325 @@
+namespace bloom
+
+// An animal is one list of tissues: the same list takes the pellets, throws
+// the skin over itself on the GPU, and is what you see inside a wound.
+// Order matters. Big masses first, muscle over them, then grooves, then the
+// hard things that stand in the grooves.
+const SKIN: i64 = 0
+const GROOVE: i64 = 1
+const BONE: i64 = 2
+const RAW: i64 = 3
+const HORN: i64 = 4
+// Room round a target that a shot may miss it by. Pellets meet it; the skin and
+// what is laid on the skin do not (cross_grip's nail).
+const BERTH: i64 = 5
+
+struct Carcass { parts: Vec<Tissue>, group: i64 = 1, next: i64 = 0 }
+fn carcass() -> Carcass { Carcass { parts:Vec.with_capacity<Tissue>(112) } }
+fn Carcass.limb(mut c: Carcass, group: i64) { c.group = group; c.next = 0 }
+// Main members have stable addresses, which scars keep. Everything after
+// them is dressing: it takes a pellet, but a wound belongs to the member.
+fn Carcass.lay(mut c: Carcass, t: Tissue) {
+    let f = t
+    f.group = c.group
+    f.id = c.next
+    c.next = c.next+1
+    c.parts.push(f)
+}
+fn Carcass.dress(mut c: Carcass, t: Tissue) {
+    let f = t
+    f.group = c.group
+    c.parts.push(f)
+}
+fn Carcass.find(c: Carcass, group: i64, id: u64) -> Option<Tissue> {
+    for f in c.parts { if f.group == group && f.id == id.to_i64() { return .Some(f) } }
+    .None
+}
+fn lump(p: V3, radii: V3, turn: V3, k: f64, blood: f64, taut: f64) -> Tissue {
+    Tissue { a:p,b:radii,c:turn,tint:0x9a6a58,mat:16,k,tone:xyz(blood,taut,0.0) }
+}
+fn band(a: V3, b: V3, c: V3, r: f64, tip: f64, k: f64, blood: f64, taut: f64) -> Tissue {
+    Tissue { a,b,c,r,tip,tint:0x9a6a58,mat:16,k,tone:xyz(blood,taut,0.0) }
+}
+// Passes through m at its middle, like ridge().
+fn strap(a: V3, m: V3, b: V3, r: f64, tip: f64, k: f64, blood: f64, taut: f64) -> Tissue {
+    band(a,m.mul(2.0).sub(a.add(b).mul(0.5)),b,r,tip,k,blood,taut)
+}
+// A place on the body with its own axes, scaled to the part being built.
+@derive(Copy)
+struct Seat { p: V3, x: V3, y: V3, z: V3 }
+fn Seat.at(s: Seat, x: f64, y: f64, z: f64) -> V3 { s.p.add(s.x.mul(x)).add(s.y.mul(y)).add(s.z.mul(z)) }
+fn seat(p: V3, turn: V3, k: f64) -> Seat {
+    Seat { p,x:tissue_turn(xyz(k,0.0,0.0),turn),y:tissue_turn(xyz(0.0,k,0.0),turn),z:tissue_turn(xyz(0.0,0.0,k),turn) }
+}
+fn Tissue.tarred(t: Tissue, tar: f64) -> Tissue { Tissue { tone:xyz(t.tone.x,t.tone.y,tar),..t } }
+fn Tissue.pleated(t: Tissue, fold: f64) -> Tissue { Tissue { fold,..t } }
+fn Tissue.boned(t: Tissue, core: f64) -> Tissue { Tissue { core,..t } }
+fn Tissue.of(t: Tissue, kind: i64) -> Tissue { Tissue { kind,mat:if kind == BONE { 3 } else { t.mat },..t } }
+fn Tissue.hidden(t: Tissue) -> Tissue { Tissue { bare:true,..t } }
+
+@derive(Copy)
+struct Coat {
+    pale: i64, bruise: i64, deep: i64, unit: f64 = 1.0, wet: f64 = 0.5, marble: f64 = 0.0, seed: f64 = 0.0, salt: f64 = 0.0,
+    // How much of it is hide, thick and dry, rather than wet skin.
+    hide: f64 = 0.0,
+    // How far what it carries on its back has risen, for the shade under it.
+    eaves: f64 = 0.0,
+    // Only the living take the light of the sky along their upper edge.
+    alive: f64 = 0.0,
+    // The fire inside it, 0 to 1, seen only where it has split (dam_core.blood).
+    // No hide has any, so the two share a place on the way to the shader.
+    fire: f64 = 0.0
+}
+// Packed for flesh.glsl. Pose and rest share one layout.
+@repr(C) @derive(Copy)
+struct Strand {
+    a: F3, r: f32, b: F3, tip: f32, c: F3, k: f32,
+    ra: F3, rr: f32, rb: F3, rtip: f32, rc: F3, bare: f32,
+    tone: F3, within: f32 = 0.0f32, kind: f32, belly: f32, core: f32, fold: f32
+}
+@repr(C) @derive(Copy)
+struct Pelt {
+    x: F3, scale: f32, y: F3, marble: f32, z: F3, p1: f32 = 0.0, p: F3, seed: f32,
+    pale: F3, hide: f32, bruise: F3, p3: f32 = 0.0, deep: F3, p4: f32 = 0.0,
+    unit: f32, wet: f32, lamps: f32, spread: f32,
+    first: i32, count: i32, cut: i32, cuts: i32
+}
+@repr(C) @derive(Copy)
+struct Gash { p: F3, r: f32, n: F3, bow: f32, up: F3, seed: f32, age: f32, run: f32, inside: f32, spare: f32 = 0.0 }
+@repr(C) @derive(Copy)
+struct Patch { pelt: u32, strand: u32, first: u32, count: u32 }
+@repr(C) @derive(Copy)
+struct Reach { a: F3, r: f32, v: F3, inv: f32 }
+struct Skins {
+    strands: Vec<Strand>, reaches: Vec<Reach>, pelts: Vec<Pelt>, gashes: Vec<Gash>, most: i64,
+    patches: Vec<Patch>, bands: Vec<Vec<Patch>>, ends: Vec<u32>
+}
+fn skins() -> Skins {
+    let bands = Vec.with_capacity<Vec<Patch>>(6)
+    for i in 0..6u64 { bands.push(Vec.with_capacity<Patch>(256)) }
+    Skins { strands:Vec.with_capacity<Strand>(1024),reaches:Vec.with_capacity<Reach>(1024),pelts:Vec.with_capacity<Pelt>(16),gashes:Vec.with_capacity<Gash>(64),
+        most:0,patches:Vec.with_capacity<Patch>(1024),bands:move bands,
+        ends:Vec.with_capacity<u32>(7) }
+}
+fn Skins.clear(mut s: Skins) {
+    s.strands.clear(); s.reaches.clear(); s.pelts.clear(); s.gashes.clear(); s.patches.clear(); s.most = 0
+    for i in 0..6u64 { s.bands[i].clear() }
+}
+fn f3v(p: V3) -> F3 { packed(p.x,p.y,p.z) }
+fn quaternion(turn: V3) -> F3 {
+    let (sz,cz) = (turn.x*0.5).sin_cos()
+    let (sx,cx) = (turn.y*0.5).sin_cos()
+    let (sy,cy) = (turn.z*0.5).sin_cos()
+    let x = cy*sx*cz+sy*cx*sz
+    let y = sy*cx*cz-cy*sx*sz
+    let z = cy*cx*sz-sy*sx*cz
+    let w = cy*cx*cz+sy*sx*sz
+    if w < 0.0 { packed(-x,-y,-z) } else { packed(x,y,z) }
+}
+fn Tissue.belly(f: Tissue) -> f64 { if f.r == 0.0 { 0.0 } else if f.mat == 4 { 0.22 } else if f.mat == 3 { 0.073 } else { 0.0 } }
+// Middle, half length and thickness.
+fn Tissue.girth(f: Tissue) -> (V3,f64,f64) {
+    if f.r == 0.0 {
+        let r = f.b.x.max(f.b.y).max(f.b.z)
+        return (f.a,r,r)
+    }
+    let p = between(between(f.a,f.c,0.5),f.b,0.5)
+    let wide = f.r.max(f.tip)
+    (p,p.sub(f.a).len().max(p.sub(f.c).len())+wide*(1.0+f.belly()),wide)
+}
+fn Tissue.reach(f: Tissue) -> Reach {
+    let k = f.k+0.0005
+    if f.r == 0.0 {
+        let r = f.b.x.max(f.b.y).max(f.b.z)+k
+        return Reach { a:f3v(f.a),r:(if f.kind == GROOVE { -r } else { r }).to_f32(),v:f3v(V3 {}),inv:0.0f32 }
+    }
+    let v = f.c.sub(f.a)
+    let bow = 0.5*f.b.sub(between(f.a,f.c,0.5)).len()
+    Reach { a:f3v(f.a),r:(bow+f.r.max(f.tip)*(1.0+f.belly())+k).to_f32(),v:f3v(v),inv:(1.0/v.dot(v).max(0.0000001)).to_f32() }
+}
+fn Tissue.strand(f: Tissue, g: Tissue) -> Strand {
+    Strand { a:f3v(f.a),r:f.r.to_f32(),b:f3v(f.b),tip:f.tip.to_f32(),
+        c:if f.r == 0.0 { quaternion(f.c) } else { f3v(f.c) },k:f.k.to_f32(),
+        ra:f3v(g.a),rr:g.r.to_f32(),rb:f3v(g.b),rtip:g.tip.to_f32(),
+        rc:if g.r == 0.0 { quaternion(g.c) } else { f3v(g.c) },bare:if f.bare { 1.0f32 } else { 0.0f32 },
+        tone:f3v(f.tone),within:f.within.to_f32(),kind:f.kind.to_f32(),belly:f.belly().to_f32(),core:f.core.to_f32(),fold:f.fold.to_f32() }
+}
+// What the eye takes in: four planes facing inward, and pixels per metre at
+// one metre.
+@derive(Copy)
+struct Gaze { eye: F3, left: F3, right: F3, low: F3, high: F3, ppm: f64 }
+fn Exposure.gaze(f: Exposure) -> Gaze {
+    let cam = f.camera
+    let y = 1.0f32/f.focal
+    let x = y*f.width.to_f32()/f.height.to_f32()
+    Gaze { eye:cam.p,left:cam.a.sub(cam.c.mul(x)).unit(),right:cam.a.mul(-1.0).sub(cam.c.mul(x)).unit(),
+        low:cam.b.sub(cam.c.mul(y)).unit(),high:cam.b.mul(-1.0).sub(cam.c.mul(y)).unit(),ppm:f.height.to_f64()*0.5*f.focal.to_f64() }
+}
+fn Gaze.misses(g: Gaze, p: F3, r: f32) -> bool {
+    let v = p.sub(g.eye)
+    v.dot(g.left) < -r || v.dot(g.right) < -r || v.dot(g.low) < -r || v.dot(g.high) < -r
+}
+fn Skins.wear(mut s: Skins, frame: Basis, gaze: Gaze, coat: Coat, live: [Tissue], rest: [Tissue], cuts: [Gash]) {
+    assert live.len() == rest.len()
+    let first = s.strands.len()
+    let pelt = s.pelts.len().to_u32()
+    let scale = frame.a.squared().sqrt()
+    let d = frame.p.sub(gaze.eye).squared().sqrt().to_f64()
+    let focus = gaze.ppm*scale.to_f64()
+    // Leave out what would be under a pixel wide, for everyone who asks.
+    let spread = 0.0f32
+    let fine = 0.75*(d-3.0*scale.to_f64()).max(0.4)/focus
+    // A hand can come right through the eye. What touches the lens is left
+    // out for that frame: nobody wants to see the inside of a drawing.
+    let v = gaze.eye.sub(frame.p)
+    let inv = 1.0f32/(scale*scale)
+    let eye = xyz((v.dot(frame.a)*inv).to_f64(),(v.dot(frame.b)*inv).to_f64(),(v.dot(frame.c)*inv).to_f64())
+    let lens = 0.17/scale.to_f64()
+    for i in 0..live.len() {
+        let f = live[i]
+        if f.kind == BERTH { continue }
+        let slim = if f.r == 0.0 { f.b.x.min(f.b.y).min(f.b.z) } else { f.r.max(f.tip) }
+        if f.id < 0 && slim < fine { continue }
+        let strand = s.strands.len().to_u32()
+        s.strands.push(f.strand(rest[i]))
+        s.reaches.push(f.reach())
+        if f.kind == GROOVE || f.bare { continue }
+        // As many squares as keep its outline within a pixel. Out of
+        // sight it still throws a shadow, and that is all it needs to do.
+        let (p,r,wide) = f.girth()
+        let at = frame.point(f3v(p))
+        spread = spread.max(at.sub(frame.p).squared().sqrt()+r.to_f32()*scale)
+        let clear = at.sub(gaze.eye).squared().sqrt().to_f64()-r*scale.to_f64()
+        let away = clear.max(0.35)
+        let pixels = (6.2*wide).max(1.6*r)*focus/away
+        let level: u64 = if gaze.misses(at,(1.5*r+f.k).to_f32()*scale) || (clear < 0.17 && f.gap(eye) < lens) { 5 } else if pixels > 2400.0 { 0 } else if pixels > 800.0 { 1 } else if pixels > 300.0 { 2 } else if pixels > 110.0 { 3 } else { 4 }
+        s.bands[level].push(Patch { pelt,strand,first:0u32,count:0u32 })
+    }
+    let n = s.strands.len()-first
+    if n.to_i64() > s.most { s.most = n.to_i64() }
+    let cut = s.gashes.len()
+    for g in cuts { s.gashes.push(g) }
+    s.pelts.push(Pelt { x:frame.a,scale,y:frame.b,marble:coat.marble.to_f32(),z:frame.c,p1:coat.salt.to_f32(),p4:(if coat.hide > 0.0 { coat.eaves } else { coat.fire }).to_f32(),p:frame.p,seed:coat.seed.to_f32(),
+        pale:shade(coat.pale),hide:coat.hide.to_f32(),bruise:shade(coat.bruise),p3:coat.alive.to_f32(),deep:shade(coat.deep),
+        unit:coat.unit.to_f32(),wet:coat.wet.to_f32(),lamps:0.0f32,spread,
+        first:first.to_i32(),count:n.to_i32(),cut:cut.to_i32(),cuts:cuts.len().to_i32() })
+}
+fn Skins.upload(mut s: Skins, eye: F3, lamps: [Lamp]) needs { Gpu } {
+    // Which lamps reach which animal, a bit each: there are never over 24.
+    for i in 0..s.pelts.len() {
+        let bit = 1.0f32
+        for lamp in lamps {
+            let range = lamp.r+s.pelts[i].spread
+            if lamp.p.sub(s.pelts[i].p).squared() < range*range { s.pelts[i].lamps = s.pelts[i].lamps+bit }
+            bit = bit*2.0f32
+        }
+    }
+    s.patches.clear()
+    s.ends.clear()
+    s.ends.push(0u32)
+    for i in 0..6u64 {
+        for q in s.bands[i] { s.patches.push(q) }
+        s.ends.push(s.patches.len().to_u32())
+    }
+    Gpu.flesh(s.strands,s.pelts,s.patches,s.most,eye.x,eye.y,eye.z,s.gashes,s.reaches,s.ends)
+}
+
+fn Mob.resting(e: Mob) -> Mob {
+    Mob { kind:e.kind,p:V3 {},size:1.0,hp:1,max_hp:1,phase:e.phase,timer:0.0,temper:e.temper,
+        cling:Cling { loose:e.cling.loose },rise:1.0,grip:Grip { age:-1.0 } }
+}
+// The body as it is now, without its history: what a pellet meets.
+fn Mob.body(e: Mob) -> Carcass {
+    let c = e.muscles()
+    c.live(e)
+    c
+}
+// Everything there is to see. Drawing keeps the past; this asks afresh.
+fn Mob.flesh(e: Mob) -> Carcass {
+    let c = e.body()
+    let own = c.parts.len()
+    for f in e.past().scabs { c.parts.push(f.on(c.parts[0..own])) }
+    c
+}
+// The body of its kind in this pose, before anything happened to this one.
+fn Mob.muscles(e: Mob) -> Carcass {
+    let c = carcass()
+    if e.kind == 1 { bellows_flesh(bellows_pose(e),mut c) }
+    else if e.kind == 0 { shoulder_flesh(e,charge_pose(e),mut c) }
+    else if e.kind == 2 { trip_flesh(trip_pose(e),mut c) }
+    else if e.kind == HINGE { hinge_flesh(climber_pose(e),mut c) }
+    else { dam_flesh(e,breach_pose(e),mut c) }
+    c
+}
+fn Mob.coat(e: Mob) -> Coat {
+    let seed = e.phase
+    let kin = match e.kind {
+        4 => hinge_coat(seed),
+        3 => Coat { pale:0x4e3335,bruise:0x40202a,deep:0x180b10,unit:8.5,wet:0.34,marble:0.4,seed:2.3,salt:SALT,hide:1.0,eaves:dam_carrier(breach_pose(e)).up },
+        1 => Coat { pale:0xb58d7b,bruise:0x7d4550,deep:0x3b1722,wet:0.62,seed },
+        2 => Coat { pale:0xb99a84,bruise:0x6e2a34,deep:0x2c0f18,wet:0.66,marble:0.3,seed },
+        _ => Coat { pale:0xbb9f80,bruise:0x71303a,deep:0x33101a,wet:0.6,marble:0.5,seed }
+    }
+    kin.own(e)
+}
+fn hinge_coat(seed: f64) -> Coat { Coat { pale:0xbca68c,bruise:0x643848,deep:0x2a121f,wet:0.56,marble:0.6,seed,hide:-1.0 } }
+// How far outside this tissue a point is. The same measure as flesh.glsl.
+fn Tissue.gap(f: Tissue, p: V3) -> f64 {
+    if f.r > 0.0 {
+        let u = f.length_fraction(p)
+        return p.sub(f.at(u)).len()-f.thickness(u)
+    }
+    let v = tissue_unturn(p.sub(f.a),f.c)
+    let k = xyz(v.x/f.b.x,v.y/f.b.y,v.z/f.b.z)
+    let w = xyz(k.x/f.b.x,k.y/f.b.y,k.z/f.b.z)
+    let k0 = k.len()
+    k0*(k0-1.0)/w.len().max(0.000001)
+}
+// A scar is kept on the main member; the hole opens in the skin above it.
+fn Carcass.surface(c: Carcass, group: i64, p: V3, n: V3) -> V3 {
+    let up: f64 = 0.0
+    for step in 0..9i64 {
+        let q = p.add(n.mul(up))
+        let d: f64 = 1.0
+        for f in c.parts { if f.group == group && f.kind != GROOVE && f.kind != BERTH { d = d.min(f.gap(q)) } }
+        // The depth in a long mass is only an estimate, so it can overshoot.
+        let next = (up-d).max(0.0)
+        if d.abs() < 0.004 || next == up { break }
+        up = next
+    }
+    p.add(n.mul(up))
+}
+fn Scar.gash(s: Scar, c: Carcass, f: Tissue, now: f64) -> Gash {
+    let n = s.axis(f)
+    let p = c.surface(s.group,s.mouth(f,n),n)
+    let up = xyz(0.0,1.0,0.0).sub(n.mul(n.y))
+    let lift = if up.len() < 0.1 { xyz(0.0,0.0,1.0).sub(n.mul(n.z)).unit() } else { up.unit() }
+    let age = now-s.born
+    let r = s.radius*(1.0+0.17*(beat_in(age,0.0,0.05)-beat_in(age,0.05,0.2)))*(0.55+0.45*beat_in(age,-0.02,0.04))
+    let seed = s.normal.x*5.434+s.normal.y*16.173+3.471*s.side+s.u*4.293
+    let run = (0.16+1.25*(1.0-(-0.9*age.max(0.0)).exp()))*(0.35+2.6*s.radius)
+    Gash { p:f3v(p),r:r.to_f32(),n:f3v(n),bow:0.0f32,up:f3v(lift),seed:seed.to_f32(),age:age.to_f32(),run:run.to_f32(),inside:f.within.to_f32() }
+}
+fn wear(e: Mob, h: Hide, c: Carcass) needs { Draw } {
+    let cuts = Vec.with_capacity<Gash>(4)
+    for i in 0..4u64 {
+        let s = if i == 0 { h.scar } else { h.previous[i-1] }
+        if s.group == 0 { break }
+        // Once the head has burst, what was shot into it is behind all that comes out.
+        if e.kind == 3 && e.death > 0.0 && (s.group == 1 || s.group == 10) { continue }
+        if c.find(s.group,s.id) is .Some(f) {
+            let cut = s.gash(c,f,h.time)
+            // Shut, the face draws in round the iron: nothing beside the barred
+            // mouth may look more like a wound than the mouth did.
+            if h.furnace.z > 0.0 && (s.group == 1 || s.group == 10) { cut.r = cut.r*(0.62-0.50*e.lid.max(0.0)).to_f32() }
+            cuts.push(cut)
+            wound_growth(h,f,s)
+        }
+    }
+    if e.kind == 2 && e.death == 0.0 { hot_knot(e) }
+    Draw.creature(e,c,cuts)
+}
+fn Tissue.packed_with(t: Tissue, what: i64) -> Tissue { Tissue { within:what,..t } }
+const FROTH: i64 = 1
+const CORDED: i64 = 2
+const BEADED: i64 = 4

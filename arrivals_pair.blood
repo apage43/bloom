@@ -1,0 +1,296 @@
+namespace bloom
+
+// Two arrivals that belong to one body plan each: the pair, which is one
+// animal in two halves, and the wall animal, which never was a bracket.
+//
+// The pair. Each half is moved as a piece: folded in on itself, turned over
+// and thrown, then let go into its ordinary stance. `home` 1 is that stance.
+@derive(Copy)
+struct Flung { at: V3 = V3 {}, home: f64 = 1.0, hop: f64 = 0.0, spin: f64 = 0.0, tuck: f64 = 0.0 }
+@derive(Copy)
+struct Twine { left: Flung = Flung {}, right: Flung = Flung {}, slack: f64 = 0.0, twang: f64 = 0.0 }
+struct Turned { c: V3, to: V3, k: f64, s: f64, n: f64, tuck: f64 }
+// It turns end over end and a little across.
+fn Turned.place(t: Turned, p: V3) -> V3 {
+    let v = p.sub(t.c).mul(t.k)
+    let y = v.y*t.n-v.z*t.s
+    t.to.add(xyz(v.x*(1.0-0.3*t.tuck)+0.2*t.s*y,y,v.y*t.s+v.z*t.n))
+}
+fn Turned.leg(t: Turned, l: Leg) -> Leg {
+    Leg { hip:t.place(l.hip),knee:t.place(l.knee),ankle:t.place(l.ankle),foot:t.place(l.foot),size:l.size*t.k,..l }
+}
+fn Haunch.flung(h: Haunch, f: Flung) -> Haunch {
+    let c = h.hip.add(h.head).add(h.heel).add(h.instep).mul(0.25)
+    let (s,n) = f.spin.sin_cos()
+    let t = Turned { c,to:between(f.at,c,f.home).up(f.hop),k:1.0-0.56*f.tuck,s,n,tuck:f.tuck }
+    let q = h
+    q.hip = t.place(h.hip)
+    q.head = t.place(h.head)
+    q.outer = t.place(h.outer)
+    q.inner = t.place(h.inner)
+    q.heel = t.place(h.heel)
+    q.instep = t.place(h.instep)
+    q.crest = t.place(h.crest)
+    q.far = t.leg(h.far)
+    q.near = t.leg(h.near)
+    q
+}
+// The mark's own space, whatever the animal is doing.
+fn Mob.from_mark(e: Mob, p: V3) -> V3 {
+    let d = p.sub(e.p)
+    let (sy,cy) = e.yaw.sin_cos()
+    xyz(cy*d.x-sy*d.z,d.y,sy*d.x+cy*d.z).mul(1.0/e.size)
+}
+fn arc(a: V3, b: V3, t: f64, high: f64) -> V3 { between(a,b,t).up(high*4.0*t*(1.0-t)) }
+fn Mob.twine(e: Mob) -> Twine {
+    let u = sat(e.progress())
+    let c = e.come
+    let way = c.entry.way
+    let from = e.from_mark(c.entry.from)
+    let (sy,cy) = e.yaw.sin_cos()
+    let out = xyz(cy*c.entry.out.x-sy*c.entry.out.z,0.0,sy*c.entry.out.x+cy*c.entry.out.z)
+    let down = c.entry.out.y < -0.5
+    let wall = way == WAY_WALL || way == WAY_PIPE
+    let hid = if down { from.up(1.6) } else if wall { from.sub(out.mul(1.6)) }
+        else if way == WAY_LEDGE { from.sub(out.mul(0.8)).up(-1.7) } else { from.up(-1.3) }
+    let lip = if down { from.up(-0.5) } else if wall { from.add(out.mul(0.55)) } else { from.up(0.85) }
+    let floor = xyz(0.0,0.4,0.0)
+    let lead = c.lead
+    if c.style == 0 {
+        // One tight knot. It lands, one half finds its feet, and that half
+        // throws the other across the room on the end of the cord.
+        let ball = if u < 0.29 { between(hid,lip,beat_in(u,0.19,0.29)) } else { arc(lip,floor,sat((u-0.29)/0.15),if wall { 0.0 } else { 0.55 }) }
+        let roll = 9.4*sat((u-0.2)/0.27)
+        let squash = sin(3.1416*beat_in(u,0.44,0.54))
+        let gap = floor_at(0.2*lead,0.0)
+        let stay = beat_in(u,0.47,0.6)
+        let throw = sat((u-0.6)/0.18)
+        let first = Flung { at:ball.add(gap).up(-0.1*squash),home:stay,spin:roll*(1.0-stay),tuck:1.0-stay }
+        // Swung back a hand's breadth before it goes.
+        let back = 0.34*sin(3.1416*beat_in(u,0.51,0.62))
+        let mate = Flung { at:ball.sub(gap).add(floor_at(lead*back,-0.3*back)).up(0.24*back-0.1*squash),home:throw,
+            hop:5.4*throw*(1.0-throw),spin:if throw > 0.0 { roll+(12.57-roll)*throw } else { roll },tuck:1.0-beat_in(throw,0.55,1.0) }
+        let slack = beat_in(u,0.77,0.8)*(1.0-beat_in(u,0.84,0.865))
+        return Twine { left:if lead < 0.0 { mate } else { first },right:if lead < 0.0 { first } else { mate },slack,
+            twang:beat_in(u,0.855,0.865)*(1.0-beat_in(u,0.88,1.0)) }
+    }
+    // One half climbs out by itself, plants, takes up the slack and hauls
+    // its mate out of the hole after it.
+    let out_at = if u < 0.28 { between(hid,lip,beat_in(u,0.19,0.28)) } else { lip }
+    let hop = sat((u-0.28)/0.15)
+    let first = Flung { at:out_at,home:hop,hop:2.6*hop*(1.0-hop),spin:-2.1*(1.0-hop)*beat_in(u,0.2,0.28),tuck:1.0-beat_in(hop,0.5,1.0) }
+    let pull = sat((u-0.57)/0.2)
+    let over = sat((pull-0.22)/0.78)
+    let inside = between(hid,lip,0.36*beat_in(u,0.5,0.57))
+    let mate = Flung { at:if pull < 0.22 { between(inside,lip,pull/0.22) } else { lip },home:over,
+        hop:3.4*over*(1.0-over),spin:-6.28318*over*over,tuck:1.0-beat_in(pull,0.6,1.0) }
+    Twine { left:if lead < 0.0 { mate } else { first },right:if lead < 0.0 { first } else { mate },
+        slack:beat_in(u,0.42,0.45)*(1.0-beat_in(u,0.52,0.55))*0.8+beat_in(u,0.77,0.8)*(1.0-beat_in(u,0.85,0.875)),
+        twang:beat_in(u,0.54,0.55)*(1.0-beat_in(u,0.57,0.62))+beat_in(u,0.865,0.875)*(1.0-beat_in(u,0.89,1.0)) }
+}
+// Where the cord hangs: on the floor when slack, shivering when it has just
+// gone taut.
+fn Mob.tether(e: Mob, knot: V3, w: Twine) -> V3 {
+    let y = mix(knot.y,knot.y.min(0.07),w.slack)
+    xyz(knot.x,y+0.11*w.twang*sin(e.birth*151.0),knot.z+0.07*w.twang*cos(e.birth*127.0))
+}
+fn Game.string_up(mut g: Game, e: Mob, a: f64, u: f64) {
+    let way = e.come.entry.way
+    let wet = way == WAY_WATER
+    let pose = trip_pose(e)
+    let first = e.body_point(if e.come.lead < 0.0 { pose.right.heel } else { pose.left.heel })
+    let mate = e.body_point(if e.come.lead < 0.0 { pose.left.heel } else { pose.right.heel })
+    let knot = e.body_point(pose.knot)
+    if e.come.style == 0 {
+        if crossed(a,u,0.44) { g.cue(if wet { FX_SHED } else { FX_SPLAT },e.p,0.9); if underfoot(e.p) > 0.0 { g.openings.splash(first,g.fx.time) } else { g.openings.puff(e.p,g.fx.time) } }
+        if crossed(a,u,0.6) { g.cue(FX_HAUL,first.up(0.6),0.8) }
+        if crossed(a,u,0.78) { g.bear_down(mate,FX_LOAD,g.leads_in(e)) }
+        if crossed(a,u,0.855) { g.cue(FX_LASH,knot,0.63) }
+    } else {
+        if crossed(a,u,0.43) { g.lay_hand(first,g.leads_in(e)) }
+        if crossed(a,u,0.54) { g.cue(FX_LASH,knot,0.50) }
+        if crossed(a,u,0.6) { g.cue(FX_HAUL,first.up(0.6),0.9) }
+        if crossed(a,u,0.77) { g.cue(if wet { FX_SHED } else { FX_SPLAT },mate,0.7); g.bear_down(mate,FX_FALL,g.leads_in(e)) }
+        if crossed(a,u,0.865) { g.cue(FX_LASH,knot,0.63) }
+    }
+}
+// The wall animal. Folded, its arms are the brackets and its back is the
+// lagging on the pipe behind them. Nothing about it moves until it does.
+fn folded_arm(a: HookArm, s: f64) -> HookArm {
+    let q = a
+    let x = s*(match a.index { 0 => -0.98, 1 => 0.94, 2 => -0.52, _ => 0.55 })
+    let top = match a.index { 0 => 2.72, 1 => 2.61, 2 => 0.31, _ => 0.36 }
+    let low = match a.index { 0 => 1.83, 1 => 1.72, 2 => 1.12, _ => 1.21 }
+    q.base = xyz(0.2*x,if a.index < 2 { 2.52 } else { 0.62 },-0.02)
+    q.elbow = xyz(x,top,-0.05)
+    q.wrist = xyz(x,low,-0.05)
+    q.palm = xyz(x,low+(if a.index < 2 { -0.2 } else { 0.2 }),-0.09)
+    q.normal = xyz(0.0,0.0,-1.0)
+    q.fingers = xyz(0.0,if a.index < 2 { -1.0 } else { 1.0 },0.0)
+    q.tuck = 1.0
+    q
+}
+fn unfold_arm(a: HookArm, b: HookArm, t: f64) -> HookArm {
+    let k = t*t*(3.0-2.0*t)
+    // The elbow leads, the hand is dragged after it and arrives late.
+    let late = beat_in(t,0.3,1.0)
+    let q = b
+    let lift = 0.62*sin(3.1416*t)
+    q.base = between(a.base,b.base,k)
+    q.elbow = between(a.elbow,b.elbow,beat_in(t,0.0,0.72)).add(xyz(0.0,0.0,0.7*lift))
+    q.wrist = between(a.wrist,b.wrist,late).add(xyz(0.0,0.0,lift))
+    q.palm = between(a.palm,b.palm,late).add(xyz(0.0,0.0,lift))
+    q.normal = between(a.normal,b.normal,late).unit()
+    q.fingers = between(a.fingers,b.fingers,late).unit()
+    q.tuck = mix(a.tuck,b.tuck,beat_in(t,0.55,1.0))
+    q
+}
+fn unbolt_at(style: i64, i: i64) -> f64 {
+    if style == 0 { match i { 0 => 0.08, 1 => 0.38, 2 => 0.5, _ => 0.64 } }
+    else { match i { 3 => 0.04, 1 => 0.46, 0 => 0.52, _ => 0.6 } }
+}
+fn HookArm.unbolted(a: HookArm, u: f64, style: i64, s: f64) -> HookArm {
+    unfold_arm(folded_arm(a,s),a,sat((u-unbolt_at(style,a.index))/0.3))
+}
+fn Mob.unfold(e: Mob, p: HingePose) -> HingePose {
+    let u = sat(e.progress())
+    let style = e.come.style
+    let q = p
+    let s = p.side
+    let k = if style == 0 { 0.16*beat_in(u,0.38,0.46)+0.84*beat_in(u,0.5,0.86) } else { 0.75*beat_in(u,0.42,0.6)+0.25*beat_in(u,0.66,0.9) }
+    // Style 1 falls out of its brackets and hangs before it catches hold.
+    let sag = if style == 1 { sin(3.1416*beat_in(u,0.4,0.8)) } else { 0.0 }
+    let dip = xyz(0.0,-0.42*sag,0.36*sag)
+    q.ridge = between(xyz(0.0,2.31,-0.02),p.ridge,k).add(dip.mul(0.6))
+    q.belly = between(xyz(0.0,1.72,0.0),p.belly,k).add(dip)
+    q.root = between(xyz(0.0,1.02,-0.02),p.root,k).add(dip.mul(0.8))
+    q.neck = between(xyz(0.0,1.49,0.13),p.neck,k).add(dip)
+    q.chin = between(xyz(0.0,1.21,0.19),p.chin,k).add(dip)
+    q.palate = between(xyz(0.0,1.28,0.21),p.palate,k).add(dip)
+    q.lean = p.lean*k
+    q.scale = p.scale*mix(0.8,1.0,k)
+    q.upper = p.upper.unbolted(u,style,s)
+    q.middle = p.middle.unbolted(u,style,s)
+    q.lower = p.lower.unbolted(u,style,s)
+    q.reach = p.reach.unbolted(u,style,s)
+    q
+}
+// It waits as part of the works until you are near enough to be looking at
+// it, or shoot it, or walk past underneath.
+fn Game.watched(g: Game, e: Mob) -> bool {
+    let d = e.p.up(1.2).sub(g.player.eye())
+    let range = d.len()
+    if e.hurt > 0.0 || range < 8.0 { return true }
+    if g.clock < 0.9 { return false }
+    range < 17.0 && d.dot(direction(g.player.yaw,g.player.pitch)) > 0.86*range && g.can_reach(e.p.add(e.front().mul(0.8)).up(1.2),g.player.eye())
+}
+fn Game.unbolt(mut g: Game, mut e: Mob, before: f64, dt: f64) {
+    let u = e.progress()
+    let from = e.come.entry.from
+    if before < 0.0 { g.openings.open(e,FOREVER,g.land) }
+    if u-dt/e.come.span <= 0.0005 && !g.watched(e) {
+        e.birth = e.come.span
+        e.come.prior = 0.0
+        return
+    }
+    if !e.cling.hung { e.birth = decay(e.birth,2.0*dt) }
+    if before <= 0.0 { g.openings.wake(from,g.fx.time-u*e.come.span) }
+    for i in 0..4i64 {
+        let at = unbolt_at(e.come.style,i)
+        let place = e.body_point(climber_pose(e).arm(i).elbow)
+        // The first strap is the one that has to be bent. The rest shear, and
+        // the way it falls out of its brackets has fewer of them.
+        if i == (if e.come.style == 0 { 0 } else { 3 }) { if crossed(before,u,at) { g.cue(FX_BEND,place,1.0) } }
+        else if (e.come.style == 0 || i == 1) && crossed(before,u,at) { g.cue(FX_BOLT,place,0.8) }
+        if (e.come.style == 0 && i < 3 || i == 1 || i == 3) && crossed(before,u,at+0.27) { g.cue(FX_CLAW,e.body_point(climber_pose(e).arm(i).palm),0.9) }
+    }
+}
+const FOREVER: f64 = 1.0e9
+fn Game.fold_up(mut g: Game, style: i64) {
+    let n = g.enemies.len()-1
+    let e = g.enemies[n]
+    let side = if e.temper.lane < 0.0 { -1.0 } else { 1.0 }
+    e.temper.lane = side*e.temper.lane.abs()
+    e.come = Coming { entry:Entry { way:WAY_FIXTURE,out:e.front(),from:e.p },span:1.12+0.18*(0.5+0.5*sin(e.phase*3.7)),style,lead:side,prior:-9.0 }
+    e.birth = e.come.span
+    e.timer = e.birth+0.43
+    g.enemies[n] = e
+}
+// The wall animal by a level's own entry: `from` is on the wall, about a
+// metre and a quarter over the deck it will fish from.
+fn Game.mount(mut g: Game, mark: V3, entry: Entry) {
+    let n = g.enemies.len()
+    let out = entry.out.flat().unit()
+    let face = entry.from.flat().up(mark.y)
+    g.summon(HINGE,face,0.0)
+    let e = g.enemies[n]
+    let lift = (entry.from.y-mark.y).max(1.1)
+    e.yaw = out.x.atan2(out.z)
+    e.timer = 0.43
+    e.p = face.add(out.mul(0.23*e.size)).up(lift)
+    e.cling = Cling { perch:face.add(out.mul(0.23*e.size)),half:1.2,hung:true,fall:0.0,lift }
+    e.palms(e.p,0.01)
+    g.enemies[n] = e
+    g.fold_up(if sin(e.phase*9.1) > 0.0 { 1 } else { 0 })
+}
+// What it is bolted to, and what is left of that afterwards. Three straps:
+// each hangs from one bolt once the arm behind it has pulled free.
+fn bracket_work(o: Break, age: f64) needs { Draw } {
+    Draw.push(o.p.x,o.p.y,o.p.z,o.out.x.atan2(o.out.z),0.0,0.0,o.size)
+    let wall = -0.2
+    block(0.0,1.55,wall-0.02,2.5,3.1,0.07,0x1b2023,1)
+    for x in [-0.3f64,0.31] {
+        stem(xyz(x,-0.1,wall+0.08),xyz(x,3.5,wall+0.08),0.085,0.085,0x20272b,1)
+        for y in [0.1f64,3.25] { stem(xyz(x-0.17,y,wall+0.08),xyz(x+0.17,y,wall+0.08),0.12,0.12,0x5a4435,2) }
+    }
+    for i in 0..3i64 {
+        let y = match i { 0 => 2.42, 1 => 1.62, _ => 0.78 }
+        let t = age-o.snap-(match i { 0 => 0.1, 1 => 0.3, _ => 0.46 })*1.05
+        let free = sat(t/0.16)
+        let swing = if t > 0.0 { 1.45*free+0.5*(-t*2.4).exp()*sin(t*11.0) } else { 0.0 }
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        Draw.push(1.12*side,y,wall+0.3-0.24*free,0.0,0.0,side*swing,1.0)
+        // Bowed out over the body; flat and bent once it has let go.
+        let bow = 0.42*(1.0-0.6*free)
+        for z in 0..4i64 {
+            let a = -side*0.56*z.to_f64()
+            let b = -side*0.56*(z+1).to_f64()
+            let ha = bow*(1.0-(z.to_f64()-2.0).abs()*0.5)
+            let hb = bow*(1.0-(z.to_f64()-1.0).abs()*0.5)
+            web(xyz(a,-0.09,ha),xyz(a,0.09,ha),xyz(b,-0.09,hb),xyz(b,0.09,hb),0.01,0x232a2e,1)
+        }
+        orb(0.0,0.0,0.03,0.085,0.085,0.06,0x8a6a46,2)
+        Draw.pop()
+        if t < 0.0 { orb(-1.12*side,y,wall+0.09,0.085,0.085,0.06,0x8a6a46,2) }
+        else if t < 0.7 {
+            // The far bolt goes across the room.
+            let q = xyz(-1.12*side-1.4*side*t,y+1.2*t-4.9*t*t,wall+0.1+5.5*t)
+            orb(q.x,q.y,q.z,0.07,0.07,0.09,0xb08a5a,2)
+        }
+    }
+    Draw.pop()
+    for i in 0..3i64 {
+        let t = age-o.snap-(match i { 0 => 0.1, 1 => 0.3, _ => 0.46 })*1.05
+        dust(o.p.up((match i { 0 => 2.42, 1 => 1.62, _ => 0.78 })*o.size).add(o.out.mul(0.1)),t,o.seed+i.to_f64(),0.5,RUST_DUST)
+    }
+}
+// Everything a visitor walks past before it wakes: the same plate, the same
+// straps and the same folded thing, from far enough off that the change to
+// the live one cannot be seen.
+fn waiting_fixtures(g: Game) needs { Draw } {
+    for i in 0..HATCHES {
+        if button(g.rooms.hatches,1i64<<i) || !g.hinge_waits(i) { continue }
+        let h = hatch(i)
+        let d = h.face.sub(g.player.p)
+        if d.dot(d) > 6400.0 || -d.dot(h.front()) < -2.0 { continue }
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let p = h.at(0.69*(h.half-2.19)*h.direction,if i == 3 { 1.81 } else { 1.24 },0.23)
+        let e = Mob { kind:HINGE,p,size:1.0,hp:1,max_hp:1,phase:1.0,timer:1.0,yaw:h.yaw,birth:1.0,
+            temper:Temper { lane:side*0.2 },cling:Cling { perch:p,half:1.0,hung:true,fall:0.0,lift:1.24 },
+            come:Coming { entry:Entry { way:WAY_FIXTURE,out:h.front(),from:p },span:1.0 } }
+        bracket_work(Break { p,foot:p,out:h.front(),way:WAY_FIXTURE,kind:HINGE,style:0,seed:1.0,size:1.0,born:FOREVER,snap:0.0,color:0,mat:1 },-1.0)
+        Draw.push(p.x,p.y,p.z,e.yaw,0.0,0.0,1.0)
+        demon(g,e,d.len())
+        Draw.pop()
+    }
+}

@@ -1,0 +1,187 @@
+namespace bloom
+
+// Every place a body this size can walk to from here, a stride at a time.
+fn strolls(g: Game, from: V3, r: f64) -> Vec<V3> {
+    let seen = Vec.new<V3>()
+    seen.push(from)
+    let i: u64 = 0
+    while i < seen.len() && seen.len() < 700 {
+        let p = seen[i]
+        i = i+1
+        for k in 0..6i64 {
+            let step = facing(1.0472*k.to_f64()).mul(1.2)
+            let q = p
+            for j in 0..3i64 { q = g.grounded_step(q,step.mul(0.3334),r) }
+            if q.sub(p).dot(step) < 1.0 || q.distance(from) > 21.0 { continue }
+            let old = false
+            for s in seen { if s.sub(q).len() < 0.9 { old = true; break } }
+            if !old { seen.push(q) }
+        }
+    }
+    seen
+}
+// One animal out of one fitting, with the player somewhere it can walk to on
+// the same floor. It is out on time, and then it never stands wedged.
+fn clears_its_fitting(part: i64) {
+    let tried: i64 = 0
+    for id in 0..FITS {
+        if id%8 != part || id/32 > BOUTS+1 || id%32 >= fit_count(id/32) || id == (BOUTS+1)*32+9 { continue }
+        let f = fit_opening(id)
+        for kind in 0..3i64 {
+            if !f.entry().suits(kind) { continue }
+            let g = new_game()
+            let walks = strolls(g,f.p,1.08*(if kind == 2 { 1.31 } else if kind == 0 { 0.91 } else { 0.73 }))
+            for side in 0..6i64 {
+                let way = facing(1.0472*side.to_f64())
+                let best: f64 = 8.0
+                let spot = V3 {}
+                for q in walks { let d = q.sub(f.p).flat(); let n = d.len(); if d.dot(way) > 0.8*n && n > best { best = n; spot = q } }
+                if best == 8.0 || (spot.y-f.p.y).abs() > 2.3 { continue }
+                tried = tried+1
+                g.clock = 9.0
+                g.enemies.clear()
+                g.bolts.clear()
+                g.player.p = spot
+                g.player.grounded = true
+                g.enter(kind,f.p,0.0,f.entry())
+                let still: f64 = 0.0
+                for t in 0..600i64 {
+                    let old = g.enemies[0].p
+                    g.clock = g.clock+1.0/60.0
+                    g.player.health = 100
+                    g.think(1.0/60.0)
+                    g.sounds.clear()
+                    let e = g.enemies[0]
+                    if e.birth > 0.0 { assert t < 150; continue }
+                    if e.wind > 0.0 || e.lunge > 0.0 || e.action > 0 { break }
+                    still = if e.p.sub(old).len() < 0.012 { still+1.0/60.0 } else { 0.0 }
+                    assert still < 1.5
+                }
+            }
+        }
+    }
+    assert tried > 40
+}
+test "every arrival is out on time and never wedges by its fitting, part 1" { clears_its_fitting(0) }
+test "every arrival is out on time and never wedges by its fitting, part 2" { clears_its_fitting(1) }
+test "every arrival is out on time and never wedges by its fitting, part 3" { clears_its_fitting(2) }
+test "every arrival is out on time and never wedges by its fitting, part 4" { clears_its_fitting(3) }
+test "every arrival is out on time and never wedges by its fitting, part 5" { clears_its_fitting(4) }
+test "every arrival is out on time and never wedges by its fitting, part 6" { clears_its_fitting(5) }
+test "every arrival is out on time and never wedges by its fitting, part 7" { clears_its_fitting(6) }
+test "every arrival is out on time and never wedges by its fitting, part 8" { clears_its_fitting(7) }
+// From eight metres, from three sides: chest, organ and hands.
+fn shot_through_openings() {
+    let tried: i64 = 0
+    for id in 0..FITS {
+        if id/32 > BOUTS+1 || id%32 >= fit_count(id/32) || id == (BOUTS+1)*32+9 { continue }
+        let f = fit_opening(id)
+        for kind in 0..3i64 {
+            if !f.entry().suits(kind) { continue }
+            let g = new_game()
+            let e0 = f.entry()
+            let out = if e0.out.dot(e0.out) < 0.01 { floor_at(1.0,0.0) } else { e0.out.flat().unit() }
+            let shown: i64 = 0
+            let hit: i64 = 0
+            let plain: i64 = 0
+            for w in [-0.5f64,0.0,0.5] {
+                g.enemies.clear()
+                let way = facing(towards(out)+w)
+                let q = f.p.add(way.mul(8.0))
+                g.player.p = q
+                g.enter(kind,f.p,0.0,Entry { way:e0.way,out,from:e0.from })
+                for t in 0..160i64 {
+                    g.clock = g.clock+1.0/60.0
+                    g.fx.time = g.fx.time+1.0/60.0
+                    g.player.p = q
+                    g.think(1.0/60.0)
+                    g.sounds.clear()
+                    let e = g.enemies[0]
+                    if !e.entering() { if e.birth <= 0.0 { break }; continue }
+                    if !e.shows() { continue }
+                    shown = shown+1
+                    let any = false
+                    let c = e.climb()
+                    let free = false
+                    for m in [e.chest(),e.organ(),c.a,c.b] {
+                        let d = m.sub(g.player.eye())
+                        let dir = d.unit()
+                        if d.len() < 1.0 || m.dot(m) < 0.1 { continue }
+                        if trace(g,g.player.eye(),dir).index == 0 { any = true }
+                        let eye = g.player.eye()
+                        let far = anatomy_hit(eye,dir,e,0).d
+                        if far > 900.0 { continue }
+                        let wall = g.wall(eye,dir,94.0)
+                        // Where the sight line goes through the drawn hole.
+                        let flat = e0.out.dot(e0.out) < 0.01
+                        let n = if flat { xyz(0.0,1.0,0.0) } else { out }
+                        let at = eye.add(dir.mul(e0.from.sub(eye).dot(n)/dir.dot(n))).sub(e0.from)
+                        let through = if flat { at.len() < 1.1 } else { at.flat().len() < 1.3 && at.y.abs() < 1.35 }
+                        let stop = eye.add(dir.mul(wall)).sub(e0.from).len()
+                        if far < wall || (through && stop < 3.5) { free = true }
+                    }
+                    if any { hit = hit+1 }
+                    if free { plain = plain+1 }
+                }
+            }
+            // Whatever can be seen through the hole can be hit through it. A
+            // tank's front plate is still a plate, and hides what is behind.
+            if plain > 0 { tried = tried+1; assert hit*100 >= plain*88 }
+        }
+    }
+    assert tried > 100
+}
+test "an animal half way out can be shot through the hole it made" { shot_through_openings() }
+// The frame the weight arrives: one short sound for the nearest body, on the
+// place it lands, and the back goes down before it comes up again.
+fn load_shows(kind: i64, way: i64, style: i64) {
+    let g = arriving(kind,way,style)
+    let heard: i64 = 0
+    let quiet = g.enemies[0]
+    let at = -1.0
+    for n in 0..240 {
+        g.sounds.clear()
+        g.think(1.0/120.0)
+        let e = g.enemies[0]
+        if !e.entering() { break }
+        for q in g.sounds {
+            if !bears_weight(q.id) { continue }
+            heard = heard+1
+            quiet = e
+            at = e.progress()
+        }
+    }
+    assert heard == 1
+    let load = quiet.contact_beats().load
+    assert at >= load && at < load+0.02
+    // The hand it is heard on is moving down until then and still after.
+    if kind != 0 { return }
+    let ys: [f64;3] = [0.0;3]
+    for i in 0..3u64 {
+        let e = quiet
+        e.birth = quiet.come.span*(1.0-load+(match i { 0 => 0.035, 1 => 0.0, _ => -0.02 }))
+        let c = e.climb()
+        ys[i] = if quiet.contact_beats().left { c.a.y } else { c.b.y }
+    }
+    assert ys[0]-ys[1] > 0.15 && (ys[2]-ys[1]).abs() < 0.03
+}
+test "the nearest body is heard once, on the frame it takes its own weight" {
+    for style in 0..2i64 {
+        for way in [WAY_WALL,WAY_FLOOR,WAY_LEDGE,WAY_WATER] { load_shows(0,way,style) }
+        for way in [WAY_PIPE,WAY_FLOOR,WAY_WATER] { load_shows(1,way,style) }
+    }
+}
+test "stone falling round a body steps back for it, and the gun does not" {
+    let m = Mixer { music:1.0, effects:1.0 }
+    for id in [GUN,FX_BREAK.to_u64(),FX_LOAD.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
+    let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
+    m.accept(ear,[Trigger { gain:1.0, id:GUN },Trigger { gain:1.0, id:FX_BREAK.to_u64(), z:-5.0 }])
+    m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-4.0 }])
+    let stone: i64 = 0
+    for i in 0..m.count {
+        let v = m.voices[i].source
+        if v.id == GUN && v.gain >= 1.0 { stone = stone+1 }
+        if v.id == FX_BREAK.to_u64() { assert v.gain < 0.5; stone = stone+1 }
+    }
+    assert stone >= 2
+}

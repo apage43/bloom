@@ -1,0 +1,26 @@
+namespace bloom
+
+// What the fittings of openings.blood stand on and are made of, as solids.
+// Every one starts at the fitting's own foot and goes away from the fight,
+// so the ground an animal lands on in front of it stays clear.
+fn Land.fitting(mut land: Land, o: Opening) {
+    let foot = o.foot()
+    match o.mount {
+        // Riser, and the bore that bends in over the deck.
+        SPOUT => {
+            land.soffit(foot.add(o.d.mul(1.9)).up(2.62),o.d,2.05,2.05,9.1,0.0)
+            land.soffit(foot.add(o.d.mul(0.45)).up(2.62),o.d,0.9,2.05,2.24,0.0)
+        },
+        // The flange stands proud of the wall it comes through.
+        OUTFALL => land.soffit(foot.add(o.d.mul(-0.15)).up(2.75),o.d,0.9,2.4,2.55,0.0),
+        // Frame and dark backing. The boards themselves are what breaks.
+        PANEL => land.soffit(foot.add(o.d.mul(0.35)).up(2.74),o.d,0.62,3.1,2.74,0.0),
+        _ => {}
+    }
+}
+fn Land.pipework(mut land: Land) {
+    for i in 0..STRAYS { land.fitting(stray_opening(i)) }
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { land.fitting(bout_opening(id,k)) } }
+    // The pump's two standing mains beside the winding house.
+    for side in [-1.0f64,1.0] { land.physical(28.0+side*7.75,44.7,-679.09,1.4,11.7,1.4) }
+}

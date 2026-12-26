@@ -96,6 +96,11 @@ fn headrace_flume(i: i64) -> Flume {
     if i == 7 { return Flume { a:headrace_elbow(),b:headrace_pin(3) } }
     Flume { a:headrace_pin(i),b:headrace_pin(i+1) }
 }
+fn headrace_flumes() -> [Flume;8] {
+    let runs = [headrace_flume(0);8]
+    for i in 1..8i64 { runs[i.to_u64()] = headrace_flume(i) }
+    runs
+}
 fn headrace_push(p: V3, wish: V3) -> V3 {
     if p.z > -422.0 || p.z < -531.0 || p.x < -38.0 || p.x > 51.0 { return V3 {} }
     for i in 0..8i64 {
@@ -115,57 +120,6 @@ fn headrace_push(p: V3, wish: V3) -> V3 {
     }
     V3 {}
 }
-fn Game.headrace_fight(mut g: Game) {
-    if !button(g.opened,16) { return }
-    if g.wake(117,xyz(-11.0,7.0,-445.0),17.5,12.0) {
-        g.emerge(1,floor_at(17.6,-455.6),0.19)
-    }
-    if g.wake(118,headrace_pin(3),14.5,5.7) {
-        g.emerge(0,between(headrace_pin(4),headrace_pin(5),0.31),0.22)
-    }
-}
-
-fn flume_bed(run: Flume) needs { Draw } {
-    let v = run.b.sub(run.a)
-    let mid = between(run.a,run.b,0.5)
-    let d = v.len()
-    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
-    block(0.0,0.046,0.0,4.86,0.024,d,0x372321,1)
-    for side in [-1.0f64,1.0] {
-        block(side*2.39,0.069,0.0,0.15,0.094,d,0xb37541,2)
-        let n = 1+(d/4.8).to_i64()
-        for k in 0..n {
-            let z = ((k.to_f64()+0.5)/n.to_f64()-0.5)*d
-            Draw.shape(0,side*1.36,0.069,z,1.97,0.045,0.28,side*0.41,0.0,0.0,0x955233,2)
-        }
-    }
-    Draw.pop()
-}
-// Spray stands up like shards underfoot, so currents the player rides
-// leave it out and keep only the flat foam.
-fn flume_water(run: Flume, clean: bool, time: f64, spray: bool) needs { Draw } {
-    let mid = between(run.a,run.b,0.5)
-    let v = run.b.sub(run.a)
-    let d = v.len()
-    let count = 1+(d/3.19).to_i64()
-    Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
-    block(0.0,0.098,0.0,4.58,0.036,d,if clean { 0x79b5b9 } else { 0xa31017 },21)
-    for k in 0..count {
-        let cycle = time*(if clean { 3.2 } else { 14.8 })/d+k.to_f64()/count.to_f64()
-        let u = cycle-cycle.floor()
-        let z = (u-0.5)*d
-        let r = 0.43*(1.0-beat_in(z.abs(),d*0.5-1.89,d*0.5))
-        let x = 1.68*sin(k.to_f64()*2.4+u*3.1)
-        let c: i64 = if clean { 0xe0fff5 } else if k%3 == 0 { 0xffb155 } else { 0xf3b891 }
-        Draw.shape(2,x,0.131,z,r*0.61,r*0.19,r*3.9,0.0,0.0,0.0,c,35)
-        if spray && k%3 == 0 {
-            let h = r*(1.0+sin(u*22.0))
-            stem(xyz(x,0.12,z),xyz(x*1.18,0.14+h,z+1.18),r*0.21,0.012,c,35)
-        }
-    }
-    Draw.pop()
-}
-
 fn headrace_detail() needs { Draw } {
     let p = headrace_contact(true)
     // The copper drawbar leaves the top cylinder and runs directly down
@@ -191,7 +145,8 @@ fn headrace_detail() needs { Draw } {
         for y in [10.2f64,15.3,18.3] { block(x,y,-472.67,2.14,0.57,1.68,0x95603a,2) }
         ashBeam(x,17.6,15.5,10.0,-472.78,0.65,0.74,0x503930,1)
     }
-    for i in 0..8i64 { flume_bed(headrace_flume(i)) }
+    let runs = headrace_flumes()
+    for i in 0..runs.len() { flume_bed(runs[i],knit(runs,i)) }
 }
 
 fn headrace_beam(g: Game, time: f64) needs { Draw } {
@@ -243,7 +198,6 @@ fn headrace_motion(g: Game, time: f64) needs { Draw } {
     let eye = g.player.p
     if eye.x < -159.0 || eye.x > 154.0 || eye.z > -304.0 || eye.z < -635.0 { return }
     if eye.distance(headrace_contact(true)) < 132.0 { headrace_beam(g,time) }
-    let clean = g.stage == 6
     let stroke = g.gate_travel(4)/7.448
     for s in [-1.0f64,1.0] {
         let x = 15.5+s*8.45
@@ -252,10 +206,9 @@ fn headrace_motion(g: Game, time: f64) needs { Draw } {
         block(x,top+0.42,-470.87,1.51,0.21,0.1,0xffb249,5)
     }
     if !button(g.opened,16) { return }
-    for i in 0..8i64 {
-        let run = headrace_flume(i)
-        let mid = between(run.a,run.b,0.5)
-        if eye.distance(mid) > 91.0 { continue }
-        flume_water(run,clean,time,true)
+    let runs = headrace_flumes()
+    for i in 0..runs.len() {
+        if eye.distance(between(runs[i].a,runs[i].b,0.5)) > 91.0 { continue }
+        flume_water(runs[i],knit(runs,i),if i == 1 { 13.2 } else if i == 5 { 10.8 } else { 8.7 })
     }
 }

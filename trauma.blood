@@ -4,7 +4,10 @@ namespace bloom
 // A second shell into the same hole widens it. Opposite sides of a forearm,
 // or two points along a long tendon, must not evict one another as duplicates.
 fn Scar.same_site(a: Scar, b: Scar) -> bool {
-    a.group == b.group && a.id == b.id && (a.u-b.u).abs() < 0.185 && a.normal.dot(b.normal) > 0.699
+    if a.group != b.group || a.id != b.id || (a.u-b.u).abs() >= 0.185 { return false }
+    // On something as small as a valve a few centimetres turn the normal a
+    // long way round. A bite that lands inside the old hole is the old hole.
+    a.normal.dot(b.normal) > 0.699 || a.normal.sub(b.normal).len()*a.span < a.radius
 }
 fn Mob.tear(mut e: Mob, impact: Scar, amount: i64, critical: bool, time: f64) {
     let cut = impact
@@ -45,7 +48,7 @@ fn Mob.tear(mut e: Mob, impact: Scar, amount: i64, critical: bool, time: f64) {
 fn Scar.axis(s: Scar, f: Tissue) -> V3 {
     if f.r > 0.0 { return f.section_at(s.u).direction(s.normal) }
     let v = s.normal
-    tissue_roll(xyz(v.x/f.b.x,v.y/f.b.y,v.z/f.b.z),f.c.x).unit()
+    tissue_turn(xyz(v.x/f.b.x,v.y/f.b.y,v.z/f.b.z),f.c).unit()
 }
 fn Scar.mouth(s: Scar, f: Tissue, n: V3) -> V3 {
     f.anchor(s.u,if f.r == 0.0 { s.normal } else { n })
@@ -67,8 +70,11 @@ fn Effects.shed_tissue(mut fx: Effects, s: Scar, p: V3, eye: V3, scale: f64, dam
         fx.flying.push(Fleck { kind:3, color:s.tint, p, v, size, spin:a+6.28*fx.rand(),fertile:j == 0 })
     }
 }
-fn torn_piece(f: Fleck) needs { Draw } {
-    let s = f.size
+fn torn_piece(f: Fleck, eye: V3) needs { Draw } {
+    // Thrown at the lens it closes up, instead of hiding what is being shot.
+    let near = f.p.sub(eye).len()
+    let s = f.size.min(0.08*near)*sat((near-0.4)/1.1)
+    if s <= 0.001 { return }
     let t = f.age
     let a = f.spin
     let p = f.p
@@ -77,7 +83,7 @@ fn torn_piece(f: Fleck) needs { Draw } {
     // taut behind the moving fragment. Both faces are visible as it tumbles.
     Draw.push(p.x,p.y,p.z,a+tilt,tilt*0.57,tilt*0.81+a,s)
     Draw.shape(2,0.0,0.0,0.0,0.72,1.19,0.393,0.17,0.31,0.21,0xad0b17,31)
-    Draw.shape(8,-0.062,-0.09,0.253,0.64,1.01,0.24,0.03,0.365,0.216,f.color,16)
+    Draw.shape(8,-0.062,-0.09,0.253,0.64,1.01,0.24,0.03,0.365,0.216,f.color,4)
     if s > 0.037 {
         let tip = xyz(-0.372+0.377*sin(tilt),1.34,0.39*sin(tilt+0.73))
         sinew(xyz(0.12,-0.45,-0.22),xyz(0.49,0.78,-0.584),tip,0.199,0.041,6,0xd30b1b,31)

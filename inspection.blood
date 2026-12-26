@@ -3,16 +3,16 @@ namespace bloom
 // A run of blind boiler doors. The cold, unlit ones have finger tracks
 // across the enamel. All dimensions, including the climbing limits, refer
 // to the working face, not the nominal deck edge.
-const HATCHES: i64 = 5
+const HATCHES: i64 = 3
 @derive(Copy)
 struct Hatch { face: V3, yaw: f64, half: f64, height: f64, direction: f64 }
 fn hatch(i: i64) -> Hatch {
     match i {
-        0 => Hatch { face:xyz(-272.47,22.0,-263.46),yaw:1.570796327,half:7.85,height:6.19,direction:1.0 },
-        1 => Hatch { face:xyz(-236.73,9.0,-239.43),yaw:-1.570796327,half:8.44,height:6.72,direction:-1.0 },
-        2 => Hatch { face:xyz(-259.17,4.0,-757.39),yaw:3.14159265,half:8.48,height:7.5,direction:1.0 },
-        3 => Hatch { face:xyz(-173.17,42.0,-791.31),yaw:0.0,half:11.01,height:7.91,direction:1.0 },
-        _ => Hatch { face:xyz(88.62,49.0,-747.93),yaw:1.570796327,half:8.86,height:6.81,direction:-1.0 }
+        // The tunnel wall, the bulkhead square ahead of its mouth, and the
+        // blind end behind the lift. Each is in view before it is in reach.
+        0 => Hatch { face:xyz(-183.62,4.0,-723.6),yaw:1.570796327,half:8.44,height:6.72,direction:1.0 },
+        1 => Hatch { face:xyz(-175.2,4.0,-770.6),yaw:0.0,half:9.2,height:7.5,direction:-1.0 },
+        _ => Hatch { face:xyz(-250.3,4.0,-762.0),yaw:1.570796327,half:8.48,height:7.5,direction:1.0 }
     }
 }
 fn Hatch.front(h: Hatch) -> V3 { floor_at(sin(h.yaw),cos(h.yaw)) }
@@ -33,7 +33,7 @@ fn Game.clinger(mut g: Game, i: i64) {
     g.summon(HINGE,h.face,0.0)
     let e = g.enemies[n]
     let span = h.half-2.19
-    let lift = (if i == 3 { 1.81 } else { 1.24 })+0.21*e.temper.lane
+    let lift = 1.24+0.21*e.temper.lane
     // Start at the far end. On approach the player sees a profile cross
     // the cutouts first, then the head and fishing palm in the open lane.
     e.yaw = h.yaw
@@ -43,14 +43,21 @@ fn Game.clinger(mut g: Game, i: i64) {
     e.palms(e.p,0.01)
     g.enemies[n] = e
 }
-fn Game.inspection(mut g: Game, i: i64) {
-    let mask = 1i64<<i
-    if button(g.rooms.hatches,mask) { return }
-    let h = hatch(i)
-    if !g.near_room(h.face,34.47,4.1) || g.player.p.sub(h.face).dot(h.front()) < -0.9 { return }
-    g.rooms.hatches = g.rooms.hatches | mask
+// One of the three has been hanging there in plain sight; this makes it live.
+fn Game.wake_hinge(mut g: Game, i: i64) {
     g.clinger(i)
+    let n = g.enemies.len()-1
+    g.enemies[n].temper.lane = g.enemies[n].temper.lane.abs()*(if i%2 == 0 { -1.0 } else { 1.0 })
+    g.fold_up(i%2)
 }
+fn Game.hatch_held(g: Game, i: i64) -> bool {
+    let perch = hatch(i).face
+    for e in g.enemies { if e.kind == HINGE && e.hp > 0 && e.cling.hung && e.cling.perch.distance(perch) < 1.0 { return true } }
+    false
+}
+// The pump tunnel's cast calls them as its third, fifth and seventh.
+fn Game.hinge_waits(g: Game, i: i64) -> bool { g.bouts.sent[PUMP.to_u64()] <= hinge_turn(i) }
+fn hinge_turn(i: i64) -> i64 { 2+2*i }
 fn rasp_print(x: f64, y: f64, w: f64, k: f64) needs { Draw } {
     let z = 0.004+0.001*cos(k)
     for i in 0..4i64 {
@@ -67,9 +74,9 @@ fn inspection_covers() needs { Draw } {
     for i in 0..HATCHES {
         let h = hatch(i)
         let length = 2.0*h.half
-        let n: i64 = if i == 3 { 9 } else { 7 }
+        let n: i64 = 7
         let d = length/n.to_f64()
-        let tone: i64 = match i { 0 => 0x4b3b39, 1 => 0x1f3235, 2 => 0x302c32, 3 => 0x524b44, _ => 0x573a2e }
+        let tone: i64 = match i { 0 => 0x4b3b39, 1 => 0x1f3235, _ => 0x302c32 }
         Draw.push(h.face.x,h.face.y,h.face.z,h.yaw,0.0,0.0,1.0)
         block(0.0,h.height*0.5-0.08,-0.699,length,h.height+0.16,1.238,0x393237,23)
         for j in 0..n {

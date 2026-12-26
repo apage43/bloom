@@ -4,6 +4,9 @@ namespace bloom
 // boundary are element counts. No GPU object or mutable pointer escapes.
 @repr(C) @derive(Copy)
 struct F3 { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+// Something standing in water, or where it came down (water_contact, lit.frag).
+@repr(C) @derive(Copy)
+struct Dip { x: f32 = 0.0, z: f32 = 0.0, r: f32 = 0.0, top: f32 = 0.0, age: f32 = 0.0, load: f32 = 0.0, vx: f32 = 0.0, vz: f32 = 0.0 }
 @repr(C) @derive(Copy)
 struct Basis { a: F3, b: F3, c: F3, p: F3 }
 @repr(C) @derive(Copy)
@@ -18,34 +21,47 @@ struct Incision { center: F3, inverse: f32, right: F3, radius: f32, up: F3, pad:
 struct Exposure {
     camera: Basis, sun: Basis, center: F3, focal: f32, time: f32, garden: f32, front: f32,
     hit: f32, flash: f32, burst: f32, age: f32, lift: f32, title: i32, width: i32, height: i32, shadows: u32,
-    sheltered: f32 = 0.0, unfurl: f32 = 0.0
+    sheltered: f32 = 0.0, unfurl: f32 = 0.0, stirred: i32 = 0, stirs: [Dip;24] = [Dip {};24]
 }
 @repr(C) @derive(Copy)
 struct LightCrop { x: i32, y: i32, w: i32, h: i32, u: f32, v: f32, width: f32, height: f32, light: Basis }
+// kind: which copy of the room shader is enough for it (KIND in lit.frag).
 @repr(C) @derive(Copy)
-struct Dispatch { pass: u32, slot: u32, mesh: u32, first: u32, count: u32 }
+struct Dispatch { pass: u32, slot: u32, mesh: u32, first: u32, count: u32, kind: u32 = 0 }
 @repr(C) @derive(Copy)
 struct Indirect { count: u32, instances: u32, index: u32, base_vertex: u32 = 0, first: u32 }
 extern service Gpu {
     fn materials(stone: [u8], noise: [u8]) = "bl_materials"
     fn mesh(id: u64, vertices: [Vertex], indices: [u16]) = "bl_mesh"
     fn instances(slot: u64, fixed: i64, items: [Instance]) = "bl_instances"
+    fn flesh(strands: [Strand], pelts: [Pelt], patches: [Patch], most: i64, x: f32, y: f32, z: f32, gashes: [Gash], reaches: [Reach], ends: [u32]) = "bl_flesh"
     fn render(frame: Exposure, clips: [LightCrop], lamps: [Lamp], cuts: [Incision],
         batches: [Dispatch], work: [Indirect], snapshot: i64) = "bl_render"
 }
 
+@inline(always)
 fn f3(x: f32, y: f32, z: f32) -> F3 { F3 { x,y,z } }
+@inline(always)
 fn packed(x: f64, y: f64, z: f64) -> F3 { f3(x.to_f32(),y.to_f32(),z.to_f32()) }
+@inline(always)
 fn shade(rgb: i64) -> F3 {
     f3(((rgb>>16)&255).to_f32()/255.0,((rgb>>8)&255).to_f32()/255.0,(rgb&255).to_f32()/255.0)
 }
+@inline(always)
 fn F3.add(a: F3, b: F3) -> F3 { f3(a.x+b.x,a.y+b.y,a.z+b.z) }
+@inline(always)
 fn F3.sub(a: F3, b: F3) -> F3 { f3(a.x-b.x,a.y-b.y,a.z-b.z) }
+@inline(always)
 fn F3.mul(a: F3, k: f32) -> F3 { f3(a.x*k,a.y*k,a.z*k) }
+@inline(always)
 fn F3.dot(a: F3, b: F3) -> f32 { a.x*b.x+a.y*b.y+a.z*b.z }
+@inline(always)
 fn F3.cross(a: F3, b: F3) -> F3 { f3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x) }
+@inline(always)
 fn F3.squared(a: F3) -> f32 { a.dot(a) }
+@inline(always)
 fn F3.unit(a: F3) -> F3 { a.mul(1.0f32/a.squared().max(1.0e-18).sqrt()) }
+@inline(always)
 fn F3.ortho(a: F3) -> F3 {
     if a.z.abs() < 0.96 { f3(a.y,-a.x,0.0) } else { f3(0.0,a.z,-a.y) }
 }
@@ -53,21 +69,39 @@ fn F3.mag(a: F3) -> F3 { f3(a.x.abs(),a.y.abs(),a.z.abs()) }
 fn F3.min(a: F3, b: F3) -> F3 { f3(a.x.min(b.x),a.y.min(b.y),a.z.min(b.z)) }
 fn F3.max(a: F3, b: F3) -> F3 { f3(a.x.max(b.x),a.y.max(b.y),a.z.max(b.z)) }
 fn identity() -> Basis { Basis { a:F3 { x:1.0 },b:F3 { y:1.0 },c:F3 { z:1.0 },p:F3 {} } }
+// Sine and cosine for things that are only drawn. The card keeps 24 bits; this
+// is good to 30, at a fraction of the price of the library's last digits.
+// Movement, aim and every rule of the fight stay on the library.
+@inline
+fn turn_of(a: f64) -> (f64,f64) {
+    if a == 0.0 { return (0.0,1.0) }
+    let q = (a*0.6366197723675814+6755399441055744.0)-6755399441055744.0
+    let x = a-q*1.5707963267948966
+    let z = x*x
+    let s = x*(1.0+z*(-0.16666666666666666+z*(0.008333333333333333+z*(-0.0001984126984126984+z*0.0000027557319223985893))))
+    let c = 1.0+z*(-0.5+z*(0.041666666666666664+z*(-0.001388888888888889+z*(0.0000248015873015873-z*0.0000002755731922398589))))
+    match q.to_i64() & 3 { 0 => (s,c), 1 => (c,-s), 2 => (-s,-c), _ => (-c,s) }
+}
+fn sway(a: f64) -> f64 { let (s,_) = turn_of(a); s }
+fn sweep_cos(a: f64) -> f64 { let (_,c) = turn_of(a); c }
 fn pose(p: F3, yaw: f64, pitch: f64, roll: f64, scale: F3) -> Basis {
     if yaw == 0.0 && pitch == 0.0 && roll == 0.0 {
         return Basis { a:F3 { x:scale.x },b:F3 { y:scale.y },c:F3 { z:scale.z },p }
     }
-    let (sy,cy) = yaw.sin_cos()
-    let (sp,cp) = pitch.sin_cos()
-    let (sr,cr) = roll.sin_cos()
+    let (sy,cy) = turn_of(yaw)
+    let (sp,cp) = turn_of(pitch)
+    let (sr,cr) = turn_of(roll)
     let a = packed(cy,0.0,-sy)
     let b = packed(sy*sp,cp,cy*sp)
     let c = packed(cp*sy,-sp,cp*cy)
     Basis { a:a.mul(cr.to_f32()).add(b.mul(sr.to_f32())).mul(scale.x),
         b:b.mul(cr.to_f32()).sub(a.mul(sr.to_f32())).mul(scale.y),c:c.mul(scale.z),p }
 }
+@inline(always)
 fn Basis.rotate(m: Basis, v: F3) -> F3 { m.a.mul(v.x).add(m.b.mul(v.y)).add(m.c.mul(v.z)) }
+@inline(always)
 fn Basis.point(m: Basis, v: F3) -> F3 { m.rotate(v).add(m.p) }
+@inline(always)
 fn Basis.compose(m: Basis, f: Basis) -> Basis {
     Basis { a:m.rotate(f.a),b:m.rotate(f.b),c:m.rotate(f.c),p:m.point(f.p) }
 }

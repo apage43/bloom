@@ -1,0 +1,112 @@
+// Between the veil and the skin: every pixel's place is put exactly on the
+// body, and the hollow above it is felt out. Both ask the whole field again,
+// and here that is nearly free; in the skin's own shader, which carries
+// everything there is to know about a pixel, it cost more than the lighting.
+// One pixel in each block of four asks for all of them: to the others the skin
+// is flat, and a hollow is as dark as it is next door. The card works through
+// thirty-two at a time, so the thirty-two that ask are kept together.
+layout(local_size_x=16,local_size_y=8) in;
+layout(binding=0,rgba32ui) uniform uimage2D where;
+layout(binding=1,rg32ui) uniform uimage2D what;
+layout(binding=5) uniform sampler2D ground;
+layout(binding=7) uniform sampler2D laid;
+uniform vec3 eye;
+// The field and which way it rises.
+float rise(vec3 p,uint first,uint count,out vec3 g) {
+    float d=1e3; g=vec3(0);
+    for (uint i=0u;i<count;i++) {
+        uint id=near(first+i);
+        if (beyond(id,p,d)) continue;
+        Lean f=leans[id];
+        vec3 v=p-f.a.xyz,to; float e;
+        if (f.a.w==0.) {
+            vec3 k=vec3(dot(v,f.b.xyz),dot(v,f.c.xyz),dot(v,f.d.xyz));
+            to=k.x*f.b.xyz+k.y*f.c.xyz+k.z*f.d.xyz;
+            float k0=length(k),k1=max(1e-6,length(to));
+            e=k0*(k0-1.)/k1; to/=k1;
+        } else {
+            float u=axis(f,v),wide=thick(f,u);
+            to=v-u*(f.b.xyz+u*f.c.xyz);
+            float len=length(to);
+            e=len-wide; to/=max(1e-6,len);
+        }
+        float k=abs(f.d.w),h,m;
+        if (f.d.w<0.) {
+            h=max(k-abs(d+e),0.)/k; m=-e>d?1.-.5*h:.5*h;
+            d=max(d,-e)+h*h*k*.25; g=mix(g,-to,m);
+        } else {
+            h=max(k-abs(d-e),0.)/k; m=e<d?1.-.5*h:.5*h;
+            d=min(d,e)-h*h*k*.25; g=mix(g,to,m);
+        }
+    }
+    g=normalize(g);
+    return d;
+}
+struct Spot { vec3 X; float px; vec3 ray; uint slot; uvec2 list; };
+shared Spot spots[128];
+shared vec4 flats[32];
+shared vec3 lands[32];
+shared uint askers[32],holds;
+const uint NOBODY=~0u;
+// Triangles are chords. Go along the eye's own ray to the skin itself, or
+// the grain would shift from one square to the next. In a wound the veil
+// has already been to the bottom of it.
+void seek(inout Spot s,float unit,out vec3 g,out float open) {
+    float off=rise(s.X,s.list.x,s.list.y,g);
+    if ((s.slot&TORN)==0u && abs(off)>.5*s.px) for (int i=0;i<3 && abs(off)>.25*s.px;i++) {
+        s.X+=s.ray*clamp(off/max(.3,-dot(s.ray,g)),-.05*unit,.05*unit);
+        // So small a step lands where it should; nobody needs to go and look.
+        if (abs(off)<4.*s.px && dot(s.ray,g)<-.3) break;
+        off=rise(s.X,s.list.x,s.list.y,g);
+    }
+    const float reach=.055*unit;
+    open=clamp(body(s.X+g*reach,s.list.x,s.list.y)/reach,0.,1.);
+}
+void main() {
+    uint t=tiles[gl_WorkGroupID.x],wide=uint(imageSize(where).x+31)/32u,part=gl_WorkGroupID.y;
+    ivec2 at=ivec2(t%wide,t/wide)*32+ivec2(part&1u,part>>1)*ivec2(16,8)+ivec2(gl_LocalInvocationID.xy);
+    uint own=gl_LocalInvocationIndex,block=(gl_LocalInvocationID.y>>1)*8u+(gl_LocalInvocationID.x>>1);
+    uvec4 me=all(lessThan(at,imageSize(where)))?imageLoad(where,at):uvec4(NOBODY);
+    uvec2 rest=uvec2(0);
+    // Something of the room stands in front of it after all.
+    if (me.w!=NOBODY && texelFetch(ground,at,0).r!=texelFetch(laid,at,0).r) { imageStore(where,at,uvec4(NOBODY)); me.w=NOBODY; }
+    if (own==0u) holds=0u;
+    spots[own].slot=me.w;
+    if (me.w!=NOBODY) {
+        rest=imageLoad(what,at).xy;
+        Patch k=patches[me.w&0xffffu];
+        Pelt a=pelts[k.pelt];
+        if (a.pale.w>0. || a.deep.w>0.) me.w|=BEAST;
+        vec3 X=uintBitsToFloat(me.xyz),there=mat3(a.x.xyz,a.y.xyz,a.z.xyz)*X+a.p.xyz-eye;
+        spots[own]=Spot(X,length(there)*.0011/length(a.x.xyz),normalize(there*mat3(a.x.xyz,a.y.xyz,a.z.xyz)),me.w,
+            (rest.x&TAIL)!=0u?uvec2(rest.x,rest.y&255u):uvec2(k.first,k.count));
+    }
+    barrier();
+    if (own<32u) {
+        uint corner=(own>>3)*32u+(own&7u)*2u,asker=NOBODY;
+        uint shows=0u;
+        for (uint i=0u;i<4u;i++) { uint n=corner+(i&1u)+(i>>1)*16u,slot=spots[n].slot; if (slot!=NOBODY) { asker=min(asker,n); shows|=slot; } }
+        if (asker!=NOBODY) atomicOr(holds,2u|4u<<((shows/DEEP)&3u));
+        askers[own]=asker;
+        if (asker!=NOBODY) {
+            Spot s=spots[asker]; vec3 g; float open;
+            seek(s,pelts[patches[s.slot&0xffffu].pelt].state.x,g,open);
+            lands[own]=s.X; flats[own]=vec4(g,open);
+        }
+    }
+    barrier();
+    if (own==0u && holds!=0u) atomicOr(busy[t],holds);
+    if (me.w==NOBODY) return;
+    Spot s=spots[own];
+    uint asker=askers[block],pelt=patches[me.w&0xffffu].pelt;
+    vec3 g=flats[block].xyz; float open=flats[block].w,down=-dot(s.ray,g);
+    if (asker==own) s.X=lands[block];
+    else {
+        float move=dot(s.X-lands[block],g)/max(.01,down);
+        // Another skin, the edge of a limb, or the bottom of a fold.
+        if (patches[spots[asker].slot&0xffffu].pelt!=pelt || down<.2 || distance(s.X+s.ray*move,lands[block])>6.*s.px || ((spots[asker].slot^me.w)&TORN)!=0u) seek(s,pelts[pelt].state.x,g,open);
+        else if ((me.w&TORN)==0u) s.X+=s.ray*move;
+    }
+    imageStore(where,at,uvec4((me.w&TORN)==0u?floatBitsToUint(s.X):me.xyz,me.w));
+    imageStore(what,at,uvec4(rest.x,rest.y&0xffffffu|uint(open*255.+.5)<<24,0,0));
+}

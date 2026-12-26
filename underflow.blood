@@ -99,6 +99,8 @@ fn outfalls() needs { Draw } {
     }
 }
 fn outfall_current(day: bool) needs { Draw } {
+    // Before the wall goes nothing gets through them but a slow seep.
+    if !day { return }
     let tint: i64 = if day { 0xbbf4ee } else { 0x8d1718 }
     for i in 0..7i64 {
         let x = outfall_pier(i)+0.5*SUMP_BAY
@@ -143,7 +145,6 @@ fn Game.closest_hock(g: Game) -> i64 {
 }
 fn hind_teeth(h: Hide, kind: i64) needs { Draw } {
     let body = heel_meat(kind)
-    h.skin(11+kind,body)
     let side = if kind == 1 { -1.0 } else { 1.0 }
     let p = body[0].a
     let n = heel_axis(side)

@@ -37,9 +37,8 @@ fn jump_nosings() needs { Draw } {
         for i in -6i64..=6i64 {
             let x = 0.84*i.to_f64()
             let worn = (x-side*2.63).abs() < 2.12
-            block(x,0.051,-0.39*side,0.79,0.09,0.39,if worn { 0xcd9954 } else { 0x826348 },1)
+            block(x,0.051,-0.39*side,0.79,0.09,0.39,if worn { 0xc08a35 } else { 0x826348 },1)
             if worn {
-                block(x,0.098,-0.32*side,0.66,0.021,0.088,0xffb43e,5)
                 for peg in [-0.28f64,0.28] {
                     Draw.rod(x+peg,0.091,-0.5*side,x+peg,0.113,-0.5*side,0.051,0.045,0x513424,1)
                 }
@@ -72,6 +71,21 @@ fn Land.buffers(mut land: Land) {
     // can cross under the winch. Return the elbow into that same landing.
     land.road(xyz(-373.82,60.977,-21.06),xyz(-407.79,60.977,-21.06),4.24)
     for edge in kiln_shoes() { land.keeper(edge) }
+}
+// Along the first rim the same keeper is only a low rail: nothing solid may
+// stand between the gate and the valley.
+fn Flange.rail(edge: Flange) needs { Draw } {
+    let v = edge.b.sub(edge.a)
+    let len = v.flat().len()
+    Draw.push(edge.a.x,edge.a.y,edge.a.z,(-v.z).atan2(v.x),0.0,0.0,1.0)
+    ashBeam(0.0,-0.02,len,-0.02+v.y,0.0,0.24,0.42,BLACK_IRON,IRON)
+    let n = std.num.max(1,(len/2.6).round().to_i64())
+    for j in 0..=n {
+        let x = mix(0.12,len-0.12,j.to_f64()/n.to_f64())
+        block(x,0.38+x*v.y/len,0.0,0.15,0.78,0.15,BLACK_IRON,IRON)
+    }
+    for y in [0.40f64,0.76] { ashBeam(0.0,y,len,y+v.y,0.0,0.11,0.13,RUST_IRON,IRON) }
+    Draw.pop()
 }
 fn Flange.paint(edge: Flange) needs { Draw } {
     let v = edge.b.sub(edge.a)

@@ -3,22 +3,9 @@ namespace bloom
 // The west culvert throws its catch across the lane. Shoot it before it
 // lands and the falling body can take the shoulder underneath it as well.
 fn kiln_chute() -> V3 { xyz(-273.9,31.27,-110.14) }
-fn Game.flush_kiln(mut g: Game) {
-    let mouth = kiln_chute()
-    let i = g.enemies.len()
-    g.summon(0,mouth.add(xyz(1.55,-0.84,0.0)),0.0)
-    g.enemies[i].flight = 0.69
-    g.enemies[i].toss = 0.77
-    g.enemies[i].shunt = floor_at(8.68,-8.92)
-    g.emerge(0,xyz(-266.39,26.0,-118.4),0.38)
-    g.shake = g.shake.max(0.39)
-    g.cue(11,mouth,1.17)
-    g.fx.spray(mouth.add(floor_at(0.46,0.0)),38,1.06)
-    g.fx.sparks(mouth.up(-1.48),22,0xffc354)
-}
 
-// Distance along the switch, not along a chord: the flume and the heads
-// of foam turn together at the end of the straight aqueduct.
+// Distance along the switch, not along a chord: the trough and what runs in
+// it turn together at the end of the straight aqueduct.
 fn sluice_at(u: f64, lane: f64) -> V3 {
     if u < 16.0 { return xyz(-242.0-u,26.048,-90.0-lane) }
     let turn = 16.0+5.0*std.f64.PI
@@ -35,7 +22,7 @@ fn sluice_cast(u: f64, v: f64, side: f64) needs { Draw } {
     web(a,b,c,d,0.0,0x27242a,1)
     let lip = between(a,b,0.17).up(0.013)
     let end = between(c,d,0.17).up(0.013)
-    web(lip,between(a,b,0.81).up(0.013),end,between(c,d,0.81).up(0.013),0.0,0x99221c,21)
+    current_strip(lip,between(a,b,0.81).up(0.013),end,between(c,d,0.81).up(0.013),u,8.7,0.0)
     stem(a,c,0.063,0.063,0xe09e43,2)
     stem(b,d,0.084,0.084,0x945233,1)
     let dog = between(a,c,0.27)
@@ -43,6 +30,7 @@ fn sluice_cast(u: f64, v: f64, side: f64) needs { Draw } {
     stem(dog,dog.up(0.085),0.115,0.093,0xdf9d4d,2)
 }
 fn kiln_sluice() needs { Draw } {
+    sluice_basin()
     for side in [-1.0f64,1.0] {
         let u = 0.0
         for i in 1..=30i64 {
@@ -82,50 +70,89 @@ fn kiln_sluice() needs { Draw } {
     Draw.pop()
 }
 
-fn sluice_jet(side: f64, lift: f64, time: f64, color: i64) needs { Draw } {
+// Each mouth spills one broad curtain straight down the wall into a stone
+// basin at its foot, and a gutter takes it from there to the trough. Nothing
+// crosses the road: it is a waterfall at each side of the gate.
+const SPILL_OUT: f64 = -103.95
+fn sluice_basin() needs { Draw } {
+    Draw.kit(true)
+    for side in [-1.0f64,1.0] {
+        let x = -268.0+8.13*side
+        block(x,26.1,-105.62,4.3,0.3,0.3,LIME_COPE,LIME)
+        block(x,26.1,-102.5,4.3,0.22,0.3,LIME_COPE,LIME)
+        block(x+2.0*side,26.1,-104.05,0.3,0.24,3.0,LIME_COPE,LIME)
+        block(x-2.0*side,26.1,-105.1,0.3,0.24,0.9,LIME_COPE,LIME)
+        // The gutter: two copings from the basin's open corner to the trough.
+        let mid = -268.0+4.55*side
+        block(mid,26.08,-104.62,3.1,0.18,0.24,LIME_COPE,LIME)
+        block(mid,26.08,-102.5,3.1,0.18,0.24,LIME_COPE,LIME)
+    }
+    Draw.kit(false)
+}
+fn sluice_pour(side: f64, lift: f64, time: f64, living: bool) needs { Draw } {
     let x = -268.0+8.13*side
+    Draw.kit(true)
     block(x,31.25+lift*3.05,-105.91,3.12,2.56,0.19,0x473638,1)
     block(x,30.1+lift*3.05,-105.8,3.19,0.26,0.21,0xc37d34,2)
+    // The mouth it comes out of: pale stone round a black throat, and a
+    // spout that carries it clear of the wall.
+    for jamb in [-1.0f64,1.0] { block(x+1.62*jamb,30.62,-105.60,0.46,2.4,0.62,LIME_COPE,LIME) }
+    block(x,31.98,-105.60,3.9,0.42,0.62,LIME_COPE,LIME)
+    block(x,29.5,-105.50,3.66,0.42,0.82,LIME_COPE,LIME)
+    Draw.kit(false)
+    let across = floor_at(1.0,0.0)
+    // What stands in the basin and runs down the gutter, wet or not.
+    let flow = 5.0*lift
+    current_strip(xyz(x-1.86,26.115,-105.5),xyz(x-1.86,26.115,-102.62),xyz(x+1.86,26.115,-105.5),xyz(x+1.86,26.115,-102.62),if side > 0.0 { 8.0 } else { 0.0 },0.4*flow*-side,0.0)
+    current_strip(xyz(x-1.8*side,26.112,-104.5),xyz(x-1.8*side,26.112,-102.62),xyz(-268.0+2.9*side,26.09,-104.5),xyz(-268.0+2.9*side,26.09,-102.62),3.0,flow,0.0)
     if lift < 0.02 { return }
-    let foot = xyz(-268.0+side*2.35,26.09,-103.54)
-    for i in -2i64..=2i64 {
-        let k = i.to_f64()
-        let w = sin(time*5.73+2.41*k+side)
-        let a = xyz(x+0.48*k,30.28+0.21*lift,-105.66)
-        let b = a.add(xyz(-side*2.92,0.86+0.22*w,2.91))
-        let c = foot.add(floor_at(0.26*k+0.18*w,k*0.46))
-        let width = lift*(0.39+0.074*w)
-        sinew(a,b,c,width,0.63*width,9,if i == 0 { 0x6c1116 } else { 0xc55532 },35)
-        let age = time*1.52+k*0.618+side*0.31
-        let t = age-age.floor()
-        let bead = arch_point(a,b,c,t).add(xyz(0.12*k,0.32,0.43))
-        let tail = arch_point(a,b,c,t*0.79).add(xyz(0.12*k,0.32,0.4))
-        stem(tail,bead,0.012*lift,0.074*lift,color,5)
-        let splash = c.add(xyz(-side*t,3.88*t*(1.0-t),-2.8*t))
-        stem(splash,splash.add(xyz(0.074*side,0.52*t-0.26,0.29)),0.081*lift,0.018*lift,0xffddb5,35)
+    block(x,30.32,-105.99,2.82,1.2,0.1,0x0b0809,1)
+    // It bends over the lip, falls clear, and comes apart towards the foot.
+    let half = 1.38*lift.sqrt()
+    let p = xyz(x,29.80,-105.5)
+    let w = half
+    let run = 0.0
+    for i in 1..=7i64 {
+        let t = i.to_f64()/7.0
+        let q = xyz(x+0.05*t*sin(time*5.0+side),29.80-3.66*t*t.sqrt(),-105.5+(SPILL_OUT+105.5)*t.sqrt())
+        let r = half*(1.0-0.05*sin(t*3.1416))+0.10*t*sin(time*6.3+7.0*t+side)
+        current_sheet(p.sub(across.mul(w)),p.add(across.mul(w)),q.sub(across.mul(r)),q.add(across.mul(r)),run,6.2,i-1,7)
+        run = run+p.distance(q)
+        p = q
+        w = r
     }
-    light(foot.up(1.38),color,7.89,3.86*lift)
+    let color: i64 = if living { 0xc4e2e2 } else { 0xa5161a }
+    let mat: i64 = if living { 7 } else { 17 }
+    // Gouts thrown off its two edges. They leave it at different heights and
+    // stretch as they gather speed.
+    for i in 0..12i64 {
+        let n = i.to_f64()
+        let cycle = time*(1.25+0.25*sin(n*2.3))+n*0.618034
+        let t = 0.35+0.65*(cycle-cycle.floor())
+        let edge: f64 = if i%2 == 0 { 1.0 } else { -1.0 }
+        let s = lift*(0.025+0.03*sin(n*3.3).abs())
+        orb(x+edge*half*(0.86+0.24*sin(n*4.1).abs()+0.12*t),29.80-3.66*t*t.sqrt(),-105.5+(SPILL_OUT+105.62)*t.sqrt(),s,s*(1.2+2.0*t),s,color,mat)
+    }
+    // Where it lands: a crown of drops all along the foot, and the water
+    // heaped up and running out from under it.
+    let hit = xyz(x,26.13,SPILL_OUT)
+    current_sheet(hit.sub(across.mul(half)),hit.add(across.mul(half)),hit.sub(across.mul(1.3*half)).add(floor_at(0.0,1.2)),hit.add(across.mul(1.3*half)).add(floor_at(0.0,1.2)),run,2.6,6,7)
+    for i in 0..16i64 {
+        let n = i.to_f64()
+        let cycle = time*(1.7+0.3*sin(n*3.1))+n*0.618034
+        let t = cycle-cycle.floor()
+        let v = xyz(0.9*sin(n*5.3),2.5+1.2*sin(n*2.3),0.5+1.3*sin(n*4.7).abs())
+        let d = hit.add(across.mul(half*(-1.0+0.133*n))).add(v.mul(0.6*t)).up(-4.1*0.36*t*t)
+        let s = lift*(0.055-0.035*t)*(1.0+0.5*sin(n*1.7))
+        orb(d.x,d.y,d.z,s,1.5*s,s,color,mat)
+    }
 }
 fn sluice_motion(g: Game, time: f64) needs { Draw } {
     if g.player.p.distance(xyz(-268.0,26.0,-106.2)) > 122.0 { return }
     let lift = g.gate_travel(2)/7.448
-    let home = g.stage == 6
-    let color: i64 = if home { 0x7adfe4 } else { 0xff9931 }
+    let color: i64 = if g.stage == 6 { 0x7adfe4 } else { 0xff7a42 }
     for side in [-1.0f64,1.0] {
-        sluice_jet(side,lift,time,color)
-        if lift <= 0.0 { continue }
-        for j in 0..23i64 {
-            let k = j.to_f64()
-            let phase = time*0.217+k/23.0+0.29*side
-            let u = (phase-phase.floor())*64.0
-            let lane = side*2.32+0.28*sin(k*2.41+u*0.27)
-            let lead = if home { 64.0-u } else { u }
-            let tail = lead+(if home { 1.0 } else { -1.0 })*(1.47+0.45*sin(k))
-            let a = sluice_at(clamp(tail,0.0,64.0),lane).up(0.053)
-            let b = sluice_at(lead,lane).up(0.092+0.041*sin(u))
-            let r = lift*(0.11+0.05*cos(k*2.18))
-            stem(a,b,0.012,r,color,if j%3 == 1 { 35 } else { 5 })
-            if j%6 == 0 { light(b.up(0.37),color,4.9,lift*1.62) }
-        }
+        sluice_pour(side,lift,time,g.stage == 6)
+        if lift > 0.02 { light(xyz(-268.0+side*8.0,28.4,-101.6),color,6.5,3.3*lift) }
     }
 }

@@ -75,18 +75,11 @@ test "the race carries the runner to a cross gutter and lets them walk upstream,
     }
 }
 
-test "the far side of the still gives the back port on foot and the boost cue only appears within a jump" {
-    let g = race_entry()
-    g.player.p = floor_at(116.0,-473.0)
-    for i in 0..3 { g.progress(0.01) }
-    assert g.marker.distance(brake_stop(1,true)) < 0.04 && g.next == 21 && g.under
+test "a shelf grown before a save survives the retry and one grown after it does not" {
     let fresh = race_entry()
     for x in [72.6f64,94.6] {
         let p = floor_at(x,-438.2)
         fresh.land.reeds.push(Reed {p,cut:p.up(1.4),age:1.1})
-        fresh.player.p = p.up(0.297)
-        fresh.progress(0.01)
-        assert (fresh.marker.distance(race_lip()) < 0.01) == (x > 90.0)
     }
     fresh.next = 22
     fresh.store()

@@ -1,0 +1,249 @@
+namespace bloom
+
+// Room for the flesh that is really drawn. Each animal is a few upright
+// drums the size of its trunk, its limbs where it stands and, for the wall
+// animal, its face and its long arm. No animal walks into another's drums,
+// and where a turn or a landing has put one there anyway, both give way at
+// the pace of a side step. Whoever is attacking holds its line and the rest
+// make room for it. Nothing here touches the player or changes an attack.
+@derive(Copy)
+struct Drum { x: f64, z: f64, r: f64, low: f64, high: f64 }
+fn Mob.drum_count(e: Mob) -> i64 {
+    match e.kind { 0 => 6, 1 => 3, 2 => 7, _ => if e.lunge > 0.0 || e.wind > 0.0 { 9 } else { 7 } }
+}
+fn Mob.drum(e: Mob, i: i64) -> Drum {
+    let s = if i%2 == 0 { -1.0 } else { 1.0 }
+    if e.kind == 0 {
+        return match i {
+            0 => Drum { x:-0.84,z:0.2,r:0.71,low:0.0,high:1.6 }, 1 => Drum { x:0.79,z:0.26,r:0.7,low:0.0,high:1.5 },
+            2 => Drum { x:0.0,z:-0.36,r:0.6,low:0.0,high:1.3 }, 3 => Drum { x:-0.05,z:0.56,r:0.5,low:0.1,high:1.4 },
+            // The fists ahead of it, and the one it strikes with further round.
+            4 => if e.lunge > 0.0 || e.wind > 0.6 { Drum { x:-1.0,z:1.2,r:0.42,low:0.1,high:1.6 } } else { Drum { x:-1.13,z:0.83,r:0.38,low:0.0,high:1.0 } },
+            _ => Drum { x:0.98,z:0.88,r:0.36,low:0.0,high:1.0 }
+        }
+    }
+    if e.kind == 1 {
+        return if i == 2 { Drum { x:0.0,z:0.1,r:0.5,low:0.0,high:2.3 } } else { Drum { x:0.42*s,z:-0.1,r:0.62,low:0.0,high:2.5 } }
+    }
+    if e.kind == 2 {
+        // Two haunches on their feet, and the cord between them.
+        return if i < 2 { Drum { x:2.24*s,z:0.03,r:0.74,low:0.0,high:1.4 } } else if i < 4 { Drum { x:1.6*s,z:0.0,r:0.52,low:0.0,high:1.1 } }
+            else { Drum { x:0.8*(i-5).to_f64(),z:0.03,r:0.24,low:0.45,high:0.95 } }
+    }
+    let hand = e.handed()
+    if i >= 7 {
+        // The long arm on its way out. The others keep out from under it.
+        let mark = e.relative(e.target)
+        let u = if i == 7 { 0.4 } else { 0.72 }
+        let y = mix(1.0,mark.y,u)
+        return Drum { x:mix(0.4*hand,mark.x,u),z:mix(1.3,mark.z,u),r:0.3,low:y-0.4,high:y+0.4 }
+    }
+    let f = e.cling.fall
+    let on_wall = match i {
+        0 => Drum { x:0.0,z:0.85,r:0.6,low:0.6,high:2.95 }, 1 => Drum { x:0.0,z:1.8,r:0.42,low:1.1,high:2.3 },
+        2 => Drum { x:-0.95*hand,z:0.25,r:0.55,low:0.3,high:3.6 }, 3 => Drum { x:1.05*hand,z:0.2,r:0.5,low:1.3,high:3.1 },
+        4 => Drum { x:-0.4*hand,z:0.35,r:0.5,low:0.2,high:1.6 }, 5 => Drum { x:1.05*hand,z:2.5,r:0.42,low:-0.4,high:1.7 },
+        _ => Drum { x:0.7*hand,z:1.6,r:0.34,low:0.0,high:1.5 }
+    }
+    let on_floor = match i {
+        0 => Drum { x:0.0,z:0.08,r:0.66,low:0.4,high:1.9 }, 1 => Drum { x:0.0,z:0.98,r:0.42,low:0.6,high:1.9 },
+        2 => Drum { x:-0.85*hand,z:-0.9,r:0.44,low:0.0,high:1.6 }, 3 => Drum { x:1.05*hand,z:-0.14,r:0.44,low:0.0,high:1.6 },
+        4 => Drum { x:-0.78*hand,z:0.86,r:0.42,low:0.0,high:1.4 }, 5 => Drum { x:0.95*hand,z:1.72,r:0.38,low:0.1,high:1.4 },
+        _ => Drum { x:0.62*hand,z:0.95,r:0.32,low:0.1,high:1.3 }
+    }
+    Drum { x:mix(on_wall.x,on_floor.x,f),z:mix(on_wall.z,on_floor.z,f),r:mix(on_wall.r,on_floor.r,f),low:mix(on_wall.low,on_floor.low,f),high:mix(on_wall.high,on_floor.high,f) }
+}
+// Its middle, or for a pair the middle of the half on that side.
+fn Mob.middle_near(e: Mob, at: V3, other: V3) -> V3 {
+    let x: f64 = 0.0
+    let z: f64 = 0.0
+    if e.kind == 2 { x = if other.sub(at).dot(right(e.yaw)) < 0.0 { -2.0 } else { 2.0 } }
+    if e.kind == HINGE { z = mix(1.1,0.35,e.cling.fall) }
+    at.add(right(e.yaw).mul(x*e.size)).add(e.front().mul(z*e.size))
+}
+// How deep these two are in one another, and the way out for the first.
+fn drums_meet(e: Mob, at: V3, o: Mob, there: V3) -> (f64,V3) {
+    let deep: f64 = -9.0
+    let near = V3 {}
+    let all = V3 {}
+    if at.sub(there).flat().len() > 8.5 { return (deep,near) }
+    let (sa,ca) = e.yaw.sin_cos()
+    let (sb,cb) = o.yaw.sin_cos()
+    for i in 0..e.drum_count() {
+        let a = e.drum(i)
+        let p = at.add(floor_at(ca*a.x+sa*a.z,ca*a.z-sa*a.x).mul(e.size))
+        for j in 0..o.drum_count() {
+            let b = o.drum(j)
+            if at.y+a.low*e.size > there.y+b.high*o.size || there.y+b.low*o.size > at.y+a.high*e.size { continue }
+            let q = there.add(floor_at(cb*b.x+sb*b.z,cb*b.z-sb*b.x).mul(o.size))
+            let d = p.sub(q).flat()
+            let n = d.len()
+            let in_by = a.r*e.size+b.r*o.size-n
+            let out = if n > 0.02 { d.mul(1.0/n) } else { right(e.yaw) }
+            if in_by > deep { deep = in_by; near = out }
+            if in_by > 0.0 { all = all.add(out.mul(in_by)) }
+        }
+    }
+    if deep <= 0.0 { return (deep,near) }
+    // Astride somebody's leg, two sides push opposite ways and neither wins.
+    // Then it leaves the way its middle already lies.
+    let apart = e.middle_near(at,there).sub(o.middle_near(there,at)).flat()
+    let n = apart.len()
+    if n > 0.02 { all = all.add(apart.mul(0.8*deep/n)) }
+    (deep,if all.len() > 0.01 { all.unit() } else { near })
+}
+fn Mob.solid_flesh(e: Mob) -> bool {
+    // Nothing until it is out, nothing once it sinks into the bed.
+    e.kind != 3 && !(e.birth > 0.0 && !e.entering()) && !(e.entering() && e.progress() < 0.42) && e.sling <= 0.0 && !e.snare.aloft() && e.death < 0.62
+}
+// Held up on the thorns, dead or alive. It gives no room, and the others go
+// round it and round the wood it hangs on.
+fn Mob.on_the_wood(e: Mob) -> bool { e.kind != 3 && e.snare.hung && e.snare.lift < 1.5 }
+// How readily it is the one to step aside.
+fn Mob.yields(e: Mob) -> f64 {
+    if e.entering() || (e.kind == HINGE && e.cling.hung) || e.snare.hold > 0.0 || e.snare.hung { return 0.0 }
+    if e.hp <= 0 { return if e.fallen() < 0.42 { 0.5 } else { 0.04 } }
+    if e.lunge > 0.0 { return 0.06 }
+    if e.wind > 0.0 { return 0.16 }
+    if e.stagger > 0.0 { return 0.45 }
+    1.0
+}
+const GIVE: f64 = 2.7        // metres a second, a side step
+const LEAP_ASIDE: f64 = 6.4  // out from in front of a charge
+const ELBOW_ROOM: f64 = 0.1  // they start to give way before they touch
+fn Game.room_for(g: Game, index: u64, actor: Mob, old: V3, dt: f64) -> V3 {
+    let e = actor
+    let p = e.p
+    if !e.solid_flesh() { return p }
+    let hung = e.kind == HINGE && e.cling.hung
+    if hung || e.entering() { return p }
+    let mine = e.yields()
+    let shove = V3 {}
+    let hurry = GIVE
+    for j in 0..g.enemies.len() {
+        if j == index { continue }
+        let o = g.enemies[j]
+        if !(o.solid_flesh() || o.on_the_wood()) || (o.p.y-p.y).abs() > 4.5 { continue }
+        let (now,way) = drums_meet(e,p,o,o.p)
+        if now <= -ELBOW_ROOM {
+            // A charge is coming: be gone before it is here.
+            // And while it still gathers itself, they clear its lane.
+            if e.lunge <= 0.0 && e.wind <= 0.0 && e.hp > 0 && (o.kind == 0 || o.kind == 2 && o.lunge > 0.0) && (o.lunge > 0.0 || o.wind > 0.25) {
+                for ahead in [1.5f64,3.0,4.5] {
+                    let (soon,out) = drums_meet(e,p,o,o.p.add(o.front().mul(ahead)))
+                    if soon <= 0.0 { continue }
+                    // Sideways out of the lane, never along it.
+                    let across = out.sub(o.front().mul(out.dot(o.front())))
+                    let side = if across.len() > 0.2 { across.unit() } else { right(o.yaw).mul(if p.sub(o.p).dot(right(o.yaw)) < 0.0 { -1.0 } else { 1.0 }) }
+                    shove = shove.add(side.mul(soon*mine))
+                    hurry = if o.lunge > 0.0 { LEAP_ASIDE } else { hurry.max(1.3*GIVE) }
+                    break
+                }
+            }
+            continue
+        }
+        // It may leave, or slide along, but not go further in. It slows as
+        // it comes close and does not run up against the other.
+        let into = -p.sub(old).dot(way)
+        if into > 0.0 { p = p.add(way.mul(into*sat((now+ELBOW_ROOM)/(2.0*ELBOW_ROOM)))) }
+        let share = mine/(mine+o.yields()+0.0001)
+        shove = shove.add(way.mul((now+ELBOW_ROOM)*share))
+        if o.lunge > 0.0 && o.kind != 1 { hurry = LEAP_ASIDE }
+    }
+    let deep = shove.len()
+    if deep > 0.0 {
+        // Eased, so that the last of it is a lean and not a stop.
+        p = p.add(shove.mul((deep*7.5).min(hurry)*dt/deep))
+    }
+    let move_by = p.sub(e.p)
+    if move_by.dot(move_by) < 0.00000001 { return e.p }
+    let step = if e.hp > 0 { e.yield_space(g.player.p,move_by) } else { move_by }
+    if e.toss != 0.0 || (e.kind == HINGE && e.cling.fall < 1.0) { return g.slide(e.p,e.p.add(step),(if e.hp > 0 && e.kind != HINGE { 1.0 } else { 0.55 })*e.clearance()) }
+    g.grounded_step(e.p,step,e.clearance())
+}
+// Two on one wall hang side by side, each with its whole head and all its
+// hands to itself. They share the middle, so that each still reaches you.
+fn Mob.wall_room(e: Mob, o: Mob) -> f64 { 1.52*(e.size+o.size) }
+// The room its neighbours leave it, and how far aside they put it.
+fn Game.wall_between(g: Game, e: Mob, s: f64) -> (f64,f64,f64) {
+    let along = right(e.yaw)
+    let aside: f64 = 0.0
+    let low: f64 = -99.0
+    let high: f64 = 99.0
+    for o in g.enemies {
+        if o.kind != HINGE || !o.cling.hung || o.phase == e.phase || o.hp <= 0 || e.front().dot(o.front()) < 0.9 { continue }
+        if o.p.sub(e.p).dot(e.front()).abs() > 1.2 || (o.p.y-e.p.y).abs() > 4.0 { continue }
+        let t = o.p.sub(e.cling.perch).dot(along)
+        let room = e.wall_room(o)
+        // Your place on the wall is between them.
+        if t < s || (t == s && o.phase < e.phase) { low = low.max(t+room); aside = aside+0.5*room }
+        else { high = high.min(t-room); aside = aside-0.5*room }
+    }
+    (low,high,aside)
+}
+fn Game.wall_berth(g: Game, e: Mob, s: f64, goal: f64) -> f64 {
+    let (low,high,aside) = g.wall_between(e,s)
+    // Hemmed in on both sides: half way.
+    if low > high { return 0.5*(low+high) }
+    clamp(goal+aside,low,high)
+}
+// Hanging beside another puts it a hand's breadth further from you. That
+// must not cost it the attack it would have had alone.
+fn Game.crowded_out(g: Game, e: Mob) -> f64 {
+    if e.kind != HINGE || !e.cling.hung { return 0.0 }
+    let along = right(e.yaw)
+    let (_,_,aside) = g.wall_between(e,e.p.sub(e.cling.perch).dot(along))
+    if aside == 0.0 { return 0.0 }
+    let v = g.player.p.sub(e.p)
+    let gap = v.dot(along).abs()
+    let own = (gap-1.25*aside.abs()).max(0.0)
+    let out = v.dot(e.front())
+    clamp((out*out+gap*gap).sqrt()-(out*out+own*own).sqrt(),0.0,0.45*e.size)
+}
+// No foot stays out past a lip. When a turn or a cut has swung one out the
+// body leans back in as it goes. It is never held: some ways are narrower
+// than the animal, and it has to get along them.
+fn Game.off_the_edge(g: Game, e: Mob, old: V3, dt: f64) -> V3 {
+    if e.kind == 3 || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.toss != 0.0 || e.flight > 0.0 || e.leap > 0.0 || e.snare.hold > 0.0 || e.snare.aloft() { return e.p }
+    if e.kind == HINGE && (e.cling.hung || e.cling.fall < 1.0) { return e.p }
+    let feet = if e.kind == HINGE { [e.body_point(e.hand_home(0)),e.body_point(e.hand_home(1)),e.body_point(e.hand_home(2)),e.body_point(e.hand_home(2))] } else { e.soles() }
+    let p = e.p
+    let back = V3 {}
+    for at in feet {
+        if support(g.land,at,at.y+0.405,0.04) >= at.y-0.52 { continue }
+        back = back.sub(at.sub(e.p).flat().unit())
+    }
+    if back.dot(back) < 0.01 { return p }
+    // As it stands, all of a side step; on the move, only what lies across it.
+    let step = back.unit().mul(dt*GIVE)
+    let go = p.sub(old).flat()
+    if go.len() > 0.5*dt { let way = go.unit(); step = step.sub(way.mul(step.dot(way))) }
+    g.grounded_step(p,e.yield_space(g.player.p,step),e.clearance())
+}
+// With a wall at its back it cannot lean in. Then the foot itself comes in
+// until there is floor under it, and grips the lip instead of the air.
+fn Mob.foot_in(e: Mob, land: Land, home: V3, step: V3, dt: f64) -> V3 {
+    let at = e.body_point(e.on_grade(home.add(step).flat()))
+    if support(land,at,at.y+0.405,0.04) >= at.y-0.52 { return step }
+    let q = step.sub(home.flat().unit().mul((if step.y > 0.0 { 9.0 } else { 3.6 })*dt))
+    if q.flat().len() > 0.95 { return step }
+    xyz(q.x,step.y,q.z)
+}
+fn Mob.feet_in(mut e: Mob, land: Land, dt: f64) {
+    let s = e.stance
+    if e.kind == 0 {
+        s.a = e.foot_in(land,shoulder_print(-1.0),s.a,dt)
+        s.b = e.foot_in(land,shoulder_print(1.0),s.b,dt)
+        s.c = e.foot_in(land,shoulder_heel(-1.0),s.c,dt)
+        s.d = e.foot_in(land,shoulder_heel(1.0),s.d,dt)
+    } else if e.kind == 1 {
+        s.a = e.foot_in(land,bellows_print(-1.0),s.a,dt)
+        s.b = e.foot_in(land,bellows_print(1.0),s.b,dt)
+    } else if e.kind == 2 {
+        s.a = e.foot_in(land,trip_heel(-1.0),s.a,dt)
+        s.b = e.foot_in(land,trip_instep(-1.0),s.b,dt)
+        s.c = e.foot_in(land,trip_heel(1.0),s.c,dt)
+        s.d = e.foot_in(land,trip_instep(1.0),s.d,dt)
+    }
+    e.stance = s
+}

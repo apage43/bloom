@@ -1,0 +1,135 @@
+namespace bloom
+
+// While something is alive the garden keeps its head down. What stands in the
+// middle of a fight waits as low buds, lies flat under an animal and along the
+// line from the eye to it, and only the rims of the floor grow tall. When the
+// last one falls it all comes up together, outwards from where it fell.
+@derive(Copy)
+struct Hush {
+    k: f64 = 0.0,          // how far down the garden is
+    wave: f64 = 0.0,       // how far out it has stood up again
+    from: V3 = V3 {},      // where the last one fell
+    last: V3 = V3 {},      // where the nearest living one is
+    quiet: f64 = 9.0
+}
+const HUSH_REACH: f64 = 34.0
+const HUSH_WAVE: f64 = 26.0
+fn Mob.prowls(e: Mob, p: V3) -> bool {
+    e.loose() && e.sling <= 0.0 && (e.p.y-p.y).abs() < 8.0 && e.p.sub(p).flat().len() < 32.0
+}
+// Nothing in the world depends on this; it is only how tall things are drawn.
+fn Game.settle_garden(mut g: Game, dt: f64) {
+    let h = g.hush
+    let p = g.player.p
+    let best: f64 = 1.0e9
+    if g.stage < 5 {
+        for e in g.enemies {
+            if !e.prowls(p) { continue }
+            let r = e.p.distance(p)
+            if r < best { best = r; h.last = e.p }
+        }
+    }
+    if best < 1.0e8 { h.quiet = 0.0 } else { h.quiet = h.quiet+dt }
+    // Between two of a cast it waits a breath for the next one.
+    let owed = false
+    if h.k > 0.0 && h.quiet > 0.0 && h.quiet < 1.7 {
+        for id in 0..=BOUTS {
+            let sent = g.bouts.sent[id.to_u64()]
+            if button(g.bouts.begun,1i64<<id) && arena(id).holds(p) && sent < arena(id).count && on_ground(id,sent,p,g.opened) { owed = true }
+        }
+    }
+    // Round the first pump the next ones wait a few steps on, not a breath:
+    // the road stays clear until the last of that cast is down.
+    if h.k > 0.0 && h.quiet > 0.0 && h.quiet < 6.0 {
+        for id in [PLAZA,CORNER] {
+            if button(g.bouts.begun,1i64<<id) && arena(id).holds(p) && g.bouts.sent[id.to_u64()] < arena(id).count { owed = true }
+        }
+    }
+    if h.quiet == 0.0 {
+        if h.wave > 0.0 { h.wave = (h.wave-46.0*dt).max(0.0) } else { h.k = (h.k+dt/0.55).min(1.0) }
+    } else if h.k > 0.0 && !owed {
+        if h.wave == 0.0 { h.from = h.last; if h.k > 0.5 && !g.surge.on { g.surge_from(h.last) } }
+        h.wave = h.wave+HUSH_WAVE*dt
+        if h.wave > HUSH_REACH*2.0 { h.k = 0.0; h.wave = 0.0 }
+    }
+    g.hush = h
+}
+fn Hush.over(h: Hush, p: V3) -> f64 {
+    if h.wave == 0.0 { return h.k }
+    h.k*(1.0-beat_in(h.wave-h.from.sub(p).flat().len(),0.0,7.0))
+}
+
+// Lines from the eye to whatever is alive or on its way in. What has grown
+// since the level began lies down along them, and stands up again afterwards.
+@derive(Copy)
+struct Sight { p: V3 = V3 {}, chest: V3 = V3 {}, way: V3 = V3 {}, far: f64 = 0.0, k: f64 = 0.0, body: f64 = 0.0 }
+@derive(Copy)
+struct Sights { list: [Sight;10] = [Sight {};10], count: u64 = 0, hush: Hush = Hush {}, me: V3 = V3 {} }
+fn Sights.add(mut s: Sights, eye: V3, p: V3, chest: V3, k: f64, body: f64) {
+    if s.count >= 10 || k <= 0.0 { return }
+    let d = p.sub(eye).flat()
+    let far = d.len()
+    if far > 45.0 { return }
+    s.list[s.count] = Sight { p,chest,way:d.mul(1.0/far.max(0.1)),far,k,body }
+    s.count = s.count+1
+}
+fn Game.sights(g: Game, eye: V3) -> Sights {
+    let s = Sights { hush:g.hush,me:g.player.p }
+    if g.stage < 5 {
+        for e in g.enemies {
+            if e.kind == 3 || !e.shows() || (e.p.y-g.player.p.y).abs() > 14.0 { continue }
+            let k = if e.hp > 0 { 1.0 } else { 1.0-beat_in(e.fallen(),0.3,0.9) }
+            s.add(eye,e.p,e.chest(),k,if e.hp > 0 { e.size } else { 0.0 })
+        }
+    }
+    let time = g.fx.time
+    let i = g.openings.list.len()
+    while i > 0 {
+        i = i-1
+        let b = g.openings.list[i]
+        let age = time-b.born
+        s.add(eye,b.foot,b.foot.up(1.0),beat_in(age,0.0,0.3)*(1.0-beat_in(age,b.span+1.2,b.span+2.6)),0.0)
+    }
+    s
+}
+// How tall growth at p may stand, out of one. `edge` is how far it is from the
+// rim of its floor or the wall behind it.
+fn Sights.height(s: Sights, eye: V3, p: V3, edge: f64) -> f64 {
+    let low = 1.0
+    if s.hush.k > 0.0 {
+        let r = p.sub(s.me).flat().len()
+        if r < HUSH_REACH {
+            let mid = 0.3+0.7*sat((edge-0.3)/0.7)
+            low = 1.0-0.62*mid*s.hush.over(p)*(1.0-sat((r-HUSH_REACH+9.0)/9.0))
+        }
+    }
+    let v = p.sub(eye).flat()
+    for i in 0..s.count {
+        let a = s.list[i]
+        let along = v.dot(a.way)
+        if along < 0.0 || along > a.far+3.4 { continue }
+        let off = if along > a.far-1.0 && a.body > 0.0 {
+            // Under it and round it, so nothing in flower touches its outline.
+            p.sub(a.p).flat().len()-1.3*a.body
+        } else if along > a.far+0.6 { continue }
+        else { (v.dot(v)-along*along).max(0.0).sqrt() }
+        low = low.min(1.0-0.76*a.k*(1.0-sat((off-0.5-0.5*sat(along/a.far.max(0.1)))/0.8)))
+    }
+    low
+}
+// How large a petal in the air may be drawn: they thin out before the living.
+fn Sights.veil(s: Sights, eye: V3, p: V3) -> f64 {
+    let v = p.sub(eye)
+    let open = 1.0
+    for i in 0..s.count {
+        let a = s.list[i]
+        if a.body <= 0.0 { continue }
+        let line = a.chest.sub(eye)
+        let far = line.len().max(0.1)
+        let along = v.dot(line)/far
+        if along < 0.0 || along > far+1.4 { continue }
+        let off = (v.dot(v)-along*along).max(0.0).sqrt()
+        open = open.min(1.0-0.9*(1.0-sat((off-1.15*a.body*sat(along/far))/0.8)))
+    }
+    open
+}

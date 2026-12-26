@@ -3,6 +3,10 @@ namespace bloom
 // A cut has two survey pins on its spine. Breaks in height and the teeth
 // along its edge are solids, including the white ledges on the river side.
 fn Land.cut(mut land: Land, ax: f64, az: f64, bx: f64, bz: f64, width: f64, start: f64, end: f64) {
+    land.cut_from(0,ax,az,bx,bz,width,start,end)
+}
+// The same line of bays with the first few never built.
+fn Land.cut_from(mut land: Land, first: i64, ax: f64, az: f64, bx: f64, bz: f64, width: f64, start: f64, end: f64) {
     let a = floor_at(ax,az)
     let line = floor_at(bx,bz).sub(a)
     let step = line.unit()
@@ -10,7 +14,7 @@ fn Land.cut(mut land: Land, ax: f64, az: f64, bx: f64, bz: f64, width: f64, star
     let seed = ax*0.37+az*0.83
     let count = 1+(line.len()/16.8).to_i64()
     let run = line.len()/count.to_f64()
-    for i in 0..count {
+    for i in first..count {
         let u = i.to_f64()+0.5
         let salt = sin(seed+u*15.91)
         let face = 0.5*width*(1.0+0.115*salt)
@@ -234,14 +238,10 @@ fn Land.headworks(mut land: Land) {
     land.sill(-162.0,8.91,-723.8,4.4,17.1,27.23)
     land.sill(-174.0,11.45,-723.8,24.5,3.9,24.21)
     land.sill(-166.9,4.0,-754.9,4.2,7.2,3.4)
-    land.still(-279.45,4.0,-749.1,2.85,9.71)
-    land.still(-267.7,4.0,-718.83,3.47,17.72)
-    land.sill(-228.6,16.0,-708.6,4.42,1.45,3.08)
-    land.sill(-219.1,16.0,-731.2,3.02,3.35,7.6)
-    land.sill(-253.1,28.0,-775.1,3.4,1.52,4.15)
+    land.still(-279.45,0.0,-749.1,2.85,13.71)
+    land.still(-267.7,0.0,-718.83,3.47,21.72)
     land.still(-220.2,0.0,-794.24,3.35,45.56)
     land.still(-191.0,0.0,-778.55,4.2,47.83)
-    land.sill(-147.89,42.0,-761.9,4.26,2.4,5.22)
     land.sill(-85.0,51.46,-777.0,19.0,2.97,3.3)
     for sign in [-1.0f64,1.0] {
         land.sill(-85.0+sign*10.0,50.0,-777.0,5.2,14.0,3.3)
@@ -252,23 +252,20 @@ fn Land.headworks(mut land: Land) {
     land.still(-15.1,0.0,-793.0,4.2,77.7)
     land.sill(33.01,0.0,-774.3,9.1,60.52,3.81)
     land.still(62.8,0.0,-762.5,3.2,52.5)
-    land.sill(85.3,49.0,-764.1,4.24,1.52,3.22)
-    land.sill(86.33,49.0,-694.0,6.42,2.31,4.4)
     land.still(38.46,0.0,-688.0,5.33,38.48)
     land.sill(22.7,33.0,-672.0,4.5,1.24,6.86)
     land.still(115.12,0.0,-601.8,3.85,22.1)
-    land.sill(113.7,16.0,-570.95,4.3,2.22,5.01)
     land.still(154.5,0.0,-578.2,4.09,18.58)
-    land.sill(178.62,16.0,-565.0,6.16,1.87,4.57)
     land.still(206.6,0.0,-594.8,3.58,24.07)
-    land.sill(215.5,16.0,-652.83,3.76,1.68,5.2)
     // Ground and crown share the same outlet. The gate at the end of the
     // crane pulls the apron grate too; neither can be passed at river level.
     land.cut(229.0,-578.0,245.0,-707.0,21.7,19.73,41.66)
     // The throat stays tight behind the brake. Below it, cut back both
     // banks so the outer return plates meet salt rather than solid cliff.
     land.cut(245.0,-701.0,248.0,-824.0,29.7,40.0,54.0)
-    land.cut(131.14,-684.0,131.14,-746.0,17.0,59.0,61.0)
+    // The last two bays are gone: the crane road goes down to the gate
+    // where they stood.
+    land.cut_from(2,131.14,-684.0,131.14,-746.0,17.0,59.0,61.0)
     land.cut(131.14,-743.0,122.0,-768.0,17.0,61.0,62.0)
     land.cut(122.0,-763.0,122.0,-825.0,15.5,62.0,63.25)
     land.cut(125.0,-716.5,161.1,-726.3,16.8,55.3,40.17)

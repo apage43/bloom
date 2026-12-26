@@ -1,0 +1,100 @@
+namespace bloom
+
+// How a pack leans on the player. It reads two things: how far into the works
+// this is, and whether the player is giving ground. Nothing here touches a
+// wind-up, a wound or a head count. What changes is where the others stand
+// while one goes, and how long they let a player rest who has stopped moving.
+@derive(Copy)
+struct Pack {
+    lean: f64 = 0.0,       // how long the player has stood or backed away, 0 to 1
+    from: V3 = V3 {},      // the side the last one went from
+    at: f64 = -9.0         // and when
+}
+// The gate is kind. Each fight after it asks for more, up to the winding house.
+fn nerve(bout: i64) -> f64 {
+    match bout {
+        9 => 0.0, 0 => 0.2, 1 => 0.35, 2 => 0.35, 3 => 0.9, 4 => 0.95, 10 => 0.65, 5 => 0.4, 6 => 1.2, 7 => 1.15, 8 => 1.0,
+        _ => 0.0
+    }
+}
+fn Game.read_player(mut g: Game, dt: f64) {
+    let p = g.player
+    let v = p.vel.flat()
+    let speed = v.len()
+    // Standing, or going backwards from what is being shot at.
+    let gives = speed < 3.4 || v.dot(facing(p.yaw)) < -0.55*speed
+    let near = false
+    for e in g.enemies { if e.loose() && !e.entering() && (e.p.y-p.p.y).abs() < 3.0 && e.p.sub(p.p).len() < 24.0 { near = true; break } }
+    g.pack.lean = if gives && near && p.dash == 0.0 { (g.pack.lean+dt/0.8).min(1.0) } else { decay(g.pack.lean,dt/0.45) }
+}
+fn Game.drive(g: Game, e: Mob) -> f64 {
+    if e.kind == 3 { return 0.0 }
+    // One that landed its blow follows it up. One that was dodged has to
+    // gather itself: reading the wind-up buys the time it always did.
+    let blood = if e.kind == 1 || e.kind == HINGE { 0.5 } else if e.connected { 1.0 } else { 0.0 }
+    nerve(e.bout)*(0.15+0.75*blood+0.7*g.pack.lean)
+}
+// The nearest goes straight in. The next crosses to where the player is
+// heading, or behind one who stands; the others take the sides.
+fn Game.surround(g: Game, e: Mob, run: V3, range: f64) -> V3 {
+    let k = nerve(e.bout)
+    if k == 0.0 || e.turn != 0.0 || range < 4.6 || range > 26.0 { return run }
+    let p = g.player.p
+    let rank: i64 = 0
+    let near = range
+    let front = V3 {}
+    for o in g.enemies {
+        if o.phase == e.phase || !o.loose() || o.birth > 0.0 || (o.p.y-p.y).abs() > 2.0 { continue }
+        let d = o.p.sub(p).flat()
+        let r = d.len()
+        if r < range { rank = rank+1 }
+        if r < near { near = r; front = d }
+    }
+    if rank == 0 { return run }
+    let away = front.unit().mul(-1.0)
+    let v = g.player.vel.flat()
+    let goal = between(away,v.unit(),sat((v.len()-3.0)/4.0)*0.75)
+    if rank > 1 { goal = floor_at(away.z,-away.x).mul(if e.temper.lane < 0.0 { -1.0 } else { 1.0 }) }
+    if goal.len() < 0.2 { return run }
+    goal = goal.unit()
+    let me = e.p.sub(p).flat()
+    let there = me.unit().dot(goal)
+    let round = floor_at(me.z,-me.x).unit()
+    if round.dot(goal) < 0.0 { round = round.mul(-1.0) }
+    let post = p.add(goal.mul(6.8))
+    // Round the outside, never through the runner.
+    let go = between(round.add(me.unit().mul(-0.35)),post.sub(e.p).flat().unit(),sat(there+0.2))
+    between(run,go.unit().mul(run.len().max(6.1*e.temper.pace)),0.8*k*sat((range-4.6)/2.0)*(1.0-0.7*sat((there-0.6)/0.4)))
+}
+// They go from two sides in turn. One that would go from where the last one
+// did gives way, if another is ready across the player from it.
+fn Game.gives_way(g: Game, e: Mob) -> bool {
+    if e.bout < 0 || nerve(e.bout) == 0.0 || g.clock-g.pack.at > 2.4 || g.pack.at > g.clock { return false }
+    let p = g.player.p
+    if e.p.sub(p).flat().unit().dot(g.pack.from) < 0.5 { return false }
+    for o in g.enemies {
+        if o.phase == e.phase || !o.loose() || o.kind == HINGE || o.birth > 0.0 || o.wind > 0.0 || o.lunge > 0.0 || o.stagger > 0.0 || o.timer > 0.12 { continue }
+        let d = o.p.sub(p)
+        if d.y.abs() < 2.0 && d.len() < 11.0 && d.flat().unit().dot(g.pack.from) < 0.1 && g.fair_turn(o) { return true }
+    }
+    false
+}
+// A climber holds its wall while others keep the player busy. When it is the
+// last, or the player stands off and waits, it lets go and comes.
+fn Game.lets_go(g: Game, e: Mob, range: f64) -> bool {
+    if nerve(e.bout) < 0.5 || e.timer > 0.0 || range > 19.0 || (e.p.y-g.player.p.y).abs() > 3.0 || !g.player.grounded || g.unseen(e) { return false }
+    if g.pack.lean >= 1.0 { return true }
+    for o in g.enemies {
+        if o.phase != e.phase && o.loose() && !(o.kind == HINGE && o.cling.hung) && o.p.sub(g.player.p).len() < 28.0 { return false }
+    }
+    true
+}
+// The first fight is where the wind-up is learned. One goes at a time, and a
+// player who has just been hit gets to find their feet.
+fn Game.at_the_gate(g: Game, e: Mob) -> bool { g.stage == 0 && g.next < 3 && e.bout == 9 }
+fn Game.gate_turn(g: Game, e: Mob) -> bool {
+    let since = g.clock-g.player.struck_at
+    if since >= 0.0 && since < 3.2 { return false }
+    for o in g.enemies { if o.phase != e.phase && o.loose() && (o.wind > 0.0 || o.lunge > 0.0) && o.p.sub(g.player.p).len() < 24.0 { return false } }
+    true
+}

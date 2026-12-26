@@ -1,0 +1,113 @@
+namespace bloom
+
+// Every strike the Breach can make, posed without playing it: the hammer over
+// the whole apron, both rakes at the ends of their lane, missed and caught,
+// the head thrown about while it is at the rest of its work, each wrist going
+// in the middle of anything, and the last shot landing at every such moment.
+// `part` picks one of the five, `fine` how closely it is looked at.
+fn dam_mark() -> Mob {
+    Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:9.0,rise:1.0,target:plug().add(floor_at(0.0,24.0)) }
+}
+fn DamClash.pose(mut s: DamClash, land: Land, actor: Mob, foot: V3, when: f64) {
+    // A long tour can be shared out among several runs.
+    s.turn = s.turn+1
+    if s.turn%s.of != s.slice { return }
+    let e = actor
+    // Whole, and then with either wrist gone, and with both, turn about.
+    if e.braces == 0 { e.braces = (s.turn/s.of)%4 }
+    for k in 0..2u64 { if button(e.braces,k.to_i64()+1) && e.gave[k] <= 0.0 { e.gave[k] = 20.0-k.to_f64() } }
+    // The arms give way over the runner, and the head follows them.
+    for k in 0..20i64 { e.take_load(foot,1.0/30.0) }
+    s.look(land,e,when)
+}
+fn DamClash.tour(mut s: DamClash, land: Land, part: i64, fine: i64) {
+    let base = dam_mark()
+    if part == 0 {
+        for i in -2*fine..=2*fine {
+            for j in 0..=2*fine {
+                let at = plug().add(floor_at(34.0*i.to_f64()/(2*fine).to_f64(),17.0+40.0*j.to_f64()/(2*fine).to_f64()))
+                if at.z < plug().z+20.0 && (at.x-180.0).abs() < 22.0 { continue }
+                at.y = floor_level(land,at.up(3.0))
+                for t in 1..=6*fine {
+                    let u = t.to_f64()/(6*fine).to_f64()
+                    s.pose(land,Mob { action:0,target:at,wind:u*0.999,..base },at,10.0*at.x+at.z)
+                    s.pose(land,Mob { action:0,target:at,lunge:u,..base },at,10.0*at.x+at.z)
+                }
+            }
+        }
+        return
+    }
+    if part == 1 {
+        for kind in 1..=2i64 {
+            for lane in [-786.84f64,-784.4,-781.93] {
+                for t in 0..12*fine {
+                    let age = 5.5*(t.to_f64()+0.5)/(12*fine).to_f64()
+                    let foot = xyz(180.0,0.0,lane+3.0)
+                    s.pose(land,Mob { grip:Grip { kind,age,lane },..base },foot,age)
+                    for caught in [1.5f64,2.6,3.4,4.4] {
+                        let past = 1.28*(t.to_f64()+0.5)/(12*fine).to_f64()
+                        if fine > 1 || t%3 == 0 { s.pose(land,Mob { grip:Grip { kind,lane,caught,age:caught+past },..base },foot,10.0*caught+past) }
+                    }
+                }
+            }
+        }
+        return
+    }
+    if part == 3 {
+        // Each wrist going, alone or after the other, in the middle of anything.
+        for order in 0..4i64 {
+            let k: u64 = if order%2 == 0 { 0 } else { 1 }
+            for i in 1..=12*fine {
+                let t = 1.4*i.to_f64()/(12*fine).to_f64()
+                let hurt = Mob { braces:if order < 2 { 1+order } else { 3 },..base }
+                hurt.gave[k] = t
+                if order >= 2 { hurt.gave[1-k] = 20.0 }
+                for act in 0..3i64 {
+                    for u in [0.0f64,0.35,0.7,0.95] {
+                        for side in [-1.0f64,1.0] {
+                            if act > 0 && side > 0.0 { continue }
+                            let at = plug().add(floor_at(24.0*side,33.0))
+                            s.pose(land,Mob { action:act,wind:u,target:at,..hurt },at,t)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+    if part == 4 {
+        let base = Mob { cast:3,braces:3,jolt:20.0,gave:[20.0,19.0],..base }
+        for i in 1..=30*fine {
+            let death = i.to_f64()/(30*fine).to_f64()
+            for side in [-1.0f64,1.0] {
+                let at = plug().add(floor_at(24.0*side,33.0))
+                let e = Mob { death,target:at,..base }
+                let seat = xyz(6.34*side,1.13,2.36)
+                s.pose(land,Mob { action:2,wind:0.4,..e },at,death)
+                s.pose(land,Mob { action:0,wind:0.95,..e },at,death)
+                s.pose(land,Mob { action:0,lunge:0.9,..e },at,death)
+                s.pose(land,Mob { action:0,lunge:0.4,..e },at,death)
+                s.pose(land,Mob { action:1,wind:0.9,..e },at,death)
+                s.pose(land,Mob { action:2,wind:0.4,gape:seat,..e },at,death)
+                let kind: i64 = if side < 0.0 { 1 } else { 2 }
+                for age in [1.0f64,2.4,4.0] { s.pose(land,Mob { grip:Grip { kind,age,lane:-784.4 },..e },at,death) }
+            }
+        }
+        return
+    }
+    // The head once the gate has gone, on its way to and from both seats.
+    let first = [V3 {},xyz(6.34,1.13,2.36),xyz(-6.34,1.13,2.36),xyz(3.1,1.9,1.2),xyz(-3.1,1.9,1.2)]
+    for from in first {
+        for to in [xyz(6.34,1.13,2.36),xyz(-6.34,1.13,2.36),xyz(5.96,-0.73,3.04),xyz(-5.96,-0.73,3.04)] {
+            for t in 0..=10*fine {
+                let age = 1.19*t.to_f64()/(10*fine).to_f64()
+                let spill = Spill { step:1,age,previous:from,seat:to }
+                for side in [-1.0f64,1.0] {
+                    let foot = plug().add(floor_at(24.0*side,27.0))
+                    let act: i64 = if t%2 == 0 { 1 } else { 2 }
+                    s.pose(land,Mob { cast:3,braces:3,gape:spill.offset(),action:act,wind:(age/1.4).min(0.99),target:foot,..base },foot,age)
+                }
+            }
+        }
+    }
+}

@@ -96,6 +96,14 @@ fn Land.pier(mut land: Land, f: SiteFrame, x: f64, top: f64, d: f64) {
     let w = abutment_width(top)
     land.cast_block(f,x,top*0.5-1.22,0.0,w,top+0.89,d)
     land.cast_block(f,x,0.44,0.0,w+1.26,1.65,d+1.46)
+    // The buttress against each cheek narrows upwards, in three lifts.
+    let h = top*0.89
+    for side in [-1.0f64,1.0] {
+        for j in 0..3 {
+            let k = 0.87-0.27*j.to_f64()
+            land.cast_block(f,x,top*0.42+h*((j.to_f64()+0.5)/3.0-0.5),side*d*0.49,w*0.83*k,h/3.0,1.46)
+        }
+    }
 }
 fn Land.vaults(mut land: Land, row: Arcade) {
     let f = span_frame(row.a.flat(),row.axis)
@@ -135,24 +143,169 @@ fn Land.vaults(mut land: Land, row: Arcade) {
         }
     }
 }
+// A weathered outcrop is a rounded block whose skin the shader wears down by
+// metres. Its collision follows the worn skin, not the block: every slab lies
+// inside the outline that is drawn, so nobody can stand on air beside it.
+@derive(Copy)
+struct Crag { p: V3, size: V3, yaw: f64, pitch: f64, roll: f64 }
+// One texel and one filtered sample of the volume that bake_materials uploads.
+fn weather_texel(x: i64, y: i64, z: i64, channel: i64) -> f64 {
+    let n = (((z & 63)*64+(y & 63))*64+(x & 63))*4+channel
+    (mineral_hash(n.to_u32()) & 255).to_f64()/255.0
+}
+fn weather(at: V3, channel: i64) -> f64 {
+    let p = at.sub(xyz(0.5,0.5,0.5))
+    let x = p.x.floor()
+    let y = p.y.floor()
+    let z = p.z.floor()
+    let sum = 0.0
+    for k in 0..8i64 {
+        let a = k&1
+        let b = (k>>1)&1
+        let c = k>>2
+        let w = (if a == 1 { p.x-x } else { 1.0-p.x+x })*(if b == 1 { p.y-y } else { 1.0-p.y+y })*(if c == 1 { p.z-z } else { 1.0-p.z+z })
+        sum = sum+w*weather_texel(x.to_i64()+a,y.to_i64()+b,z.to_i64()+c,channel)
+    }
+    sum
+}
+fn Crag.turn(c: Crag, q: V3) -> V3 {
+    let a = xyz(cos(c.yaw),0.0,-sin(c.yaw))
+    let b = xyz(sin(c.yaw)*sin(c.pitch),cos(c.pitch),cos(c.yaw)*sin(c.pitch))
+    let d = xyz(cos(c.pitch)*sin(c.yaw),-sin(c.pitch),cos(c.pitch)*cos(c.yaw))
+    let r = cos(c.roll)
+    let s = sin(c.roll)
+    a.mul(r).add(b.mul(s)).mul(q.x*c.size.x).add(b.mul(r).sub(a.mul(s)).mul(q.y*c.size.y)).add(d.mul(q.z*c.size.z)).add(c.p)
+}
+// A point of the unit block after weathering: mesh 16 in shaders/mesh.vert.
+fn Crag.worn(c: Crag, q: V3) -> V3 {
+    let p = c.turn(q)
+    let at = xyz(p.x*0.12,p.y*0.065,p.z*0.12)
+    let ridge = xyz(weather(at,0),weather(at,1),weather(at,2))
+    let fine = at.mul(2.83).add(ridge)
+    let cut = 1.0+0.41*(ridge.x-0.5)+0.19*(weather(fine,1)-0.5)
+    c.turn(xyz(q.x*cut,q.y+0.13*(ridge.z-0.5)+0.085*(weather(fine,3)-0.5),q.z*cut))
+}
+// Where the outline of one height crosses a line across the rock, in the
+// rock's own upright frame: x and y at the near side and at the far side.
+fn ring_ends(ring: [V3], z: f64) -> [V3;2] {
+    let lo = xyz(1000.0,0.0,z)
+    let hi = xyz(-1000.0,0.0,z)
+    for i in 0..ring.len() {
+        let a = ring[i]
+        let b = ring[(i+1)%ring.len()]
+        if (a.z < z) == (b.z < z) { continue }
+        let p = a.add(b.sub(a).mul((z-a.z)/(b.z-a.z)))
+        if p.x < lo.x { lo = p }
+        if p.x > hi.x { hi = p }
+    }
+    [lo,hi]
+}
+fn fan_height(ring: [V3], peak: V3, x: f64, z: f64, half: f64) -> f64 {
+    let sum = 0.0
+    for side in [-0.5f64,0.5] {
+        let d = xyz(x,0.0,z+side*half).sub(peak).flat()
+        let y = peak.y
+        for i in 0..ring.len() {
+            let a = ring[i].sub(peak)
+            let b = ring[(i+1)%ring.len()].sub(peak)
+            let e = b.sub(a)
+            let turn = d.x*e.z-d.z*e.x
+            if turn.abs() < 0.000001 { continue }
+            // d*s = a+e*t: the facet lies where t is between its two rays.
+            let t = (a.x*d.z-a.z*d.x)/turn
+            let s = (a.x*e.z-a.z*e.x)/turn
+            if t >= 0.0 && t < 1.0 && s > 0.0 { y = peak.y+(a.y+e.y*t)*(1.0/s).min(1.0) }
+        }
+        sum = sum+y*0.5
+    }
+    sum
+}
+fn Land.crag(mut land: Land, c: Crag) {
+    let f = site_frame(c.p.flat(),c.yaw)
+    let tiers = [0.36f64,0.62,0.83,1.0]
+    let crown = c.worn(xyz(0.0,1.0,0.0)).sub(c.p.flat())
+    let peak = xyz(f.x.dot(crown),crown.y,f.z.dot(crown))
+    let below: f64 = -1.0
+    for tier in 0..4u64 {
+        let t = tiers[tier]
+        let band = 1.0-0.23*t*t
+        let ring = Vec.with_capacity<V3>(22)
+        let first: f64 = 1000.0
+        let last: f64 = -1000.0
+        let low: f64 = 1000.0
+        for i in 0..22i64 {
+            // The rim under the flat crown is an odd ring of the mesh.
+            let a = (i.to_f64()+0.43)*0.28559933
+            let p = c.worn(xyz(band*signed_power(cos(a),0.71),2.0*t-1.0,band*signed_power(sin(a),0.71))).sub(c.p.flat())
+            let q = xyz(f.x.dot(p),p.y,f.z.dot(p))
+            ring.push(q)
+            first = first.min(q.z)
+            last = last.max(q.z)
+            low = low.min(q.y)
+        }
+        if low < 0.5 { continue }
+        // Strips across the rock, narrow where its outline turns. The crown is
+        // where one can stand and gets more of them than the faces below.
+        let cuts = if tier == 3 { [0.03f64,0.09,0.18,0.33,0.5,0.67,0.82,0.91,0.97] } else { [0.05f64,0.2,0.8,0.95,0.95,0.95,0.95,0.95,0.95] }
+        for k in 0..8u64 {
+            let z0 = first+(last-first)*cuts[k]
+            let z1 = first+(last-first)*cuts[k+1]
+            if z1 <= z0 { continue }
+            // Lean towards the tighter of the two ends.
+            let outer = if z0+z1 < first+last-0.1 { z0*0.6+z1*0.4 } else if z0+z1 > first+last+0.1 { z0*0.4+z1*0.6 } else { (z0+z1)*0.5 }
+            let ends = ring_ends(ring,outer)
+            let z = (z0+z1)*0.5
+            let half = (z1-z0)*0.5
+            let a = xyz(ends[0].x,ends[0].y,z)
+            let b = xyz(ends[1].x,ends[1].y,z)
+            if b.x < a.x+0.2 { continue }
+            if tier == 3 {
+                // The crown is a fan of flat facets about its middle. Each
+                // end of a plate takes the fan's height across its width.
+                a.y = fan_height(ring,peak,a.x,z,half)
+                b.y = fan_height(ring,peak,b.x,z,half)
+            }
+            if tier == 3 && peak.x > a.x+1.0 && peak.x < b.x-1.0 {
+                let m = xyz(peak.x,fan_height(ring,peak,peak.x,z,half),z)
+                land.crag_plate(f,a,m,half,below)
+                land.crag_plate(f,m,b,half,below)
+            } else { land.crag_plate(f,a,b,half,below) }
+        }
+        below = low-1.0
+    }
+}
+fn Land.crag_plate(mut land: Land, f: SiteFrame, a: V3, b: V3, half: f64, below: f64) {
+    let run = (b.x-a.x)*0.5
+    let top = (a.y+b.y)*0.5
+    // A hair of overlap, or a point on the seam falls between two plates.
+    land.soffit(f.at((a.x+b.x)*0.5,top,a.z),f.x,run*2.0+0.04,half*2.0+0.04,top-below+(b.y-a.y).abs()*0.5,(b.y-a.y)/(2.0*run))
+}
 fn Land.rim_hulls(mut land: Land) {
     land.physical(0.0,47.1,2.0,30.0,53.0,29.0)
-    for i in 0..50i64 {
+    // The blind choir walls stand outside the inner ones of the hall. Without
+    // them a jump round the porch lands on the ledge behind the masonry.
+    land.physical(0.0,56.16,16.57,32.0,11.2,3.02)
+    for side in [-1.0f64,1.0] {
+        land.physical(side*14.7,56.16,2.0,2.76,11.2,32.0)
+        land.physical(side*8.6,56.16,-12.4,7.0,11.2,3.36)
+    }
+    for i in 0..18i64 {
         let q = rim_outcrop(i)
-        let near = i < 18
-        let lean = if !near { -0.08 } else if i < 9 { -0.3 } else { 0.3 }
-        let f = site_frame(q.flat(),if near { 0.18 } else { 0.4 })
-        let h = q.y*(if near { 0.83 } else { 0.76 })
-        let y = q.y*(if near { 0.19 } else { 0.27 })
-        let w: f64 = if near { 8.61 } else { 14.0 }
-        let d: f64 = if near { 7.86 } else { 20.9 }
+        let lean = if i < 9 { -0.3 } else { 0.3 }
+        let f = site_frame(q.flat(),0.18)
+        let h = q.y*0.83
+        let y = q.y*0.19
         for tier in 0..2 {
             let k = if tier == 0 { 0.92 } else { 0.78 }
             let offset = if tier == 0 { -0.05*h } else { 0.72*h }
             let top = if tier == 0 { y+0.48*h } else { y+h*cos(lean) }
             let base = if tier == 0 { -1.0 } else { y+0.48*h }
-            land.cast_block(f,-sin(lean)*offset,(top+base)*0.5,offset*(if near { 0.2 } else { 0.1 }),2.0*w*k,top-base,2.0*d*k)
+            land.cast_block(f,-sin(lean)*offset,(top+base)*0.5,offset*0.2,17.22*k,top-base,15.72*k)
         }
+    }
+    for i in 18..50i64 {
+        let q = rim_outcrop(i)
+        land.crag(Crag { p:xyz(q.x,q.y*0.27,q.z),size:xyz(14.0,q.y*0.76,20.9),yaw:0.4,pitch:0.1,roll:-0.08 })
     }
     let arch = site_frame(xyz(0.0,48.0,-29.0),0.0)
     for side in [-1.0f64,1.0] {
@@ -163,7 +316,6 @@ fn Land.rim_hulls(mut land: Land) {
             land.cast_beam(arch,side*6.63*cos(a),4.8+6.5*sin(a),0.0,1.24,2.4,5.8,side*(a-1.57079633))
         }
     }
-    land.physical(5.71,49.99,-46.43,1.17,7.38,1.31)
     let spur = site_frame(floor_at(-97.0,-302.0),0.0)
     land.pier(spur,0.0,10.2,8.0)
     land.cast_beam(spur,-1.7,6.87,0.0,4.2,1.8,7.86,(-2.46f64).atan2(3.4))
@@ -290,7 +442,7 @@ fn Land.gallery_supports(mut land: Land, s: Slab) {
 fn Land.gate_hull(mut land: Land, s: Slab) {
     let h = s.p.y-s.depth
     let w = s.half.max(s.run)+0.23
-    let f = site_frame(s.p.flat(),if s.half > s.run { 0.0 } else { 1.57079633 })
+    let f = site_frame(s.p.flat(),s.door_yaw())
     land.cast_block(f,0.0,h+8.84,0.0,2.0*w+2.14,1.69,2.46)
     for side in [-1.0f64,1.0] {
         let x = side*w
@@ -314,6 +466,10 @@ fn Land.trestle(mut land: Land, p: V3, half: f64, massive: bool, yaw: f64) {
         land.cast_block(f,u,0.58,0.0,wide+2.15,2.11,wide+2.42)
         land.cast_block(f,u,1.81,0.0,wide+1.27,0.51,wide+1.46)
         land.cast_block(f,x,h-1.61,0.0,wide+0.66,0.87,3.81)
+        let knee = (h*0.19).min(5.5)
+        let out = side*w-x
+        let up = knee+0.41
+        land.cast_beam(f,x+out*0.5,h-0.62-up*0.5,0.0,(out*out+up*up).sqrt(),1.08,2.79,(up*side).atan2(out.abs()))
         if massive {
             let steps = 1+(h/6.0).to_i64()
             for j in 0..steps {
@@ -354,21 +510,12 @@ fn Land.weir_hulls(mut land: Land) {
             if bay.house > 0.0 { land.keeper_hut(span_frame(f.at(0.0,bay.h,-5.7),f.x),bay.house) }
         }
     }
-    let stair = site_frame(floor_at(232.0,-802.2),0.0)
-    for i in 0..8 {
-        let x: f64 = if i%2 == 0 { -3.57 } else { 3.57 }
-        let h = i.to_f64()*4.18
-        land.cast_block(stair,x,h,-2.41,2.65,0.31,7.16)
-        land.soffit(stair.at(0.0,h+2.293,0.0),stair.x,7.14,1.68,0.406,-2.09/x)
-    }
-    land.cast_block(stair,-3.57,33.45,-7.96,2.66,0.39,17.63)
     land.physical(128.0,65.4061,-821.0,11.997,1.4964,11.997)
     land.physical(128.0,117.8962,-821.0,7.9,45.48,7.9)
     for i in 46..54i64 {
-        if i != 47 { land.trestle(waypoint(i),half_width(i),i%2 == 0,0.0) }
+        if i != 47 { land.trestle(waypoint(i),half_width(i),i%2 == 0,if i > 51 { CRANE_YAW-1.57079633 } else { 0.0 }) }
     }
     for p in extra_trestles() { land.trestle(p,6.73,false,0.0) }
-    for i in [0i64,2i64,3i64,4i64,5i64] { land.trestle(gantry_stop(i),8.95,false,0.0) }
 }
 fn Land.overhead_works(mut land: Land) {
     for j in 0..2i64 {
@@ -388,6 +535,11 @@ fn Land.overhead_works(mut land: Land) {
             }
         }
     }
+    // Legs of the travelling crane, and the lower socket of the cut guy.
+    for side in [-1.0f64,1.0] {
+        for j in 0..8 { land.physical(213.0+side*9.21,24.38,-578.1-9.11*j.to_f64(),0.47,8.76,0.86) }
+    }
+    land.physical(122.93,17.98,-661.99,1.67,1.88,1.42)
     // The two spindle ports and their lower backing are in Land.outworks.
     // Carry the housing up through its bolted cap and leave both faces clear.
     let post = spindle(false).add(spindle(true)).mul(0.5)
@@ -451,7 +603,7 @@ fn Land.scenery(mut land: Land) {
                 if s.run > 2.6 { land.pier(f,0.0,s.p.y-1.5,s.half*1.48) }
             }
         } else if s.station >= 28 && s.station <= 41 { land.gallery_supports(s) }
-        else if outer_deck(s) && s.rise != 0.0 && s.p.y > 7.0 { land.trestle(s.p,s.half*0.89,false,0.0) }
+        else if outer_deck(s) && s.rise != 0.0 && s.p.y > 7.0 { land.trestle(s.p,s.half*0.89,false,skew(s.side)) }
         else if pump_trestle(s) { land.trestle(s.p,s.half*0.89,false,s.axis.x.atan2(s.axis.z)) }
     }
     for i in 1..20i64 {

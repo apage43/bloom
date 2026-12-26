@@ -1,0 +1,707 @@
+namespace bloom
+
+// What stands on what.
+//
+// A mark is fitted to a surface once, when it lands. This file is what tells
+// it, and everything else lying about, that the surface has since moved.
+//
+//   g.land.pose(id,slab)        a machine moves its floor. Registered with
+//                               add_moving; everything on it rides, tips
+//                               off, is scraped off at a lip or falls.
+//   g.land.disturb(p,radius)    slabs in this circle were edited, shrunk,
+//                               taken away or added. Call after the edit.
+//                               Whatever still has a floor there stays.
+//   g.land.take_out(id)         a whole slab is gone. Does both steps.
+//   g.floor_gone(p,radius)      the picture has a hole here, whether or not
+//                               a slab was changed. What grew in the circle
+//                               falls in, and nothing new settles there.
+//
+// All four only make a note. Game.settle_floors acts on the notes once, at the
+// end of the same tick, so the order of the calls in a tick does not matter
+// and a tick in which nothing moved costs two empty checks.
+//
+// Falling growth is a Sod: the plant itself, torn out with its roots, which
+// tumbles, sheds petals, lands, rights itself and roots again. A retry puts
+// every mark back through the undo list in effects.blood; if the floors come
+// back in another pose than they had at the save, Effects.reconcile moves the
+// marks without the show.
+
+// One note. slab is index+1 of a moved floor, 0 for a circle.
+@derive(Copy)
+struct Stir { slab: u64 = 0, was: Slab, p: V3 = V3 {}, reach: f64 = 0.0, tall: f64 = 2.5, hole: bool = false }
+@derive(Copy)
+struct Pit { p: V3, r: f64 }
+// A torn plant in the air. m keeps its looks; m.p is not used.
+@derive(Copy)
+struct Sod {
+    m: Mark, p: V3, v: V3, size: f64, yaw: f64, turn: f64 = 0.0, spin: f64 = 0.0, roll: f64 = 0.0,
+    age: f64 = 0.0, probe: f64 = 0.0, shed: f64 = 0.1, hops: i64 = 0, frail: bool = false, lost: f64 = -40.0
+}
+@derive(Copy)
+struct Undo { index: u64, was: Mark }
+
+fn Slab.same(a: Slab, b: Slab) -> bool {
+    a.p.x == b.p.x && a.p.y == b.p.y && a.p.z == b.p.z && a.half == b.half && a.run == b.run &&
+        a.rise == b.rise && a.depth == b.depth && a.axis.x == b.axis.x && a.axis.z == b.axis.z
+}
+// Half the size of the upright box round it.
+fn Slab.span(s: Slab) -> V3 {
+    xyz(s.side.x.abs()*s.half+s.axis.x.abs()*s.run,s.rise.abs()*s.run,s.side.z.abs()*s.half+s.axis.z.abs()*s.run)
+}
+fn Land.add_moving(mut land: Land, item: Slab) {
+    land.add(item)
+    land.slabs[land.slabs.len()-1].moves = true
+}
+fn Land.pose(mut land: Land, id: u64, to: Slab) {
+    let was = land.slabs[id]
+    if was.same(to) { return }
+    land.slabs[id] = to
+    land.slabs[id].moves = true
+    for s in land.stirred { if s.slab == id+1 { return } }
+    land.stirred.push(Stir { slab:id+1,was })
+}
+fn Land.disturb(mut land: Land, p: V3, radius: f64) {
+    land.stirred.push(Stir { was:slab(p.x,p.y,p.z,0.0,0.0,0.0,0,0),p,reach:radius })
+}
+// Its number stays valid and its cells still list it, a long way down.
+fn Land.take_out(mut land: Land, id: u64) {
+    let s = land.slabs[id]
+    let e = s.span()
+    land.stirred.push(Stir { was:s,p:s.p,reach:e.flat().len()+0.1,tall:e.y+2.5 })
+    s.p.y = -60.0
+    s.rise = 0.0
+    s.depth = 0.01
+    s.station = -1
+    land.slabs[id] = s
+}
+fn Game.floor_gone(mut g: Game, p: V3, radius: f64) {
+    g.fx.pits.push(Pit { p,r:radius })
+    g.land.stirred.push(Stir { was:slab(p.x,p.y,p.z,0.0,0.0,0.0,0,0),p,reach:radius,tall:0.9,hole:true })
+}
+fn Effects.over_pit(fx: Effects, p: V3) -> bool {
+    for h in fx.pits {
+        let d = p.sub(h.p)
+        if d.y.abs() < 0.9 && d.x*d.x+d.z*d.z < h.r*h.r { return true }
+    }
+    false
+}
+
+// Where a point fixed to the old plate is on the new one. A plate that tilts
+// keeps its proportions in plan. One that slides under a lip gets shorter
+// while its iron keeps its length, so points go with the edge that moved.
+fn slip(was: f64, now: f64, shift: f64) -> f64 {
+    let low = shift-now+was
+    let high = shift+now-was
+    if low.abs() > high.abs() { low } else { high }
+}
+fn Slab.follow(was: Slab, now: Slab, p: V3) -> V3 {
+    let d = p.sub(was.p)
+    let u = d.dot(was.axis)
+    let v = d.dot(was.side)
+    if (was.rise-now.rise).abs() > 0.000000001 { return now.p.add(now.axis.mul(u*now.run/was.run)).add(now.side.mul(v*now.half/was.half)) }
+    let c = now.p.sub(was.p)
+    p.add(was.axis.mul(slip(was.run,now.run,c.dot(was.axis)))).add(was.side.mul(slip(was.half,now.half,c.dot(was.side))))
+}
+fn Slab.inset(s: Slab, p: V3) -> f64 {
+    if s.station == -6 { return s.half-p.sub(s.p).flat().len() }
+    let d = p.sub(s.p)
+    (s.run-d.dot(s.axis).abs()).min(s.half-d.dot(s.side).abs())
+}
+fn Slab.top(s: Slab, p: V3) -> f64 {
+    let d = p.sub(s.p)
+    s.height(d.dot(s.axis),d.dot(s.side))
+}
+
+// --- keeping the lists ----------------------------------------------------
+// A mark from before the save is copied once before its first change.
+fn Effects.touch(mut fx: Effects, i: u64) {
+    if i >= fx.saved.count || fx.ground[i].logged { return }
+    fx.undo.push(Undo { index:i,was:fx.ground[i] })
+    fx.ground[i].logged = true
+}
+fn Effects.unlink(mut fx: Effects, bed: u64, root: bool, last: u64, next: u64) {
+    if last != 0 { fx.touch(last-1); fx.ground[last-1].prev = next }
+    else if root { fx.beds[bed].roots = next }
+    else { fx.beds[bed].loose = next }
+}
+// Everything on one moving floor hangs in that floor's own bed.
+fn Effects.berth(mut fx: Effects, id: u64, land: Land) -> u64 {
+    let i = fx.beds.len()
+    while i > 0 {
+        i = i-1
+        if fx.beds[i].rider == id+1 { return i }
+    }
+    let s = land.slabs[id]
+    fx.beds.push(WoundBed { p:s.p,reach:s.span().len()+3.6,rider:id+1,pose:s })
+    fx.beds.len()-1
+}
+fn Effects.link(mut fx: Effects, land: Land, i: u64) {
+    let m = fx.ground[i]
+    if m.gone { return }
+    let bed = if m.slab != 0 && !m.afloat && land.slabs[m.slab-1].moves { fx.berth(m.slab-1,land) } else { fx.bed(m.p) }
+    if m.kind >= 2 { fx.ground[i].prev = fx.beds[bed].roots; fx.beds[bed].roots = i+1 }
+    else { fx.ground[i].prev = fx.beds[bed].loose; fx.beds[bed].loose = i+1 }
+}
+fn Effects.gather_strays(mut fx: Effects, land: Land) {
+    for k in 0..fx.astray.len() { fx.link(land,fx.astray[k]) }
+    fx.astray.clear()
+}
+fn Effects.forget(mut fx: Effects, i: u64) {
+    if fx.ground[i].gone { return }
+    fx.touch(i)
+    fx.ground[i].gone = true
+}
+
+// --- coming loose ---------------------------------------------------------
+fn Mark.width(m: Mark) -> f64 {
+    let size = if m.kind == 3 { 0.47*m.size.sqrt() } else { m.size }
+    size.min(m.edge*0.56).min(m.room*0.4)
+}
+// To the floor below without the show: out of sight, or on a retry.
+fn Effects.sink(mut fx: Effects, land: Land, i: u64) {
+    fx.touch(i)
+    let m = fx.ground[i]
+    let p = m.p.up(m.lift)
+    if m.room < 0.032 || fx.over_pit(p) { fx.forget(i); return }
+    let here = wound_surface(land,p)
+    let q = xyz(p.x,here.y,p.z)
+    let wet = here.slab == 0 && wound_afloat(q)
+    if (wet && m.kind != 1) || here.roof-here.y < 0.1 || (m.kind >= 2 && here.edge < 0.055) { fx.forget(i); return }
+    m.p = q
+    m.afloat = wet
+    settle_wound(mut m,here)
+    fx.ground[i] = m
+    fx.astray.push(i)
+}
+fn Effects.shed(mut fx: Effects, p: V3, v: V3, count: i64, spread: f64) {
+    for i in 0..count {
+        let a = fx.rand()*6.28318
+        let kick = facing(a).mul(spread*(0.3+fx.rand())).up(spread*(0.2+1.1*fx.rand()))
+        let size = 0.034+0.05*fx.rand()
+        let color = wound_silk(fx.rand())
+        fx.flying.push(Fleck { p,v:v.mul(0.8).add(kick),size,spin:a,kind:1,color,counted:true })
+    }
+}
+// Soil and torn root ends. Dull, so they read as earth beside the silk.
+fn Effects.crumbs(mut fx: Effects, p: V3, v: V3, count: i64) {
+    for i in 0..count {
+        let a = fx.rand()*6.28318
+        let kick = facing(a).mul(0.4+1.7*fx.rand()).up(0.2+1.9*fx.rand())
+        let size = 0.012+0.022*fx.rand()
+        fx.flying.push(Fleck { p,v:v.mul(0.7).add(kick),size,spin:a,kind:2,color:if i%2 == 0 { 0x4a2a22 } else { 0x33241f },
+            age:-0.05*fx.rand() })
+    }
+}
+const SODS: u64 = 720
+fn Effects.tear(mut fx: Effects, land: Land, i: u64, v: V3, eye: V3, lost: f64) {
+    let m = fx.ground[i]
+    let p = m.p.up(m.lift)
+    let away = p.sub(eye).len()
+    let into = lost > -39.0
+    if m.kind < 2 {
+        // A dried film stays on the plate it dried on; only silk lifts.
+        if !into && (away > 58.0 || fx.flying.len() > 5200) { fx.sink(land,i); return }
+        fx.forget(i)
+        if m.room < 0.032 || into { return }
+        let a = fx.rand()*6.28318
+        let kick = facing(a).mul(0.7*fx.rand()).up(0.3+0.9*fx.rand())
+        if m.kind == 1 { fx.flying.push(Fleck { p:p.up(0.02),v:v.add(kick),size:m.size,spin:a,kind:1,color:m.color,counted:true }) }
+        else if m.size > 0.1 { fx.flying.push(Fleck { p,v:v.mul(0.6).add(kick.mul(0.4)),size:m.size/2.65,spin:m.yaw,kind:0,color:0x84091a }) }
+        return
+    }
+    if !into && (away > 115.0 || m.room < 0.032) { fx.sink(land,i); return }
+    fx.forget(i)
+    let age = fx.time-m.born
+    if m.room < 0.032 || (age < -0.02 && m.kind == 2) { return }
+    let s = m.width()
+    let whole = m.kind == 3 || (s > 0.11 && (m.run == 0.0 || m.seed < 0.5))
+    let near = away < 46.0
+    if fx.sods.len() < SODS && (whole || near) {
+        let a = fx.rand()*6.28318
+        let kick = facing(a).mul(0.25+0.8*fx.rand()).up(0.25+0.75*fx.rand())
+        let lean = if fx.rand() < 0.5 { -1.0 } else { 1.0 }
+        fx.sods.push(Sod { m,p,v:v.add(kick),size:s,yaw:m.yaw,turn:m.pitch,spin:lean*(1.3+2.9*fx.rand())/(0.75+s),
+            roll:m.roll,shed:0.06+0.2*fx.rand(),frail:!whole,lost })
+    }
+    if near { fx.crumbs(p,v,if whole { 3 } else { 1 }) }
+    fx.shed(p.up(0.25*s+0.05),v,if m.kind == 3 { 6 } else if whole { 2 } else { 1 },0.9)
+}
+// The knife comes down on it. The stain stays, the flower is spat out sideways.
+fn Effects.crush(mut fx: Effects, i: u64, over: Slab) {
+    fx.touch(i)
+    let m = fx.ground[i]
+    let s = m.width().max(0.05)
+    let d = m.p.sub(over.p)
+    let v = d.dot(over.side)
+    let sign = if v < 0.0 { -1.0 } else { 1.0 }
+    let lip = m.p.up(m.lift+0.05).add(over.side.mul(sign*(over.half+0.06)-v))
+    if fx.time > m.born { fx.shed(lip,over.side.mul(sign*2.7).up(0.4),if m.kind == 3 { 11 } else { 2 },1.2) }
+    m.kind = 0
+    m.size = s*1.15
+    m.color = 0x73091a
+    m.run = 0.0
+    fx.ground[i] = m
+    if !m.afloat { fx.astray.push(i) }
+}
+
+// --- a floor moved --------------------------------------------------------
+fn Slab.slope(s: Slab, p: V3) -> V3 {
+    let d = p.sub(s.p)
+    s.grade(d.dot(s.axis),d.dot(s.side))
+}
+// The marks in a moving floor's own bed go with it, as long as they can.
+fn Effects.carry(mut fx: Effects, land: Land, id: u64, dt: f64, eye: V3, quiet: bool) {
+    let b = fx.beds.len()
+    for k in 0..fx.beds.len() { if fx.beds[k].rider == id+1 { b = k; break } }
+    if b == fx.beds.len() { return }
+    let was = fx.beds[b].pose
+    let now = land.slabs[id]
+    if was.same(now) { return }
+    fx.beds[b].pose = now
+    fx.beds[b].p = now.p
+    fx.beds[b].reach = now.span().len()+3.6
+    let tipping = now.rise.abs() > was.rise.abs()+0.000001
+    let slides = now.half != was.half && (now.rise-was.rise).abs() < 0.000001
+    for root in [true,false] {
+        let last: u64 = 0
+        let head = if root { fx.beds[b].roots } else { fx.beds[b].loose }
+        while head != 0 {
+            let i = head-1
+            let m = fx.ground[i]
+            head = m.prev
+            let p = m.p.up(m.lift)
+            let q = was.follow(now,p)
+            let edge = now.inset(q)
+            q.y = now.top(q)
+            let v = q.sub(p).mul(1.0/dt.max(0.001))
+            let speed = v.len()
+            if speed > 11.0 { v = v.mul(11.0/speed) }
+            let lip = edge < (if slides && root { 0.16 } else { 0.0 })
+            let steep = tipping && now.rise.abs() > (if root { 0.92+0.55*m.seed } else if m.kind == 1 { 0.46+0.5*m.seed } else { 99.0 })
+            // Loose silk lifts off a plate that runs away under it.
+            let blown = m.kind == 1 && speed > 3.0+13.0*m.seed
+            if q.y < 0.003 || lip || steep || (blown && !quiet) {
+                fx.unlink(b,root,last,m.prev)
+                fx.touch(i)
+                // Held at a lip it stays where it was, over the gap to come.
+                fx.ground[i].p = if lip && slides { p } else { q }
+                fx.ground[i].lift = 0.0
+                if q.y < 0.003 { fx.ground[i].p.y = q.y.max(0.0); fx.sink(land,i) }
+                else if quiet { fx.sink(land,i) }
+                else if m.kind == 0 { fx.forget(i) }
+                else if lip && slides {
+                    // The lip holds the plant while its floor runs on under it.
+                    let k = fx.rand()
+                    let back = v.mul(-0.12-0.2*k)
+                    fx.tear(land,i,back.up(0.9+1.7*fx.rand()),eye,-40.0)
+                } else {
+                    let down = now.slope(q)
+                    fx.tear(land,i,v.sub(down.unit().mul(if steep { 1.1 } else { 0.0 })).up(if blown { 0.6 } else { 0.0 }),eye,-40.0)
+                }
+                continue
+            }
+            fx.touch(i)
+            m = fx.ground[i]
+            m.p = q
+            m.lift = 0.0
+            // A stain narrows as it goes under the lip; a plant does not.
+            if !root || !slides { m.edge = edge }
+            m.lay(now.slope(q))
+            fx.ground[i] = m
+            last = i+1
+        }
+    }
+}
+// Marks that belong to still floors, near one that moved or was edited.
+fn Effects.recheck(mut fx: Effects, land: Land, s: Stir, eye: V3, quiet: bool) {
+    let machine = s.slab != 0
+    let now = if machine { land.slabs[s.slab-1] } else { s.was }
+    let lo = s.p.sub(xyz(s.reach,s.tall,s.reach))
+    let hi = s.p.add(xyz(s.reach,s.tall,s.reach))
+    if machine {
+        let a = s.was.span()
+        let b = now.span()
+        lo = xyz((s.was.p.x-a.x).min(now.p.x-b.x)-0.05,(s.was.p.y-a.y-s.was.depth).min(now.p.y-b.y-now.depth)-2.1,(s.was.p.z-a.z).min(now.p.z-b.z)-0.05)
+        hi = xyz((s.was.p.x+a.x).max(now.p.x+b.x)+0.05,(s.was.p.y+a.y).max(now.p.y+b.y)+0.1,(s.was.p.z+a.z).max(now.p.z+b.z)+0.05)
+        if now.station == 55 {
+            // Whatever grows at the foot of a wall has to make room for it.
+            lo = xyz(lo.x-0.85,-1.0,lo.z-0.85)
+            hi = xyz(hi.x+0.85,hi.y,hi.z+0.85)
+        }
+    }
+    for b in 0..fx.beds.len() {
+        let bed = fx.beds[b]
+        if machine && bed.rider != 0 { continue }
+        let r = if bed.rider == 0 { 4.5 } else { bed.reach }
+        if bed.p.x+r < lo.x || bed.p.x-r > hi.x || bed.p.z+r < lo.z || bed.p.z-r > hi.z || bed.p.y+r < lo.y || bed.p.y-r > hi.y { continue }
+        for root in [true,false] {
+            let last: u64 = 0
+            let head = if root { fx.beds[b].roots } else { fx.beds[b].loose }
+            while head != 0 {
+                let i = head-1
+                let m = fx.ground[i]
+                head = m.prev
+                let p = m.p.up(m.lift)
+                let d = p.sub(s.p)
+                if p.x < lo.x || p.x > hi.x || p.z < lo.z || p.z > hi.z || p.y < lo.y || p.y > hi.y ||
+                    (!machine && d.x*d.x+d.z*d.z > s.reach*s.reach) { last = i+1; continue }
+                if s.hole {
+                    fx.unlink(b,root,last,m.prev)
+                    if quiet { fx.forget(i) } else { fx.tear(land,i,d.flat().mul(-0.8),eye,p.y-2.6) }
+                    continue
+                }
+                // A rising floor takes up what it comes up under.
+                if machine && now.inset(p) >= 0.0 && now.top(p) > p.y+0.0005 &&
+                    (s.was.inset(p) < 0.0 || s.was.top(p) <= p.y+0.06) && now.top(p) < p.y+0.9 {
+                    fx.unlink(b,root,last,m.prev)
+                    fx.touch(i)
+                    m = fx.ground[i]
+                    m.p = xyz(p.x,now.top(p),p.z)
+                    m.afloat = false
+                    settle_wound(mut m,wound_surface(land,m.p))
+                    fx.ground[i] = m
+                    fx.astray.push(i)
+                    continue
+                }
+                let here = wound_surface(land,p)
+                if m.afloat {
+                    // The knife goes into the water too, and takes the raft down.
+                    if here.roof > 0.09 { last = i+1; continue }
+                    fx.unlink(b,root,last,m.prev)
+                    if root && !quiet { fx.crush(i,now) }
+                    fx.forget(i)
+                    continue
+                }
+                if p.y-here.y > 0.06 {
+                    fx.unlink(b,root,last,m.prev)
+                    if quiet { fx.sink(land,i) } else { fx.tear(land,i,V3 {},eye,-40.0) }
+                    continue
+                }
+                let room = here.roof-here.y
+                if root && room < 0.1 && m.room >= 0.1 {
+                    fx.unlink(b,root,last,m.prev)
+                    fx.crush(i,now)
+                    fx.ground[i].room = room
+                    continue
+                }
+                if root && !quiet && m.kind == 3 && here.edge*0.56 < m.width()*0.6 {
+                    fx.unlink(b,root,last,m.prev)
+                    fx.tear(land,i,p.sub(now.p).flat().unit().mul(1.7).up(3.1),eye,-40.0)
+                    continue
+                }
+                if (room-m.room).abs() > 0.0005 || here.slab != m.slab || (here.edge-m.edge).abs() > 0.01 {
+                    fx.touch(i)
+                    let old = if m.slab == 0 { false } else { land.slabs[m.slab-1].moves }
+                    let new = if here.slab == 0 { false } else { land.slabs[here.slab-1].moves }
+                    fx.ground[i].room = room
+                    fx.ground[i].edge = here.edge
+                    fx.ground[i].slab = here.slab
+                    fx.ground[i].metal = here.metal
+                    if old != new {
+                        fx.unlink(b,root,last,m.prev)
+                        fx.astray.push(i)
+                        continue
+                    }
+                }
+                last = i+1
+            }
+        }
+    }
+}
+// A machine has stopped: measure headroom and edges properly, once.
+fn Effects.come_to_rest(mut fx: Effects, land: Land, id: u64) {
+    for b in 0..fx.beds.len() {
+        if fx.beds[b].rider != id+1 { continue }
+        for root in [true,false] {
+            let last: u64 = 0
+            let head = if root { fx.beds[b].roots } else { fx.beds[b].loose }
+            while head != 0 {
+                let i = head-1
+                let m = fx.ground[i]
+                head = m.prev
+                let here = wound_surface(land,m.p.up(m.lift))
+                if here.slab == id+1 {
+                    fx.touch(i)
+                    if root && here.roof-here.y < 0.1 && m.room >= 0.1 {
+                        fx.unlink(b,root,last,m.prev)
+                        fx.crush(i,land.slabs[id])
+                        fx.ground[i].room = here.roof-here.y
+                        continue
+                    }
+                    fx.ground[i].room = here.roof-here.y
+                    fx.ground[i].edge = here.edge
+                }
+                last = i+1
+            }
+        }
+        return
+    }
+}
+fn Effects.settle(mut fx: Effects, land: Land, dt: f64, eye: V3, quiet: bool) {
+    let kept: u64 = 0
+    for k in 0..fx.restless.len() {
+        let id = fx.restless[k]
+        let still = true
+        for s in land.stirred { if s.slab == id+1 { still = false; break } }
+        if still { fx.come_to_rest(land,id); continue }
+        fx.restless[kept] = id
+        kept = kept+1
+    }
+    fx.restless.truncate(kept)
+    for s in land.stirred {
+        if s.slab == 0 { continue }
+        fx.carry(land,s.slab-1,dt,eye,quiet)
+        let known = false
+        for id in fx.restless { if id == s.slab-1 { known = true; break } }
+        if !known { fx.restless.push(s.slab-1) }
+    }
+    for k in 0..land.stirred.len() { fx.recheck(land,land.stirred[k],eye,quiet) }
+    fx.gather_strays(land)
+}
+// After a retry the marks are back where they were saved. The floors may not
+// be: a tray caught half way through its fall comes back open.
+fn Effects.reconcile(mut fx: Effects, land: Land) {
+    let beds = fx.beds.len()
+    for b in 0..beds {
+        let id = fx.beds[b].rider
+        if id == 0 || fx.beds[b].pose.same(land.slabs[id-1]) { continue }
+        let was = fx.beds[b].pose
+        fx.carry(land,id-1,1.0,V3 {},true)
+        fx.recheck(land,Stir { slab:id,was },V3 {},true)
+        fx.come_to_rest(land,id-1)
+    }
+    for k in 0..land.stirred.len() { fx.recheck(land,land.stirred[k],V3 {},true) }
+    fx.gather_strays(land)
+    fx.restless.clear()
+}
+
+// --- in the air -----------------------------------------------------------
+fn Land.solid_at(land: Land, p: V3) -> bool {
+    for id in land.cells[area_slot(p)].ids {
+        let s = land.slabs[id]
+        if s.gate != 0 || s.inset(p) < 0.0 { continue }
+        let top = s.top(p)
+        if p.y < top-0.06 && p.y > (if s.station == 55 { -1.0 } else { top-s.depth }) { return true }
+    }
+    false
+}
+fn upright(a: f64) -> f64 { a-6.283185307*((a+3.141592654)/6.283185307).floor() }
+fn Effects.fall(mut fx: Effects, dt: f64, land: Land) {
+    if fx.sods.is_empty() { return }
+    let kept: u64 = 0
+    let drag = (-dt*0.31).exp()
+    for i in 0..fx.sods.len() {
+        let s = fx.sods[i]
+        s.age = s.age+dt
+        if s.frail && s.age > 0.82 { continue }
+        let last = s.p
+        s.v = s.v.mul(drag).up(-15.4*dt)
+        s.p = s.p.add(s.v.mul(dt))
+        s.turn = s.turn+s.spin*dt
+        s.roll = s.roll*(1.0-dt)
+        if s.hops > 0 {
+            // It comes down on its roots, not on its head.
+            let lean = upright(s.turn)
+            s.spin = s.spin*(1.0-(8.0*dt).min(1.0))-lean*21.0*dt
+        }
+        if s.age > s.shed && !s.frail && s.v.y < -2.0 {
+            fx.shed(s.p.up(0.2),s.v.mul(0.5),1,0.7)
+            s.shed = s.age+(if s.m.kind == 3 { 0.09 } else { 0.31 })*(0.6+0.8*fx.rand())
+        }
+        if s.lost > -39.0 {
+            // Into a hole that is only in the picture: gone in its dark.
+            if s.p.y < s.lost { continue }
+            fx.sods[kept] = s
+            kept = kept+1
+            continue
+        }
+        if s.v.x*s.v.x+s.v.z*s.v.z > 0.04 && land.solid_at(s.p.up(0.05)) && !land.solid_at(xyz(last.x,s.p.y+0.05,last.z)) {
+            s.p.x = last.x
+            s.p.z = last.z
+            s.v.x = -0.3*s.v.x
+            s.v.z = -0.3*s.v.z
+        }
+        if s.v.y <= 0.0 && s.age >= s.probe {
+            let here = wound_surface(land,xyz(s.p.x,last.y,s.p.z))
+            let gap = s.p.y-here.y
+            if gap <= 0.0 {
+                if fx.meet(land,mut s,here) { continue }
+            } else { s.probe = s.age+(gap/(3.0-s.v.y+s.v.x.abs()+s.v.z.abs())).min(0.07) }
+        }
+        if s.p.y < -8.0 { continue }
+        fx.sods[kept] = s
+        kept = kept+1
+    }
+    fx.sods.truncate(kept)
+}
+// True when it is finished with the air.
+fn Effects.meet(mut fx: Effects, land: Land, mut s: Sod, here: WoundSurface) -> bool {
+    let at = xyz(s.p.x,here.y,s.p.z)
+    if s.frail { fx.shed(at.up(0.04),V3 {},1,0.5); return true }
+    if here.slab == 0 && wound_afloat(at) {
+        // Water keeps the plant and gives the petals back.
+        fx.shed(at.up(0.06),V3 {},if s.m.kind == 3 { 9 } else { 3 },1.5)
+        for k in 0..5i64 {
+            let a = fx.rand()*6.28318
+            let v = facing(a).mul(0.6+1.2*fx.rand()).up(1.7+2.1*fx.rand())
+            fx.flying.push(Fleck { p:at.up(0.03),v,size:0.02+0.02*fx.rand(),spin:a,kind:2,color:0x6f8d92 })
+        }
+        return true
+    }
+    let moving = false
+    if here.slab != 0 { for id in fx.restless { if id+1 == here.slab { moving = true; break } } }
+    let steep = here.slope.len() > 0.95
+    let tight = here.roof-here.y < 0.12 || here.edge < 0.07
+    if moving || steep || (tight && s.hops < 4) {
+        // Nothing roots on iron that is still running, on a face or on a rim.
+        if s.age > 5.0 || (!moving && s.hops > 6) { fx.shed(at.up(0.05),V3 {},3,0.8); return true }
+        let n = xyz(-here.slope.x,1.0,-here.slope.z).unit()
+        let into = s.v.dot(n)
+        s.v = s.v.sub(n.mul(1.22*into))
+        if tight && !steep {
+            let a = fx.rand()*6.28318
+            s.v = s.v.add(facing(a).mul(0.9+0.9*fx.rand())).up(0.7)
+        }
+        s.p.y = here.y+0.015
+        s.spin = s.spin*0.8+0.7*(fx.rand()-0.5)
+        s.hops = s.hops+(if moving { 0 } else { 1 })
+        return false
+    }
+    if s.hops == 0 || s.v.y < -3.0 {
+        // The soil takes the blow: one short hop, and what was loose flies.
+        let hit = -s.v.y
+        s.hops = s.hops+1
+        s.p.y = here.y+0.01
+        s.v = xyz(s.v.x*0.38,(hit*0.13).min(1.9)+0.45,s.v.z*0.38)
+        s.spin = s.spin*0.35
+        s.turn = upright(s.turn)
+        fx.shed(at.up(0.12),V3 {},if s.m.kind == 3 { 7 } else { 2 },0.35+0.07*hit)
+        fx.crumbs(at.up(0.06),V3 {},if s.m.kind == 3 { 6 } else { 2 })
+        if s.m.kind == 3 {
+            for k in 0..5i64 {
+                let a = fx.rand()*6.28318
+                let v = facing(a).mul(0.8+0.1*hit*fx.rand()).up(1.0+1.6*fx.rand())
+                fx.flying.push(Fleck { p:at.up(0.05),v,size:0.02+0.03*fx.rand(),spin:a,kind:0,color:0xb00516 })
+            }
+            fx.thud = fx.thud.max(0.35+0.04*hit)
+            fx.thud_at = at
+        }
+        return false
+    }
+    // Down. The same plant, lying as it fell; the roots go out from here.
+    let m = s.m
+    fx.ground.push(Mark { p:at,size:if m.kind == 3 { (s.size/0.47)*(s.size/0.47) } else { s.size },yaw:s.yaw,color:m.color,kind:m.kind,
+        born:m.born,seed:m.seed,prev:0,fell:fx.time,tip:clamp(upright(s.turn),-1.45,1.45) })
+    true
+}
+
+// --- everything else that lay there ---------------------------------------
+fn Stir.near(s: Stir, land: Land, p: V3, pad: f64) -> bool {
+    if s.slab == 0 { return p.distance(s.p) < s.reach+pad && (p.y-s.p.y).abs() < s.tall }
+    for one in [s.was,land.slabs[s.slab-1]] {
+        if one.inset(p) > -pad && (one.top(p)-p.y).abs() < 0.9 { return true }
+    }
+    false
+}
+// Nothing under these feet any more, or a floor that has shifted a little.
+fn Game.undermine(mut g: Game, s: Stir) {
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.kind == 3 || e.toss != 0.0 || e.sling > 0.0 || (e.kind == HINGE && e.cling.hung) || !s.near(g.land,e.p,0.5) { continue }
+        let floor = support(g.land,e.p,e.p.y+0.12,0.31)
+        if s.slab != 0 {
+            // A rising floor lifts them; a neighbouring step does not.
+            let now = g.land.slabs[s.slab-1]
+            let top = now.top(e.p)
+            if now.inset(e.p) > -0.31 && top > floor && top < e.p.y+0.9 && s.was.top(e.p) < e.p.y+0.12 { floor = top }
+        }
+        if floor > e.p.y-0.42 { g.enemies[i].p.y = floor; continue }
+        g.enemies[i].toss = -0.01
+        g.enemies[i].flight = 0.0
+        g.enemies[i].shunt = e.shunt.mul(0.4)
+        g.enemies[i].stance.bed.ready = false
+        g.enemies[i].grade = V3 {}
+        g.enemies[i].wind = 0.0
+        g.enemies[i].lunge = 0.0
+    }
+    for i in 0..g.seeds.len() {
+        let q = g.seeds[i].p
+        if g.seeds[i].fall == 0.0 && s.near(g.land,q,0.3) && support(g.land,q,q.y+0.4,0.05) < q.y-0.2 { g.seeds[i].fall = 0.01 }
+    }
+    for i in 0..g.hands.len() {
+        let h = g.hands[i]
+        if h.rest <= 0.0 || !s.near(g.land,h.p,0.3) || support(g.land,h.p,h.p.y+0.2,0.05) > h.p.y-0.4 { continue }
+        // Still a hand; it had not finished sinking in.
+        g.hands[i].rest = 0.0
+        g.hands[i].v = V3 {}
+        g.hands[i].skip = true
+        g.hands[i].age = h.age.min(1.6)
+    }
+    g.loosen_thorns(s)
+}
+fn Game.settle_floors(mut g: Game, dt: f64) {
+    if g.land.stirred.is_empty() && g.fx.restless.is_empty() { return }
+    let eye = g.player.eye()
+    g.fx.settle(g.land,dt,eye,false)
+    for k in 0..g.land.stirred.len() { g.undermine(g.land.stirred[k]) }
+    g.land.stirred.clear()
+}
+// A shell in its flower keeps its two seconds until it has landed.
+fn Game.drop_seed(g: Game, mut s: Seed, dt: f64) {
+    let old = s.p
+    s.fall = s.fall+15.4*dt
+    s.p.y = s.p.y-s.fall*dt
+    let floor = support(g.land,xyz(s.p.x,old.y,s.p.z),old.y+0.1,0.05)
+    if s.p.y <= floor { s.p.y = floor; s.fall = 0.0 }
+}
+// Thorns ride the slab they grew through. Where the floor itself is gone they
+// go down with their footing and stand again on whatever stops them.
+fn Footing.loosen(mut f: Footing, land: Land, s: Stir) -> bool {
+    if f.fall > 0.0 || (s.slab != 0 && f.slab == s.slab.to_i64()-1) { return false }
+    let p = f.at(land)
+    if f.p.y-p.y > 20.0 { p = f.p }
+    if !s.near(land,p,0.1) || (!s.hole && support(land,p,p.y+0.4,0.05) > p.y-0.4) { return false }
+    f.p = p
+    f.slab = -1
+    f.fall = 0.01
+    f.pit = s.hole
+    true
+}
+fn Footing.sink(mut f: Footing, land: Land, dt: f64) -> bool {
+    if f.fall <= 0.0 { return false }
+    f.fall = f.fall+15.4*dt
+    if f.pit {
+        // The slab is still there to walk on; only the picture has a hole.
+        // Five metres down it is out of sight, and stays there.
+        f.p.y = f.p.y-f.fall*dt
+        if f.fall > 12.4 { f.fall = 0.0; f.pit = false; f.p.y = f.p.y-1.0 }
+        return f.fall > 0.0
+    }
+    let floor = support(land,f.p,f.p.y+0.1,0.05)
+    f.p.y = f.p.y-f.fall*dt
+    if f.p.y > floor { return true }
+    f.p.y = floor
+    f = land.foot(f.p)
+    false
+}
+fn Game.loosen_thorns(mut g: Game, s: Stir) {
+    for k in 0..g.thickets.len() { g.thickets[k].loosen(g.land,s) }
+}
+fn Thicket.loosen(mut t: Thicket, land: Land, s: Stir) {
+    if t.center.loosen(land,s) { t.falling = true }
+    for i in 0..t.path.len() { if t.path[i].foot.loosen(land,s) { t.falling = true } }
+    for i in 0..t.spines.len() { if t.spines[i].foot.loosen(land,s) { t.falling = true } }
+    for i in 0..t.plates.len() { if t.plates[i].foot.loosen(land,s) { t.falling = true } }
+    for i in 0..t.roots.len() { if t.roots[i].foot.loosen(land,s) { t.falling = true } }
+    for i in 0..t.chunks.len() { if t.chunks[i].rest.loosen(land,s) { t.falling = true } }
+}
+fn Thicket.sink(mut t: Thicket, land: Land, dt: f64) {
+    if !t.falling { return }
+    let any = t.center.sink(land,dt)
+    for i in 0..t.path.len() { if t.path[i].foot.sink(land,dt) { any = true } }
+    for i in 0..t.spines.len() { if t.spines[i].foot.sink(land,dt) { any = true } }
+    for i in 0..t.plates.len() { if t.plates[i].foot.sink(land,dt) { any = true } }
+    for i in 0..t.roots.len() { if t.roots[i].foot.sink(land,dt) { any = true } }
+    for i in 0..t.chunks.len() { if t.chunks[i].rest.sink(land,dt) { any = true } }
+    t.falling = any
+}

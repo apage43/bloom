@@ -1,0 +1,132 @@
+namespace bloom
+
+// Falling off a deck is not the end of the fight on it. An animal that has
+// lost its way to the player gathers itself at the edge and jumps after
+// them, down a gallery or up onto a ledge, wherever its body fits.
+const BALK: f64 = 1.6
+const CROUCH: f64 = 0.52
+const GIVE_UP: f64 = 15.0
+
+// The arc a body of this size takes to that spot, if nothing is in its way.
+fn Game.bound_to(g: Game, e: Mob, goal: V3) -> V3 {
+    let rise = goal.y-e.p.y
+    let run = goal.sub(e.p).flat()
+    let far = run.len()
+    if rise > 7.8 || far < 1.8 { return V3 {} }
+    for lift in [1.9f64,4.4] {
+        let peak = rise.max(0.0)+lift
+        let up = (44.0*peak).sqrt()
+        let time = up/22.0+((peak-rise)/11.0).sqrt()
+        if far/time > 21.0 { continue }
+        let v = run.mul(1.0/time)
+        let p = e.p
+        let fall = up
+        let dt: f64 = 1.0/60.0
+        for i in 0..240i64 {
+            fall = fall-22.0*dt
+            let q = p.add(v.up(fall).mul(dt))
+            let next = g.slide(p,q,e.clearance())
+            if next.flat().distance(q.flat()) > 0.02 || (fall > 0.0 && next.y < q.y-0.017) { break }
+            let floor = support(g.land,next,p.y+0.32,0.31)
+            if fall < 0.0 && next.y <= floor {
+                next.y = floor
+                if next.sub(goal).len() < 1.1 { return v.up(up) }
+                break
+            }
+            p = next
+        }
+    }
+    V3 {}
+}
+// Another floor may have its own fight. Then this one is over.
+fn Game.still_theirs(g: Game, e: Mob) -> bool {
+    let p = g.player.p
+    for id in 0..=BOUTS {
+        if id == e.bout || !button(g.bouts.begun,1i64<<id) { continue }
+        if arena(id).holds(p) && (e.bout < 0 || !arena(e.bout).holds(p)) { return false }
+    }
+    true
+}
+fn Game.crowded(g: Game) -> bool {
+    let down: i64 = 0
+    for e in g.enemies {
+        if e.leap != 0.0 && e.hp > 0 { return true }
+        let d = e.p.sub(g.player.p)
+        if e.loose() && d.y.abs() < 2.3 && d.len() < 18.0 && e.thwart == 0.0 { down = down+1 }
+    }
+    down >= 3
+}
+// One place around the player each frame. In front of them, to begin with.
+fn Game.foothold(g: Game, e: Mob) -> V3 {
+    let k = (g.clock*60.0+e.phase*7.0).floor()
+    let p = g.player
+    let way = facing(k*2.399963)
+    if e.thwart < BALK+2.0 && way.dot(facing(p.yaw)) < 0.25 { return e.p }
+    let q = p.p.add(way.mul(4.7+2.1*(k%4.0)))
+    q.y = support(g.land,q,p.p.y+1.4,0.31)
+    if (q.y-p.p.y).abs() > 1.9 || g.slide(q,q,e.clearance()).distance(q) > 0.02 { return e.p }
+    let eye = p.p.up(1.2)
+    let ray = q.up(1.2).sub(eye)
+    if g.wall(eye,ray.unit(),ray.len()) < ray.len()-0.05 { return e.p }
+    q
+}
+fn Game.hidden(g: Game, e: Mob) -> bool {
+    let d = e.chest().sub(g.player.eye())
+    let r = d.len()
+    // Behind the player, or with a deck or a wall between them.
+    (r > 9.0 && d.dot(facing(g.player.yaw)) < 0.2*r) || g.wall(g.player.eye(),d.unit(),r) < r-0.6
+}
+// `near` is whether it is hunting at all this frame, `old` where it was.
+fn Game.give_chase(mut g: Game, actor: Mob, near: bool, old: V3, dt: f64) -> Mob {
+    let e = actor
+    let p = g.player
+    if e.leap < 0.0 {
+        e.stance.brake = 1.0
+        e.leap = e.leap+dt
+        if e.leap < 0.0 { return e }
+        e.leap = 0.0
+        let v = g.bound_to(e,e.target)
+        if v.y <= 0.0 { return e }
+        e.leap = 1.0
+        e.flight = 0.0
+        e.toss = v.y
+        e.shunt = v.flat()
+        e.thwart = 0.0
+        g.kick_off(e)
+        g.cue(FX_RUSH+e.kind,e.p,1.0)
+        return e
+    }
+    if e.wind > 0.0 || e.lunge > 0.0 || e.stagger > 0.0 { return e }
+    let d = p.p.sub(e.p)
+    let split = d.y.abs() > 2.3
+    // Pacing at an edge, or at a wall, is not getting any nearer.
+    let balked = !near || (e.kind != 1 && d.flat().len() > 5.0 && e.p.distance(old) < dt*1.1 && !g.runway_clear(e,p.p))
+    if !balked { e.thwart = decay(e.thwart,dt*2.0); return e }
+    if !p.grounded { return e }
+    e.thwart = e.thwart+dt
+    if !near && split && e.thwart > 0.5 {
+        // Come to the edge and look over.
+        let dir = d.flat().unit()
+        e.yaw = e.yaw+clamp(angle_off(dir.x.atan2(dir.z),e.yaw),-3.0*dt,3.0*dt)
+        if d.flat().len() > 3.4 { e = g.stride(e,dir.mul(4.2*dt),dt) }
+    }
+    if e.thwart < BALK || p.health <= 0 || g.crowded() || !g.still_theirs(e) { return e }
+    let q = g.foothold(e)
+    if q.distance(e.p) > 1.8 && g.bound_to(e,q).y > 0.0 {
+        e.target = q
+        e.leap = -CROUCH
+        let dir = q.sub(e.p)
+        e.yaw = dir.x.atan2(dir.z)
+        g.cue(FX_RUSH+e.kind,e.p,0.8)
+    }
+    e
+}
+// Nothing it can do from there, and nobody watching: it goes back in, and
+// its place in the fight is kept for when the player returns.
+fn Game.gives_up(mut g: Game, e: Mob) -> bool {
+    if e.thwart < GIVE_UP || e.leap != 0.0 || !g.hidden(e) { return false }
+    if e.bout < 0 { return true }
+    let slot = e.bout.to_u64()
+    g.bouts.sent[slot] = std.num.max(0,g.bouts.sent[slot]-1)
+    true
+}

@@ -72,7 +72,8 @@ fn salt_terraces() -> [Terrace; 17] {
      terrace(208.0,-272.0,0.97,148.0,23.0,15.8),
      // Low windrows between the bends.
      terrace(-67.0,-463.0,0.15,92.0,7.3,3.8),
-     terrace(-18.0,-475.0,-0.09,83.0,5.2,2.63),
+     // Stop short of the headrace, not across its bend.
+     terrace(-31.5,-475.0,-0.09,57.0,5.2,2.63),
      // Stop at the west jamb of the south cut, not across its low lane.
      terrace(-215.0,-481.0,0.01,52.0,8.42,4.9),
      terrace(229.0,-437.0,1.06,88.0,12.4,6.01),
@@ -86,6 +87,139 @@ fn salt_terraces() -> [Terrace; 17] {
      terrace(403.0,-476.0,1.34,270.0,28.0,23.89),
      terrace(392.0,-697.0,-0.83,143.0,26.0,17.7)]
 }
+// The same shorelines in the rebuilt stretch, cut square: two steps to a
+// fold, and exactly the two solids Land.salt_hulls stands there.
+fn shore_steps(bed: Terrace) needs { Draw } {
+    let rng = bed.seed
+    for j in 0..bed.n {
+        let fold = bed.fold(j,mut rng)
+        if fold.rise < 0.31 { continue }
+        let f = site_frame(floor_at(bed.x,bed.z),bed.yaw)
+        let p = f.at(fold.u,0.0,fold.coast-fold.breadth*0.084)
+        let h = fold.rise*0.99
+        Draw.push(p.x,0.0,p.z,bed.yaw+fold.rot,0.0,0.0,1.0)
+        for tier in 0..2i64 {
+            let top = if tier == 0 { h*0.34 } else { h }
+            let w = fold.r*(if tier == 0 { 1.69 } else { 1.54 })
+            let d = fold.breadth*(if tier == 0 { 2.16 } else { 1.32 })
+            block(0.0,0.5*top-0.3,0.0,w-0.3,top+0.3,d-0.3,0x94796a,SALTBED)
+            block(0.0,top-0.16,0.0,w,0.34,d,0xc4b199,SALTBED)
+        }
+        Draw.pop()
+    }
+}
+fn Terrace.shore(bed: Terrace, i: i64, ring: f64) -> V3 {
+    let a = 6.283185307*(i%30).to_f64()/30.0
+    let wild = 1.0+0.13*sin(a*3.0+bed.tilt*40.0+ring*0.9)+0.09*sin(a*7.0+bed.freq+ring*1.7)
+    let k = wild*(1.0-0.17*ring)
+    floor_at(0.56*bed.length*cos(a)*k,1.5*bed.depth*sin(a)*k)
+}
+// Out under the cliff nobody can come near them: one worn mesa to a bed, its
+// beds stepped back in rings that share a wandering edge.
+fn salt_mesa(bed: Terrace) needs { Draw } {
+    let n: i64 = 30
+    let high = bed.high*0.5
+    Draw.push(bed.x,0.0,bed.z,bed.yaw,0.0,0.0,1.0)
+    for tier in 0..5i64 {
+        let r = tier.to_f64()
+        let low = high*r/5.0
+        let top = high*(r+1.0)/5.0
+        for i in 0..n {
+            let a = bed.shore(i,r)
+            let b = bed.shore(i+1,r)
+            web(b.up(low-0.4),a.up(low-0.4),b.mul(0.985).up(top),a.mul(0.985).up(top),0.0,0x94796a,SALTBED)
+            let c = if tier == 4 { V3 {} } else { bed.shore(i,r+1.0) }
+            let d = if tier == 4 { V3 {} } else { bed.shore(i+1,r+1.0) }
+            web(b.mul(0.985).up(top),a.mul(0.985).up(top),d.up(top+0.1),c.up(top+0.1),0.0,0xa08d79,SALTBED)
+        }
+    }
+    Draw.pop()
+}
 fn salt_banks(mut seed: u64) needs { Draw } {
-    for bed in salt_terraces() { salt_terrace(mut seed,bed) }
+    salt_pans()
+    for bed in salt_terraces() { if in_pans(floor_at(bed.x,bed.z)) { continue }; if bed.x < -300.0 && bed.z < -200.0 { salt_mesa(bed) } else if in_works(floor_at(bed.x,bed.z)) { shore_steps(bed) } else { salt_terrace(mut seed,bed) } }
+}
+
+// ---- The old river, seen over the walls. Nobody can walk here; it is the
+// view from the aqueduct, the bridge and the fork. A dark stream winds down
+// the stepped beds between the aqueduct and the east wall, and falls a step
+// wherever they do. Beyond the west wall the same river lies broad under the
+// cliff.
+@derive(Copy)
+struct Bend { p: V3, side: V3, half: f64 }
+// One pair of stations: the liquid between, and on each bank two worn ledges
+// of salt with a pale tread, then the slope back to the bed.
+fn river_reach(a: Bend, b: Bend, along: f64, banks: f64) needs { Draw } {
+    let l = a.p.up(0.1)
+    let m = b.p.up(0.1)
+    current_strip(l.sub(a.side.mul(a.half)),l.add(a.side.mul(a.half)),m.sub(b.side.mul(b.half)),m.add(b.side.mul(b.half)),along,1.2,0.0)
+    if banks <= 0.0 { return }
+    for s in [-1.0f64,1.0] {
+        let out = [0.0f64,0.25,3.2,3.6,8.5,17.0]
+        let rise = [0.0f64,0.42,0.5,1.0,1.04,-0.02]
+        for k in 0..5u64 {
+            let wa = 1.0+0.35*sin(along*0.11+s*2.0)
+            let wb = 1.0+0.35*sin((along+a.p.flat().distance(b.p.flat()))*0.11+s*2.0)
+            let pa = a.p.add(a.side.mul(s*(a.half-0.2+out[k]*wa*banks))).up(rise[k]*banks)
+            let qa = a.p.add(a.side.mul(s*(a.half-0.2+out[k+1]*wa*banks))).up(rise[k+1]*banks)
+            let pb = b.p.add(b.side.mul(s*(b.half-0.2+out[k]*wb*banks))).up(rise[k]*banks)
+            let qb = b.p.add(b.side.mul(s*(b.half-0.2+out[k+1]*wb*banks))).up(rise[k+1]*banks)
+            let tone: i64 = if k == 0 || k == 2 { 0x8a6d5e } else { 0xa08d79 }
+            if s > 0.0 { web(qa,qb,pa,pb,0.0,tone,SALTBED) } else { web(pa,pb,qa,qb,0.0,tone,SALTBED) }
+        }
+    }
+}
+fn upland_stream(land: Land) needs { Draw } {
+    let beds = Vec.new<Slab>()
+    for s in land.slabs {
+        if s.station == -2 && s.half > 19.0 && s.p.z < -145.0 && s.p.z > -270.0 && s.p.x < -60.0 && s.p.y < 17.0 { beds.push(s) }
+    }
+    let o = floor_at(-180.0,-158.0)
+    let run = floor_at(0.48,-0.877)
+    let across = floor_at(0.877,0.48)
+    let past = Bend { p:o,side:across,half:0.0 }
+    let along: f64 = 0.0
+    for i in 0..=126i64 {
+        let v = -2.0+i.to_f64()
+        let u = -2.0+27.0*sin(v*0.064+0.7)
+        let slope = 27.0*0.064*cos(v*0.064+0.7)
+        let flat = o.add(run.mul(v)).add(across.mul(u))
+        let top: f64 = 0.0
+        for s in beds {
+            let d = flat.sub(s.p)
+            if d.flat().dot(s.axis).abs() < s.run && d.flat().dot(s.side).abs() < s.half { top = top.max(s.p.y) }
+        }
+        let half = 4.7+0.8*sin(v*0.11)
+        let tilt = slope.atan2(1.0)*0.92
+        let here = Bend { p:flat.up(top),side:across.mul(cos(tilt)).sub(run.mul(sin(tilt))),half }
+        if i > 0 && top > 1.0 && past.p.y > 1.0 {
+            if (top-past.p.y).abs() < 0.3 { river_reach(past,here,along,0.36) }
+            else {
+                // Over the lip and down the face of the step.
+                let low = if top < past.p.y { here } else { past }
+                let lip = here
+                lip.p = here.p.flat().up(past.p.y)
+                river_reach(past,lip,along,0.0)
+                current_strip(lip.p.up(0.1).sub(lip.side.mul(lip.half*0.8)),lip.p.up(0.1).add(lip.side.mul(lip.half*0.8)),
+                    lip.p.flat().up(low.p.y).sub(lip.side.mul(lip.half*0.8)),lip.p.flat().up(low.p.y).add(lip.side.mul(lip.half*0.8)),along,5.0,0.2)
+            }
+        }
+        along = along+(1.0+slope*slope).sqrt()
+        past = here
+    }
+}
+fn west_reach(z: f64) -> Bend {
+    let x = -324.0-20.0*sin((z+250.0)*0.0235)-7.0*sin(z*0.061)
+    let slope = -20.0*0.0235*cos((z+250.0)*0.0235)-7.0*0.061*cos(z*0.061)
+    Bend { p:floor_at(x,z),side:floor_at(1.0,slope).unit(),half:13.0+5.0*sin(z*0.031) }
+}
+fn west_river() needs { Draw } {
+    let along: f64 = 0.0
+    for i in 0..48i64 {
+        let z = -384.0-6.0*i.to_f64()
+        let a = west_reach(z)
+        let b = west_reach(z-6.0)
+        river_reach(a,b,along,1.9)
+        along = along+a.p.distance(b.p)
+    }
 }

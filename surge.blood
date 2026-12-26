@@ -1,0 +1,135 @@
+namespace bloom
+
+// The end of a fight. From where the last one fell a front of growth runs to
+// the player, passes them, and goes on ahead along their way out, so that they
+// run into it and through it. It keeps to the floor and turns the corners. It
+// opens an avenue: low down the middle, tall on both sides. It only plants;
+// nothing in the world depends on it, and none of it is counted.
+@derive(Copy)
+struct Surge {
+    on: bool = false, past: bool = false,
+    head: V3 = V3 {}, dir: V3 = V3 {},
+    left: f64 = 0.0,        // metres of this leg still to run before it looks again
+    mark: i64 = 0,          // the station it is making for
+    spare: f64 = 0.0, ran: f64 = 0.0, age: f64 = 0.0, wait: f64 = 0.0
+}
+const SURGE_SPEED: f64 = 24.0   // over and above the player's own
+const SURGE_LEAD: f64 = 27.0
+const SURGE_RUN: f64 = 72.0
+fn Game.surge_from(mut g: Game, at: V3) {
+    let head = at
+    head.y = floor_level(g.land,at)
+    g.surge = Surge { on:true,head,mark:g.next }
+}
+// The player's own goal, asked from where the front has got to.
+fn Game.surge_goal(mut g: Game) -> V3 {
+    let p = g.player
+    let next = g.next
+    g.player.p = g.surge.head
+    g.next = g.surge.mark
+    let goal = g.route_goal()
+    g.player = p
+    g.next = next
+    goal
+}
+fn Game.surge_leg(mut g: Game) -> bool {
+    let s = g.surge
+    let p = g.player.p
+    let goal = p
+    if s.past {
+        goal = g.surge_goal()
+        if goal.sub(s.head).flat().len() < 4.5 && s.mark < g.next+3 { s.mark = s.mark+1; g.surge = s; goal = g.surge_goal() }
+    }
+    let d = goal.sub(s.head).flat()
+    let far = d.len()
+    if far < 0.6 { return false }
+    let dir = d.unit()
+    let reach = far.min(4.0)
+    let best = walk_probe(g,s.head,dir,reach).open
+    let pick = dir
+    if best < reach {
+        let score = best*1.2
+        let bearing = towards(dir)
+        for turn in [0.45f64,-0.45,0.9,-0.9,1.4,-1.4] {
+            let a = facing(bearing+turn)
+            let open = walk_probe(g,s.head,a,4.0).open
+            let mark = open*(0.5+0.7*cos(turn))+0.9*a.dot(s.dir)
+            if open > 0.8 && mark > score { score = mark; pick = a; best = open }
+        }
+    }
+    if best < 0.8 {
+        // The way on is over an edge.
+        let foot = g.comes_down(s.head,goal,STEP_OFF,true)
+        if foot.len() == 0.0 || foot.y > s.head.y-0.4 || foot.y < s.head.y-14.0 { return false }
+        s.head = foot
+        s.left = 0.0
+        g.surge = s
+        return true
+    }
+    s.dir = pick
+    s.left = best.min(2.6)
+    g.surge = s
+    true
+}
+fn Game.surge_plant(mut g: Game) {
+    let s = g.surge
+    let across = right(towards(s.dir))
+    // It swells as it leaves the player behind.
+    let swell = if s.past { 0.55+0.45*sat(s.ran/9.0) } else { 0.5 }
+    // Nobody laid it out: it wanders, and one side crowds in as the other thins.
+    let sway = 0.75*sin(0.31*s.ran+0.17*s.head.x)+0.45*sin(0.83*s.ran+0.11*s.head.z)
+    for i in 0..5i64 {
+        let side = if i%2 == 0 { 1.0 } else { -1.0 }
+        let middle = i == 4
+        let out: f64 = if middle { 2.2*(g.fx.rand()-0.5) } else if i < 2 { side*(1.35+0.8*g.fx.rand()) } else { side*(2.2+1.7*g.fx.rand()) }
+        let tall = if middle { 0.3 } else if i < 2 { 0.75+0.35*g.fx.rand() } else { 1.05+0.6*g.fx.rand() }
+        if !middle && side*sway < -0.3 && g.fx.rand() < 0.45 { continue }
+        out = out+0.6*sway
+        let q = s.head.add(across.mul(out)).add(s.dir.mul(0.7*(g.fx.rand()-0.5)))
+        let ray = q.sub(s.head)
+        let r = ray.flat().len()
+        if r > 0.1 && g.wall(s.head.up(0.7),ray.unit(),r+0.25) < r+0.2 { continue }
+        q.y = support(g.land,q,s.head.y+0.45,0.0)
+        if (q.y-s.head.y).abs() > 0.45 || wound_afloat(q) { continue }
+        // Wet earth, not a splash: nothing bled here.
+        g.fx.imprint(q,(tall*swell).max(0.24),0x2c0f0d,2,6.28318*g.fx.rand())
+        let last = g.fx.ground.len()-1
+        g.fx.ground[last].born = g.fx.time-0.1
+    }
+    // Loose silk goes up off the front of it. Counted already, by the kills.
+    if s.past {
+        let v = s.dir.mul(3.0+4.0*g.fx.rand()).add(across.mul(5.0*(g.fx.rand()-0.5))).up(2.6+2.8*g.fx.rand())
+        let tone = wound_silk(g.fx.rand())
+        g.fx.flying.push(Fleck { p:s.head.add(across.mul(4.0*(g.fx.rand()-0.5))).up(0.5),v,size:0.05+0.05*g.fx.rand(),spin:g.fx.rand()*6.28,kind:1,color:tone,counted:true })
+    }
+}
+fn Game.run_surge(mut g: Game, dt: f64) {
+    if !g.surge.on { return }
+    // Something alive: it stops where it is, and hush.blood lays it down.
+    g.surge.age = g.surge.age+dt
+    if g.hush.quiet == 0.0 || g.surge.age > 14.0 || g.surge.ran > SURGE_RUN || g.stage > 4 { g.surge.on = false; return }
+    g.surge.wait = decay(g.surge.wait,dt)
+    if g.surge.wait > 0.0 { return }
+    let p = g.player.p
+    if !g.player.grounded && (g.surge.head.y-p.y).abs() > 7.0 { return }
+    // Up a lift or down a shaft the way out begins again where they land.
+    if g.player.grounded && (g.surge.head.y-p.y).abs() > 7.0 { g.surge.head = p; g.surge.mark = g.next; g.surge.past = true; g.surge.left = 0.0; g.surge.ran = g.surge.ran.min(20.0) }
+    let gap = g.surge.head.sub(p).flat()
+    if !g.surge.past && gap.len() < 3.0 { g.surge.past = true; g.surge.left = 0.0 }
+    if g.surge.past && gap.len() > SURGE_LEAD { return }
+    // It has to catch somebody who left before the last one was down.
+    let step = dt*(SURGE_SPEED+g.player.vel.flat().len()+(if g.surge.past { 0.0 } else { 3.0*gap.len() }))
+    while step > 0.0 {
+        if g.surge.left <= 0.01 && !g.surge_leg() { g.surge.wait = 0.2; if !g.surge.past { g.surge.past = true }; return }
+        let go = step.min(g.surge.left).min(0.55-g.surge.spare)
+        if go <= 0.0 { g.surge.spare = 0.0; g.surge_plant(); continue }
+        let next = g.surge.head.add(g.surge.dir.mul(go))
+        next.y = support(g.land,next,g.surge.head.y+0.405,0.0)
+        g.surge.head = next
+        g.surge.left = g.surge.left-go
+        g.surge.spare = g.surge.spare+go
+        if g.surge.past { g.surge.ran = g.surge.ran+go }
+        step = step-go
+        if g.surge.left <= 0.01 && g.surge.head.sub(p).flat().len() < 2.0 { break }
+    }
+}

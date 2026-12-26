@@ -2,7 +2,8 @@ namespace bloom
 
 // Recorded play uses the live input path. Nothing here writes to the game.
 @derive(Copy)
-struct Pilot { lower: bool = false, sun_first: bool = false, scenic: bool = false, caution: f64 = 1.0 }
+// slow: knows the way but is told nothing about what is coming (novice.blood).
+struct Pilot { lower: bool = false, sun_first: bool = false, scenic: bool = false, caution: f64 = 1.0, slow: bool = false }
 @derive(Copy)
 struct Focus { aim: V3, goal: V3, walk: bool = true, fire: bool = false, bits: i64 = 0 }
 fn turn_towards(current: f64, target: f64, rate: f64) -> f64 {
@@ -66,7 +67,7 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
         f.fire = false
     }
     let grip = g.enemies[0].grip
-    if grip.bare() && g.spell_time < 0.41 {
+    if grip.bare() && g.spell_time < 0.41 && !(driver.slow && grip.loose) {
         f.aim = grip.eye()
         f.fire = true
     }
@@ -78,6 +79,7 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
         f.walk = f.goal.distance(p.p) > 0.93
         if !last || g.high_shot() { f.fire = g.spell_time < 0.08 }
     }
+    if driver.slow { if p.ammo < 5 && !f.fire { f.bits = f.bits | 256 }; return f }
     if g.spill.active() && !g.spill.spent && g.spill.age < 0.76 && g.spill.penetrates(p.p,g.spill.end,0.64) {
         if !grip.pinned() { f.goal = g.center.add(floor_at(g.spill.seat.x,8.29)) }
         f.walk = true
@@ -91,6 +93,11 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
                 f.fire = true
                 if e.p.distance(p.p) < 6.2 { f.walk = false }
             }
+        }
+        // Out of the way of the clots, into the gap between two of them.
+        if e.kind == 3 && !last && !button(g.braces,kind) && e.action%3 == 2 && (e.wind > 0.3 || e.lunge > 0.0) {
+            f.goal = e.target.add(floor_at(if p.p.x < e.target.x { -2.1 } else { 2.1 },0.0))
+            f.walk = f.goal.distance(p.p) > 0.4
         }
         if e.kind == 3 && e.wind > 0.42 && e.action%3 == 0 && p.p.distance(e.target) < 6.7 {
             let climb = button(g.braces,kind) && !last
@@ -119,39 +126,20 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
     // When a fight knocks the runner off the gallery it has to find the
     // same way back up as a player. The vent requires an explicit jump.
     if g.in_flight() {
-        let look = between(xyz(84.1,50.36,-762.61),wing_jet().to.up(2.83),beat_in(p.jet,0.26,0.85))
-        let wrist = xyz(145.0,76.8+11.43*beat_in(p.jet,1.1,1.96),-799.0)
-        return Focus { goal:p.p,aim:between(look,wrist,beat_in(p.jet,0.94,1.69)),walk:false }
+        // Out over the route already run, then down onto what hangs there.
+        let route = xyz(-60.0,52.0,-470.0)
+        return Focus { goal:p.p,aim:between(tray().up(9.4),route,beat_in(p.jet,1.5,2.3)),walk:false }
     }
     if !returning && p.jet > 0.0 { return Focus { goal:p.p,aim:p.eye().add(p.vel.flat()),walk:false } }
     // The inspection run chooses the long walks by turning away from
     // their releases, on precisely the same level as a fresh game.
-    let long_lift = driver.scenic && g.stage == 3 && g.pressure_lift()
-    let long_arm = driver.scenic && g.stage == 4 && g.next == 53 && under_guyline(p.p)
-    let long_crest = driver.scenic && g.above_screen()
-    if long_crest { goal = waypoint(45) }
     if driver.scenic && g.next == 14 && g.stage == 1 { goal = waypoint(14) }
-    if long_lift { goal = waypoint(32) }
-    if long_arm { goal = gantry_stop(1) }
-    if driver.scenic && !returning && g.next == 17 && button(g.opened,8) && p.p.x < -74.0 {
-        goal = if p.p.y < 8.0 { floor_at(-66.0,-426.0) }
-            else if p.p.z > -419.0 { xyz(-188.0,16.0,-423.0) } else { xyz(-66.0,16.0,-426.0) }
-    }
-    if driver.scenic && !returning && g.next == 51 && button(g.opened,DRAINED) && p.p.y > 29.1 && p.p.x > 16.9 && p.jet == 0.0 {
-        goal = waypoint(51)
-    }
-    if !returning && !long_lift && !long_crest && (g.hint == 22 || g.hint == 24 || g.hint == 26 || g.hint == 17 || g.hint == 34) {
+    if !returning && (g.hint == 22 || g.hint == 24 || g.hint == 26 || g.hint == 17 || g.hint == 34) {
         let v = g.jet_underfoot()
         if v != 0 { return Focus { goal:p.p,aim:relief_jet(v).to,walk:false,bits:64 } }
         goal = g.marker.up(-1.26)
     }
     if !returning && g.next == 9 && g.branch == 0 && p.p.y > 24.0 {
-        if driver.scenic { goal = haul_goal(p.p) }
-        let u = track_u(p.p)
-        if haul_leg(p.p) == 5 && u < 100.0 {
-            let line = if driver.lower { -9.62 } else if g.rake.spent || u > g.rake.u+1.3 { 9.47 } else { 0.0 }
-            goal = track_bed((u+16.0).min(112.0),line)
-        }
     }
     if !returning && g.next == 10 && g.branch == 0 && driver.lower { goal = culvert(1) }
     if !returning && driver.lower && g.next == 17 && !g.under && g.circuit <= 1 && p.p.x > -162.0 { goal = floor_at(-117.0,-372.0) }
@@ -176,11 +164,8 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
             else if p.p.y < 0.6 && p.p.z > -540.4 { floor_at(59.8,-542.0) }
             else { xyz(34.0,5.5,-542.0) }
     }
-    if driver.lower && g.next == 49 && !returning && p.p.z < -756.8 && p.p.x < 106.0 { goal = cage(1) }
-    if driver.lower && g.next == 48 && returning && p.p.z > -711.0 && p.p.x < 106.0 { goal = cage(2) }
-    if !returning && g.next == 52 && p.p.y >= 15.58 { goal = comb_turn(p.p,!driver.lower) }
-    let plunge = (!driver.scenic || driver.lower) && !returning && g.next == 51 && !button(g.opened,DRAINED) &&
-        p.p.y > 3.3 && p.p.x > -30.0 && p.p.x < -16.6 && p.p.z > -729.74
+    let plunge = !returning && g.next == 51 && !button(g.opened,DRAINED) &&
+        p.p.y > 3.3 && p.p.x > -31.0 && p.p.x < -8.0 && g.scour.cut > 1.2
     if plunge { goal = tray() }
     let dir = goal.sub(p.p).flat().unit()
     let bias = clamp((goal.y-p.p.y)/p.p.distance(goal).max(2.0),-0.32,0.32)
@@ -190,19 +175,9 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         if p.grounded || (p.jumps == 1 && p.vel.y < 1.04 && p.p.y < 2.57) { f.bits = f.bits | 64 }
         if !p.grounded || p.p.x < 100.2 { return f }
     }
-    if (g.next == 49 && !returning) || (g.next == 48 && returning) {
-        let before = (p.p.z+733.0)*(if returning { 1.0 } else { -1.0 })
-        if !driver.lower && p.p.x < 100.0 {
-            if before < 7.38 && before > 5.28 && p.jumps == 2 { f.bits = f.bits | 64 }
-            if before <= 4.6 && before > 1.0 && p.jumps == 1 && p.dash == 0.0 { f.bits = f.bits | 128 }
-            if before < 0.5 && before > -2.98 && p.jumps == 1 && p.dash == 0.0 { f.bits = f.bits | 64 }
-            // Finish the jump before turning to fight the pack on the far lip.
-            if before > -7.0 && before < 8.0 { return f }
-        }
-    }
     if returning {
         if g.victory < 5.6 { f.walk = false; f.aim = g.center.up(4.65) }
-        else if g.victory < 14.2 { f.walk = false; f.aim = xyz(24.0,8.0,-379.0) }
+        else if g.victory < 9.4 { f.walk = false; f.aim = xyz(24.0,8.0,-379.0) }
         else if g.next == 17 && p.p.x > -79.0 { f.aim = xyz(-52.0,9.4,-300.0) }
         else if g.next == 4 { f.aim = xyz(51.0,7.0,-259.0) }
         if g.next == 0 && p.p.distance(waypoint(0)) < 1.91 { f.walk = false; f.aim = plug().up(22.0) }
@@ -211,7 +186,7 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
     let nearest: f64 = 42.0
     for e in g.enemies {
         if e.hp <= 0 || e.birth > 0.0 { continue }
-        if e.sling > 0.0 && ((driver.scenic && !driver.lower) || g.scour.cut > 0.0 || p.p.x > -7.73) { continue }
+        if e.sling > 0.0 && g.scour.cut > 0.0 { continue }
         let vital = e.organ()
         let d = vital.sub(p.eye())
         let range = d.len()
@@ -224,50 +199,37 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         f.fire = g.clock > 0.53
         f.walk = range > 19.6*driver.caution
     }
+    // With nothing loose, it stops for whatever is on its way in, as anybody
+    // would, and lets it finish. It could shoot; then nobody would see one.
+    if nearest == 42.0 && p.grounded {
+        for e in g.enemies {
+            if e.hp <= 0 || !e.entering() || e.progress() < 0.0 || e.kind == HINGE { continue }
+            let at = if e.shows() { e.chest() } else { e.come.entry.from }
+            let d = at.sub(p.eye())
+            let range = d.len()
+            if range >= nearest || range > 30.0 || g.wall(p.eye(),d.unit(),range) < range-2.4 { continue }
+            nearest = range
+            f.aim = at
+            f.walk = range > 19.6*driver.caution
+        }
+        if nearest < 42.0 { return f }
+    }
     if f.fire && nearest < 21.0 && g.sap == 3 && g.briar_time == 0.0 &&
         direction(p.yaw,p.pitch).dot(f.aim.sub(p.eye()).unit()) > 0.9972 { f.bits = f.bits | 512 }
     for b in g.bolts {
         let d = p.p.sub(b.p)
         if b.wave && d.dot(b.vel) > 0.0 && d.len() < 5.2 && p.jumps == 2 { f.bits = f.bits | 64 }
     }
-    if g.next == 9 && g.branch == 0 && p.p.y > 25.0 {
-        let u = track_u(p.p)
-        if haul_leg(p.p) == 5 && u < 94.0 {
-            if !driver.lower && u > 4.96 && g.land.aboard(p.p) {
-                f.walk = false
-                if !g.rake.lit && p.fuel > 1.0 { f.bits = f.bits | 128 }
-            } else if driver.lower && !g.rake.lit && u > -6.0 && u < 4.75 {
-                f.aim = g.rake.pin(-1.0)
-                f.fire = true
-            }
-        }
-        if !driver.lower && g.shovel_rider(p.p) && p.grounded { f.bits = f.bits | 64; f.walk = true }
-    }
-    if !returning && g.next == 52 && intake_envelope(p.p) {
-        let r = race(if p.p.x < 42.5 { 1 } else { 2 })
-        let u = r.u(p.p)
-        let v = r.v(p.p)
-        if r.near(p.p) && !driver.lower {
-            let high = p.p.y-r.at(u,v).y > 2.61
-            if g.on_crest(p.p) > 0 && u > 6.5 && u < 17.1 && p.grounded {
-                f.bits = f.bits | (if r.sign > 0.0 { 64 } else { 128 })
-                f.walk = true
-            } else if high && u > 31.6 && u < 34.4 && p.grounded && v > 1.64 {
-                f.bits = f.bits | 64
-                f.walk = true
-            }
-            if !p.grounded && p.surf > 0.0 { f.walk = true }
-        }
-    }
     if nearest == 42.0 && (g.hint == 27 || g.hint == 28) {
         f.aim = g.marker
         f.fire = true
         f.walk = p.p.distance(g.marker) > 15.5
     }
-    if nearest == 42.0 && g.locked && !long_arm {
+    // Not while dropping down the shaft: the floor of it is worth seeing.
+    if nearest == 42.0 && g.locked && (p.grounded || g.next != 51) {
         let d = g.marker.sub(p.eye())
         let distance = d.len()
-        let reach = if g.next == 31 { 19.3 } else { 39.0 }
+        let reach: f64 = 39.0
         if distance < reach && g.wall(p.eye(),d.unit(),distance) >= distance-valve_radius(g.live_lock()) {
             f.fire = true
             f.walk = distance > 18.0
@@ -283,21 +245,23 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         f.aim = valve_point(6,0).up(12.84*swale(g.seal,0.0,1.0))
     }
     if g.next == 35 && p.p.z < -730.0 && !f.fire { f.aim = valve_point(6,0).up(13.1) }
-    if g.next == 2 && p.p.z < -24.0 { f.aim = xyz(28.0,-3.0,-181.0) }
+    if g.next == 2 && p.p.z < -24.0 && !f.fire { f.aim = xyz(28.0,-3.0,-181.0) }
     if g.next == 44 && !f.fire && !g.above_screen() { f.aim = xyz(-28.0,83.0,-822.0) }
     f
 }
 fn pilot(g: Game, driver: Pilot) -> Input {
     let p = g.player
     let f = if g.stage == 5 { pilot_breach(g,driver) } else { crossing(g,driver) }
+    // A jump once begun is finished, whatever turns up to be shot half way.
+    if !f.walk && g.stage < 5 && !p.grounded && p.jet == 0.0 && !g.in_flight() && floor_level(g.land,p.p) < p.p.y-4.5 { f.walk = true; f.goal = g.route_goal() }
     let bits = f.bits
     let d = f.aim.sub(p.eye())
     let speed = if g.stage == 6 { 0.047 } else { 0.083 }
     let yaw = turn_towards(p.yaw,towards(d),speed)
     let pitch = turn_towards(p.pitch,d.y.atan2(d.flat().len()),speed)
     if f.walk {
-        let drop = g.next == 51 && g.stage == 4 && !button(g.opened,DRAINED) && f.goal.z == tray().z
-        let point = if drop || survey_jump(g,f) || (g.next == 49 && g.stage == 4) || (g.next == 48 && g.stage == 6) { f.goal } else { approach(g,f.goal) }
+        let drop = (g.stage == 6 && g.next == 47) || (g.next == 51 && g.stage == 4 && !button(g.opened,DRAINED) && f.goal.z == tray().z)
+        let point = if drop || survey_jump(g,f)  { f.goal } else { approach(g,f.goal) }
         let dir = point.sub(p.p).flat().unit()
         let forward = dir.dot(facing(yaw))
         let side = dir.dot(right(yaw))
@@ -345,7 +309,7 @@ fn capture_moment(g: Game, last: i64) -> i64 {
     if last < 29 && g.victory > 14.0 { return 29 }
     if last < 30 && g.victory > 19.0 && next == 53 { return 30 }
     if last < 31 && g.stage == 6 && next == 46 { return 31 }
-    if last < 32 && g.stage == 6 && next == 33 { return 32 }
+    if last < 32 && g.stage == 6 && next == 43 { return 32 }
     if last < 33 && g.stage == 6 && next == 24 { return 33 }
     if last < 34 && g.stage == 6 && next == 17 && g.player.p.z > -470.0 { return 34 }
     if last < 35 && g.stage == 6 && next == 4 && g.player.p.x > -121.0 { return 35 }

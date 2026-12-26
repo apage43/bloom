@@ -32,7 +32,7 @@ fn Game.counter_hammer(mut g: Game, e: Mob) {
     let line = bearing.sub(e.target).flat().unit()
     if g.player.vel.dot(line) < 12.0 { return }
     g.enemies[0].connected = true
-    g.wound(0,264,bearing.up(0.26).add(floor_at(0.0,1.84)),true,side)
+    g.wound(0,440,bearing.up(0.26).add(floor_at(0.0,1.84)),true,side)
     g.fx.spray(g.player.p.up(0.41),38,1.08)
     g.cue(6,g.player.p,1.29)
     g.blocked = 0.0
@@ -40,20 +40,29 @@ fn Game.counter_hammer(mut g: Game, e: Mob) {
 fn Game.release(mut g: Game, kind: i64) {
     let base = shrine(kind)
     let organ = brace_organ(kind)
-    g.cue(12,organ,1.17)
-    g.cue(13,base.up(2.0),1.75)
+    g.cue(FX_WRIST,organ,1.0)
+    // The right shoulder tears whichever wrist was second.
+    if g.braces == 3 { g.cue(FX_SHOULDER_TEAR,plug().add(xyz(24.0,37.0,8.6)),1.0) }
+    g.cue(FX_GROWTH,base.up(0.6),1.5)
     g.fx.spray(organ,160,1.85)
     g.fx.plant(base,2.45)
     g.shake = 1.1
     g.fracture = 1.0
     g.charge = 1.16
     g.last_brace = kind
+    g.drill.reel = REEL
     let side = if kind == 1 { -1.0 } else { 1.0 }
     // One hunts on the apron and one guards the upper return. Using the
     // new power breaks the charge and flowers both immediately.
-    g.summon(if kind == 1 { 2 } else { 0 },xyz(180.0+side*24.2,0.0,-768.7),0.51)
-    g.summon(1,xyz(base.x,3.8,-766.1),0.81)
-    if g.braces == 3 { g.summon(0,xyz(180.0-side*12.53,0.0,-790.0),0.53) }
+    let hunter: i64 = if kind == 1 { 2 } else { 0 }
+    let low = xyz(180.0+side*24.2,0.0,-768.7)
+    let high = xyz(base.x,3.8,-766.1)
+    g.enter(hunter,low,0.51,g.door_for(hunter,low))
+    g.enter(1,high,0.81,g.door_for(1,high))
+    if g.braces == 3 {
+        let third = xyz(180.0-side*12.53,0.0,-790.0)
+        g.enter(0,third,0.53,g.door_for(0,third))
+    }
 }
 // Each landing is a folded sheet pouring down three banks. The first
 // approach, a dash across the toes and a run back out of the spill all
@@ -189,7 +198,7 @@ fn apron_pressure(g: Game, time: f64) needs { Draw } {
             let age = g.timer-release
             if age < 0.0 { continue }
             let load = 1.0-0.63*beat_in(x.abs(),20.0,42.0)
-            let h = 27.0+spread+load*breach_lift(beat_in(release,0.0,1.95))
+            let h = SALT-ABED+spread+load*breach_lift(beat_in(release,0.0,1.95))
             let y = h+1.6*age-8.9*age*age
             if y < -0.3 { continue }
             let q = plug().add(xyz(x,y,depth+1.74*age))
@@ -198,15 +207,12 @@ fn apron_pressure(g: Game, time: f64) needs { Draw } {
     }
     if g.fracture > 0.0 { light(brace_organ(g.last_brace),0xf2210e,8.0,g.fracture*3.6) }
     if g.hammer > 0.0 {
-        for e in g.enemies {
+        for m in g.enemies {
+            let e = m
             if e.kind != 3 { continue }
             if e.connected { hammer_return(e,(0.85-g.hammer)/0.85) }
-            for i in 0..58 {
-                let a = i.to_f64()*2.39996
-                let q = e.target.add(facing(a).mul((0.85-g.hammer)*(6.5+4.1*sin(a*2.61))))
-                let h = g.hammer*(0.85-g.hammer)*(10.5+9.5*sin(a*6.5))
-                Draw.shape(10,q.x,q.y+h,q.z,0.173,0.41,0.184,a,a-7.53*time,a,0xdbc3a2,20)
-            }
+            e.target = e.fell
+            dam_thrown(e,(0.85-g.hammer)/0.85,g.player.eye())
         }
     }
 }

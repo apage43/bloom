@@ -1,0 +1,421 @@
+namespace bloom
+
+// What the dam does next, in three acts. It has the moves it always had: the
+// hammer (action%3 = 0), the ring (1) and the volley, which is the furnace once
+// the gate is open (2). A fourth, the raking hand, is the cut it used to make
+// only once. Here they are put in order.
+//
+//   1  both wrists whole    each move alone, then the hammer drives you into the hand
+//   2  one wrist gone       the hand crosses, the wrist shuts behind it and
+//                           its lit nail is the way in; rings run under it,
+//                           and what it has called in strikes between its blows
+//   3  the open gate        one ring and one gap, then two rings and the furnace
+//
+// Standing far off brings the slam: two rings and a volley, in any act.
+// Standing at the wall brings the hand along it. Nobody is hit without a tell:
+// each move keeps the wind-up and the sound it had.
+//
+// What you see is what you get. The wound is open while it draws breath, and
+// a shot there is worth all of itself. As a blow lands the teeth bite shut
+// across it (once the gate has gone, the ends of the bars and the jaw), the
+// light goes out behind them and nothing gets in. Come through a phrase
+// without a scratch and it overreaches: they spring wide apart, and a shot is
+// worth half as much again for as long as it lasts (PRIZE).
+//
+// The fist teaches that, and is always true to it. One that misses sticks in
+// the floor and drags the arm out after it, the weight goes down on the wrist
+// beside it, and that tears the teeth apart. The fight opens on a lone hammer
+// for that reason, and gives another, up to LESSONS of them, until somebody
+// has shot into what it opened (familiar.fist, kept through a death). In act
+// one every phrase ends on the hammer, the teeth shut only while it is raised,
+// and hurting the wrist is what raises it.
+const HAMMER: i64 = 0
+const RING_OUT: i64 = 1
+const VOLLEY: i64 = 2
+const HAND: i64 = 3
+const NOTHING: i64 = -1
+const BEAT: f64 = 0.15      // between two moves of one phrase
+const CLEAR: f64 = 0.5      // the clots go by before the floor splits
+const FAR_OFF: f64 = 25.0   // metres from the throat
+const MOST_HEAT: i64 = 5
+const HELD: f64 = 2.6       // a fist on the thorns
+const CATCHES: f64 = 0.35   // from the catch to the wound giving way: one, then the other
+const PRIZE: f64 = 1.9      // how long it stays sprung wide, however it was earned
+const BREATHER: f64 = 0.6   // after a second ring, before the next warning begins
+const COVERS: f64 = 1.25    // the hand is planted: the wrist shuts behind it
+const COVERED: f64 = 3.25   // and is open again by the time it has gone by
+const BITE: f64 = 0.55      // how long the teeth are held shut on a blow
+const SHUTS: f64 = 0.20     // seconds to close: shut-bone seats its last tooth then
+const OPENS: f64 = 0.25     // and to come open again
+const WIDE_WORTH: f64 = 1.5
+const FLINCH: i64 = 140     // hurt this much in one go, two or three good shots,
+const TENDER: i64 = 100     // or two, once it is the furnace,
+const CLENCH: f64 = 1.6     // it clenches for this long
+const STUCK: f64 = 1.50     // a fist that missed, in the floor
+const GIVES: f64 = 0.30     // from the landing until the weight tears the teeth open
+const REEL: f64 = 3.6        // a wrist has gone: time to follow the green line to its flower
+const SINKS: f64 = 0.35     // and how long a ring it had already sent takes to lie down
+const LESSONS: i64 = 2      // more lone hammers after the first, for whoever has not used one yet
+const AJAR: f64 = 0.7       // and is never shut again sooner than this after opening
+@derive(Copy)
+struct Drill {
+    // What is still to come of this phrase, first move first.
+    plan: [i64;8] = [NOTHING;8], hand: bool = false, twice: bool = false,
+    turn: i64 = 0, act: i64 = 0, last: i64 = 0, heat: i64 = 0,
+    since: f64 = 0.0, far: f64 = 0.0, hug: f64 = 0.0,
+    open: f64 = 0.0, shut: f64 = 0.0, held: f64 = 0.0, caught: bool = false,
+    // Seconds until an opening already earned, while the hand finishes its stroke.
+    owed: f64 = 0.0, rest: f64 = 0.0, bitten: i64 = 0,
+    // Harm done since the teeth were last shut, and how long they have been apart.
+    dealt: i64 = 0, ajar: f64 = 9.0,
+    // Springing wide: since when, and from how far shut.
+    sprung: f64 = 9.0, from: f64 = 0.0,
+    // Hits its phrase has landed so far, and when the last of them was.
+    landed: i64 = 0, at: f64 = -3.0,
+    // Hurt in act two it sends the hand at once: asked for, and not again for a while.
+    called: bool = false, covers: bool = false, lately: f64 = 0.0,
+    // The first phrase of act three: one ring, one gap.
+    single: bool = false,
+    // Whether the ring now running has a second behind it: settled as it leaves.
+    pair: bool = false,
+    // A fist in the floor: how long still, and until the teeth give.
+    stuck: f64 = 0.0, tear: f64 = 0.0, lessons: i64 = 0,
+    // A wrist has just gone: how much longer it only reels.
+    reel: f64 = 0.0
+}
+fn Drill.pop(mut d: Drill) -> i64 {
+    let m = d.plan[0]
+    for i in 1..8u64 { d.plan[i-1] = d.plan[i] }
+    d.plan[7] = NOTHING
+    m
+}
+fn phrase(a: i64, b: i64, c: i64, d: i64, e: i64) -> [i64;8] { [a,b,c,d,e,NOTHING,NOTHING,NOTHING] }
+// The phrase after this one. Each act walks through its own list; where the
+// runner has been standing can cut in, but never twice running.
+fn Game.choose(mut g: Game) {
+    let d = g.drill
+    let act = g.dam_act()
+    if d.act != act { d.act = act; d.turn = 0 }
+    let n = NOTHING
+    let far = d.far > 1.1 && d.last != 1
+    let hug = d.hug > 1.1 && d.last != 2
+    d.twice = false
+    d.single = false
+    if act == 1 && !g.familiar.fist && d.lessons < LESSONS {
+        // One thing, by itself, until it has been seen to work.
+        d.lessons = d.lessons+1
+        d.last = 0
+        d.plan = phrase(HAMMER,n,n,n,n)
+        g.drill = d
+        return
+    }
+    if far {
+        d.last = 1
+        d.twice = true
+        d.plan = if act == 3 { phrase(RING_OUT,VOLLEY,n,n,n) } else if act == 2 { phrase(RING_OUT,VOLLEY,HAND,n,n) } else { phrase(RING_OUT,VOLLEY,HAMMER,n,n) }
+    } else if hug && d.turn > 1 && act < 3 {
+        d.last = 2
+        d.plan = if act == 1 { phrase(HAND,HAMMER,n,n,n) } else { phrase(HAND,RING_OUT,n,n,n) }
+    } else {
+        d.last = 0
+        d.plan = if act == 1 { match d.turn%4 {
+            0 => phrase(VOLLEY,HAMMER,n,n,n), 1 => phrase(HAND,HAMMER,n,n,n), 2 => phrase(RING_OUT,HAMMER,n,n,n), _ => phrase(VOLLEY,RING_OUT,HAMMER,n,n) } }
+        else if act == 2 { match d.turn%4 {
+            0 => phrase(HAMMER,HAND,RING_OUT,VOLLEY,n), 1 => phrase(VOLLEY,HAND,RING_OUT,VOLLEY,n),
+            2 => phrase(HAMMER,RING_OUT,HAND,VOLLEY,n), _ => phrase(RING_OUT,VOLLEY,HAMMER,RING_OUT,VOLLEY) } }
+        else { match d.turn%3 {
+            0 => phrase(RING_OUT,VOLLEY,RING_OUT,n,n), 1 => phrase(VOLLEY,RING_OUT,VOLLEY,n,n), _ => phrase(RING_OUT,RING_OUT,VOLLEY,RING_OUT,n) } }
+        // With the gate open a phrase starts on single rings: the pair comes
+        // after its first volley.
+        d.single = act == 3
+        d.turn = d.turn+1
+    }
+    // Whoever keeps coming through unhurt is pressed harder: the phrase runs
+    // on, by as much as they have earned. One hit and it is short again.
+    let more = if act == 1 { d.heat/2 } else { d.heat }
+    // In act one it goes in front: the fist is always the last word.
+    while act == 1 && more > 0 && d.plan[7] == NOTHING {
+        let first = if d.plan[0] == RING_OUT { VOLLEY } else { RING_OUT }
+        for i in 0..7u64 { d.plan[7-i] = d.plan[6-i] }
+        d.plan[0] = first
+        more = more-1
+    }
+    if act == 1 { more = 0 }
+    for i in 1..8u64 {
+        if more > 0 && d.plan[i] == NOTHING { d.plan[i] = if d.plan[i-1] == RING_OUT { VOLLEY } else { RING_OUT }; more = more-1 }
+    }
+    g.drill = d
+}
+// Each flower it is dealt takes a weapon off it.
+fn Game.has_move(g: Game, e: Mob, m: i64) -> bool {
+    match m { 0 => !button(g.cast,1), 2 => g.cast != 2, 3 => !e.grip.pinned() && !e.grip.live() && g.cast != 3, _ => true }
+}
+// Called when a blow has gone home. Sets up the next, or lets it hang.
+fn Game.follow(mut g: Game, mut e: Mob) {
+    let next = NOTHING
+    let clean = g.player.struck_at < g.drill.since
+    // Once it has hurt somebody it does not pile on: the phrase ends there.
+    // Once a wrist has gone it takes two.
+    let goes_on = clean || (g.dam_act() > 1 && g.drill.landed < 2)
+    while next == NOTHING && goes_on && g.drill.plan[0] != NOTHING {
+        let m = g.drill.pop()
+        if g.has_move(e,m) { next = m }
+    }
+    let within = next != NOTHING
+    if !within {
+        // The end of a phrase.
+        g.drill.heat = if clean && g.drill.since > 0.0 { std.num.min(MOST_HEAT,g.drill.heat+2) } else { 0 }
+        let act = g.dam_act()
+        e.timer = match act { 1 => if clean { 0.9 } else { 1.6 }, 2 => 0.6, _ => if clean { 1.5 } else { 1.7 } }
+        // The fist has already paid for itself.
+        if clean && g.drill.since > 0.0 && e.action%3 != HAMMER { g.drill.open = PRIZE }
+        if act > 1 { g.call_in(act) }
+        // With something of its own beside the runner it holds still and lets
+        // that go in.
+        if g.beset() { e.timer = e.timer.max(2.2) }
+        g.choose()
+        g.drill.since = g.clock+e.timer
+        g.drill.landed = 0
+        while next == NOTHING && g.drill.plan[0] != NOTHING {
+            let m = g.drill.pop()
+            if g.has_move(e,m) { next = m }
+        }
+        if next == NOTHING { next = RING_OUT }
+    } else {
+        if next == RING_OUT && e.action%3 == VOLLEY { g.drill.single = false }
+        e.timer = if next == HAMMER && e.action%3 == VOLLEY { CLEAR } else { BEAT }
+        // The second ring has the floor to itself before anything else is said.
+        if e.action%3 == RING_OUT && g.drill.pair && next != HAND { e.timer = e.timer+BREATHER }
+    }
+    g.drill.hand = next == HAND
+    let a = e.action+1
+    if next != HAND { while a%3 != next { a = a+1 } }
+    e.action = a
+}
+// The hand that isn't busy, along the wall. It is planted, lit and heard a
+// second before it moves.
+fn Game.reach_out(mut g: Game, mut e: Mob) {
+    g.drill.hand = false
+    // With one wrist gone it is always the one that is left that the nail hangs on.
+    let kind: i64 = if button(g.braces,1) { 1 } else if button(g.braces,2) { 2 } else if e.target.x < e.p.x { 1 } else { 2 }
+    g.drill.lately = 4.0
+    e.grip = Grip { kind,loose:true,lane:clamp(g.player.p.z,-786.84,-781.93) }
+    g.cue(FX_HAUL,e.grip.start(),1.1*g.regard(e.grip.start()))
+    // An opening it is still in the middle of runs its full length.
+    let had = g.drill.open
+    g.drill.open = 0.0
+    g.follow(mut e)
+    // A ring comes off while the hand is still crossing; anything that needs
+    // the feet waits for it to go by.
+    e.timer = if g.drill.since > g.clock { 2.6+e.timer } else if e.action%3 == HAMMER { 3.4 } else { 2.2 }
+    if g.drill.since > g.clock {
+        g.drill.since = g.clock+e.timer
+        // What was earned is paid once the hand has gone by, if it still holds.
+        if g.drill.open > 0.0 { g.drill.rest = g.drill.open; g.drill.owed = 4.6 }
+    }
+    g.drill.open = had
+}
+// Between phrases it lets one more in, on the side the runner is not. Never
+// a second while the first is up: it is there to strike in the pauses, and
+// killing it is what fills the thorns again.
+fn Game.call_in(mut g: Game, act: i64) {
+    if g.spell_time > 0.0 || g.cast == 0 { return }
+    for e in g.enemies { if e.kind != 3 && e.hp > 0 { return } }
+    let side = if g.player.p.x < 180.0 { 1.0 } else { -1.0 }
+    let low = xyz(180.0+side*24.2,0.0,-768.7)
+    let kind: i64 = if act == 2 { 0 } else { 2 }
+    g.enter(kind,low,0.51,g.door_for(kind,low))
+}
+// The arm that held it is off, and it was all on that arm. The blow it was
+// drawing is dropped, the ring it had sent lies down, and the clots in the air
+// come apart. Then the line lights up, and nothing it did before is still on
+// its way to whoever follows it.
+fn Game.reels(mut g: Game, mut e: Mob, dt: f64) {
+    if g.drill.reel == 0.0 { return }
+    if g.drill.reel == REEL {
+        e.wind = 0.0
+        e.lunge = 0.0
+        g.drill.stuck = 0.0
+        g.drill.held = 0.0
+        g.drill.hand = false
+        g.drill.called = false
+        g.drill.pair = false
+        e.twin = false
+        if e.grip.live() && e.grip.loose && e.grip.caught == 0.0 { e.grip.caught = e.grip.age.max(0.01); e.grip.struck = true }
+        g.wave_hit = true
+        g.echo_hit = true
+        let kept: u64 = 0
+        for i in 0..g.bolts.len() {
+            let b = g.bolts[i]
+            if !b.slag && b.start.z > g.center.z+16.0 { g.bolts[kept] = b; kept = kept+1; continue }
+            g.fx.sparks(b.p,9,0xd0501c)
+        }
+        g.bolts.truncate(kept)
+    }
+    g.drill.reel = decay(g.drill.reel,dt)
+    if g.drill.reel <= REEL-SINKS { g.wave = 0.0; g.echo = 0.0 }
+    // It has nothing more to say until the flower is in hand.
+    if g.owned == g.braces { g.drill.reel = 0.0 }
+    e.timer = e.timer.max(g.drill.reel)
+}
+// How much of a ring still stands, 0 to 1.
+fn Game.ring_stands(g: Game) -> f64 { if g.drill.reel > 0.0 { sat((g.drill.reel-REEL+SINKS)/SINKS) } else { 1.0 } }
+// Where the runner has made their home.
+fn Game.watch_ground(mut g: Game, dt: f64) {
+    let p = g.player.p
+    let d = p.sub(g.center).flat().len()
+    g.drill.far = if d > FAR_OFF { g.drill.far+dt } else { decay(g.drill.far,2.0*dt) }
+    g.drill.hug = if p.z < -784.0 && p.y < 2.0 { g.drill.hug+dt } else { decay(g.drill.hug,2.0*dt) }
+    g.drill.open = decay(g.drill.open,dt)
+    g.drill.shut = decay(g.drill.shut,dt)
+    g.drill.lately = decay(g.drill.lately,dt)
+    if g.drill.tear > 0.0 {
+        g.drill.tear = decay(g.drill.tear,dt)
+        if g.drill.tear == 0.0 { g.drill.open = g.drill.open.max(PRIZE); g.torn_open() }
+    }
+    // In act two the wrist shuts behind the crossing hand, and the lit nail is
+    // the way in: shot, it hauls the teeth apart (snag).
+    let q = g.enemies[0].grip
+    // Only one that has stood open a while: never straight on from a clench.
+    if q.age <= COVERS { g.drill.covers = g.drill.ajar >= AJAR && g.drill.shut == 0.0 }
+    if g.braces != 0 && g.drill.covers && q.live() && q.caught == 0.0 && q.age > COVERS && q.age < COVERED { g.drill.shut = g.drill.shut.max(0.05) }
+    if g.player.struck_at != g.drill.at { g.drill.at = g.player.struck_at; g.drill.landed = g.drill.landed+1 }
+    if g.drill.owed > 0.0 {
+        g.drill.owed = decay(g.drill.owed,dt)
+        if g.drill.owed == 0.0 && g.clock-g.player.struck_at > 4.6 { g.drill.open = g.drill.rest }
+    }
+}
+fn Game.beset(g: Game) -> bool {
+    for e in g.enemies { if e.kind != 3 && e.hp > 0 && e.birth <= 0.0 && e.snare.hold <= 0.0 && e.p.sub(g.player.p).len() < 24.0 { return true } }
+    false
+}
+// Where the teeth are going. An opening that was earned is never shut on.
+fn Game.lid_wanted(g: Game) -> f64 {
+    if g.stage != 5 || !g.engaged || g.spell_time > 0.0 { 0.0 } else if g.drill.held > 0.0 { if g.drill.held < HELD-CATCHES && g.drill.held > HELD-CATCHES-PRIZE { -1.0 } else { 0.0 } } else if g.drill.open > 0.0 { -1.0 } else if g.drill.tear > 0.0 { 0.0 } else if g.drill.shut > 0.0 { 1.0 } else { 0.0 }
+}
+// Where they are heard and seen from: the nearest wrist that still has any.
+fn Game.maw(g: Game) -> V3 {
+    if g.braces == 3 { return g.enemies[0].organ() }
+    let near: i64 = if g.player.p.x < 180.0 { 1 } else { 2 }
+    brace_organ(if button(g.braces,near) { 3-near } else { near })
+}
+// Shut them for a while: not on an opening that was earned, and not again
+// before anybody has had time to use the last one.
+fn Game.bite(mut g: Game, long: f64) {
+    if g.drill.held > 0.0 || g.drill.open > 0.0 || g.drill.tear > 0.0 || g.drill.shut > 0.0 || g.drill.ajar < AJAR { return }
+    g.drill.shut = long
+    g.drill.dealt = 0
+}
+fn Game.flinches(mut g: Game, harm: i64) {
+    if harm > 0 && g.enemies[0].lid < -0.5 { g.familiar.fist = true }
+    if g.drill.held > 0.0 || g.drill.open > 0.0 || g.drill.tear > 0.0 || harm <= 0 { return }
+    // The hand going by is its cover.
+    if g.braces != 0 && g.enemies[0].grip.live() { return }
+    g.drill.dealt = g.drill.dealt+harm
+    // In act one it raises the fist, and covers up only behind that.
+    if g.braces == 0 {
+        if g.drill.dealt >= FLINCH { g.drill.called = true; g.drill.dealt = 0 }
+        return
+    }
+    // Act two does not only cover up: it sends the hand.
+    if g.drill.dealt >= FLINCH && g.cast != 3 && g.braces != 0 && g.drill.lately == 0.0 && !g.enemies[0].grip.live() {
+        g.drill.called = true
+        g.drill.lately = 4.0
+        g.drill.dealt = 0
+        return
+    }
+    if g.drill.dealt >= (if g.cast == 3 { TENDER } else { FLINCH }) { g.bite(CLENCH+(if g.cast == 3 { 0.4 } else { 0.0 })) }
+}
+fn Game.work_lid(mut g: Game, mut e: Mob, dt: f64) {
+    let want = g.lid_wanted()
+    let way: i64 = if want > e.lid { 1 } else if want < e.lid { -1 } else { 0 }
+    if way != 0 && want != g.drill.bitten.to_f64() {
+        if want == 1.0 { g.cue(if g.cast == 3 { FX_SHUT_IRON } else { FX_SHUT_BONE },g.maw(),1.0) }
+        if want == -1.0 {
+            g.cue(if g.cast == 3 { FX_SPRING_IRON } else { FX_SPRING_BONE },g.maw(),1.0)
+            g.drill.sprung = 0.0
+            g.drill.from = e.lid
+        }
+    }
+    // Down in one drop, and slowly up again.
+    let down = g.drill.tear > 0.0 || want == -1.0 || g.drill.held > 0.0
+    e.slump = if down { sat(e.slump+dt/GIVES) } else { decay(e.slump,dt/0.8) }
+    g.drill.bitten = want.to_i64()
+    g.drill.ajar = if e.lid > 0.0 { 0.0 } else { g.drill.ajar+dt }
+    g.drill.sprung = g.drill.sprung+dt
+    // It gives, catches, and then parts, as it is heard to.
+    if want == -1.0 { e.lid = mix(g.drill.from,-1.0,0.42*beat_in(g.drill.sprung,0.0,0.05)+0.58*beat_in(g.drill.sprung,0.13,0.21)) }
+    else if way > 0 { e.lid = (e.lid+dt*(1.0-e.lid.min(0.0))/(if want == 1.0 { SHUTS } else { OPENS })).min(want) }
+    else { e.lid = (e.lid-dt/OPENS).max(want) }
+}
+// What a shot into the wrists or the throat is worth: what it looks like.
+fn Mob.worth(e: Mob) -> f64 { if e.lid > 0.5 { 0.0 } else if e.lid < -0.5 { WIDE_WORTH } else { 1.0 } }
+fn Game.bared(g: Game) -> f64 { if g.enemies.is_empty() || g.enemies[0].kind != 3 { 1.0 } else { g.enemies[0].worth() } }
+// Thorns standing where the weight comes down.
+fn Game.thorned(g: Game, p: V3, reach: f64) -> bool {
+    for t in g.thickets {
+        if t.age > 0.05 && t.age < 7.0 && t.path[t.path.len()-1].foot.at(g.land).sub(p).flat().len() < reach { return true }
+    }
+    false
+}
+// The fist comes down on them and can't be lifted. Baited, not aimed.
+fn Game.impale(mut g: Game, mut e: Mob) {
+    if !g.thorned(e.target,7.4) { return }
+    g.drill.held = HELD
+    g.drill.caught = true
+    g.cue(FX_FIST_CATCH,e.target.up(1.0),1.0)
+    g.cue(FX_FIST_HOLD,e.target.up(1.0),1.0)
+    g.fx.spray(e.target.up(1.4),120,1.7)
+    g.shake = g.shake.max(0.9)
+}
+// Or it comes down on nothing. The arm runs out after it, and for as long as
+// the fist is in the floor the whole of the wall hangs on the wrist beside it.
+fn Game.misses(mut g: Game, mut e: Mob) {
+    // With a wrist gone it wrenches itself free sooner: the next blow comes
+    // while the wound it opened is still wide.
+    g.drill.stuck = if g.braces == 0 { STUCK } else { 0.5*STUCK }
+    g.drill.tear = GIVES
+    g.drill.shut = 0.0
+    g.drill.called = false
+}
+// Where the runner will be in most of a second, no more than `most` ahead.
+fn Game.run_to(g: Game, most: f64) -> V3 {
+    let p = g.player.p
+    let run = g.player.vel.flat().mul(0.85)
+    let far = run.len().min(most)
+    if far < 0.5 { return p }
+    let way = run.unit()
+    if g.wall(p.up(1.0),way,far+2.0) < far+1.9 { return p }
+    p.add(way.mul(far))
+}
+// The wrist under it, on the side the fist went.
+fn Game.loaded(g: Game) -> i64 { let k = g.enemies[0].pulling(); if button(g.braces,k) { 3-k } else { k } }
+fn Game.torn_open(mut g: Game) {
+    if g.braces == 3 { return }
+    let at = brace_organ(g.loaded())
+    let out = g.player.eye().sub(at).flat().unit()
+    g.shake = g.shake.max(0.7)
+    g.fx.spray(at.add(out.mul(0.9)),46,1.3)
+    g.fx.jet(at.add(out.mul(0.6)),g.player.eye(),1.6)
+    for i in 0..5i64 { g.fx.sparks(at.up(-2.4).add(right(towards(out)).mul(1.4*(i.to_f64()-2.0))).add(out.mul(2.4)),9,0xb59a80) }
+}
+// An animal it has called in waits its turn: it goes as the wall draws breath,
+// and never so that both land together.
+fn Game.wall_waits(g: Game, e: Mob) -> bool {
+    if g.stage != 5 || g.enemies.is_empty() || g.enemies[0].kind != 3 { return true }
+    let d = g.enemies[0]
+    let lands = e.tell_time()+0.7
+    if g.spell_time > 0.0 || g.spill.active() { return false }
+    if d.grip.live() && d.grip.caught == 0.0 && d.grip.age > 1.9-lands && d.grip.age < 4.5 { return false }
+    if d.wind > 0.0 {
+        let left = (1.0-d.wind)*(if d.action%3 == HAMMER { 1.42 } else { 1.1 })
+        // Either well before the blow, or it holds back.
+        return left > lands+0.25
+    }
+    for r in [g.wave,g.echo] {
+        let gap = g.player.p.sub(g.wave_center).flat().len()-r
+        if r > 0.0 && gap > -2.0 && gap/19.0 > lands-0.9 && gap/19.0 < lands+0.4 { return false }
+    }
+    let next = if d.action%3 == HAMMER { 1.42 } else { 1.1 }
+    d.lunge*0.633+d.timer+next > lands+0.25
+}

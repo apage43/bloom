@@ -21,21 +21,70 @@ fn walk_probe(g: Game, start: V3, dir: V3, length: f64) -> WalkProbe {
     WalkProbe { foot,open:length }
 }
 
+// The same body over a gap: off the edge, a jump, two jumps, or two and the
+// dash. Judged from standing, so anybody arriving at a run has it in hand.
+const STEP_OFF: i64 = 1
+const HOP: i64 = 2
+const DOUBLE: i64 = 3
+const DASHED: i64 = 4
+// Whether a jump of that kind comes down at the goal. With no particular spot
+// in mind, `blind` only steers for it and takes whatever is underneath.
+fn Game.leaps(g: Game, from: V3, goal: V3, kind: i64) -> bool { g.comes_down(from,goal,kind,false).len() > 0.0 }
+fn Game.comes_down(g: Game, from: V3, goal: V3, kind: i64, blind: bool) -> V3 {
+    let dt: f64 = 1.0/60.0
+    let p = from
+    let v = V3 {}
+    let away = goal.sub(from).flat().unit()
+    let ground = true
+    if kind != STEP_OFF { v = v.up(8.7); ground = false }
+    for i in 1..260i64 {
+        if (kind == DOUBLE || kind == DASHED) && i == 23 { v = xyz(v.x,8.7,v.z) }
+        let left = goal.sub(p).flat()
+        if kind == DASHED && i >= 13 && i < 22 { v = xyz(away.x*29.0,v.y.max(0.0),away.z*29.0) }
+        else {
+            let ahead = left.sub(v.flat().mul(0.1))
+            let wish = if ahead.len() < 0.16 { V3 {} } else { ahead.unit() }
+            let accel = 1.0-(-dt*(if ground { 25.0 } else { 12.8 })).exp()
+            v = xyz(mix(v.x,wish.x*9.35,accel),v.y-22.0*dt,mix(v.z,wish.z*9.35,accel))
+        }
+        let q = p.add(v.mul(dt))
+        let next = g.slide(p,q,0.39)
+        if v.y > 0.0 && next.y < q.y-0.001 { v = v.flat() }
+        let floor = support(g.land,next,p.y+0.405,0.31)
+        if v.y > 0.0 { next.y = next.y.max(floor) }
+        else if next.y <= floor || (ground && floor >= p.y-0.405) { next.y = floor; ground = true; v = v.flat() }
+        else { ground = false }
+        p = next
+        if ground {
+            let d = goal.sub(p)
+            if d.flat().len() < 0.6 && d.y.abs() < 0.45 { return p }
+            // Down, but somewhere else.
+            if kind != STEP_OFF || p.y < from.y-0.8 { return if blind { p } else { V3 {} } }
+        }
+        if !blind && p.y < goal.y-1.2 { return V3 {} }
+    }
+    V3 {}
+}
+
 // The search belongs to the view, not a save. Only the local segment of a
 // solved path enters the game. It cannot trigger a room or move the player.
 struct Scent {
     count: u64 = 0, pins: [V3;24] = [V3 {};24], bearing: V3 = V3 {},
-    started: f64 = 0.0, vent: i64 = 0, remaining: f64 = 0.0, turn: bool = false
+    started: f64 = 0.0, vent: i64 = 0, leaps: [i64;24] = [0;24], remaining: f64 = 0.0, turn: bool = false
 }
 @derive(Copy)
-struct TrackNode { foot: V3, parent: u64, cost: f64, estimate: f64, vent: i64 }
+struct TrackNode { foot: V3, parent: u64, cost: f64, estimate: f64, vent: i64, leap: i64 = 0, gx: i64 = 0, gz: i64 = 0 }
 struct Navigator {
-    nodes: Vec<TrackNode>, heap: Vec<u64>, seen: Set<i64>, path: Vec<V3>,
+    nodes: Vec<TrackNode>, heap: Vec<u64>, seen: Set<i64>, path: Vec<V3>, gaps: Vec<i64>, rims: Vec<u64>, posts: Vec<V3>,
     target: V3 = V3 {}, start: V3 = V3 {}, nearest: u64 = 0, gate: i64 = -1,
-    solved: bool = false, shot: bool = false, vent: i64 = 0
+    solved: bool = false, shot: bool = false, vent: i64 = 0, leaping: bool = false, lost: bool = false, broad: bool = false, home: bool = false, aloft: bool = false, blind: bool = false, brink: u64 = 0, idle: i64 = 0, idled: V3 = V3 {}, age: i64 = 0, nudge: i64 = 0,
+    leapt: Balk = Balk {}, balks: [Balk;8] = [Balk {};8], balked: u64 = 0, moving: bool = false, shun: V3 = V3 {}
 }
+// A leap that was tried and came down somewhere else.
+@derive(Copy)
+struct Balk { from: V3 = V3 {}, to: V3 = V3 {} }
 fn navigator() -> Navigator {
-    Navigator { nodes:Vec.new<TrackNode>(),heap:Vec.new<u64>(),seen:Set.new<i64>(),path:Vec.new<V3>() }
+    Navigator { nodes:Vec.new<TrackNode>(),heap:Vec.new<u64>(),seen:Set.new<i64>(),path:Vec.new<V3>(),gaps:Vec.new<i64>(),rims:Vec.new<u64>(),posts:Vec.new<V3>() }
 }
 fn track_id(p: V3) -> i64 {
     // A high walk and the salt below share the same x,z but never a vertex.
@@ -45,12 +94,24 @@ fn Navigator.price(n: Navigator, i: u64) -> f64 {
     let item = n.nodes[i]
     item.cost+1.4*item.estimate
 }
-fn Navigator.offer(mut n: Navigator, p: V3, parent: u64, cost: f64, vent: i64) {
+fn strides(d: V3) -> f64 { d.x.abs().max(d.z.abs())+0.4142*d.x.abs().min(d.z.abs())+1.4*d.y.abs() }
+fn Navigator.offer(mut n: Navigator, p: V3, parent: u64, cost: f64, vent: i64, leap: i64, gx: i64, gz: i64) {
+    // Nothing out on the pan is on the way to anything, unless that is where
+    // you are: then across it, and never back out.
+    if !n.nodes.is_empty() && out_on_the_pan(p) && !out_on_the_pan(n.nodes[parent].foot) {
+        // Cut off altogether, though, the crust is the way back.
+        if n.blind && n.brink == 0 {
+            n.brink = n.nodes.len()
+            n.nodes.push(TrackNode { foot:p,parent,cost,estimate:1.0e6,vent,leap,gx,gz })
+        }
+        return
+    }
+    if !n.nodes.is_empty() && n.shun.sub(p).len() < 0.9 { return }
     if !n.seen.insert(track_id(p)) { return }
-    let d = n.target.sub(p)
-    let estimate = d.x.abs().max(d.z.abs())+0.4142*d.x.abs().min(d.z.abs())+1.4*d.y.abs()
+    let estimate = strides(n.target.sub(p))
+    for q in n.posts { estimate = estimate.min(strides(q.sub(p))) }
     let i = n.nodes.len()
-    n.nodes.push(TrackNode { foot:p,parent,cost,estimate,vent })
+    n.nodes.push(TrackNode { foot:p,parent,cost,estimate,vent,leap,gx,gz })
     if estimate < n.nodes[n.nearest].estimate { n.nearest = i }
     let value = n.price(i)
     let k = n.heap.len()
@@ -81,21 +142,52 @@ fn Navigator.take(mut n: Navigator) -> u64 {
     n.heap[k] = i
     result
 }
+fn Navigator.balks_at(n: Navigator, p: V3, q: V3) -> bool {
+    let here: i64 = 0
+    let same = false
+    let way = q.sub(p).flat().unit()
+    for k in 0..std.num.min(n.balked,8) {
+        let b = n.balks[k]
+        if b.from.sub(p).len() < 1.4 { here = here+1; same = same || way.dot(b.to.sub(b.from).flat().unit()) > 0.8 }
+        if b.from.sub(p).len() < 1.4 && b.to.sub(q).len() < 1.4 { return true }
+    }
+    // Three tries from one spot: it is that side of it that is no good.
+    here > 2 && same
+}
+// Remember the next leap of the trail as one that can't be made from here.
+fn Navigator.balk(mut n: Navigator, from: V3) {
+    n.balks[n.balked%8] = Balk { from,to:n.path[n.path.len()-1] }
+    n.balked = n.balked+1
+}
 fn Navigator.begin(mut n: Navigator, g: Game, shot: bool) {
     n.nodes.clear()
     n.heap.clear()
     n.path.clear()
+    n.gaps.clear()
+    n.rims.clear()
     n.seen = Set.new<i64>()
     n.vent = 0
+    if n.gate != g.opened && n.gate != -1 { n.balked = 0 }
     n.gate = g.opened
+    n.moving = g.door_id != 0 && g.door_lift < 1.0
     n.start = g.player.p
     n.target = g.marker
     n.nearest = 0
     n.solved = false
+    n.leaping = false
+    n.lost = false
+    n.nudge = 0
+    n.blind = false
+    n.brink = 0
+    n.age = 0
+    n.posts.clear()
+    n.broad = n.start.sub(n.target).len() > 90.0
+    n.home = n.start.sub(n.target).len() > 140.0
+    if n.home { n.posts_ahead(g) }
     n.shot = shot
-    n.offer(n.start,0,0.0,0)
+    n.offer(n.start,0,0.0,0,0,0,0)
 }
-fn Navigator.backtrack(mut n: Navigator, last: u64) {
+fn Navigator.backtrack(mut n: Navigator, g: Game, last: u64) {
     n.solved = true
     let i = last
     while i != 0 {
@@ -105,10 +197,25 @@ fn Navigator.backtrack(mut n: Navigator, last: u64) {
             // route on landing, even if the player steers off the jet.
             n.vent = node.vent
             n.path.clear()
+            n.gaps.clear()
             n.path.push(relief_jet(node.vent).base)
-        } else { n.path.push(node.foot) }
+            n.gaps.push(0)
+        } else {
+            n.path.push(node.foot)
+            n.gaps.push(node.leap)
+            let back = n.nodes[node.parent].foot.sub(node.foot)
+            // A long stride still has petals at each footstep of it.
+            if node.leap == 0 && back.len() > 5.0 {
+                for k in 1..3i64 {
+                    n.path.push(walk_probe(g,node.foot,back.unit(),k.to_f64()*back.len()/3.0).foot)
+                    n.gaps.push(0)
+                }
+            }
+        }
         i = node.parent
     }
+    // Set out from half a stride over: that half stride comes first.
+    if n.vent == 0 && last != 0 && n.nodes[0].foot.sub(n.start).len() > 0.3 { n.path.push(n.nodes[0].foot); n.gaps.push(0) }
 }
 fn shot_from(g: Game, p: V3, target: V3) -> bool {
     let eye = p.up(1.65)
@@ -116,54 +223,341 @@ fn shot_from(g: Game, p: V3, target: V3) -> bool {
     let d = ray.len()
     d <= 34.0 && g.wall(eye,ray.unit(),d) >= d-valve_radius(g.live_lock())
 }
+// Lost, or a long way off: make for the nearest place on the course already
+// passed. Standing at one of those, only the ones after it count, so each
+// leg ends further on than the last.
+fn Navigator.posts_ahead(mut n: Navigator, g: Game) {
+    n.home = true
+    n.broad = true
+    let back = g.stage == 6
+    let first: i64 = if back { g.next } else { 0 }
+    let last: i64 = if back { 55 } else { std.num.min(55,g.next) }
+    // Behind a closed line the marker is already the nearest way out. From
+    // the far end of it, go by the old marks, back down the survey.
+    if g.hint == 54 {
+        let west = past_the_aqueduct(n.start,g.opened)
+        if !west && (n.start.z > -395.0 || n.start.x < -240.0) { return }
+        let first: i64 = if west { 8 } else { 18 }
+        let mark: i64 = if west { 18 } else { 27 }
+        for k in first..mark { if waypoint(k).sub(n.start).len() < 5.0 { mark = std.num.min(mark,k) } }
+        for k in first..mark { n.posts.push(waypoint(k)) }
+        return
+    }
+    let from: i64 = -1
+    let ahead: i64 = 56
+    for k in 0..56i64 {
+        if !on_course(k) || waypoint(k).sub(n.start).len() >= 5.0 { continue }
+        if k > last && !back { ahead = std.num.min(ahead,k) } else if k >= first { from = if back { last+first-k } else { k } }
+    }
+    for k in first..=last {
+        let i = if back { last+first-k } else { k }
+        if k > from && on_course(i) { n.posts.push(waypoint(i)) }
+    }
+    // Over a wall into yards the course has not come to: back down it.
+    if !back && from < 0 { for k in last+1..ahead { if on_course(k) { n.posts.push(waypoint(k)) } } }
+}
+// Once the tray has let go, its marker hangs over the hole it left. There is no
+// floor to arrive on: the way is to the rim, and off it.
+fn Navigator.over_the_drop(n: Navigator, g: Game) -> bool {
+    g.scour.part > 0.5 && !button(g.opened,DRAINED) && n.target.sub(tray()).flat().len() < 1.0
+}
+fn Navigator.off_the_rim(n: Navigator, g: Game, p: V3) -> V3 {
+    let v = n.target.sub(p).flat()
+    if v.x.abs() > 9.4 || v.z.abs() > 10.0 || (p.y-tray().y).abs() > 0.3 { return V3 {} }
+    for far in [2.4f64,3.6] {
+        let q = g.comes_down(p,p.add(v.unit().mul(far)),STEP_OFF,true)
+        if q.len() > 0.0 && q.y < p.y-6.0 { return q }
+    }
+    V3 {}
+}
+fn Navigator.arrived(n: Navigator, g: Game, p: V3) -> bool {
+    let d = n.target.sub(p)
+    if n.over_the_drop(g) { return n.off_the_rim(g,p).len() > 0.0 }
+    if (n.shot && shot_from(g,p,n.target)) || (!n.shot && d.flat().len() < 2.12 && d.y.abs() < 3.56) { return true }
+    for q in n.posts { if q.sub(p).len() < 2.4 { return true } }
+    false
+}
+// A walk of a hundred metres to a place just over the way is no answer to
+// somebody who can jump. Look for a leap, near the start of the trail, to a
+// later part of it.
+fn Navigator.shorten(mut n: Navigator, g: Game, cost: f64) {
+    if cost < 90.0 || n.vent != 0 || n.path.len() < 3 || n.back_onto(g,cost) { return }
+    let top = n.path.len()-1
+    let walked: f64 = 0.0
+    let trials: i64 = 0
+    for i in 0..8u64 {
+        if i > top { return }
+        let at = top-i
+        let p = n.path[at]
+        if i > 0 { walked = walked+p.distance(n.path[at+1]) }
+        if walked > 24.0 || n.gaps[at] != 0 { return }
+        // The furthest along that can be reached is the most saved.
+        for j in 0..at {
+            let along: f64 = 0.0
+            for k in j..at { along = along+n.path[k].distance(n.path[k+1]); if along > 60.0 { break } }
+            if along <= 60.0 { break }
+            let kind = n.leap_to(g,p,n.path[j],mut trials)
+            if kind == 0 { continue }
+            n.splice(n.path[j],kind,j,at)
+            return
+        }
+    }
+}
+// Or, on the way back up from a fall, a leap onto the road from any ground
+// close by, whichever way the long trail sets out.
+fn Navigator.back_onto(mut n: Navigator, g: Game, cost: f64) -> bool {
+    if !n.home || cost < 120.0 || g.stage == 6 { return false }
+    let best: u64 = 0
+    let onto = V3 {}
+    let kind: i64 = 0
+    let least = 0.5*cost
+    let trials: i64 = 0
+    for back in 0..2i64 {
+        let k = std.num.min(55,g.next)-back
+        if k < 1 || !on_course(k) || !on_course(k-1) { continue }
+        let from = waypoint(k-1)
+        let v = waypoint(k).sub(from)
+        let count = (v.len()/2.5).ceil().to_i64()
+        for step in 0..count {
+            let q = from.add(v.mul(1.0-step.to_f64()/count.to_f64()))
+            let deck = q.y
+            q.y = support(g.land,q,deck+0.6,0.24)
+            if q.y < deck-1.2 || g.slide(q,q,0.39).distance(q) > 0.012 { continue }
+            // The long way goes over it, so there is a reason to walk on.
+            let passed = false
+            for foot in n.path { passed = passed || foot.distance(q) < 4.0 }
+            if passed { continue }
+            for i in 0..n.nodes.len() {
+                let node = n.nodes[i]
+                let total = node.cost+(back*count+step).to_f64()*2.5+q.distance(node.foot)
+                if node.cost > 60.0 || total >= least { continue }
+                let leap = n.leap_to(g,node.foot,q,mut trials)
+                if leap != 0 { best = i; onto = q; kind = leap; least = total }
+            }
+        }
+    }
+    if kind == 0 { return false }
+    n.path.clear()
+    n.gaps.clear()
+    n.backtrack(g,best)
+    n.splice(onto,kind,0,0)
+    true
+}
+// Leap from the petal at `at` straight to `q`, then on with the last `keep`.
+fn Navigator.splice(mut n: Navigator, q: V3, kind: i64, keep: u64, at: u64) {
+    let path = Vec.new<V3>()
+    let gaps = Vec.new<i64>()
+    for k in 0..keep { path.push(n.path[k]); gaps.push(n.gaps[k]) }
+    path.push(q)
+    gaps.push(kind)
+    for k in at..n.path.len() { path.push(n.path[k]); gaps.push(n.gaps[k]) }
+    n.path = path
+    n.gaps = gaps
+}
+fn Navigator.leap_to(n: Navigator, g: Game, p: V3, q: V3, mut trials: i64) -> i64 {
+    let far = q.sub(p).flat().len()
+    let rise = q.y-p.y
+    if far < 1.0 || far > 13.6 || rise > 4.4 || trials > 90 || n.balks_at(p,q) { return 0 }
+    for kind in STEP_OFF..=DASHED {
+        if (kind == STEP_OFF && rise > -0.5) || (kind == HOP && (rise > 1.5 || far > 7.0-rise)) || (kind == DOUBLE && far > 11.0-rise) || (kind == DASHED && far < 6.0) { continue }
+        trials = trials+1
+        if g.leaps(p,q,kind) { return kind }
+    }
+    0
+}
 fn Navigator.search(mut n: Navigator, g: Game) {
     // An occluded objective at the far end of the canyon must not turn a
     // Tab press into a long frame. Prefer straight strides, break diagonals
     // into ordinary footsteps so they cannot tunnel across a gate or a post.
     for tick in 0..32 {
-        if n.heap.is_empty() || n.nodes.len() >= 8192 { n.backtrack(n.nearest); return }
-        let i = n.take()
-        let here = n.nodes[i]
-        let p = here.foot
-        let d = n.target.sub(p)
-        if (n.shot && shot_from(g,p,n.target)) || (!n.shot && d.flat().len() < 2.12 && d.y.abs() < 3.56) {
-            // A lattice cell and the path trim each have a radius. Without
-            // the last stride their sum can leave you outside a jump socket.
-            if !n.shot {
-                let v = d.flat()
-                let gap = v.len()
-                if gap > 0.1 {
-                    let tip = walk_probe(g,p,v.mul(1.0/gap),gap)
-                    if tip.open == gap { n.path.push(tip.foot) }
-                }
-            }
-            n.backtrack(i)
+        if n.heap.is_empty() || n.nodes.len() >= STROLL {
+            if !n.home { let shot = n.shot; n.begin(g,shot); n.posts_ahead(g) } else { n.leap(g) }
             return
         }
-        if p.y < 4.69 && n.target.y > p.y+5.3 {
-            for v in 1..=vent_count() {
-                let jet = relief_jet(v)
-                if (p.y-jet.base.y).abs() < 0.69 && active_jet(jet,g.opened) && p.distance(jet.base) < 2.36 {
-                    n.offer(jet.to,i,here.cost+24.0,v)
+        if n.stride(g) { return }
+    }
+}
+fn Navigator.stride(mut n: Navigator, g: Game) -> bool {
+    let i = n.take()
+    let here = n.nodes[i]
+    let p = here.foot
+    if n.arrived(g,p) {
+        // A lattice cell and the path trim each have a radius. Without
+        // the last stride their sum can leave you outside a jump socket.
+        if n.over_the_drop(g) { n.path.push(n.off_the_rim(g,p)); n.gaps.push(STEP_OFF) }
+        else if !n.shot && n.target.distance(p) < 2.12 {
+            let v = n.target.sub(p).flat()
+            let gap = v.len()
+            if gap > 0.1 {
+                let tip = walk_probe(g,p,v.mul(1.0/gap),gap)
+                if tip.open == gap { n.path.push(tip.foot); n.gaps.push(0) }
+            }
+        }
+        n.backtrack(g,i)
+        n.shorten(g,here.cost)
+        return true
+    }
+    for v in 1..=vent_count() {
+        let jet = relief_jet(v)
+        // Only a way up, unless there is no other way at all.
+        if (n.target.y > p.y+5.3 || n.home) && (p.y-jet.base.y).abs() < 0.69 && active_jet(jet,g.opened) && p.distance(jet.base) < 2.36 {
+            n.offer(jet.to,i,here.cost+24.0,v,0,0,0)
+        }
+    }
+    // Out on open salt go three strides at a time; feel along the walls.
+    let node = here.gx%3 == 0 && here.gz%3 == 0
+    let feet: [V3;9] = [p;9]
+    let open: [i64;9] = [0;9]
+    let rim = false
+    for k in 0..9u64 {
+        if k == 4 { continue }
+        let dx = k.to_i64()%3-1
+        let dz = k.to_i64()/3-1
+        let v = floor_at(dx.to_f64(),dz.to_f64()).mul(1.92)
+        let dist = v.len()
+        let dir = v.mul(1.0/dist)
+        if n.broad && node && here.estimate > 11.0 {
+            let far = p.add(v.mul(3.0))
+            if n.seen.contains(track_id(far)) { continue }
+            let run = walk_probe(g,p,dir,3.0*dist)
+            if run.open == 3.0*dist { n.offer(run.foot,i,here.cost+3.0*dist,0,0,here.gx+3*dx,here.gz+3*dz); continue }
+        }
+        if n.seen.contains(track_id(p.add(v))) { continue }
+        let step = walk_probe(g,p,dir,dist)
+        if step.open == dist { feet[k] = step.foot; open[k] = 1 } else { rim = true }
+    }
+    for k in 0..9u64 {
+        if open[k] == 0 { continue }
+        let x = here.gx+k.to_i64()%3-1
+        let z = here.gz+k.to_i64()/3-1
+        if n.broad && !node && !rim && here.estimate > 11.0 && (x%3 != 0 || z%3 != 0) { continue }
+        n.offer(feet[k],i,here.cost+p.distance(feet[k]),0,0,x,z)
+    }
+    if rim { n.rims.push(i) }
+    false
+}
+// Nowhere left to walk to: the way on is over an edge. Try the edges, the
+// likeliest first, for floor nobody has walked to yet; then walk on there.
+const STROLL: u64 = 8192
+const FAR_AFIELD: u64 = 16384
+fn Navigator.leap(mut n: Navigator, g: Game) {
+    if !n.leaping {
+        n.leaping = true
+        for v in 1..=vent_count() {
+            let jet = relief_jet(v)
+            if !active_jet(jet,g.opened) { continue }
+            for i in 0..n.nodes.len() {
+                let p = n.nodes[i].foot
+                if (p.y-jet.base.y).abs() < 0.69 && p.distance(jet.base) < 2.36 { n.offer(jet.to,i,n.nodes[i].cost+24.0,v,0,0,0); break }
+            }
+        }
+    }
+    let trials: i64 = 0
+    for look in 0..12i64 {
+        for tick in 0..24 { if !n.heap.is_empty() && n.nodes.len() < FAR_AFIELD && n.stride(g) { return } }
+        if n.rims.is_empty() || n.nodes.len() >= FAR_AFIELD { if n.heap.is_empty() || n.nodes.len() >= FAR_AFIELD { 
+            // Every stride misses some narrow ledge. Try again half a stride over.
+            if n.heap.is_empty() && n.nudge < 3 && n.nodes.len() < 4096 {
+                let k = n.nudge+1
+                let shot = n.shot
+                n.begin(g,shot)
+                n.nudge = k
+                n.posts_ahead(g)
+                n.nodes.clear()
+                n.heap.clear()
+                n.seen = Set.new<i64>()
+                n.offer(n.start,0,0.0,0,0,0,0)
+                let foot = walk_probe(g,n.start,floor_at(if k == 2 { 0.0 } else { 1.0 },if k == 1 { 0.0 } else { 1.0 }).unit(),if k == 3 { 1.36 } else { 0.96 }).foot
+                n.heap.clear()
+                n.offer(foot,0,0.0,0,0,0,0)
+                return
+            }
+            // Then every edge there is, in every direction, and see where it goes.
+            if n.heap.is_empty() && !n.blind && n.nodes.len() < 4096 {
+                let shot = n.shot
+                n.begin(g,shot)
+                n.posts_ahead(g)
+                n.nudge = 3
+                n.blind = true
+                return
+            }
+            n.lost = n.brink == 0
+            n.backtrack(g,if n.lost { n.nearest } else { n.brink })
+            return }; continue }
+        let k: u64 = 0
+        for j in 1..n.rims.len() { if n.nodes[n.rims[j]].estimate < n.nodes[n.rims[k]].estimate { k = j } }
+        let i = n.rims[k]
+        let last = n.rims.len()-1
+        n.rims[k] = n.rims[last]
+        n.rims.truncate(last)
+        let here = n.nodes[i]
+        let p = here.foot
+        if n.blind {
+            for j in 0..48i64 {
+                let v = facing((j%16).to_f64()*std.f64.PI/8.0).mul(if j < 16 { 2.8 } else if j < 32 { 6.4 } else { 13.0 })
+                for kind in STEP_OFF..=DASHED {
+                    if kind == DASHED && j < 32 { continue }
+                    trials = trials+1
+                    let q = g.comes_down(p,p.add(v),kind,true)
+                    if q.len() > 0.0 && !n.balks_at(p,q) { n.offer(q,i,here.cost+q.distance(p)+(if kind == DASHED { 36.0 } else if kind == DOUBLE { 14.0 } else { 9.0 }),0,kind,0,0) }
+                }
+            }
+            if trials > 14 { return }
+            continue
+        }
+        for j in 0..225i64 {
+            let v = floor_at((j%15-7).to_f64(),(j/15-7).to_f64()).mul(1.92)
+            let far = v.len()
+            if far > 13.6 || far < 1.0 { continue }
+            for ceiling in [3.2f64,0.4] {
+                let q = p.add(v)
+                q.y = support(g.land,q,p.y+ceiling,0.24)
+                if (ceiling < 1.0 && q.y > p.y+0.3) || n.seen.contains(track_id(q)) || g.slide(q,q,0.39).distance(q) > 0.012 { continue }
+                let rise = q.y-p.y
+                for kind in STEP_OFF..=DASHED {
+                    if (kind == STEP_OFF && rise > -0.5) || (kind == HOP && (rise > 1.5 || far > 7.0-rise)) || (kind == DOUBLE && far > 11.0-rise) || (kind == DASHED && far < 6.0) { continue }
+                    trials = trials+1
+                    if !n.balks_at(p,q) && g.leaps(p,q,kind) { n.offer(q,i,here.cost+far+(if kind == DASHED { 36.0 } else if kind == DOUBLE { 14.0 } else { 9.0 }),0,kind,here.gx+j%15-7,here.gz+j/15-7); break }
                 }
             }
         }
-        for k in 0..9i64 {
-            if k == 4 { continue }
-            let v = floor_at((k%3-1).to_f64(),(k/3-1).to_f64()).mul(1.92)
-            let next = p.add(v)
-            if n.seen.contains(track_id(next)) { continue }
-            let dist = v.len()
-            let step = walk_probe(g,p,v.mul(1.0/dist),dist)
-            if step.open == dist { n.offer(step.foot,i,here.cost+dist,0) }
-        }
+        if trials > 14 { return }
     }
 }
-fn Navigator.trim(mut n: Navigator, p: V3) -> bool {
+// Whether a body standing here can walk straight to there.
+fn Game.beeline(g: Game, p: V3, to: V3) -> bool {
+    let v = to.sub(p).flat()
+    let far = v.len()
+    if far < 0.1 { return true }
+    let step = walk_probe(g,p,v.mul(1.0/far),far)
+    step.open >= far-0.45 && (step.foot.y-to.y).abs() < 0.6
+}
+fn Game.plain_sailing(g: Game, p: V3, to: V3) -> bool {
+    let v = to.sub(p).flat()
+    let far = v.len()
+    if far < 0.1 { return (p.y-to.y).abs() < 0.41 }
+    let foot = p
+    for i in 0..(far/0.1).ceil().to_i64() {
+        let q = foot.add(v.mul((0.1/far).min(1.0)))
+        let next = g.slide(foot,q,0.39)
+        next.y = support(g.land,next,foot.y+0.405,0.24)
+        foot = next
+    }
+    foot.sub(to).len() < 0.3
+}
+fn Navigator.trim(mut n: Navigator, g: Game, p: V3) -> bool {
     while !n.path.is_empty() {
         let last = n.path.len()-1
         let d = n.path[last].sub(p).len()
-        if d <= 1.36 || (last > 0 && n.path[last-1].sub(p).len() < d) { n.path.truncate(last) }
+        let level = (n.path[last].y-p.y).abs() < 1.2
+        // Run right up to a lip before turning to what is over it, and all the
+        // way to the end: the lock may only be in sight from the last of them.
+        let near = if last == 0 || n.gaps[last-1] != 0 { 0.5 } else { 1.36 }
+        let done = (d <= near && level) || (last > 0 && n.gaps[last-1] == 0 && n.path[last-1].sub(p).len() < d)
+        // Nor round a corner until the next is open to walk to.
+        if done && (d < 0.5 || last == 0 || n.gaps[last-1] != 0 || g.beeline(p,n.path[last-1])) { n.path.truncate(last); n.gaps.truncate(last) }
+        // A long drop is not a wrong turn.
+        else if n.gaps[last] != 0 { return n.path[last].sub(p).flat().len() < 14.6 && n.path[last].y-p.y < 4.4 }
         else { return d < 4.33 }
     }
     if n.vent != 0 {
@@ -181,6 +575,7 @@ fn Game.wind(mut g: Game, mut n: Navigator) {
     }
     let p = g.player.p
     if !g.player.grounded {
+        n.aloft = true
         if g.player.jet > 0.0 { n.gate = -1; g.scent.count = 0 }
         return
     }
@@ -188,8 +583,41 @@ fn Game.wind(mut g: Game, mut n: Navigator) {
     let shot = g.locked || g.hint == 5 || (g.hint >= 27 && g.hint <= 29) ||
         (g.hint == 31 && g.marker.y > 36.0)
     if shot && shot_from(g,p,g.marker) { n.gate = -1; return }
-    let changed = n.gate != g.opened || n.target.sub(g.marker).len() > 0.77 || n.shot != shot
-    if changed || (if n.solved { !n.trim(p) } else { n.start.sub(p).len() > 6.3 }) { n.begin(g,shot) }
+    // A gate on its way up is not open yet. Look again when it is.
+    let changed = n.gate != g.opened || (n.moving && g.door_lift >= 1.0) || n.target.sub(g.marker).len() > 0.77 || n.shot != shot
+    let astray = if n.solved { !n.trim(g,p) } else { n.start.sub(p).len() > 6.3 }
+    // Down again and still short of it: judge the jump afresh from here.
+    if n.aloft && n.solved && !n.gaps.is_empty() && n.gaps[n.gaps.len()-1] != 0 {
+        astray = true
+        // It can't be done from there, whatever was judged. Don't ask again.
+        if n.leapt.to.sub(n.path[n.path.len()-1]).len() < 0.1 && p.sub(n.leapt.from).len() < 2.4 { n.balk(n.leapt.from) }
+    }
+    if n.solved && !n.gaps.is_empty() && n.gaps[n.gaps.len()-1] != 0 { n.leapt = Balk { from:p,to:n.path[n.path.len()-1] } }
+    n.aloft = false
+    // Standing still short of a leap: it was judged from somewhere else, and
+    // from here there may be a wall in front of it.
+    if n.idled.sub(p).len() > 0.05 { n.idled = p; n.idle = 0 } else { n.idle = n.idle+1 }
+    if n.idle > 90 && n.solved && !n.gaps.is_empty() && n.gaps[n.gaps.len()-1] != 0 { n.balk(p); astray = true; n.idle = 0 }
+    // Or up against something the search took for a step: go round that.
+    if n.idle > 90 && n.solved && !n.path.is_empty() && n.gaps[n.gaps.len()-1] == 0 && !g.plain_sailing(p,n.path[n.path.len()-1]) {
+        n.shun = n.path[n.path.len()-1]
+        astray = true
+        n.idle = 0
+    }
+    // Or at the end of it, and what it led to is still not to be had from here.
+    if n.idle > 90 && n.solved && n.path.is_empty() && n.vent == 0 { astray = true; n.idle = 0 }
+    // Off the trail by a step's height, or round the wrong side of a post.
+    n.age = n.age+1
+    if !astray && n.solved && n.age > 80 && !n.path.is_empty() && n.gaps[n.gaps.len()-1] == 0 {
+        n.age = 0
+        let v = n.path[n.path.len()-1].sub(p)
+        let far = v.flat().len()
+        if far > 0.7 {
+            let step = walk_probe(g,p,v.flat().unit(),far)
+            if step.open < far-0.5 || (step.foot.y-p.y-v.y).abs() > 0.5 { astray = true }
+        } else if v.y.abs() > 1.2 { astray = true }   // it hangs over a deck they fell off, or under one
+    }
+    if changed || astray { n.begin(g,shot) }
     if !n.solved { n.search(g) }
     if n.path.is_empty() { return }
     let count = std.num.min(n.path.len(),g.scent.pins.len())
@@ -199,6 +627,7 @@ fn Game.wind(mut g: Game, mut n: Navigator) {
     for k in 0..count {
         let q = n.path[n.path.len()-1-k]
         g.scent.pins[k] = q
+        g.scent.leaps[k] = n.gaps[n.path.len()-1-k]
         metres = metres+q.sub(prev).len()
         prev = q
         if k < 6 {
@@ -211,6 +640,27 @@ fn Game.wind(mut g: Game, mut n: Navigator) {
     g.scent.bearing = pin
     g.scent.remaining = metres+1.98*(n.path.len()-count).to_f64()
     g.scent.turn = n.vent != 0 || (pin.distance(p) > 1.55 && (count > 6 || shot))
+}
+
+// What a player does with the first petals: where to push, and which button.
+// Up to a lip at a walk, over it, and steer for where they come down.
+fn Game.with_petals(g: Game) -> (V3,i64) {
+    let p = g.player
+    if g.scent.count == 0 { return (V3 {},0) }
+    let kind = g.scent.leaps[0]
+    let left = g.scent.pins[0].sub(p.p).flat()
+    if g.scent.vent != 0 && g.jet_underfoot() == g.scent.vent && p.grounded { return (left,64) }
+    if kind == 0 { return (left,0) }
+    let ahead = left.sub(p.vel.flat().mul(0.1))
+    let push = if ahead.len() < 0.16 { V3 {} } else { ahead }
+    if p.grounded { return (push,if kind == STEP_OFF || g.scent.pins[0].sub(p.p).len() < 1.4 { 0 } else { 64 }) }
+    let quick = p.vel.flat().len() > 14.0
+    if kind == DASHED && p.jumps == 1 && p.dash == 0.0 {
+        if quick { return (push,64) }
+        if p.vel.y < 4.5 && p.vel.y > 3.0 && p.fuel >= 1.0 { return (left,128) }
+    }
+    if (kind == DOUBLE || kind == DASHED) && p.jumps == 1 && p.dash == 0.0 && p.vel.y < 0.4 { return (push,64) }
+    (push,0)
 }
 
 // A migrating ribbon of seed husks. Each little wave overtakes the player;
@@ -226,6 +676,8 @@ fn crosswind(trail: Scent, start: V3, meadow: bool, time: f64, gust: f64) needs 
         let d = to.sub(from)
         let span = d.len()
         let rightward = floor_at(-d.z,d.x).unit()
+        // Over an edge they lift off and come down with the wind, as you would.
+        let over = if trail.leaps[i] == 0 { 0.0 } else if trail.leaps[i] == STEP_OFF { 0.6 } else { 2.1 }
         if along > reach || along > (if gust > 0.0 { 14.0 } else { 40.0 }) { break }
         for j in 0..7i64 {
             if gust > 0.0 && j%2 == 1 { continue }
@@ -239,7 +691,7 @@ fn crosswind(trail: Scent, start: V3, meadow: bool, time: f64, gust: f64) needs 
             let size = (0.093+0.037*sin(a*1.3)+0.022*distance.sqrt())*sat((distance-0.76)*0.57)*sat(reach-distance)*sat(4.0-i.to_f64()/6.0)*fade
             if size < 0.003 { continue }
             let lift = 0.068+0.03*distance.sqrt()+(0.16+0.12*cos(a))*(1.0+crest)
-            let spot = between(from,to,t).up(lift).add(rightward.mul((0.33+0.071*crest)*sin(a+0.52*time)))
+            let spot = between(from,to,t).up(lift+over*(1.0-(2.0*t-1.0)*(2.0*t-1.0))).add(rightward.mul((0.33+0.071*crest)*sin(a+0.52*time)))
             let luminous = crest > 0.61
             let tint: i64 = if luminous { if meadow { 0x6affda } else { 0xffac3a } }
                 else if j%3 == 1 { 0xffecdd } else { 0xff2841 }

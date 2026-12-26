@@ -67,13 +67,17 @@ fn survey(i: i64) -> Survey {
         49 => mark(93.0,49.0,-698.0,6.0),
         50 => mark(28.0,33.0,-698.0,8.5),
         51 => mark(28.0,33.0,-656.0,7.0),
-        52 => mark(105.0,16.0,-656.0,10.0),
-        53 => mark(173.0,16.0,-656.0,8.0),
+        52 => mark(109.0,16.0,-674.9,7.0),
+        53 => mark(121.41,16.0,-683.14,6.4),
         54 => mark(173.0,0.0,-717.0,12.0),
         55 => mark(173.0,0.0,-745.0,30.0),
         _ => mark(180.0,0.0,-778.0,30.0)
     }
 }
+// Ground the works no longer cross. The marks still number the survey.
+fn closed_run(i: i64) -> bool { (i > 30 && i < 41) || (i > 44 && i < 50) }
+// The marks somebody still passes. The yard behind the east line has none.
+fn on_course(i: i64) -> bool { !closed_run(i) && (i < 18 || i > 23) }
 fn waypoint(i: i64) -> V3 { survey(i).p }
 fn half_width(i: i64) -> f64 { survey(i).width }
 fn district(i: i64) -> i64 {

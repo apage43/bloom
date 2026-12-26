@@ -1,0 +1,12 @@
+// Between two steps: how much there is to do in the next one.
+layout(local_size_x=1) in;
+uniform int stage;
+void main() {
+    if (stage==0) { asking[0]=asking[1]=failed=behind=0u; corners[0]=total*6u; }
+    // Those who have to ask again, if there are any, look at every square.
+    if (stage==2) corners[0]=failed>0u?total*6u:0u;
+    if (stage==3) behind=min(behind,uint(room/4));
+    corners[1]=1u; corners[2]=corners[3]=0u;
+    groups[0]=((stage==3?behind:asking[0])+63u)/64u; groups[4]=(asking[1]+63u)/64u;
+    groups[1]=groups[2]=groups[5]=groups[6]=1u;
+}

@@ -48,21 +48,8 @@ fn tail_saddle(s: Slab) -> [HaulIron;2] {
 }
 fn tail_seat(s: Slab) -> SiteFrame { span_frame(floor_at(-254.7,s.p.z),floor_at(1.0,0.0)) }
 
-// Two large shear castings on the unbroken north beam. The eastern tool
-// has lost its point. Keep the whole opening under the western hook clear.
+// Where the torn main crosses the road (torn_main.blood).
 fn tail_anvil() -> SiteFrame { site_frame(floor_at(-268.0,-285.43),0.0) }
-fn tail_arm(side: f64) -> [HaulIron;4] {
-    [haul_cast(side*7.83,22.19,0.0,2.68,4.41,2.41,0x61453b,1),
-     haul_bar(side*7.61,23.34,side*9.56,27.66,0.0,2.31,2.19,0x81402a),
-     haul_bar(side*9.54,27.16,side*7.46,30.16,0.0,1.99,2.11,0x9b4d2b),
-     haul_bar(side*7.95,29.89,side*(if side < 0.0 { 4.27 } else { 6.38 }),
-         if side < 0.0 { 32.62 } else { 30.76 },0.0,1.83,2.19,0x7f3b24)]
-}
-fn tail_hook() -> [HaulIron;3] {
-    [haul_bar(-4.94,32.60,-2.41,31.38,0.0,1.39,2.04,0xa25c33),
-     haul_cast(-2.94,30.88,0.0,1.56,1.57,2.16,0x443839,1),
-     haul_cast(-2.94,30.08,0.0,1.81,0.46,2.34,0x9d724c,2)]
-}
 // Individual bridge timbers, not a collision box around the recovery walk.
 // The crown of the old lintel ends at -269. The other half bears on the
 // remaining spring of the vault at -295.56. Only the east shoe spans the cut.
@@ -106,11 +93,9 @@ fn Land.kiln_tail(mut land: Land) {
         land.bar_pair(rail.p,rail.axis.flat().unit(),rail.half*run,rail.axis.y/run,0.051)
     }
     let jaw = tail_anvil()
-    for piece in tail_hook() { land.tail_cheek(jaw,piece) }
+    land.torn_line(jaw)
     for side in [-1.0f64,1.0] {
         for piece in tail_ties(side) { land.haul_iron(f,piece) }
-        for piece in tail_arm(side) { land.tail_cheek(jaw,piece) }
-        land.barrel(jaw,side*7.83,24.07,0.0,1.94,3.36)
         land.add(slab(-268.0+side*6.03,22.0,-285.43,1.06,0.96,2.42,0x75482d,1))
         for piece in tail_bents(side) { land.haul_iron(tail_undercroft(),piece) }
         for z in [-275.0f64,-285.0] {
@@ -265,21 +250,7 @@ fn tail_arm_face(piece: HaulIron) needs { Draw } {
 }
 fn tail_grip() needs { Draw } {
     haul_frame(tail_anvil())
-    for piece in tail_hook() { tail_arm_face(piece) }
-    for side in [-1.0f64,1.0] {
-        for piece in tail_arm(side) { tail_arm_face(piece) }
-        tail_pin(side*7.83,24.07,1.68,1.94)
-        for face in [-1.0f64,1.0] {
-            let x = side*9.12
-            Draw.rod(x,27.51,face*1.06,x,27.51,face*1.21,0.774,0.687,0x342a29,1)
-            Draw.rod(x,27.51,face*1.21,x,27.51,face*1.29,0.41,0.35,0xc68846,2)
-            if side > 0.0 { continue }
-            for j in 0..4i64 {
-                let u = (j.to_f64()-1.5)*0.37
-                block(-2.94+u,30.08,face*1.17,0.194,0.38,0.052,0x483129,1)
-            }
-        }
-    }
+    main_arch()
     Draw.pop()
     haul_frame(tail_undercroft())
     for side in [-1.0f64,1.0] {
@@ -323,17 +294,12 @@ fn tail_lips() needs { Draw } {
         let x = -263.55+side*0.83
         block(x,22.018,-280.0,0.211,0.036,8.49,0x583622,1)
         block(x,22.041,-280.0,0.124,0.029,8.12,0xe8ba76,2)
-        for j in 0..3i64 {
-            block(x,22.058,-282.74+2.74*j.to_f64(),0.076,0.014,1.91,0xffbd53,5)
-        }
-        block(-263.55+side*0.71,20.59,-280.0,0.161,0.24,4.06,0xffb95e,5)
     }
     for j in 0..12i64 {
         let z = -283.74+j.to_f64()*0.68
         block(-263.55,22.009,z,1.45,0.044,0.614,0x886344,23)
         block(-263.55,22.031,z-0.26,1.41,0.02,0.047,0xe1b574,2)
     }
-    Draw.light(-263.83,19.49,-280.0,0xffb36a,7.43,6.26)
 }
 fn tail_castings() needs { Draw } {
     tail_guides()
@@ -366,33 +332,30 @@ fn tail_pour(time: f64, day: bool, close: bool) needs { Draw } {
     for side in [-1.0f64,1.0] {
         ashBeam(2.1,36.31,19.19,34.95,side*2.253,0.46,0.034,tone,if day { 5 } else { 9 })
     }
-    // Each rope takes the same ballistic arc as the droplets torn from it.
-    for i in 0..5i64 {
-        let k = i.to_f64()-2.0
-        let z = k*0.694
-        let run = 5.92+0.37*sin(4.33*k+time*1.71)
-        Draw.sweep(23.93,34.61,z,23.93+run*0.5,34.61,z+0.21*sin(k),
-            23.93+run,28.08,z*1.17,0.57+0.064*cos(k*2.41),0.326+0.074*cos(k*4.71),11,tone,mat)
+    // One curtain leaves the lip on the arc a drop would take. Below, only
+    // its edges are left, and then gouts.
+    let across = floor_at(0.0,1.0)
+    let p = xyz(23.93,34.61,0.0)
+    let w = 1.78
+    let long = 0.0
+    for i in 1..=7i64 {
+        let t = i.to_f64()/7.0
+        let q = xyz(23.93+5.92*t,34.61-6.53*t*t,0.0)
+        let r = 1.78-0.24*t+0.12*t*sin(time*6.1+5.0*t)
+        current_sheet(p.sub(across.mul(w)),p.add(across.mul(w)),q.sub(across.mul(r)),q.add(across.mul(r)),long,7.4,i-1,7)
+        long = long+p.distance(q)
+        p = q
+        w = r
     }
-    Draw.shape(2,29.94,28.27,0.0,1.84,0.17,2.45,0.0,0.0,0.0,tone,mat)
+    for i in 0..12i64 {
+        let n = i.to_f64()
+        let cycle = time*(0.95+0.2*sin(n*2.3))+n*0.618034
+        let t = 0.3+0.7*(cycle-cycle.floor())
+        let s = 0.05+0.05*sin(n*3.3).abs()
+        orb(23.93+5.92*t+0.2*sin(n*5.0),34.61-6.53*t*t,(if i%2 == 0 { 1.0 } else { -1.0 })*(1.5+0.5*sin(n*4.1)*t),s,s*(1.0+2.4*t),s,if day { 0xc4e2e2 } else { 0xa5161a },if day { 7 } else { 17 })
+    }
     Draw.light(27.14,31.47,-2.44,tone,15.81,if day { 7.2 } else { 19.44+2.8*sin(time*4.71) })
     if close {
-        for j in 0..28i64 {
-            let k = j.to_f64()
-            let age = time*(0.96+0.15*sin(k*5.79))+k*0.618034
-            let t = age-age.floor()
-            let x = 24.09+(6.24+1.07*cos(k*2.15))*t
-            let y = 34.81+1.57*t-8.13*t*t
-            let z = sin(k*4.08)*(1.73+0.97*t)
-            let r = (0.036+0.021*cos(k*1.23))*(1.0-t*t*t)
-            Draw.rod(x,y,z,x-0.23,y+0.54*t-0.051,z,r,0.003,if day { 0xc5f1f6 } else { 0xffb546 },5)
-        }
-        for i in 0..6i64 {
-            let t = i.to_f64()*0.17+time*0.49
-            let x = 2.49+(t-t.floor())*16.28
-            let h = 36.45-x*0.07965
-            block(x,h,-2.283,0.59,0.24,0.021,if day { 0xdefdf5 } else { 0xffcc5a },5)
-        }
         Draw.light(15.96,32.26,-1.26,tone,12.85,if day { 3.6 } else { 9.6 })
     }
     Draw.pop()
@@ -406,27 +369,16 @@ fn tail_pour(time: f64, day: bool, close: bool) needs { Draw } {
 fn tail_fracture(g: Game, day: bool) needs { Draw } {
     let rng: u64 = 41333
     if day {
-        // Long racemes hang from the high, blunt cutter. The end nearest
-        // the returning player is the one which has collected most silt.
-        for x in [-275.63f64,-272.24,-270.96,-260.59] {
-            let y: f64 = if x < -274.0 || x > -264.0 { 30.16 } else if x < -271.0 { 32.42 } else { 31.1 }
-            meadow_drape(xyz(x,y,-286.5),3.14159265,2.93+sin(x*11.0),0.97,mut rng)
+        // Long racemes hang along the main, and from the stump beyond.
+        for x in [-281.4f64,-280.2,-275.2,-273.9,-270.2,-267.2] {
+            let y: f64 = if x > -268.0 { 30.2 } else if x > -271.0 { 31.2 } else { 31.5 }
+            meadow_drape(xyz(x,y,-284.6),0.0,if x < -273.0 { 3.7+sin(x*11.0) } else { 2.3 },0.97,mut rng)
         }
-        meadow_drape(xyz(-259.14,27.61,-284.32),0.0,4.31,0.86,mut rng)
+        for x in [-259.9f64,-256.2] { meadow_drape(xyz(x,26.3,-284.35),0.0,3.4+0.8*sin(x),0.9,mut rng) }
         return
     }
     let hit = sin(g.collapse*std.f64.PI)
     let flare = hit*hit
-    block(-270.94,29.848,-285.43,1.47,0.037,2.11,0xf78831,9)
-    Draw.light(-270.94,29.23,-285.43,0xff762a,8.13,5.71+13.4*flare)
-    for side in [-1.0f64,1.0] {
-        let x = -268.0+side*7.83
-        for face in [-1.0f64,1.0] {
-            let z = -285.43+face*1.548
-            Draw.rod(x,24.07,z,x,24.07,z+face*0.036,1.18,1.18,0xd93509,9)
-        }
-        Draw.light(x,24.07,-282.91,0xff661c,7.36,3.43+12.5*flare)
-    }
     if flare < 0.014 { return }
     for j in 0..24i64 {
         let k = j.to_f64()
@@ -450,6 +402,7 @@ fn tail_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     }
     if eye.distance(jaw) < 91.0 {
         let day = g.stage == 6 && g.garden()*1060.0 > jaw.flat().distance(g.center.flat())+0.6*jaw.y
+        main_stays(if g.stage == 6 { 1.0 } else { g.collapse },time)
         tail_fracture(g,day)
     }
 }

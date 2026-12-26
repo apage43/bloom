@@ -1,0 +1,76 @@
+// What each square of a patch is actually near. A patch may have a hundred
+// neighbours; any one hand's breadth of it has six. The skin reads these
+// short lists. Skipped parts could not have moved the field anywhere in the
+// square, so the picture is the one the whole list would have given.
+layout(local_size_x=64) in;
+layout(std430,binding=8) readonly buffer Shapes { vec4 shapes[]; };
+layout(std430,binding=9) writeonly buffer Cells { uint cells[]; };
+// Every square that cannot simply be copied to the page: its last corner, then
+// its patch and how many corners make a row. See `cover` in native/flesh.c.
+layout(std430,binding=12) writeonly buffer Loose { uvec2 loose[]; };
+layout(std430,binding=13) buffer Orders { uint squares; };
+uniform int base,start,total;
+uniform vec3 eye;
+uniform ivec2 grid;
+void hand(uint flags,int me,uint whose,int cols) {
+    if ((flags&(AIR|SUNK|NICKED))!=0u) loose[atomicAdd(squares,1u)]=uvec2(me,whose|uint(cols)<<16);
+}
+void main() {
+    int id=int(gl_GlobalInvocationID.x),cols=grid.x+1,each=cols*(grid.y+1);
+    if (id>=total) return;
+    Patch q=patches[base+id/each];
+    int at=id%each,row=at/cols,col=at%cols,me=start+id,slot=me*CELL;
+    Pelt skin=pelts[q.pelt];
+    float unit=skin.state.x;
+    // The square whose last corner this is; the first row and column own none.
+    cells[slot]=WHOLE|AIR;
+    if (row==0 || col==0) return;
+    vec4 a=shapes[me],b=shapes[me-1],c=shapes[me-cols],e=shapes[me-cols-1];
+    // Turned away, or deep inside at every corner: nobody will ever ask.
+    vec3 gaze=(eye-skin.p.xyz)*mat3(skin.x.xyz,skin.y.xyz,skin.z.xyz)/dot(skin.x.xyz,skin.x.xyz)-a.xyz;
+    bool away=dot(cross(c.xyz-e.xyz,a.xyz-e.xyz),gaze)<=0. && dot(cross(e.xyz-b.xyz,a.xyz-b.xyz),gaze)<=0.;
+    if (away) { cells[slot]=WHOLE; return; }
+    vec3 o=.25*(a.xyz+b.xyz+c.xyz+e.xyz);
+    float wide=max(max(distance(o,a.xyz),distance(o,b.xyz)),max(distance(o,c.xyz),distance(o,e.xyz)));
+    // As far as `cut` in flesh_rule.glsl looks, and the square's own size.
+    uint nicked=0u,whose=uint(base+id/each);
+    for (int i=0;i<skin.span.w;i++) { Gash g=gashes[skin.span.z+i]; if (distance(o,g.p.xyz)<=g.p.w*1.9+1.01*wide) nicked=NICKED; }
+    if (min(min(a.w,b.w),min(c.w,e.w))>=262144.) { cells[slot]=WHOLE|nicked; hand(nicked,me,whose,cols); return; }
+    uvec4 marks=uvec4(a.w,b.w,c.w,e.w)>>16;
+    uint mark=marks.x|marks.y|marks.z|marks.w;
+    bool hung=(mark&1u)!=0u;
+    float seen=distance(skin.x.xyz*o.x+skin.y.xyz*o.y+skin.z.xyz*o.z+skin.p.xyz,eye)*.0006/length(skin.x.xyz);
+    // A chord this close over a hollow looks no different from the skin in it.
+    float shallow=max(.012*unit,8.*seen);
+    // Seen from above, the eye is sure to meet the floor of a small hollow,
+    // and flesh_mend.comp takes it there. Only a glance along it may miss.
+    float steep=dot(normalize(cross(c.xyz-b.xyz,a.xyz-e.xyz)),normalize(gaze));
+    float sure=max(shallow,.15*unit*steep);
+    float play=2.1*wide+.05*unit,d;
+    uint many,kept[LONGEST],air; bool full,miss;
+    for (int pass=0;pass<2;pass++) {
+    many=0u; full=false; d=1e3;
+    for (uint i=0u;i<q.count;i++) {
+        uint n=nears[q.first+i];
+        bool groove=reaches[n].a.w<0.;
+        if (beyond(n,o,groove?d-play:d+play)) continue;
+        float melt=leans[n].d.w,k=abs(melt),s=solid(leans[n],o);
+        if ((groove?d+s:s-d)>k+play) continue;
+        // Closer than anything before it could reach: those are swallowed.
+        if (!groove && d-s>k+play) { many=0u; full=false; }
+        if (many<uint(LONGEST)) kept[many++]=n; else full=true;
+        d=join(d,s,melt);
+    }
+    air=hung || d>shallow?AIR:0u; miss=hung || d>sure;
+    // Over a hollow the eye goes on until it meets the far side of it; where
+    // the patch has sunk into its neighbour, the skin is that much higher up.
+    if (air==0u && d>-.004*unit) break;
+    play+=2.*(abs(d)+wide);
+    }
+    if (!miss) air=0u;
+    air|=nicked|((mark&2u)!=0u?SUNK:0u);
+    hand(air,me,whose,cols);
+    if (full) { cells[slot]=WHOLE|air; return; }
+    for (uint i=0u;i<many;i+=2u) cells[slot+1+int(i>>1)]=kept[i]|(i+1u<many?kept[i+1u]<<16:0u);
+    cells[slot]=many|air;
+}

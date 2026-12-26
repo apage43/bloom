@@ -1,0 +1,155 @@
+namespace bloom
+
+// What the cast does to the gun and the left hand. Millimetres, as in
+// weapon.blood. Each kill swells the bud on the stock; the third opens and
+// lights it. On the press the hand is already moving in the first frame:
+//   0.024 it has the flower   0.046 the stem parts, and the flower is held
+//   up clear of the gun to 0.086   0.112 the knuckles stop on the slab
+const THORN_PRESS: f64 = 0.112
+@derive(Copy)
+struct ThornHand { sap: i64 = 0, age: f64 = 9.0, charged: f64 = 9.0, fed: f64 = 9.0 }
+// From the kill to the gun: what a kill is worth is seen to go in.
+const FEEDS: f64 = 0.42
+fn Game.fill_bud(mut g: Game, from: V3) {
+    if g.sap >= 3 { return }
+    g.sap = g.sap+1
+    g.fed = g.clock
+    g.fed_from = from
+}
+// What the bud shows: the last of it only once it has arrived.
+fn Game.sap_shown(g: Game) -> i64 { if g.sap > 0 && g.clock-g.fed < FEEDS { g.sap-1 } else { g.sap } }
+fn Game.thorn_hand(g: Game) -> ThornHand {
+    // At the dam the same hand has the flowers, and they come first.
+    if g.stage > 5 || (g.stage == 5 && !g.thorny()) { return ThornHand {} }
+    let n = g.thickets.len()
+    ThornHand { sap:g.sap_shown(),age:if n > 0 { g.thickets[n-1].age } else { 9.0 },fed:g.clock-g.fed-FEEDS }
+}
+// How far the sap light has drained past a part of the gun, 1 lit to 0 dark.
+fn ThornHand.lit(h: ThornHand, leaves: f64) -> bool { h.sap == 3 || h.age < leaves }
+
+fn thorn_stroke(age: f64, load: f64, exit: f64) -> VesperCast {
+    let free = 1.0-vesper_stroke(load,0.0,0.094,1.03,1.15)*(1.0-vesper_ease(exit,0.088,0.155))
+    // Four keys, straight lines between: a grab, a wrench, a blow, a return.
+    let seat = xyz(40.0,72.0,246.0)
+    let rip = xyz(-172.0,128.0,70.0)
+    let blow = xyz(-150.0,-172.0,-150.0)
+    let at = if age < 0.026 { seat.mul(sat(age/0.022)) }
+        else if age < 0.056 { between(seat,rip,vesper_ease(age,0.028,0.056)) }
+        else if age < 0.086 { rip.up(9.0*sin(3.14159*(age-0.056)/0.03)) }
+        else if age < THORN_PRESS { let u = (age-0.086)/(THORN_PRESS-0.086); between(rip,blow,u*u) }
+        // Stops dead: a slab does not give. One small rebound, then away.
+        else { blow.mul(1.0-vesper_ease(age,0.2,0.4)).up(17.0*sin(3.14159*sat((age-THORN_PRESS)/0.05))) }
+    let fist = vesper_stroke(age,0.01,0.03,0.21,0.33)
+    VesperCast { shift:at.mul(free),fist:fist*free,thorn:age,
+        yank:free*vesper_stroke(age,0.026,0.048,0.056,0.09),drop:free*vesper_stroke(age,0.086,THORN_PRESS,0.18,0.36) }
+}
+fn thorn_petals(open: f64, scale: f64, lit: f64) needs { Draw } {
+    for i in 0..5i64 {
+        let a = i.to_f64()*1.2566
+        let lean = 0.14+1.02*open
+        Draw.push(0.0,0.0,0.0,a,lean,0.0,scale)
+        Draw.shape(3,0.0,25.0,0.0,14.0+5.0*open,27.0,6.0,0.0,0.0,0.0,if i%2 == 0 { 0x3fe0b0 } else { 0x27b993 },7)
+        if lit > 0.0 {
+            // Light in the veins, not in the whole petal.
+            stem(xyz(0.0,4.0,3.0),xyz(0.0,41.0,2.0),2.1,0.6,0x7dffd6,5)
+            for s in [-1.0f64,1.0] { stem(xyz(0.0,9.0,3.0),xyz(s*(6.0+2.0*open),32.0,2.2),1.1,0.3,0x43e8b4,5) }
+        }
+        Draw.pop()
+    }
+    Draw.shape(5,0.0,4.0,0.0,9.0*scale,8.0*scale,9.0*scale,0.0,0.0,0.0,if lit > 0.0 { 0xf2fff8 } else { 0x4a6a2a },if lit > 0.0 { 5 } else { 6 })
+}
+// A briar rooted in the reliquary. Its bud sits proud of the left cheek,
+// clear of the sights and of the lancets that count the shells.
+fn thorn_bud(h: ThornHand, time: f64) needs { Draw } {
+    let torn = h.sap < 3 && h.age < 9.0
+    let regrow = if h.sap == 0 { beat_in(h.age,0.5,2.2) } else { 1.0 }
+    let grown = match h.sap { 0 => 0.3, 1 => 0.52, 2 => 0.76, _ => 1.0 }
+    let a = xyz(-62.0,-22.0,112.0)
+    let seat = xyz(-101.0,54.0,88.0)
+    let recoil = if torn { 14.0*sin(h.age*46.0)*(-h.age*9.0).exp() } else { 0.0 }
+    let tip = seat.add(xyz(-recoil,recoil,0.0))
+    Draw.sweep(a.x,a.y,a.z,-112.0,8.0,118.0,tip.x,tip.y,tip.z,6.4,4.4,8,0x5a3a22,12)
+    Draw.sweep(-44.0,-34.0,122.0,-82.0,-4.0,132.0,-104.0,22.0,104.0,4.0,2.0,8,0x6f8a30,6)
+    for i in 0..3i64 {
+        let u = 0.25+0.24*i.to_f64()
+        let b = arch_point(a,xyz(-112.0,8.0,118.0),tip,u)
+        stem(b,b.add(xyz(-13.0,4.0,6.0-7.0*i.to_f64())),2.9,0.0,0xc75634,3)
+    }
+    Draw.shape(3,tip.x-13.0,tip.y-10.0,tip.z+6.0,9.0,21.0,4.0,0.4,0.5,1.25,0x86a63a,6)
+    Draw.shape(3,tip.x+10.0,tip.y-12.0,tip.z+8.0,8.0,18.0,4.0,-0.5,0.7,-1.1,0x52742a,6)
+    if h.sap < 3 && h.age < 0.028 {
+        // Still on the stem for the two frames it takes to be caught.
+        Draw.push(tip.x,tip.y,tip.z,0.4,0.62,0.34,1.0)
+        thorn_petals(1.0,0.74,1.0)
+        Draw.pop()
+        return
+    }
+    if torn && h.age < 0.6 {
+        // The bare end, wet with it.
+        stem(tip,tip.add(xyz(-3.0,11.0,2.0)),3.7,1.4,if h.age < 0.2 { 0xc9ffe2 } else { 0xa8c46a },if h.age < 0.2 { 5 } else { 6 })
+        if h.sap == 0 { return }
+    }
+    // It takes what has come with a jerk.
+    let gulp = if h.fed > 0.0 { sin(6.2832*2.2*h.fed)*(-7.0*h.fed).exp() } else { 0.0 }
+    let size = (0.36+0.64*grown)*regrow*(1.0+0.75*gulp)
+    if size < 0.03 { return }
+    Draw.push(tip.x,tip.y,tip.z,0.4,0.62,0.34,1.0)
+    if h.sap == 3 {
+        thorn_petals(0.86+0.12*sin(time*3.1),(0.94+0.07*sin(time*3.1))*(1.0+0.5*gulp),1.0)
+    } else {
+        Draw.shape(8,0.0,15.0*size,0.0,11.0*size,20.0*size,11.0*size,0.0,0.0,0.0,0x7f9c40,6)
+        if h.sap > 0 { Draw.shape(8,0.0,25.0*size,0.0,8.4*size,17.0*size,8.4*size,0.0,0.0,0.0,if h.sap == 2 { 0x43c493 } else { 0xb83a4c },7) }
+        for i in 0..3i64 { Draw.shape(3,7.0*size*sin(2.094*i.to_f64()),14.0*size,7.0*size*cos(2.094*i.to_f64()),6.0*size,17.0*size,3.0*size,2.094*i.to_f64(),0.2,0.0,0x9ab44a,6) }
+    }
+    Draw.pop()
+}
+// A bead of it, from the one that was killed into the bud on the gun.
+fn thorn_feed(g: Game) needs { Draw } {
+    let t = (g.clock-g.fed)/FEEDS
+    if t < 0.0 || t > 1.0 { return }
+    let p = g.player
+    let ahead = direction(p.yaw,p.pitch)
+    let over = direction(p.yaw,p.pitch+1.570796)
+    let bud = p.eye().add(ahead.mul(0.6)).add(right(p.yaw).mul(0.15)).sub(over.mul(0.17))
+    let last = V3 {}
+    for i in 0..9i64 {
+        let u = sat(t-0.022*i.to_f64())
+        let k = u*u*(1.6-0.6*u)
+        let q = between(g.fed_from,bud,k).add(over.mul(1.1*4.0*k*(1.0-k)*(1.0-0.5*k)))
+        // As wide to the eye far off as near.
+        let r = 0.0085*q.sub(p.eye()).len().max(0.4)*(1.0-0.1*i.to_f64())
+        if i == 0 { Draw.shape(5,q.x,q.y,q.z,r,r,r,0.0,0.0,0.0,0xe6fff4,5); light(q,0x5dffc4,3.0,1.6) }
+        else { stem(last,q,r*0.75,r*0.6,0x3fe0b0,5) }
+        last = q
+    }
+}
+// In the closing hand: the flower crushed between the fingers, its light
+// running down the wrist and out as the knuckles meet the floor.
+fn thorn_fist(age: f64) needs { Draw } {
+    if age < 0.022 || age > 0.26 { return }
+    let crush = beat_in(age,0.09,0.114)
+    let spent = 1.0-beat_in(age,0.108,0.22)
+    // Between finger and thumb, facing the eye, whole, until the blow.
+    Draw.push(mix(26.0,34.0,crush),mix(46.0,-8.0,crush),mix(26.0,-2.0,crush),0.2,mix(1.05,0.3,crush),mix(-0.25,-0.9,crush),1.0)
+    if spent > 0.02 { thorn_petals(1.0-0.75*crush,(1.5-0.75*crush)*(0.4+0.6*spent),1.0) }
+    Draw.pop()
+    // Chips off the slab, up past the knuckles and down again.
+    let chip = age-THORN_PRESS
+    if chip > 0.0 && chip < 0.15 {
+        for i in 0..7i64 {
+            let a = 2.39996*i.to_f64()
+            let far = 26.0+(300.0+90.0*sin(a*3.0))*chip
+            let up = (560.0+190.0*cos(a*5.0))*chip-5200.0*chip*chip
+            Draw.shape(10,far*sin(a),-52.0+up,-30.0+far*cos(a),5.4+2.2*sin(a*2.0),4.2,4.8,a,chip*30.0,a,if i%2 == 0 { 0x8d8480 } else { 0x595357 },15)
+        }
+    }
+    stem(xyz(34.0,-10.0,0.0),xyz(12.0,-58.0,34.0),4.0,2.4,0x6f8a30,6)
+    // Down the arm: a bead of light that outruns the blow.
+    let run = beat_in(age,0.03,0.12)
+    for i in 0..3i64 {
+        let u = run-0.16*i.to_f64()
+        if u <= 0.0 || spent <= 0.02 { continue }
+        let w = (5.2-1.2*i.to_f64())*spent
+        stem(xyz(-6.0,24.0-20.0*u,60.0+150.0*(1.0-u)),xyz(-6.0,22.0-20.0*u,34.0+150.0*(1.0-u)),w,w*0.7,0xb8ffe0,5)
+    }
+}

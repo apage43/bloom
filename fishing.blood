@@ -88,7 +88,7 @@ fn Game.fish_line(g: Game, e: Mob) -> V3 {
     let aim = player.p.up(if e.action%2 == 0 { 1.03 } else { 0.64 })
     let point = aim.add(player.vel.flat().mul(lead))
     let shoulder = e.chest()
-    let extend = (if e.cling.hung { 5.96 } else { 4.46 })*e.size*e.temper.reach
+    let extend = (if e.cling.hung { 5.96 } else { 4.46 })*e.size*e.temper.reach+g.crowded_out(e)
     for target in [point,aim] {
         let delta = target.sub(shoulder)
         let length = delta.len()
@@ -109,7 +109,7 @@ fn Game.creep(mut g: Game, mut e: Mob, dt: f64) {
     let before = c.pace
     let along_target = v.dot(along)+clamp(g.player.vel.dot(along)*0.26,-1.69,1.69)
     let notice = 1.0-beat_in(v.flat().len(),14.5,20.5)
-    let aim = mix(s,clamp(along_target,-c.half,c.half),notice)
+    let aim = mix(s,clamp(g.wall_berth(e,s,along_target),-c.half,c.half),notice)
     let rate_max = 4.83*e.temper.pace
     let speed = clamp((aim-s)*4.31,-rate_max,rate_max)
     c.pace = before+clamp(speed-before,-rate*23.1,rate*23.1)
@@ -132,6 +132,7 @@ fn Game.fishing_turn(mut g: Game, actor: Mob, dt: f64) -> Mob {
     if !e.cling.hung && e.cling.fall < 1.0 { g.come_down(mut e,dt); return e }
     if e.stagger > 0.0 { return e }
     if e.lunge > 0.0 { return g.close_hand(e,dt) }
+    if e.wind <= 0.0 && e.numb() { return e }
     let v = g.player.p.sub(e.p)
     let range = v.flat().len()
     if e.wind > 0.0 {
@@ -141,7 +142,7 @@ fn Game.fishing_turn(mut g: Game, actor: Mob, dt: f64) -> Mob {
             e.wind = 0.0
             e.lunge = 1.0
             e.connected = false
-            g.cue(8,e.business_end(),0.83)
+            g.cue(FX_GRAB,e.business_end(),1.0)
         }
         return e
     }
@@ -152,7 +153,8 @@ fn Game.fishing_turn(mut g: Game, actor: Mob, dt: f64) -> Mob {
         let gap = v.dot(right(e.yaw))
         // A missed swipe costs the wall. So does a player getting to
         // the far end of it and past the animal without taking the bait.
-        if bite || (near && behind) || (near && gap.abs() > 5.74 && e.travel > 0.0 && gap*g.player.vel.dot(right(e.yaw)) > 0.0) {
+        if bite || (near && behind) || (near && gap.abs() > 5.74 && e.travel > 0.0 && gap*g.player.vel.dot(right(e.yaw)) > 0.0) ||
+            (range < 19.0 && g.lets_go(e,range)) {
             e.unhook()
             return e
         }
@@ -174,7 +176,7 @@ fn Game.fishing_turn(mut g: Game, actor: Mob, dt: f64) -> Mob {
         }
     }
     let reach = e.temper.reach*(if e.cling.hung { 7.78 } else if bite { 4.25 } else { 5.49 })
-    if near && range < reach && !behind && e.timer <= 0.0 && g.player.land < 0.44 &&
+    if near && range-g.crowded_out(e) < reach && !behind && e.timer <= 0.0 && g.player.land < 0.44 &&
         (e.cling.hung || v.dot(e.front()) > range*0.86) && g.opening(e) {
         e.wind = 0.001
         e.target = g.fish_line(e)

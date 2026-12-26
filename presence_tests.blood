@@ -1,0 +1,52 @@
+namespace bloom
+
+fn pack_of(kinds: [i64;3]) -> Game {
+    let g = new_game()
+    g.enemies.clear()
+    g.player.p = LAB_FIELD
+    for i in 0..3u64 {
+        g.summon(kinds[i],g.player.p.add(floor_at(5.0*i.to_f64()-5.0,-9.0)),0.0)
+        g.enemies[i].timer = 9.0
+        g.enemies[i].hp = 60
+    }
+    g
+}
+test "a death stops its neighbours for a moment, each at its own time, and buys no early attack" {
+    let g = pack_of([0,0,1])
+    g.wound(1,999,g.enemies[1].chest(),false,0)
+    let a = g.enemies[0].mood.shock
+    let b = g.enemies[2].mood.shock
+    assert a > g.clock && b > g.clock && (a-b).abs() > 0.002
+    g.enemies[0].timer = 0.0
+    g.enemies[0].mood.shock = -9.0
+    g.enemies[0].wind = 0.4          // a call already made is kept
+    g.wound(2,999,g.enemies[2].chest(),false,0)
+    assert g.enemies[0].mood.shock == -9.0 && g.enemies[0].wind == 0.4
+}
+test "resting animals never shift their weight in step" {
+    let g = pack_of([0,0,0])
+    let same: i64 = 0
+    for n in 0..240 {
+        g.clock = n.to_f64()*0.05
+        for i in 0..3u64 { g.enemies[i].anim = g.clock; g.enemies[i].stride = 0.0 }
+        let a = g.enemies[0].poised().bank
+        let b = g.enemies[1].poised().bank
+        let c = g.enemies[2].poised().bank
+        if (a-b).abs() < 0.03 && (b-c).abs() < 0.03 { same = same+1 }
+    }
+    assert same < 60
+}
+test "the pair works round to the far side of whatever is pressing the runner" {
+    let g = pack_of([0,2,2])
+    g.enemies.truncate(2)
+    g.enemies[0].p = g.player.p.add(floor_at(0.0,-7.0))
+    g.enemies[1].p = g.player.p.add(floor_at(4.0,-10.0))
+    let e = g.enemies[1]
+    let v = g.player.p.sub(e.p).flat()
+    let run = v.unit().mul(4.0)
+    let bent = g.press(e,run,v.len())
+    // Wider of the runner than a straight approach, and no slower.
+    let past = e.p.add(bent.mul(1.0)).sub(g.player.p).flat()
+    let straight = e.p.add(run).sub(g.player.p).flat()
+    assert past.x > straight.x+0.8 && bent.len() > 2.4
+}

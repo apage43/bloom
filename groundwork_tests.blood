@@ -1,0 +1,334 @@
+namespace bloom
+
+// Flowers, stains and silk over a patch of floor, all fitted to it.
+fn sow(mut g: Game, at: V3, dx: f64, dz: f64, n: i64) {
+    for i in -n..=n {
+        for j in -n..=n {
+            let p = at.add(floor_at(dx*i.to_f64()/n.to_f64(),dz*j.to_f64()/n.to_f64()))
+            p.y = wound_surface(g.land,p.up(0.3)).y
+            if (i+j)%2 == 0 { g.fx.plant(p,1.2) } else { g.fx.mark(p,0.31,0x9d050f,0) }
+            for k in 0..4 { g.fx.mark(p.add(floor_at(0.07*k.to_f64(),0.05)),0.06,0xff2116,1) }
+        }
+    }
+    g.fx.tick(0.01,g.land)
+}
+fn Game.beat(mut g: Game, dt: f64) {
+    g.settle_floors(dt)
+    g.fx.tick(dt,g.land)
+}
+fn standing(fx: Effects, low: f64, high: f64) -> i64 {
+    let n: i64 = 0
+    for m in fx.ground { if !m.gone && m.kind >= 2 && m.room > 0.032 && m.p.y+m.lift >= low && m.p.y+m.lift <= high { n = n+1 } }
+    n
+}
+// Every mark that can be seen lies on the surface it says it lies on, and
+// every one of them hangs in exactly one bed.
+fn Game.sound_ground(g: Game) -> bool {
+    let kept: u64 = 0
+    for m in g.fx.ground {
+        if m.gone { continue }
+        kept = kept+1
+        if m.room < 0.032 || m.afloat { continue }
+        let p = m.p.up(m.lift)
+        let here = wound_surface(g.land,p)
+        if (here.y-p.y).abs() > 0.02 { return false }
+    }
+    let hung: u64 = 0
+    for b in g.fx.beds {
+        for root in [true,false] {
+            let head = if root { b.roots } else { b.loose }
+            while head != 0 {
+                let m = g.fx.ground[head-1]
+                if m.gone || (m.kind >= 2) != root { return false }
+                if b.rider != 0 && m.slab != b.rider { return false }
+                hung = hung+1
+                head = m.prev
+            }
+        }
+    }
+    hung == kept
+}
+
+test "growth on the press tray rides the leaves to the lip, falls, and roots on the floor below" {
+    let g = new_game()
+    g.player.p = xyz(-9.0,21.0,-730.0)
+    sow(mut g,tray(),6.0,6.0,4)
+    let before = standing(g.fx,20.9,21.1)
+    let petals = g.fx.petals
+    assert before > 60 && g.sound_ground()
+    for i in 1..=82 {
+        g.land.part_tray(i.to_f64()/82.0)
+        g.beat(0.01)
+        assert g.sound_ground()
+        if i == 41 { assert !g.fx.sods.is_empty() }
+    }
+    assert g.fx.petals == petals
+    for i in 0..400 { g.beat(0.01) }
+    assert g.fx.sods.is_empty() && g.fx.restless.is_empty() && g.sound_ground()
+    // Nothing is left in the air, and a good part of it is alive down there.
+    assert standing(g.fx,20.0,21.1) == 0
+    let below: i64 = 0
+    for m in g.fx.ground { if !m.gone && m.kind == 3 && m.fell > 0.0 { below = below+1; assert m.p.y < 6.0 } }
+    assert below > 25
+}
+
+test "a tray caught half way through its fall comes back open with its growth on the floor" {
+    let g = new_game()
+    g.player.p = xyz(-9.0,21.0,-730.0)
+    sow(mut g,tray(),6.0,6.0,4)
+    let shut = standing(g.fx,20.9,21.1)
+    // Saved shut, opened, brought back shut: every flower is where it was.
+    g.fx.checkpoint()
+    let first = g.fx.ground[0]
+    for attempt in 0..2 {
+        for i in 1..=82 { g.land.part_tray(i.to_f64()/82.0); g.beat(0.01) }
+        for i in 0..200 { g.beat(0.01) }
+        assert standing(g.fx,20.9,21.1) == 0
+        g.retry()
+        assert standing(g.fx,20.9,21.1) == shut && g.fx.sods.is_empty() && g.sound_ground()
+        assert g.fx.ground[0].p.sub(first.p).len() == 0.0 && !g.fx.ground[0].gone && !g.fx.ground[0].logged
+    }
+    // Saved with the leaves at a third: the tray is open after a retry.
+    for i in 1..=27 { g.land.part_tray(i.to_f64()/82.0); g.beat(0.01) }
+    g.save.opened = g.save.opened | TRAY_SPLIT
+    g.fx.checkpoint()
+    for attempt in 0..2 {
+        for i in 28..=82 { g.land.part_tray(i.to_f64()/82.0); g.beat(0.01) }
+        for i in 0..90 { g.beat(0.01) }
+        g.retry()
+        assert floor_level(g.land,tray()) < 0.2
+        assert standing(g.fx,6.0,21.1) == 0 && standing(g.fx,-0.1,6.0) > 20 && g.sound_ground()
+        for i in 0..200 { g.beat(0.01) }
+        assert g.sound_ground() && standing(g.fx,6.0,21.1) == 0
+    }
+    // Saved open, played on, and restored: still open, still down there.
+    g.fx.checkpoint()
+    let count = standing(g.fx,-0.1,6.0)
+    g.fx.plant(tray().flat(),1.0)
+    g.beat(0.01)
+    g.retry()
+    assert standing(g.fx,-0.1,6.0) == count && g.sound_ground()
+}
+
+test "the folding shields keep their growth lying flat and lose it standing up; the knife leaves a stain" {
+    let g = new_game()
+    g.player.p = xyz(20.0,0.0,-538.0)
+    g.land.set_wash(1.0)
+    g.beat(0.01)
+    let deck = xyz(7.0,5.5,-542.0)
+    sow(mut g,deck,4.0,3.0,3)
+    let up = standing(g.fx,5.3,5.7)
+    sow(mut g,floor_at(7.0,-531.5),2.6,3.0,3)
+    assert up > 30 && g.sound_ground()
+    for i in 1..=100 {
+        g.land.set_wash(1.0-i.to_f64()/100.0)
+        g.beat(0.01)
+        assert g.sound_ground()
+    }
+    for i in 0..300 { g.beat(0.01) }
+    assert g.sound_ground() && g.fx.sods.is_empty()
+    // Under the blade: no plant, but a stain that was one.
+    let stains: i64 = 0
+    for m in g.fx.ground {
+        if m.gone || (m.p.x-7.0).abs() > 0.5 || (m.p.z+531.5).abs() > 4.3 || m.p.y > 0.1 { continue }
+        assert m.kind < 2 || m.room < 0.032
+        if m.kind == 0 && m.color == 0x73091a { stains = stains+1 }
+    }
+    assert stains > 0 || wound_afloat(floor_at(7.0,-531.5))
+    let left: i64 = 0
+    for m in g.fx.ground { if !m.gone && m.kind >= 2 && m.p.y > 5.6 && m.p.y < 10.4 && (m.p.x-7.0).abs() < 4.7 && (m.p.z+542.0).abs() < 3.9 { left = left+1 } }
+    assert left == 0
+    // And back: what grew on the folded shields is laid flat with them.
+    for m in 0..14i64 { g.fx.mark(rocker(1.0,0.0).p.add(floor_at(0.0,0.4*m.to_f64()-2.6)),0.3,0x9d050f,0) }
+    g.beat(0.01)
+    for i in 1..=100 { g.land.set_wash(i.to_f64()/100.0); g.beat(0.01); assert g.sound_ground() }
+    let flat: i64 = 0
+    for m in g.fx.ground { if !m.gone && m.kind == 0 && (m.p.y+m.lift-5.5).abs() < 0.03 && m.pitch.abs() < 0.01 { flat = flat+1 } }
+    assert flat >= 14
+}
+
+test "the pump bridge brings its growth down with it, and takes it back on a retry" {
+    let g = new_game()
+    g.player.p = xyz(-236.0,4.0,-752.0)
+    let face = hinge_pose(0.2)
+    g.land.set_bridge(0.2)
+    g.beat(0.01)
+    for k in 0..12i64 {
+        let u = -0.8+0.13*k.to_f64()
+        let p = face.p.add(face.axis.mul(u*face.run)).add(face.side.mul(2.0*sin(k.to_f64())))
+        p.y = face.top(p)
+        g.fx.plant(p,1.1)
+    }
+    sow(mut g,floor_at(-222.0,-765.2),2.4,1.7,2)
+    g.fx.checkpoint()
+    g.save.seal = 0.2
+    let count = standing(g.fx,-1.0,40.0)
+    for turn in 0..2 {
+        for i in 1..=80 { g.land.set_bridge(0.2+0.01*i.to_f64()); g.beat(0.01); assert g.sound_ground() }
+        for i in 0..100 { g.beat(0.01) }
+        let rode: i64 = 0
+        for m in g.fx.ground { if m.kind == 3 && !m.gone && m.slab == g.land.hinge+1 && (m.p.y-4.0).abs() < 0.02 { rode = rode+1 } }
+        assert rode == 12 && g.sound_ground()
+        g.retry()
+        assert standing(g.fx,-1.0,40.0) == count && g.sound_ground()
+    }
+}
+
+test "the woven bridge lifts the flowers it grows through and lets them down again" {
+    let g = new_game()
+    g.player.p = floor_at(180.0,-770.0)
+    sow(mut g,floor_at(180.0,-783.28),13.0,2.2,5)
+    let count = standing(g.fx,-0.1,5.0)
+    g.fx.checkpoint()
+    for i in 1..=100 { g.land.set_cradle(i.to_f64()/100.0); g.beat(0.01); assert g.sound_ground() }
+    let high = standing(g.fx,3.0,5.0)
+    assert high > 15 && standing(g.fx,-0.1,5.0) > count*9/10
+    for i in 0..100 { g.beat(0.01) }
+    assert g.sound_ground()
+    // Down again without a retry.
+    for i in 1..=50 { g.land.set_cradle(1.0-i.to_f64()/50.0); g.beat(0.01); assert g.sound_ground() }
+    for i in 0..200 { g.beat(0.01) }
+    assert standing(g.fx,0.4,5.0) == 0 && g.sound_ground()
+    g.retry()
+    assert standing(g.fx,-0.1,0.2) == count && g.sound_ground()
+}
+
+test "floor_gone drops one circle of growth into the hole and keeps it clear until a retry" {
+    let g = new_game()
+    let p = xyz(4.0,48.0,4.0)
+    g.player.p = xyz(0.0,48.0,10.0)
+    sow(mut g,p,3.0,3.0,5)
+    g.fx.checkpoint()
+    let count = standing(g.fx,47.9,48.1)
+    g.floor_gone(p,1.1)
+    g.beat(0.01)
+    assert !g.fx.sods.is_empty()
+    for i in 0..160 { g.beat(0.01) }
+    for m in g.fx.ground { if !m.gone { assert m.p.distance(p) >= 1.1 || m.p.y < 47.0 } }
+    for i in 0..60 { g.fx.spray(p.up(0.3),1,0.02) }
+    for i in 0..200 { g.beat(0.01) }
+    for m in g.fx.ground { if !m.gone { assert m.p.distance(p) >= 1.1 || m.p.y < 47.0 } }
+    assert g.sound_ground() && standing(g.fx,47.9,48.1) < count
+    g.retry()
+    assert g.fx.pits.is_empty() && standing(g.fx,47.9,48.1) == count && g.sound_ground()
+}
+
+test "taking out one slab drops everything on it, and nothing on its neighbour" {
+    let g = new_game()
+    let id = g.land.slabs.len()
+    let at = xyz(300.0,90.0,-100.0)
+    g.land.add(slab(at.x,at.y,at.z,6.0,0.5,6.0,0x695147,1))
+    g.land.add(slab(at.x+6.0,at.y,at.z,6.0,0.5,6.0,0x695147,1))
+    g.land.add(slab(at.x+3.0,at.y-9.0,at.z,20.0,0.5,14.0,0x695147,14))
+    g.player.p = at.up(1.0)
+    sow(mut g,at,2.6,2.6,4)
+    sow(mut g,at.add(floor_at(6.0,0.0)),2.6,2.6,4)
+    let half = standing(g.fx,89.9,90.1)/2
+    // An animal, a dead one, a shell in its flower, a hand and a cane.
+    g.summon(0,at,0.0)
+    g.summon(2,at.add(floor_at(1.5,1.5)),0.0)
+    g.wound(1,g.enemies[1].hp,g.enemies[1].chest(),false,0)
+    g.enemies[1].death = 0.5
+    let grown = g.fx.ground.len()
+    g.seeds.push(Seed { p:at.add(floor_at(-1.0,0.0)) })
+    // A hedge across the seam between the two.
+    g.cast_thorns(at.add(floor_at(2.6,0.0)),-1.0)
+    for i in 0..2u64 { for x in [2.0f64,7.0] { g.thickets[0].spines.push(Spine { foot:g.land.foot(at.add(floor_at(x,0.4*i.to_f64()))) }) } }
+    g.land.take_out(id)
+    for i in 0..140 {
+        g.think(0.01)
+        g.harvest_flowers(0.01)
+        g.tend(0.01)
+        g.beat(0.01)
+        assert g.sound_ground()
+        if i == 20 { assert g.enemies[0].p.y < 90.0 && g.enemies[1].p.y < 90.0 && g.enemies[1].death >= 0.5 }
+    }
+    assert g.kills >= 1 && (g.enemies[0].p.y-81.0).abs() < 0.01
+    for s in g.seeds { assert s.p.x > 302.9 || (s.p.y-81.0).abs() < 0.01 }
+    assert !g.thickets[0].falling && g.thickets[0].spines.len() == 4
+    for s in g.thickets[0].spines {
+        let p = s.foot.at(g.land)
+        assert (p.y-(if p.x < 303.0 { 81.0 } else { 90.0 })).abs() < 0.03
+    }
+    for i in 0..200 { g.beat(0.01) }
+    assert standing(g.fx,89.9,90.1) >= half-6 && standing(g.fx,80.9,81.1) > 12
+    for m in g.fx.ground { if !m.gone && m.p.y > 89.0 { assert m.p.x >= 303.0 } }
+}
+
+test "leaves stop at a round tank, and a wall coming up throws the flowers at its foot aside" {
+    let g = new_game()
+    let at = xyz(0.0,48.0,2.0)
+    g.player.p = at.add(floor_at(8.0,0.0))
+    let y = wound_surface(g.land,at.up(0.3)).y
+    let drum = Slab { p:xyz(at.x-3.0,y+4.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.5,run:1.5,rise:0.0,depth:4.2,mat:0,color:0,station:-6 }
+    g.land.add_moving(drum)
+    assert (wound_surface(g.land,xyz(at.x-1.2,y+0.1,at.z)).edge-0.3).abs() < 0.001
+    assert (wound_surface(g.land,xyz(at.x-3.0+1.2,y+0.1,at.z+1.2)).edge-0.19706).abs() < 0.001
+    let wall = Slab { p:xyz(at.x+3.0,y-1.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.0,run:3.0,rise:0.0,depth:3.0,mat:0,color:0,station:55 }
+    let id = g.land.slabs.len()
+    g.land.add_moving(wall)
+    g.beat(0.01)
+    g.fx.plant(xyz(at.x+1.9,y,at.z),1.2)
+    g.fx.plant(xyz(at.x+1.0,y,at.z),1.2)
+    g.fx.tick(0.01,g.land)
+    wall.p.y = y+2.0
+    g.land.pose(id,wall)
+    g.beat(0.01)
+    assert g.fx.sods.len() == 1
+    for i in 0..300 { g.beat(0.01) }
+    assert g.sound_ground()
+    for m in g.fx.ground {
+        if m.gone || m.kind < 2 || m.room < 0.032 { continue }
+        for k in 0..8i64 { assert !g.land.solid_at(m.p.up(m.lift+0.14).add(facing(0.785398*k.to_f64()).mul(m.width()*0.8))) }
+    }
+}
+
+test "a hundred thousand petals cost nothing while every floor is still" {
+    let g = new_game()
+    for i in 0..4000 { g.fx.mark(tray().add(floor_at(6.0*sin(i.to_f64()),6.0*cos(1.7*i.to_f64()))),0.05,0xff2116,1) }
+    g.fx.tick(0.01,g.land)
+    g.fx.checkpoint()
+    for i in 0..50 { g.beat(0.01) }
+    // No mark is visited, copied or moved.
+    assert g.fx.undo.is_empty() && g.fx.restless.is_empty() && g.land.stirred.is_empty() && g.fx.sods.is_empty()
+    g.land.set_bridge(0.0)
+    g.land.part_tray(0.0)
+    g.land.set_wash(0.0)
+    assert g.land.stirred.is_empty()
+}
+
+test "a weathered outcrop is solid where it is drawn and nowhere beside it" {
+    let g = new_game()
+    for i in 18..50i64 {
+        let q = rim_outcrop(i)
+        let c = Crag { p:xyz(q.x,q.y*0.27,q.z),size:xyz(14.0,q.y*0.76,20.9),yaw:0.4,pitch:0.1,roll:-0.08 }
+        let land = Land { slabs:Vec.new<Slab>(),cells:Vec.new<Cell>(),trees:Vec.new<TreeSite>(),reeds:Vec.new<Reed>(),stirred:Vec.new<Stir>() }
+        for k in 0..1600 { land.cells.push(Cell { ids:Vec.new<u64>() }) }
+        land.crag(c)
+        assert land.slabs.len() <= 26
+        let crown = c.worn(xyz(0.0,1.0,0.0))
+        assert (support(land,crown,90.0,0.0)-crown.y).abs() < 0.7
+        for k in 0..12i64 {
+            let a = 0.5235988*k.to_f64()
+            let rim = c.worn(xyz(0.77*signed_power(cos(a),0.71),1.0,0.77*signed_power(sin(a),0.71)))
+            let within = crown.add(rim.sub(crown).mul(0.7))
+            assert (support(land,within,90.0,0.0)-within.y).abs() < 1.5
+            let beyond = rim.add(rim.sub(crown).flat().unit().mul(2.0))
+            assert support(land,beyond,90.0,0.0) < rim.y-3.0
+        }
+    }
+}
+
+test "rock left beside a cut still stops a runner" {
+    // The pieces are laid again after the cut; the grid must know them.
+    let g = new_game()
+    for j in 0..12i64 {
+        let p = floor_at(-164.0+j.to_f64(),-520.0)
+        for i in 0..200 {
+            let q = g.slide(p,p.add(floor_at(0.0,0.12)),0.39)
+            q.y = support(g.land,q,p.y+0.405,0.31)
+            p = q
+        }
+        assert p.z < -511.0
+    }
+}

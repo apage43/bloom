@@ -1,0 +1,218 @@
+namespace bloom
+
+// What a body has that a skeleton has not: weight that arrives late, and a
+// past. Everything here works on the finished list of tissues, so pellets,
+// skin and wounds all agree about it, and no pose needs to know.
+
+// Loose flesh is one damped spring per animal, in its own body's metres.
+@derive(Copy)
+struct Sway { p: V3 = V3 {}, v: V3 = V3 {}, going: V3 = V3 {}, lift: f64 = 0.0 }
+fn Sway.next(old: Sway, e: Mob, was: Mob, dt: f64) -> Sway {
+    if dt <= 0.0 { return old }
+    let step = e.p.sub(was.p).mul(1.0/(dt*e.size))
+    let going = xyz(step.dot(right(e.yaw)),step.y,step.dot(e.front()))
+    let feet = e.stance
+    let lift = 0.5*(feet.a.y+feet.b.y+feet.c.y+feet.d.y)
+    let bob = (lift-old.lift)/dt
+    // It keeps going where the bones were going. A jump across the map is
+    // not a blow, so there is a limit to what one frame can do.
+    let jerk = going.sub(old.going)
+    let hard = jerk.len()
+    if hard > 5.0 { jerk = jerk.mul(5.0/hard) }
+    let v = old.v.sub(jerk.mul(0.42)).add(xyz(0.0,-0.034*clamp(bob,-9.0,9.0),0.0))
+    let turn = sin(e.yaw-was.yaw)
+    v.x = v.x-1.9*clamp(turn,-0.3,0.3)
+    if e.lunge > 0.0 && was.lunge == 0.0 { v = v.add(xyz(0.0,0.5,-1.5)) }
+    if e.lunge == 0.0 && was.lunge > 0.0 { v = v.add(xyz(0.0,-0.9,1.3)) }
+    if e.wind > 0.0 && was.wind == 0.0 { v = v.add(xyz(0.0,-0.7,0.3)) }
+    if e.stagger > 0.0 && was.stagger == 0.0 { v = v.add(xyz(0.0,-1.3,0.0)) }
+    if e.hp <= 0 && was.hp > 0 { v = v.add(xyz(0.0,1.1,0.0)) }
+    if e.scar.group != 0 && e.scar.born != was.scar.born { v = v.sub(e.scar.normal.mul(0.7+3.4*sat(2.0*e.scar.radius))) }
+    // Heavy ones roll slowly. Two or three swings and it is over.
+    let w = 17.0-3.4*e.temper.heft
+    v = v.sub(old.p.mul(w*w*dt)).mul(1.0/(1.0+0.46*w*dt))
+    let p = old.p.add(v.mul(dt))
+    let far = p.len()
+    if far > 0.17 { p = p.mul(0.17/far); v = v.mul(0.6) }
+    Sway { p,v,going,lift }
+}
+// Fat and slack skin swing, muscle shivers, bone and drawn tendon stay where
+// they are, so the hide slides over the ribs. The wave starts in the middle
+// and reaches the ends of the body later.
+fn Carcass.swing(mut c: Carcass, s: Sway, unit: f64, middle: V3) {
+    if s.p.dot(s.p)+0.003*s.v.dot(s.v) < 0.0000004 { return }
+    let v = s.v.mul(1.0/17.0)
+    for i in 0..c.parts.len() {
+        let f = c.parts[i]
+        if f.kind == BONE || f.kind == HORN || f.kind == BERTH || f.bare { continue }
+        let slack = sat(1.05-f.tone.y)*(0.42+0.75*f.fold)*(if f.vital { 0.4 } else { 1.0 })
+        if f.kind == GROOVE { slack = 0.35 }
+        let at = if f.r == 0.0 { f.a } else { f.b }
+        // What stands on the ground does not swim about on it.
+        let loose = slack*sat((at.y/unit-0.42)/0.5)
+        if loose <= 0.0 { continue }
+        let late = 1.7*at.sub(middle).len()/unit
+        let (b,a) = late.sin_cos()
+        let d = s.p.mul(a).sub(v.mul(b)).mul(loose*unit)
+        if f.r == 0.0 { f.a = f.a.add(d.mul(0.8)) }
+        else if f.id < 0 { f.b = f.b.add(d.mul(1.7)) }
+        else { f.b = f.b.add(d.mul(0.9)) }
+        c.parts[i] = f
+    }
+}
+
+// No two are built alike: one arm did more of the work, one thigh wasted.
+fn Carcass.build(mut c: Carcass, mut seed: u64) {
+    for g in 2..6i64 {
+        let q = 2.0*rand01(mut seed)-1.0
+        let root = V3 {}
+        let end = V3 {}
+        let found = false
+        for f in c.parts {
+            if f.group != g || f.id < 0 { continue }
+            if !found { root = f.a; found = true }
+            end = if f.r == 0.0 { f.a } else { f.c }
+        }
+        if !found { continue }
+        let far = end.sub(root).len().max(0.1)
+        for i in 0..c.parts.len() {
+            let f = c.parts[i]
+            if f.group != g || f.vital || f.kind == HORN || f.kind == BONE { continue }
+            let at = if f.r == 0.0 { f.a } else { between(f.a,f.c,0.5) }
+            let k = 1.0+0.11*q*(1.0-beat_in(at.sub(root).len()/far,0.35,0.85))
+            if f.r == 0.0 { f.b = f.b.mul(k) } else { f.r = f.r*k; f.tip = f.tip*k }
+            c.parts[i] = f
+        }
+    }
+}
+// Where an old injury can be: broad places on the main members.
+fn old_place(kind: i64, i: i64) -> (i64,i64) {
+    match kind {
+        0 => match i { 0 => (1,0), 1 => (1,4), 2 => (1,5), 3 => (3,2), 4 => (2,0), _ => (1,1) },
+        1 => match i { 0 => (2,0), 1 => (3,0), 2 => (1,2), 3 => (3,2), 4 => (2,2), _ => (1,3) },
+        2 => match i { 0 => (2,0), 1 => (3,0), 2 => (2,2), 3 => (3,2), 4 => (3,7), _ => (2,7) },
+        3 => match i { 0 => (1,0), 1 => (1,3), 2 => (3,2), 3 => (5,0), 4 => (1,5), _ => (4,2) },
+        _ => match i { 0 => (1,2), 1 => (1,3), 2 => (1,4), 3 => (2,1), 4 => (4,1), _ => (3,3) }
+    }
+}
+// Something bit it once, or it tore itself on the wall, or it grew something.
+// Healed: tight, pale, hairless. Nothing here is wet and nothing glows, so
+// none of it can be taken for a weak point or a fresh hole.
+fn Carcass.history(mut c: Carcass, kind: i64, unit: f64, mut seed: u64) {
+    let many: i64 = if kind == 3 || rand01(mut seed) < 0.55 { 2 } else { 1 }
+    let first = (6.0*rand01(mut seed)).to_i64()
+    let what = (3.0*rand01(mut seed)).to_i64()
+    let own = c.parts.len()
+    for i in 0..many {
+        let (group,id) = old_place(kind,(first+2*i+i)%6)
+        let angle = 6.28318*rand01(mut seed)
+        let u = 0.25+0.5*rand01(mut seed)
+        let twist = 6.28318*rand01(mut seed)
+        let big = 0.8+0.5*rand01(mut seed)
+        if c.find(group,id.to_u64()) is .Some(f) {
+            let r = unit*big*(if f.r == 0.0 { 0.42*f.b.x.min(f.b.y).min(f.b.z)/unit } else { 0.85*f.thickness(u)/unit }).min(0.16)
+            let n = if f.r == 0.0 {
+                let y = 0.9*(u-0.35)
+                f.latitude(y,if kind == 3 { 0.5*sin(angle) } else { angle }).sub(f.a).unit()
+            } else { f.meridian(u,angle).sub(f.at(u)).unit() }
+            let from = if f.r == 0.0 { f.latitude(0.9*(u-0.35),if kind == 3 { 0.5*sin(angle) } else { angle }) } else { f.meridian(u,angle) }
+            let p = c.surface(group,from,n)
+            let side = n.cross(if n.y.abs() < 0.8 { xyz(0.0,1.0,0.0) } else { xyz(1.0,0.0,0.0) }).unit()
+            let up = side.cross(n)
+            let (sy,cx) = twist.sin_cos()
+            let along = side.mul(cx).add(up.mul(sy))
+            let over = n.cross(along)
+            c.group = group
+            // Only what lies right here can hold an end of it.
+            let bed = Vec.with_capacity<Tissue>(16)
+            for j in 0..own {
+                let t = c.parts[j]
+                if t.kind != GROOVE && t.kind != BERTH && t.gap(p) < 1.6*r { bed.push(t) }
+            }
+            match (what+i)%3 {
+                0 => { c.long_scar(bed,p,n,along,over,r) }
+                1 => { c.bite(bed,p,n,along,over,r) }
+                _ => { c.growths(bed,p,n,along,over,r) }
+            }
+        }
+    }
+}
+// Draw a point into the nearest flesh until it is this deep. Straight down
+// would miss: a limb is often narrower than the scar on it is long.
+fn rooted(bed: [Tissue], p: V3, n: V3, deep: f64) -> V3 {
+    let q = p
+    if bed.len() == 0 { return p.sub(n.mul(deep)) }
+    for step in 0..9i64 {
+        let d: f64 = 9.0
+        let core = V3 {}
+        for f in bed {
+            let e = f.gap(q)
+            if e < d { d = e; core = if f.r > 0.0 { f.at(f.length_fraction(q)) } else { f.a } }
+        }
+        if d <= -0.8*deep { break }
+        let way = core.sub(q)
+        q = q.add(way.mul(((d+deep)/way.len().max(0.001)).min(1.0)))
+    }
+    q
+}
+// A tear that closed by itself: a ridge in a furrow, with the skin drawn to it.
+fn Carcass.long_scar(mut c: Carcass, bed: [Tissue], p: V3, n: V3, along: V3, over: V3, r: f64) {
+    let a = rooted(bed,p.add(along.mul(1.6*r)),n,0.13*r)
+    let b = rooted(bed,p.sub(along.mul(1.4*r)).add(over.mul(0.4*r)),n,0.13*r)
+    let m = rooted(bed,p.add(over.mul(-0.22*r)),n,0.02*r)
+    c.dress(strap(a,m,b,0.15*r,0.11*r,0.42*r,0.3,0.7).of(GROOVE))
+    c.dress(strap(a,m.sub(n.mul(0.17*r)),b,0.12*r,0.09*r,0.09*r,-0.3,1.0).pleated(0.8))
+    for j in 0..5i64 {
+        let u = 0.14+0.18*j.to_f64()
+        let q = sin(5.1*j.to_f64()+9.0*r)
+        let at = arch_point(a,m.mul(2.0).sub(a.add(b).mul(0.5)),b,u).sub(n.mul(0.13*r))
+        let slant = over.mul((0.36+0.15*q)*r).add(along.mul(0.15*q*r))
+        c.dress(strap(rooted(bed,at.add(slant),n,0.05*r),rooted(bed,at,n,0.03*r),rooted(bed,at.sub(slant),n,0.05*r),0.05*r,0.04*r,0.16*r,-0.15,0.9))
+    }
+}
+// A mouthful gone, long ago, and skin pulled shut over the place.
+fn Carcass.bite(mut c: Carcass, bed: [Tissue], p: V3, n: V3, along: V3, over: V3, r: f64) {
+    let low = p.sub(n.mul(0.42*r))
+    c.dress(lump(p.add(n.mul(0.4*r)),xyz(0.86,0.86,0.86).mul(r),V3 {},0.5*r,0.15,0.9).of(GROOVE))
+    for j in 0..6i64 {
+        let q = 1.0472*j.to_f64()+0.4*sin(4.0*j.to_f64())
+        let far = 1.0+0.2*sin(2.7*j.to_f64()+r)
+        let out = along.mul(cos(q)).add(over.mul(sin(q)))
+        c.dress(strap(low.add(out.mul(0.06*r)),rooted(bed,p.add(out.mul(0.52*r)),n,0.3*r),rooted(bed,p.add(out.mul(far*r)),n,0.11*r),0.07*r,0.1*r,0.2*r,-0.1,0.95))
+    }
+}
+// Cysts under stretched skin.
+fn Carcass.growths(mut c: Carcass, bed: [Tissue], p: V3, n: V3, along: V3, over: V3, r: f64) {
+    for j in 0..4i64 {
+        let q = 2.3*j.to_f64()+0.5
+        let far = (0.18+0.21*j.to_f64())*r
+        let k = (0.4-0.065*j.to_f64())*r
+        let at = rooted(bed,p.add(along.mul(far*cos(q))).add(over.mul(far*sin(q))),n,0.42*k)
+        c.dress(lump(at,xyz(k,k,k),V3 {},0.22*r,if j%2 == 0 { 0.75 } else { 0.05 },0.55))
+    }
+}
+fn birth_mark(e: Mob) -> u64 { (e.phase.abs()*9176543.0).to_u64()%2147483629+e.kind.to_u64()*7331+17 }
+fn Carcass.live(mut c: Carcass, e: Mob) {
+    let unit = if e.kind == 3 { 8.5 } else { 1.0 }
+    let seed = birth_mark(e)
+    if e.kind != 3 { c.build(mut seed) }
+    c.swing(e.stance.sway,unit,if e.kind == 3 { xyz(0.0,30.0,0.0) } else { xyz(0.0,1.2,0.0) })
+}
+// Same species, different animal: how much fat, how much blood, how old.
+fn tinted(rgb: i64, light: f64, warm: f64) -> i64 {
+    let r = (((rgb>>16)&255).to_f64()*light*(1.0+0.035*warm)).min(255.0).to_i64()
+    let g = (((rgb>>8)&255).to_f64()*light).min(255.0).to_i64()
+    let b = ((rgb&255).to_f64()*light*(1.0-0.065*warm)).min(255.0).to_i64()
+    (r<<16)|(g<<8)|b
+}
+fn Coat.own(a: Coat, e: Mob) -> Coat {
+    if e.kind == 3 { return a }
+    let seed = birth_mark(e)+4001
+    let light = 1.0+0.09*(2.0*rand01(mut seed)-1.0)
+    let warm = 2.0*rand01(mut seed)-1.0
+    let bloody = 2.0*rand01(mut seed)-1.0
+    let spots = rand01(mut seed)
+    Coat { pale:tinted(a.pale,light,warm),bruise:tinted(a.bruise,1.0+0.13*bloody,1.6*bloody-0.5*warm),deep:a.deep,
+        marble:0.15+0.75*spots*spots,wet:a.wet+0.07*bloody,
+        alive:if e.hp > 0 { 1.0 } else { 1.0-beat_in(e.fallen(),0.0,0.4) },..a }
+}

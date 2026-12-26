@@ -1,0 +1,104 @@
+namespace bloom
+
+// Wherever a player can go over the edge of the road, on foot, with a jump or
+// with everything they have, holding Tab brings them back to getting on with
+// it. The road is played through; every few steps along it they go over in
+// twelve directions, and each new place they come down is followed up.
+@derive(Copy)
+struct Tumble { i: u64, p: V3, edge: V3 }
+struct Verdict { fall: Tumble, note: str }
+const A_WAY_BACK: i64 = 75
+fn every_fall(lower: bool, first: i64, last: i64) -> str needs { std.tasks.Tasks } {
+    let falls = Vec.new<Tumble>()
+    let before = Vec.new<Game>()
+    let seen = Set.new<i64>()
+    let g = new_game()
+    let driver = Pilot { lower }
+    let at = V3 {}
+    for i in 0..60000i64 {
+        simulate(mut g,pilot(g,driver))
+        g.sounds.clear()
+        if g.stage >= 5 || g.next > last { break }
+        if g.next < first || g.player.p.distance(at) < 2.5 || !g.player.grounded { continue }
+        at = g.player.p
+        let h = g.clone()
+        h.only_loads()
+        let any = false
+        for k in 0..12i64 {
+            for mode in [0i64,1,4] {
+                if !h.hop(at,0.5236*k.to_f64(),mode,99.0) { continue }
+                let q = h.player.p
+                // One of each neighbourhood is enough.
+                let key = (q.x/7.0).round().to_i64()+400*((q.z/7.0).round().to_i64()+400*((q.y/3.0).round().to_i64()+40*g.next))
+                if q.y > at.y-1.2 || !seen.insert(key) { continue }
+                any = true
+                falls.push(Tumble { i:before.len(),p:q,edge:at })
+            }
+        }
+        if any { before.push(h) }
+    }
+    if falls.len() < 20 { return "nobody fell" }
+    let games = before
+    let all = Vec.new<Verdict>()
+    for fall in falls { all.push(Verdict { fall,note:"" }) }
+    std.tasks.par_for_chunks_mut(mut all,1,|w, mut c| c[0].note = c[0].fall.follow_up(games))
+    let out = ""
+    for v in all { out = "$out${v.note}" }
+    out
+}
+fn Tumble.follow_up(f: Tumble, before: Vec<Game>) -> str {
+    let g = before[f.i].clone()
+    let r = g.back_on_track(f.p)
+    if r == "" { "" } else { "\nover the edge at ${f.edge.x.round()} ${f.edge.y.round()} ${f.edge.z.round()}, making for ${before[f.i].next}$r" }
+}
+// What hangs is part of the way; everything on its feet is out of the picture.
+fn Game.only_loads(mut g: Game) {
+    let kept = Vec.new<Mob>()
+    for e in g.enemies { if e.sling > 0.0 { kept.push(e) } }
+    g.enemies = kept
+}
+// Holding Tab: along the petals, up the draughts, and shoot what is marked.
+fn Game.back_on_track(mut g: Game, from: V3) -> str {
+    let nav = navigator()
+    let opened = g.opened
+    let next = g.next
+    let still: f64 = 0.0
+    g.player = Player { p:from,ammo:8 }
+    for i in 0..A_WAY_BACK*60 {
+        g.only_loads()
+        g.player.health = 100
+        g.guide = true
+        if g.opened != opened || g.next > next || g.stage >= 5 { return "" }
+        g.wind(mut nav)
+        let p = g.player
+        let bits: i64 = 0
+        let yaw = p.yaw
+        let pitch = p.pitch
+        if g.scent.count > 0 {
+            still = 0.0
+            let (push,press) = g.with_petals()
+            if push.len() > 0.01 { yaw = towards(push); bits = 2 }
+            bits = bits|press
+        } else if p.grounded { still = still+1.0/60.0 }
+        else { yaw = towards(g.marker.sub(p.p)); bits = 2 }
+        if still > 0.3 && g.aims() && shot_from(g,p.p,g.marker) {
+            let d = g.marker.sub(p.eye())
+            yaw = towards(d)
+            pitch = d.y.atan2(d.flat().len())
+            if (i/20)%2 == 0 { bits = bits|32 }
+        }
+        if g.jet_underfoot() > 0 && p.grounded { bits = bits|64 }
+        if p.ammo == 0 { bits = bits|256 }
+        g.tick(Input { bits,mx:(p.yaw-yaw)/0.0021,my:(p.pitch-pitch)/0.0021,elapsed:1.0/60.0 },1.0/60.0)
+    }
+    let p = g.player.p
+    ", down at ${from.x.round()} ${from.y.round()} ${from.z.round()}, still at ${p.x} ${p.y} ${p.z}"
+}
+
+test "every fall has a way back: the upper road, out of the first court" { provide { std.tasks.PoolTasks } { assert every_fall(false,1,4) == "" } }
+test "every fall has a way back: the upper road, to the ravine" { provide { std.tasks.PoolTasks } { assert every_fall(false,5,17) == "" } }
+test "every fall has a way back: the upper road, the middle of it" { provide { std.tasks.PoolTasks } { assert every_fall(false,18,34) == "" } }
+test "every fall has a way back: the upper road, up to the dam" { provide { std.tasks.PoolTasks } { assert every_fall(false,35,56) == "" } }
+test "every fall has a way back: the lower road, down off the first bridges" { provide { std.tasks.PoolTasks } { assert every_fall(true,9,17) == "" } }
+test "every fall has a way back: the lower road, along the bottom" { provide { std.tasks.PoolTasks } { assert every_fall(true,18,34) == "" } }
+test "every fall has a way back: the lower road, up to the dam" { provide { std.tasks.PoolTasks } { assert every_fall(true,35,56) == "" } }

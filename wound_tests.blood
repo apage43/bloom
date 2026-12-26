@@ -77,7 +77,7 @@ test "the last frame of a tell and the first damage frame share a shootable targ
 
 test "the hammer lands on the called patch while the other bank stays planted" {
     let e = Mob { kind:3,p:xyz(18.0,0.0,-76.0),size:1.0,hp:3000,max_hp:3000,phase:0.0,
-        timer:0.0,rise:1.0,target:xyz(8.0,0.0,-43.0),wind:0.758 }
+        timer:0.0,rise:1.0,target:xyz(1.0,0.0,-43.0),wind:0.758 }
     let raised = breach_pose(e)
     let other = dam_step(e,raised,3).hand
     let high = dam_step(e,raised,2).hand
@@ -87,6 +87,19 @@ test "the hammer lands on the called patch while the other bank stays planted" {
     let low = dam_step(e,strike,2).hand
     assert high.y-low.y > 9.0 && e.body_point(low).distance(e.target) < 0.01
     assert dam_step(e,strike,3).hand.sub(other).len() < 0.001
+}
+
+test "beside a crate the fist comes down against it, not through it" {
+    for at in [xyz(-9.0,0.0,33.4),xyz(-7.0,0.0,30.0),xyz(-24.0,0.0,42.2),xyz(-20.8,0.0,46.0)] {
+        let e = Mob { kind:3,p:plug(),size:1.0,hp:3000,max_hp:3000,phase:0.0,timer:0.0,rise:1.0,target:plug().add(at),lunge:1.0 }
+        let hand = dam_step(e,breach_pose(e),2).hand
+        // Over the runner still, and clear of the box.
+        assert hand.flat().distance(at) < 3.95
+        let box = if at.x > -15.0 { xyz(1.9,30.08,1.6) } else { xyz(2.3,46.0,2.65) }
+        let dx = (hand.x+(if at.x > -15.0 { 9.5 } else { 24.0 })).abs()-box.x
+        let dz = (hand.z-box.y).abs()-box.z
+        assert dx.max(dz) > 3.9
+    }
 }
 
 test "two arms keep separate open wounds and a repeat shot widens the first" {
@@ -103,7 +116,7 @@ test "two arms keep separate open wounds and a repeat shot widens the first" {
     let loose = false
     for f in g.fx.flying {
         if f.kind == 3 && f.size > 0.047 {
-            assert f.p.sub(e.body_point(a)).len() < 0.001 && f.color == high.tint
+            assert f.p.sub(e.body_point(a)).len() < 0.001 && f.color == tinted(e.coat().pale,0.7,0.5)
             loose = true
         }
     }

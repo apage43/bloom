@@ -1,0 +1,274 @@
+namespace bloom
+
+// Every arrival has to be a fair one, whoever is steering: never in the
+// player's lap, and anything that stands up behind them has ground to cross.
+fn fair_arrivals(old: [f64;16], g: Game) -> bool {
+    for e in g.enemies {
+        if e.bout < 0 || e.kind == HINGE || e.hp <= 0 { continue }
+        let known = false
+        for k in old { if k == e.phase { known = true; break } }
+        if known { continue }
+        let d = e.p.sub(g.player.p).flat()
+        let r = d.len()
+        if r < 5.5 || (r < 12.4 && d.dot(facing(g.player.yaw)) < 0.0) { return false }
+    }
+    true
+}
+fn roll_call(g: Game) -> [f64;16] {
+    let ids = [-1.0f64;16]
+    for i in 0..std.num.min(g.enemies.len().to_i64(),16) { ids[i.to_u64()] = g.enemies[i.to_u64()].phase }
+    ids
+}
+fn finish_run(mut g: Game, driver: Pilot, limit: i64) -> bool {
+    for i in 0..limit {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.player.health == 0 { return false }
+        if g.stage == 6 { return true }
+    }
+    false
+}
+// Drive until this fight has as many loose as it is going to get.
+fn reach_peak(mut g: Game, driver: Pilot, id: i64, loose: i64) -> bool {
+    for i in 0..60000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.stage == 6 || g.player.health == 0 { return false }
+        if g.bout_alive(id) >= loose { return true }
+    }
+    false
+}
+fn tumble(mut g: Game, driver: Pilot) {
+    let _ = reach_peak(mut g,driver,PLAZA,3)
+    g.player = Player { p:floor_at(-52.0,-88.0),yaw:towards(floor_at(-1.0,0.0)) }
+}
+// The same driver, blind to every animal, so it steers but never stops.
+fn blind(mut g: Game, driver: Pilot) -> Input {
+    let held = move g.enemies
+    g.enemies = Vec.new<Mob>()
+    let input = pilot(g,driver)
+    g.enemies = move held
+    input
+}
+
+test "no animal in any staged fight arrives in the player's lap or close behind them, on either route" {
+    for lower in [false,true] {
+        let g = new_game()
+        let driver = Pilot { lower,sun_first:lower }
+        for i in 0..60000 {
+            let before = roll_call(g)
+            let input = pilot(g,driver)
+            simulate(mut g,input)
+            g.sounds.clear()
+            assert fair_arrivals(before,g)
+            assert g.enemies.len() <= 17
+            for id in 0..=BOUTS { assert g.bout_alive(id) <= arena(id).cap+1 }
+            if g.stage == 6 { break }
+        }
+        assert g.stage == 6 && g.player.health > 0
+    }
+}
+
+// Split in three so that each part stays well inside a test's time limit.
+fn peak_and_back(first: i64, last: i64) {
+    for id in first..=last {
+        let g = new_game()
+        let driver = Pilot {}
+        let loose: i64 = match id { RED_POOL => 5, LOADED_CORNER => 4, PLAZA => 5, SUMP => 3, CHANNEL => 3, _ => 3 }
+        // Nobody walks to the riverbed. It is where a fall off the plaza ends.
+        if id == RIVERBED { tumble(mut g,driver) }
+        assert reach_peak(mut g,driver,id,loose)
+        let kills = g.save.kills
+        g.player.health = 0
+        g.retry()
+        assert g.player.health == 100 && g.kills == kills && g.enemies.is_empty() && g.bolts.is_empty()
+        assert (floor_level(g.land,g.player.p)-g.player.p.y).abs() < 0.05
+        // Nobody who was standing at the save is written off as fought.
+        assert g.bouts.sent[id.to_u64()] <= arena(id).count
+        if id == RIVERBED { tumble(mut g,driver) }
+        assert reach_peak(mut g,driver,id,loose)
+        if id != RIVERBED { assert finish_run(mut g,driver,60000); continue }
+        // Out of the bed on foot, by the trail, to the ports at its far end.
+        g.enemies.clear()
+        g.stage = 0
+        g.next = 4
+        // Which lane it ends in depends on where the fall ended; from either
+        // the lock is there to be shot.
+        let there = follow_petals(mut g,floor_at(-216.6,-96.3),3600)
+        assert there || (g.player.p.x < -213.0 && g.live_lock() == 2 && shot_from(g,g.player.p,g.marker))
+    }
+}
+
+test "a death at the peak of any staged fight brings the fight back whole and the level can still be won: gate and wheel" { peak_and_back(0,3) }
+test "a death at the peak of any staged fight brings the fight back whole and the level can still be won: wheelhouse to landing" { peak_and_back(4,7) }
+test "a death at the peak of any staged fight brings the fight back whole and the level can still be won: winding house, court and cut" { peak_and_back(8,BOUTS) }
+
+test "running through every fight without shooting an animal still reaches the dam, and nobody follows forever" {
+    for lower in [false,true] {
+        let g = new_game()
+        let driver = Pilot { lower }
+        for i in 0..60000 {
+            // The hanging load and the pool still have to be shot for.
+            let needed = g.hint == 31 || (g.live_lock() == 5 && g.next > 26)
+            let input = if needed { pilot(g,driver) } else { blind(mut g,driver) }
+            simulate(mut g,input)
+            g.sounds.clear()
+            g.player.health = 100
+            assert g.enemies.len() <= 17
+            for e in g.enemies { assert e.bout < 0 || e.hp <= 0 || e.p.sub(g.player.p).len() < 79.0 }
+            if g.stage == 5 { break }
+        }
+        assert g.stage == 5
+    }
+}
+
+test "coming into a fight from its far side wakes it in front of the player, not on top of them" {
+    for id in 0..=BOUTS {
+        let g = new_game()
+        g.guide = true
+        let (p,look,opened) = match id {
+            0 => (xyz(-133.0,36.0,-42.0),1.0f64,2i64),
+            1 => (xyz(-196.0,30.0,-90.0),1.0f64,2i64),
+            2 => (floor_at(-214.0,-90.0),1.0f64,2i64),
+            3 => (xyz(-268.0,22.0,-258.0),-1.0f64,6i64),
+            4 => (xyz(-128.0,16.0,-426.0),2.0f64,6i64),
+            5 => (floor_at(-174.0,-664.0),-1.0f64,30i64),
+            // Off the lift. The last few metres behind it are out of every door's range.
+            6 => (xyz(-233.0,4.0,-761.0),1.0f64,62i64),
+            7 => (xyz(-85.0,55.0,-774.0),-1.0f64,126i64),
+            9 => (xyz(-46.0,48.0,-41.0),1.0f64,2i64),
+            10 => (floor_at(-180.0,-558.0),-1.0f64,30i64),
+            _ => (floor_at(-5.0,-692.0),0.0f64,254i64)
+        }
+        g.opened = opened
+        g.next = match id { 0 => 5, 1 => 7, 2 => 6, 3 => 12, 4 => 17, 5 => 27, 6 => 31, 7 => 42, 9 => 3, 10 => 25, _ => 51 }
+        g.stage = district(g.next)
+        let yaw = if look == 1.0 { towards(floor_at(1.0,0.0)) } else if look == 2.0 { towards(floor_at(-1.0,0.0)) }
+            else if look == -1.0 { towards(floor_at(0.0,1.0)) } else { 0.0 }
+        g.player = Player { p,yaw }
+        g.player.p.y = floor_level(g.land,p.up(0.6))
+        let seen: i64 = 0
+        for i in 0..420 {
+            let before = roll_call(g)
+            g.stage_fights(0.01)
+            assert fair_arrivals(before,g)
+            if g.bout_alive(id) > seen { seen = g.bout_alive(id) }
+            if i%60 == 59 { for e in 0..g.enemies.len() { g.enemies[e].hp = 0 } }
+        }
+        assert seen > 0
+    }
+}
+
+test "leaving a fight and coming back takes up what is left of it, never a second helping" {
+    let g = new_game()
+    g.opened = 2
+    g.stage = 1
+    g.next = 4
+    let edge = waypoint(4)
+    g.player = Player { p:xyz(-105.0,floor_level(g.land,xyz(-105.0,38.0,-42.0)),-42.0),yaw:towards(floor_at(-1.0,0.0)) }
+    let total: i64 = 0
+    for visit in 0..18 {
+        for i in 0..130 {
+            let n = g.enemies.len()
+            g.stage_fights(0.01)
+            if g.enemies.len() > n { total = total+1 }
+        }
+        // Down into the riverbed, long enough for its own animals to wake.
+        let here = g.player.p
+        for e in 0..g.enemies.len() { if g.enemies[e].bout == PLAZA { g.enemies[e].hp = 0 } }
+        g.player.p = floor_at(-100.0,-88.0)
+        for i in 0..40 { g.stage_fights(0.01) }
+        g.enemies.clear()
+        g.player.p = here
+    }
+    assert g.bouts.sent[PLAZA.to_u64()] == arena(PLAZA).count
+    assert total <= arena(PLAZA).count+arena(CORNER).count
+    assert g.bouts.sent[RIVERBED.to_u64()] <= arena(RIVERBED).count
+}
+
+test "the red pool always finishes, even if its animals are lost somewhere they cannot feed it" {
+    let g = new_game()
+    g.opened = 30
+    g.stage = 3
+    g.next = 27
+    g.player = Player { p:floor_at(-176.0,-632.0) }
+    // Kill the whole cast in the wrong place.
+    for i in 0..1200 {
+        g.stage_fights(0.01)
+        for e in 0..g.enemies.len() {
+            if g.enemies[e].bout == RED_POOL { g.enemies[e].bout = -1; g.enemies[e].hp = 0 }
+        }
+        if g.enemies.len() > 8 { g.enemies.clear() }
+    }
+    assert g.live_lock() == 5 && g.bouts.sent[RED_POOL.to_u64()] >= arena(RED_POOL).count
+    for i in 0..3000 {
+        g.clock = g.clock+0.01
+        g.stage_fights(0.01)
+        for e in 0..g.enemies.len() {
+            if g.enemies[e].hp > 0 && g.enemies[e].birth <= 1.7 { g.root_food(g.enemies[e].p); g.enemies[e].hp = 0; break }
+        }
+        if g.enemies.len() > 8 { g.enemies.clear() }
+        if g.live_lock() != 5 { break }
+    }
+    assert g.intake == 5 && g.live_lock() == 6
+}
+
+// Every opening admits what it says it does, is reached from its fitting in a
+// straight line, and leaves room round itself for whatever it throws open.
+test "every way in fits its animal, its place and the route past it" {
+    let g = new_game()
+    for id in 0..=BOUTS {
+        let ways: i64 = 0
+        for k in 0..arena(id).doors {
+            let o = bout_opening(id,k)
+            let e = o.entry()
+            ways = ways | (1i64<<e.way)
+            assert arena(id).holds(o.p) && (support(g.land,o.p,o.p.y+1.15,0.0)-o.p.y).abs() < 0.8
+            // Nothing digs up through a deck with air under it.
+            if e.way == WAY_FLOOR { assert o.p.y < 0.5 }
+            if o.gap > 0.0 { assert g.wall(o.p.up(1.3),o.d,o.gap) > o.gap-0.75 && (e.out.len()-1.0).abs() < 0.02 }
+            else { for a in 0..8i64 { assert g.wall(o.p.up(1.2),facing(a.to_f64()*0.785398),2.5) >= 2.5 } }
+            let fits = false
+            for kind in 0..3i64 {
+                if !e.suits(kind) { continue }
+                fits = true
+                g.enemies.clear()
+                g.player.p = o.p.add(if o.gap == 0.0 { floor_at(0.0,9.0) } else { o.d.mul(-9.0) })
+                assert g.burst_in(kind,o.p,0.4,e) && g.enemies.len() == 1
+                // Out of the ground it steps clear of its own hole.
+                assert g.enemies[0].p.distance(o.p) < (if o.gap == 0.0 { 2.4 } else { 0.8 })
+                assert g.enemies[0].come.fit == id*32+k
+            }
+            assert fits
+            for j in 0..k { assert o.p.sub(bout_door(id,j)).len() > 3.2 }
+        }
+        // A pack comes from more than one kind of place.
+        assert (ways&(ways-1)) != 0
+        for i in 0..arena(id).count {
+            let kind = arrival(id,i).kind
+            let some = kind == HINGE
+            for k in 0..arena(id).doors { if bout_entry(id,k).suits(kind) { some = true } }
+            assert some
+        }
+    }
+}
+
+test "a pack takes turns, and nothing out of sight takes the last of a life" {
+    let g = new_game()
+    g.player = Player { p:xyz(-125.0,36.0,-42.0) }
+    g.clock = 20.0
+    g.summon(0,xyz(-125.0,36.0,-46.0),0.0)
+    g.summon(0,xyz(-125.0,36.0,-38.0),0.0)
+    g.enemies[0].bout = PLAZA
+    g.enemies[1].bout = PLAZA
+    assert g.fair_turn(g.enemies[0]) && g.fair_turn(g.enemies[1])
+    g.player.struck_at = 18.0
+    assert g.fair_turn(g.enemies[0]) && !g.fair_turn(g.enemies[1])
+    g.player.struck_at = 19.0
+    assert !g.fair_turn(g.enemies[0])
+    g.player.struck_at = -3.0
+    g.player.health = 15
+    assert g.fair_turn(g.enemies[0]) && !g.fair_turn(g.enemies[1])
+}

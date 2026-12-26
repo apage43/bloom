@@ -13,9 +13,11 @@ fn rocker(side: f64, stroke: f64) -> Slab {
 }
 fn Land.set_wash(mut land: Land, t: f64) {
     let base = land.filter_leaf
-    land.slabs[base].p.y = swale(t,4.45,8.7)
-    land.slabs[base+1] = rocker(1.0,t)
-    land.slabs[base+2] = rocker(-1.0,t)
+    let blade = land.slabs[base]
+    blade.p.y = swale(t,4.45,8.7)
+    land.pose(base,blade)
+    land.pose(base+1,rocker(1.0,t))
+    land.pose(base+2,rocker(-1.0,t))
 }
 fn Game.wash_ready(g: Game) -> bool {
     button(g.opened,16) && !g.wash.pinned && g.wash.recoil == 0.0 && g.stage < 3

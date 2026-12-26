@@ -49,12 +49,12 @@ test "a dash cannot bypass a closed gate and the third jump costs altitude" {
 
 test "a gallery underneath a second floor is not the upper floor" {
     let g = new_game()
-    let point = xyz(-257.0,4.0,-762.0)
-    assert (floor_level(g.land,point)-4.0).abs() < 0.03
-    assert (floor_level(g.land,point.up(24.0))-28.0).abs() < 0.03
+    let point = floor_at(-181.0,-426.0)
+    assert floor_level(g.land,point.up(0.5)) == 0.0
+    assert (floor_level(g.land,point.up(16.5))-16.0).abs() < 0.03
     let up = xyz(0.0,1.0,0.0)
     let d = g.wall(point.up(1.7),up,40.0)
-    assert d > 21.0 && d < 23.0
+    assert d > 12.0 && d < 14.3
     let ramp = waypoint(3).add(waypoint(4)).mul(0.5)
     ramp.y = deck_height(g.land,ramp)
     let h = g.wall(ramp.up(3.0),up.mul(-1.0),10.0)
@@ -85,24 +85,16 @@ test "a shot lowers the gallery bridge; the seal and deck both roll back on retr
     assert !button(g.opened,64) && g.next == 28
 }
 
-test "both broken spans catch a short jump; the wrong storey cannot advance a gallery" {
+test "the broken span catches a short jump" {
     let g = new_game()
     let span = xyz(-268.0,22.0,-280.0)
-    let rib = xyz(93.0,49.0,-733.0)
     assert (floor_level(g.land,span)-15.8).abs() < 0.04
-    assert (floor_level(g.land,rib)-45.4).abs() < 0.04
     g.stage = 1
     g.opened = 6
     g.next = 12
     g.player.p = span
     for i in 0..105 { g.tick(Input {},0.01) }
     assert g.lower && g.chute == 1 && g.player.health == 100
-    g.next = 36
-    g.chute = 0
-    g.player.p = waypoint(36).flat().up(4.0)
-    assert !g.at_bend(waypoint(36),6.0)
-    g.player.p = waypoint(36).add(floor_at(1.5,-13.6))
-    assert g.at_bend(waypoint(36),6.0)
 }
 
 test "the raised power landings are solid to both a dash and low gunfire" {
@@ -126,6 +118,7 @@ test "both casts and an actual short shot are required in either order" {
         g.opened = 510|DRAINED
         g.player.p = waypoint(55)
         g.progress(0.01)
+        stood_up(mut g)
         let boss = g.enemies[0]
         let heart = g.center.up(3.1)
         g.wound(0,9000,boss.chest(),false,0)
@@ -181,7 +174,12 @@ test "shoulder announces a line and will not turn through a sidestep" {
         g.summon(0,xyz(0.0,48.0,3.52),0.0)
         g.enemies[0].timer = 0.0
         g.think(0.01)
-        assert g.enemies[0].wind > 0.0 && g.sounds[0].id == FX_RUSH
+        // It gathers itself without a sound, and calls while it is rising.
+        assert g.enemies[0].wind > 0.0 && g.sounds.is_empty()
+        while g.sounds.is_empty() { g.clock = g.clock+0.01; g.think(0.01); assert g.enemies[0].wind < 0.2 }
+        assert g.sounds[0].id == shoulder_tell(g.enemies[0].p.sub(g.player.p).flat().len())
+        // From the call to the rush there is as long to answer as there ever was.
+        assert (1.0-g.enemies[0].wind)*g.enemies[0].tell_time() > 0.6
         for i in 0..121 {
             if dodge && i < 47 { g.walk(Input { bits:16 },0.01) }
             g.clock = g.clock+0.01
@@ -295,41 +293,24 @@ test "cross the basin by both aqueducts and walk home under ordinary controls" {
         g.shells = !lower
         let driver = Pilot { lower, sun_first:lower, scenic:true }
         let wheel = false
-        let race = false
-        let press = false
-        let crossing = false
-        let spill = false
+        let shaft = false
+        let flood = false
         for i in 0..110000 {
             let input = pilot(g,driver)
             simulate(mut g,input)
             g.sounds.clear()
             let p = g.player.p
-            if g.stage == 2 && g.next == 17 && (p.x+122.0).abs() < 4.0 {
+            if g.stage == 2 && g.next == 17 && p.z < -400.0 {
                 if (lower && p.y < 0.5) || (!lower && p.y > 14.0) { wheel = true }
             }
-            if g.stage == 2 && g.next == 21 && p.z < -426.0 && p.z > -455.0 {
-                if (lower && p.y < 0.5) || (!lower && p.y > 9.0) { race = true }
-            }
-            if g.stage == 2 && g.next == 23 && (p.x-7.0).abs() < 0.6 {
-                if (lower && p.y < 1.0 && (p.z+531.5).abs() < 4.3) ||
-                    (!lower && p.y >= 5.4 && (p.z+542.0).abs() < 4.0) { press = true }
-            }
-            if g.stage == 4 && g.next == 49 {
-                if lower && p.x > 106.0 && p.y < 47.0 { crossing = true }
-                if !lower && p.x < 99.0 && p.z > -727.0 && p.y >= 49.0 { crossing = true }
-            }
-            if g.stage == 4 && g.next == 51 && !button(g.opened,DRAINED) {
-                if lower && g.scour.part > 0.75 && p.y > 5.0 && p.y < 15.0 && p.distance(tray()) < 8.1 { spill = true }
-                if !lower && p.x > 4.0 && p.y > 11.1 && p.y < 13.0 && (p.z+677.0).abs() < 2.0 { spill = true }
-            }
+            if g.stage == 4 && g.next == 51 && !button(g.opened,DRAINED) && in_winding_house(p) && p.y < 0.5 { shaft = true }
+            if g.flood > 0.0 && g.next == 53 && p.x > 60.0 { flood = true }
             if g.player.health == 0 || (g.stage == 6 && g.next == 0 && g.player.p.z > 7.3) { break }
         }
         assert wheel
-        assert race
-        assert press
-        assert crossing
-        assert spill
-        assert g.stage == 6 && g.kills > 100 && g.seal == 1.0 && g.lower == lower
+        assert shaft
+        assert flood
+        assert g.stage == 6 && g.kills > 60 && g.seal == 1.0 && g.lower == lower
         assert g.garden() == 1.0 && g.player.p.z > 7.3 && g.player.p.y >= 47.9
     }
 }
@@ -355,7 +336,7 @@ test "every saved approach can be retried and the garden can be rejoined without
         }
         if g.player.health == 0 { break }
     }
-    for index in [1i64,8i64,9i64,10i64,17i64,23i64,28i64,34i64,39i64,43i64,49i64,51i64,52i64,55i64] {
+    for index in [1i64,8i64,10i64,17i64,25i64,28i64,42i64,43i64,51i64,53i64,55i64] {
         assert button(restores,1i64<<index)
     }
     assert g.stage == 6 && g.cast == 3

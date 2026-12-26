@@ -73,12 +73,14 @@ fn Game.yield_pivot(g: Game, e: Mob, dt: f64) -> V3 {
     g.grounded_step(e.p,out.mul((r-n).min(7.6*dt)),e.clearance())
 }
 fn Mob.contact_point(e: Mob, shoulder: V3) -> V3 {
+    if e.entering() { return e.p.up(0.6) }
     if e.kind != 2 { return e.chest() }
     let pair = trip_pose(e)
     let half = shoulder.sub(e.p).dot(right(e.yaw))
     e.body_point(if half < 0.0 { pair.left.hip } else { pair.right.hip })
 }
 fn Mob.buckle(mut e: Mob, dir: V3, counter: bool) {
+    if e.entering() { return }
     if e.kind == HINGE { e.unhook() }
     let impulse = (if counter { 36.6 } else { 31.2 })/e.size.sqrt()
     e.shunt = dir.unit().mul(impulse)

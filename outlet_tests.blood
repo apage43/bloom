@@ -5,6 +5,7 @@ fn leak_test() -> Game {
     g.opened = 510|DRAINED
     g.player.p = floor_at(176.0,-743.0)
     g.progress(0.01)
+    stood_up(mut g)
     for k in [1i64,2i64] {
         g.wound(0,1100,brace_organ(k),true,k)
         g.player.p = shrine(k).add(floor_at(0.0,-3.96))

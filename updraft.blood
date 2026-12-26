@@ -9,25 +9,29 @@ fn relief_jet(i: i64) -> Jet {
         2 => Jet { base:floor_at(-286.0,-66.3),to:xyz(-286.0,26.0,-85.3),lock:2 },
         3 => Jet { base:floor_at(-148.0,-400.0),to:xyz(-149.0,16.0,-422.0) },
         4 => Jet { base:floor_at(-13.0,-395.0),to:xyz(-31.2,16.0,-395.0) },
-        5 => Jet { base:floor_at(172.0,-481.2),to:xyz(194.5,12.0,-483.0),lock:3 },
-        6 => Jet { base:floor_at(-201.0,-731.5),to:xyz(-211.0,16.0,-729.4),lock:6 },
-        7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-144.0,42.0,-747.0),lock:6 },
-        8 => Jet { base:floor_at(62.0,-733.0),to:xyz(89.1,45.4,-733.0),lock:7 },
-        9 => Jet { base:floor_at(112.5,-681.0),to:xyz(106.4,16.0,-660.64),lock:7 },
-        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(107.0,16.0,-614.0),lock:7 },
-        11 => Jet { base:floor_at(218.0,-681.0),to:xyz(207.7,16.0,-659.65),lock:8 },
-        12 => Jet { base:floor_at(151.0,-688.0),to:xyz(106.1,16.0,-655.0),lock:7 },
+        5 => Jet { base:floor_at(70.0,-90.0),to:xyz(-12.0,48.0,-45.0),loft:15.0 },
+        6 => Jet { base:floor_at(-201.0,-731.5),to:xyz(-224.0,4.0,-757.0),lock:6 },
+        7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-91.0,55.0,-747.0),lock:6 },
+        8 => Jet { base:floor_at(62.0,-733.0),to:xyz(25.0,33.0,-698.0),lock:7 },
+        9 => Jet { base:floor_at(125.0,-664.0),to:xyz(110.0,16.0,-671.5),lock:7 },
+        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(109.0,16.0,-672.0),lock:7 },
+        11 => Jet { base:floor_at(218.0,-681.0),to:xyz(141.0,8.6,-696.2),lock:8 },
+        12 => Jet { base:floor_at(141.0,-668.0),to:xyz(108.6,16.0,-670.4),lock:7 },
         13 => Jet { base:floor_at(-118.0,-765.5),to:xyz(-85.0,55.0,-765.5),lock:6 },
         14 => Jet { base:floor_at(-4.5,-716.0),to:xyz(25.0,33.0,-698.0),lock:SCOUR },
         15 => Jet { base:floor_at(-344.0,-32.0),to:xyz(-360.0,kiln_height(-32.0),-32.0),lock:2 },
         16 => Jet { base:floor_at(-449.0,-54.0),to:track_bed(30.0,-9.0),lock:2 },
         17 => Jet { base:floor_at(-379.0,-127.0),to:xyz(-379.0,26.0,-146.0),lock:2 },
-        18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-276.0,4.0,-747.5),lock:6 },
-        19 => Jet { base:xyz(-239.15,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:6 },
+        18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-240.0,4.0,-757.0),lock:6 },
+        19 => Jet { base:xyz(-230.6,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:6 },
+        YARD_VENT => yard_jet(),
         _ => wing_jet()
     }
 }
-fn active_jet(j: Jet, opened: i64) -> bool { j.lock == 0 || button(opened,1i64<<j.lock) }
+// A negative lock is a vent that dies when its gate opens.
+fn active_jet(j: Jet, opened: i64) -> bool {
+    if j.lock < 0 { !button(opened,1i64<<(-j.lock)) } else { j.lock == 0 || button(opened,1i64<<j.lock) }
+}
 fn Game.pressure_lift(g: Game) -> bool {
     let p = g.player.p
     (g.next == 31 || g.next == 32) && p.x > -248.4 && p.x < -216.8 &&

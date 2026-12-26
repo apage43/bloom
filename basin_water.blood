@@ -1,0 +1,69 @@
+namespace bloom
+
+// What the growth has been holding back. The water stands over the sump floor
+// and comes down behind the load until the shot; then the curtain is cut
+// off at the lip, the floor drains in front of the shooter and both driven
+// wheels run away with it.
+fn drain_age(g: Game) -> f64 {
+    if !button(g.opened,DRAINED) { return 0.0 }
+    if g.socket_id == SCOUR { g.socket_age } else { 5.0 }
+}
+fn basin_water(g: Game, time: f64) needs { Draw } {
+    let eye = g.player.eye()
+    if eye.distance(tray()) > 128.0 { return }
+    let age = drain_age(g)
+    let turn = if age < 5.0 { time*0.11+1.9*age*age } else { 47.5+time*(if g.stage == 6 { 0.7 } else { 2.3 }) }
+    for side in [-1.0f64,1.0] {
+        let x = -19.0+15.3*side
+        Draw.push(x,26.2,-716.6,3.14159265,0.0,0.0,1.0)
+        bullwheel(0.0,0.0,0.0,6.4,turn*side)
+        Draw.pop()
+        Draw.rod(x,26.2,-716.4,x,26.2,-713.2,0.72,0.72,0x3a2f2c,1)
+        ashBeam(x,26.2,-19.0+side*7.0,27.2,-714.0,0.9,1.0,0x5c3f31,1)
+    }
+    // The falls come over one lip, flush with the chute: a concrete sill, with an iron
+    // nose that throws the sheet clear of the wall.
+    Draw.kit(true)
+    block(-19.0,27.22,-716.6,14.6,1.1,1.5,LIME_COPE,LIME)
+    block(-19.0,27.58,-717.3,13.9,0.34,0.24,0x3a2f2c,1)
+    Draw.kit(false)
+    if g.stage >= 5 { return }
+    let cut = 1.0-beat_in(age,0.05,0.9)
+    for i in 0..9i64 {
+        let u = (i.to_f64()-4.0)*1.42
+        let top = mix(20.6,27.8,cut)
+        if top < 20.8 { continue }
+        let w = 1.55+0.24*sin(i.to_f64()*2.3)
+        Draw.shape(0,-19.0+u,(top+20.6)*0.5,-717.74-0.13*cos(i.to_f64()*1.9),w,top-20.6,0.34,0.0,0.02*sin(time*3.0+u),0.0,0x8fb2b5,24)
+        for k in 0..3i64 {
+            let v = time*(1.7+0.13*k.to_f64())+i.to_f64()*0.37+k.to_f64()*0.33
+            let f = v-v.floor()
+            let r = 0.42*(1.0-f)*cut
+            Draw.shape(2,-19.0+u+0.7*sin(v*2.0),20.75+1.1*f*(1.0-f),-718.2-1.2*f,2.6*r,0.9*r,2.1*r,v,0.0,0.0,0xb9d6d6,27)
+        }
+    }
+    light(xyz(-19.0,24.5,-721.5),0x8fd8ea,17.0,3.3*cut)
+    // Wide shallow sheets, drawn back to the throat as it empties.
+    let left = 1.0-beat_in(age,0.12,1.9)
+    if left <= 0.0 || eye.y > 60.0 { return }
+    let level = 0.36*left-0.03
+    let from = sump()
+    for iz in 0..5i64 {
+        for ix in 0..4i64 {
+            let c = floor_at(-42.0+15.1*ix.to_f64(),-747.0+19.0*iz.to_f64())
+            let q = from.add(c.sub(from).mul(0.24+0.76*left))
+            let s = 0.36+0.64*left
+            block(q.x,level+0.004*(ix+iz).to_f64(),q.z,15.6*s,0.02,19.5*s,0x2f7f92,34)
+        }
+    }
+    if age > 0.0 {
+        // The edge of the water runs in past the shooter's boots.
+        for i in 0..64i64 {
+            let a = i.to_f64()*2.39996
+            let r = (6.5+31.0*left)*(0.72+0.28*sin(i.to_f64()*5.1).abs())
+            let q = from.add(facing(a).mul(r))
+            let w = 0.5+0.3*sin(a*3.0)
+            Draw.shape(2,q.x,0.06+0.24*left,q.z,w,0.14+0.2*left,1.7*w,a,0.0,0.0,0xddf4f2,27)
+        }
+    }
+}

@@ -1,0 +1,94 @@
+namespace bloom
+
+// Two lines of bulkheads shut the ground the works no longer use. What
+// stands above them, the big wheel and the bottle kiln, is still a skyline.
+fn Land.bulkhead(mut land: Land, x: f64, z0: f64, z1: f64, height: f64) {
+    let length = z1-z0
+    let n = (length/11.0).to_i64()+1
+    let step = length/n.to_f64()
+    for i in 0..n {
+        let z = z0+(i.to_f64()+0.5)*step
+        land.sill(x,0.0,z,2.3,height+0.9*sin(z*0.7+x),step+0.02)
+        land.sill(x,0.0,z-step*0.5,4.1,height+2.2,1.7)
+    }
+}
+// A climber can still get over the rims. Each line has service doors that
+// stay shut from the works and stand open to anybody who is behind them.
+const STRAY: i64 = 15
+fn service_door(i: i64) -> V3 {
+    match i { 0 => floor_at(-108.9,-416.95), 1 => floor_at(-108.9,-286.15), 2 => floor_at(-305.2,-83.0), _ => floor_at(-303.0,-148.4) }
+}
+fn behind_the_line(p: V3, opened: i64) -> bool {
+    // Over the rims and past the wheel before it has turned: same yard.
+    (!button(opened,8) && p.z < -458.0) || (p.x > -107.5 && p.x < (if p.z < -400.0 { 215.0 } else { 95.0 }) && p.z < (if p.y > 8.0 { -140.0 } else { -150.0 }) && p.z > -590.0) || (p.x < (if p.z < -115.0 { -304.2 } else { -306.4 }) && p.z < -50.0 && p.z > -362.0)
+}
+// Past the aqueduct gate without having opened it. It lifts for them too.
+fn past_the_aqueduct(p: V3, opened: i64) -> bool {
+    !button(opened,4) && p.x < -107.5 && p.z > -458.0 && p.z < (if p.x < -244.0 { -50.0 } else { -72.0 }) && (p.x < -242.0 || p.z < -141.0)
+}
+fn aqueduct_way_back(p: V3) -> V3 { xyz(-236.0,if p.y > 15.0 { 26.0 } else { 0.0 },-90.0) }
+// Below the start court's hill the pan is sound, with no way in. One vent by
+// the foot of it throws whoever rolled down back to where the run begins.
+fn outside_the_works(p: V3) -> bool {
+    // The rim runs out to the north-east before it turns back.
+    let rim = if p.z < -206.0 || p.z > 46.0 { return false } else if p.z < -150.0 { mix(17.0,41.0,(p.z+195.0)/45.0) } else if p.z < -88.0 { 45.0 } else { mix(30.0,40.0,p.z/-88.0) }
+    // Up on its own rocks there is still the choice of coming down inside.
+    p.x > (if p.y > 12.0 && p.z < -150.0 { rim+16.0 } else { rim }) && p.y < 42.0
+}
+// Behind the line there is one objective: the nearest way back.
+fn Game.service_doors(mut g: Game) -> bool {
+    let bit = 1i64<<STRAY
+    let p = g.player.p
+    if g.stage < 6 && outside_the_works(p) {
+        g.marker = relief_jet(5).base.up(1.2)
+        g.hint = 54
+        return true
+    }
+    if behind_the_line(p,g.opened) && !inside_apron(p) && g.stage < 6 {
+        g.opened = g.opened|bit
+        let best: f64 = 1.0e9
+        for i in 0..4i64 {
+            let q = service_door(i)
+            let far = q.sub(p).flat().len()
+            if far < best { best = far; g.marker = q.add(floor_at(if q.x < -200.0 { 4.4 } else { -4.4 },0.0)).up(1.2) }
+        }
+        g.hint = 54
+        return true
+    }
+    if g.stage < 5 && past_the_aqueduct(p,g.opened) {
+        g.opened = g.opened|bit
+        g.marker = aqueduct_way_back(p).up(1.2)
+        g.hint = 54
+        return true
+    }
+    if g.stage < 5 && in_dry_overflow(p,g.opened) {
+        g.opened = g.opened|bit
+        g.marker = xyz(98.6,16.0,-671.4).up(1.2)
+        g.hint = 54
+        return true
+    }
+    if g.stage < 5 && inside_apron(p) && !button(g.opened,256) {
+        g.marker = yard_jet().base.up(1.4)
+        g.hint = 17
+        return true
+    }
+    if !button(g.opened,bit) { return false }
+    for i in 0..2i64 { if overflow_door(i).sub(p).len() < 5.0 { return false } }
+    for i in 0..4i64 { if service_door(i).distance(p) < 5.0 { return false } }
+    if p.distance(floor_at(-241.0,-90.0)) < 12.0 { return false }
+    g.opened = g.opened & ~bit
+    false
+}
+fn Land.closures(mut land: Land) {
+    // West: past the bell, and the road that came back round behind it.
+    land.bulkhead(-305.2,-109.0,-57.0,42.0)
+    land.bulkhead(-303.0,-340.0,-121.0,41.0)
+    // East: the wheel, the brake and the press beyond the wheelhouse yard.
+    // It runs on over the spoil bank to the river. The bank can be climbed.
+    land.bulkhead(-108.9,-466.0,-139.0,24.0)
+    for i in 0..4i64 {
+        let p = service_door(i)
+        land.bore(p.x-2.2,p.x+2.2,p.z-3.2,p.z+3.2,7.2)
+        land.door(STRAY,p.x,0.0,p.z,0.8,6.6)
+    }
+}

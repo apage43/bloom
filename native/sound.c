@@ -12,14 +12,17 @@
 enum { RATE=48000, EVENTS=64, QUEUE=32 };
 typedef struct { uint64_t offset; int64_t frames; uint64_t channels; } Take;
 typedef struct { Take take; int64_t optional; char path[32]; } AudioFile;
-typedef struct { float x,y,z,cosine,sine,pressure,victory,volume,clock; int64_t stage,mode,space,cue; } Ear;
+typedef struct { float x,y,z,gain; int64_t kind,key; } Stream;
+typedef struct { float x,y,z,cosine,sine,pressure,victory,volume,clock,music,effects; int64_t stage,mode,space,cue,fight,why; Stream flows[5]; } Ear;
 typedef struct { float x,y,z,gain; uint64_t id; } Trigger;
-typedef struct { uint64_t samples,peak,stolen,missed,limited1,limited3; float floor; uint64_t scored,full,ducked,shifts; } MixStats;
+typedef struct { int64_t at,wait,kind,why,bar,cue; } Note;
+typedef struct { uint64_t samples,peak,stolen,missed,limited1,limited3; float floor; uint64_t scored,full,ducked; } MixStats;
 extern uint64_t bl_audio_victim(const Trigger *,size_t,uint64_t);
 extern void bl_audio_accept(void *,const Ear *,const Trigger *,size_t);
 extern void bl_audio_output(void *,const float *,size_t,float *,size_t,uint64_t,int64_t);
 extern void bl_audio_capture(void *,const float *,size_t,double);
 extern void bl_audio_stats(const void *,MixStats *);
+extern int64_t bl_audio_note(const void *,uint64_t,Note *);
 
 // The producer always owns one free slot. Publish the listener and all its
 // input-clock events together; neither side ever waits on the other.
@@ -27,7 +30,7 @@ _Static_assert(ATOMIC_INT_LOCK_FREE==2, "Sound needs lock-free queue indices");
 typedef struct { Ear ear; size_t count; Trigger events[EVENTS]; } Packet;
 static Packet queue[QUEUE], *pending;
 static atomic_uint published, consumed;
-static uint64_t enabled, lost;
+static uint64_t enabled[4], lost;
 static SDL_AudioDeviceID device;
 static FILE *capture;
 static void *stream;
@@ -131,11 +134,11 @@ static void SDLCALL feed(void *context, const SDL_AudioSpec *spec, float *out, i
     }
 }
 
-void bl_audio_start(const void *initial, uint64_t bytes, uint64_t mask) {
+void bl_audio_start(const void *initial, uint64_t bytes, uint64_t mask, uint64_t more, uint64_t most, uint64_t extra) {
     stream=malloc(bytes);
     if (!stream) { perror("BLOOM | audio stream"); exit(1); }
     memcpy(stream,initial,bytes);
-    enabled=mask;
+    enabled[0]=mask; enabled[1]=more; enabled[2]=most; enabled[3]=extra;
     pending=&queue[0];
     if (device && !SDL_SetAudioPostmixCallback(device,feed,NULL)) {
         fprintf(stderr,"BLOOM | audio callback unavailable: %s\n",SDL_GetError());
@@ -148,7 +151,7 @@ void bl_audio_listen(const Ear *ear) {
 }
 
 void bl_audio_play(const Trigger *event) {
-    if (!pending || !(enabled & (UINT64_C(1)<<event->id))) return;
+    if (!pending || event->id>=64*(sizeof enabled/sizeof enabled[0]) || !(enabled[event->id>>6] & (UINT64_C(1)<<(event->id&63)))) return;
     size_t slot=pending->count;
     if (slot==EVENTS) {
         lost++;
@@ -207,7 +210,7 @@ void bl_audio_close(void) {
         fprintf(stderr,"BLOOM | audio: %llu frames, peak %llu voices, %llu steals, %llu dropped; "
             "%llu callbacks, mean %.3f ms, max %.3f ms, %llu over budget, %llu late gaps; "
             "limiter max %.1f dB, over 1 dB %.2f%%, over 3 dB %.2f%%; "
-            "score %.1f s, full %.1f s, ducked %.1f s, %llu changes\n",
+            "score %.1f s, fight %.1f s, ducked %.1f s\n",
             (unsigned long long)stats.samples,(unsigned long long)stats.peak,
             (unsigned long long)stats.stolen,(unsigned long long)(lost+stats.missed),
             (unsigned long long)profile.calls,
@@ -216,7 +219,15 @@ void bl_audio_close(void) {
             stats.samples ? -20.0*log10(stats.floor) : 0.0,
             stats.samples ? 100.0*stats.limited1/stats.samples : 0.0,
             stats.samples ? 100.0*stats.limited3/stats.samples : 0.0,
-            (double)stats.scored/RATE,(double)stats.full/RATE,(double)stats.ducked/RATE,(unsigned long long)stats.shifts);
+            (double)stats.scored/RATE,(double)stats.full/RATE,(double)stats.ducked/RATE);
+        // Every change of music: when it was asked for, and how long it waited.
+        static const char *const did[]={"?","door in-a","door in-b","way out","way out b","stayed","quiet","silence",
+            "fight returns","turn","turn low","death","lead rests","lead back"};
+        static const char *const why[]={"?","bout","pack","duel","flood","dam","all fallen","left behind","lull"};
+        Note n;
+        for (uint64_t i=0;stream && bl_audio_note(stream,i,&n);i++)
+            fprintf(stderr,"BLOOM | score %7.2f s  %-13s %-11s wait %6.3f s  bar %2lld  slot %lld\n",(double)n.at/RATE,did[n.kind],
+                n.kind<6 ? why[n.why] : "",(double)n.wait/RATE,(long long)n.bar,(long long)n.cue);
     }
     free(stream); stream=NULL;
     free(pool); pool=NULL; pool_size=0;

@@ -23,7 +23,7 @@ fn drop_in(t: f64, start: f64, end: f64) -> f64 {
 // The struck side gives way first and the body rolls over it, away from
 // the muzzle. Feet stay put; the joints are already folding underneath.
 fn Mob.topple(e: Mob) -> V3 {
-    if e.hp > 0 || e.kind == 3 || e.milled { return V3 {} }
+    if e.hp > 0 || e.kind == 3 { return V3 {} }
     let t = drop_in(e.fallen(),0.02,TOUCHDOWN)
     let k = e.knock.unit()
     let push = sat(e.knock.len()*0.4)
@@ -45,7 +45,7 @@ const DRAG: f64 = 6.6
 fn Game.carried(g: Game, actor: Mob, dt: f64) -> Mob {
     let e = actor
     if e.knock.dot(e.knock) < 0.09 { return e }
-    if e.sling <= 0.0 && e.shunt.dot(e.shunt) == 0.0 && !(e.kind == HINGE && e.cling.hung) && !e.milled {
+    if e.sling <= 0.0 && e.shunt.dot(e.shunt) == 0.0 && !(e.kind == HINGE && e.cling.hung) {
         e.p = g.grounded_step(e.p,e.knock.mul(dt),e.clearance())
     }
     // A dead body keeps the direction for the roll after it stops moving.
@@ -55,12 +55,14 @@ fn Game.carried(g: Game, actor: Mob, dt: f64) -> Mob {
     e
 }
 fn Game.resting_place(g: Game, e: Mob) -> V3 {
-    if e.toss != 0.0 || e.sling > 0.0 || e.kind == HINGE || e.milled { return e.p }
+    if e.toss != 0.0 || e.sling > 0.0 || e.kind == HINGE || e.snare.hung { return e.p }
     g.grounded_step(e.p,e.knock.mul(1.0/DRAG),e.clearance())
 }
 fn Game.answer(mut g: Game, e: Mob, spot: V3, critical: bool, gave: bool) {
     if e.hp <= 0 && e.kind != 3 {
         g.player.felled = 1.0
+        // Held up on the thorns there is no landing: the wood does the talking.
+        if e.snare.hung { g.fx.gout(spot,e.snare.out.up(0.9).unit(),e.size); return }
         g.cue(FX_KILL,spot,1.0)
         g.fx.gout(spot,spot.sub(g.player.eye()).unit(),e.size)
         g.fx.landing(g.resting_place(e),e.size)

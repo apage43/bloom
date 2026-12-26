@@ -1,0 +1,136 @@
+namespace bloom
+
+// Animals crowded together on purpose, to be filmed and measured for parts
+// that pass through each other. BLOOM_SCENE=clip:<what>:<n>, where n picks
+// which animals they are:
+//   climb   one on a wall; you walk to and fro in front of it
+//   reach   the same from inside its reach, standing still, then dodging
+//   pair    two on one wall, shoulder to shoulder
+//   trio    three on one wall
+//   maim    one on a wall; every 1.3 s you shoot a hand, then the body
+//   drop    two on one wall, shot dead
+//   floor   three that have let go of the wall, on the deck round you
+//   mix     one of each animal, close
+//   pack    six of them, and you walking backwards
+//   heap    the same six, shot one after another where they stand
+//   watch   the pair seen from the side, nobody attacking
+//   side    one, kept in its place and attacking, seen along the wall
+//   front   the same from straight in front
+//   duel    two, kept in the middle and attacking, from in front
+fn clip_scene(name: str) -> bool { name.starts_with("clip:") }
+fn clip_what(name: str) -> str { let p = name.split(":"); if p.len() > 1 { p[1].clone() } else { "" } }
+fn clip_seed(name: str) -> i64 { let p = name.split(":"); if p.len() > 2 { std.num.parse_i64(p[2]) ?? 1 } else { 1 } }
+fn Game.clip_hang(mut g: Game, along: f64) {
+    let h = hatch(1)
+    g.clinger(1)
+    let n = g.enemies.len()-1
+    let e = g.enemies[n]
+    e.p = h.at(along,e.cling.lift,0.23*e.size)
+    e.cling.planted = false
+    e.palms(e.p,0.01)
+    e.hp = 460
+    e.max_hp = 460
+    g.enemies[n] = e
+}
+fn Game.clip_begin(mut g: Game, name: str) {
+    let what = clip_what(name)
+    let seed = clip_seed(name)
+    g.enemies.clear()
+    g.bolts.clear()
+    g.rooms.visited = [-1,-1,-1]
+    g.random = (32174+seed*7919).to_u64()
+    g.opened = 510|DRAINED
+    let wall = what == "climb" || what == "reach" || what == "pair" || what == "trio" || what == "maim" || what == "drop" || what == "watch" || what == "side" || what == "front" || what == "duel"
+    if wall {
+        let h = hatch(1)
+        let far = if what == "reach" { 5.2 } else { 7.6 }
+        g.player = Player { p:h.at(0.0,0.0,far),yaw:towards(h.front().mul(-1.0)),pitch:0.2 }
+        g.stage = 1
+        g.zone = 1
+        // Nobody else comes to these: they are about the wall and who is on it.
+        g.bouts.sent = [99i64;12]
+        if what == "side" || what == "front" || what == "duel" {
+            g.bare = true
+            if what == "side" { g.player.p = h.at(4.7,0.0,3.3) }
+        }
+        if what == "duel" || what == "pair" || what == "drop" || what == "watch" { g.clip_hang(-1.3); g.clip_hang(1.5) }
+        else if what == "trio" { g.clip_hang(-3.1); g.clip_hang(0.0); g.clip_hang(3.2) }
+        else { g.clip_hang(0.0) }
+        return
+    }
+    g.stage = 2
+    g.zone = 2
+    g.next = 23
+    g.player = Player { p:LAB_FIELD,pitch:-0.03 }
+    if what == "floor" { for i in 0..3i64 { g.lab_mob(HINGE,-3.2+3.2*i.to_f64(),7.0+1.3*(i%2).to_f64(),0.6+0.5*i.to_f64()) } }
+    else if what == "mix" { for i in 0..4u64 { g.lab_mob([0i64,1,2,HINGE][i],-4.2+2.8*i.to_f64(),7.5,0.5+0.4*i.to_f64()) } }
+    else {
+        for i in 0..6u64 {
+            let kind = [0i64,2,0,1,2,1][i]
+            let row = (i/3).to_f64()
+            g.lab_mob(kind,-3.3+3.3*(i%3).to_f64()+0.8*row,6.0+3.1*row,0.5+0.3*i.to_f64())
+        }
+    }
+    for i in 0..g.enemies.len() { if what != "heap" { g.enemies[i].hp = 460; g.enemies[i].max_hp = 460 } }
+}
+fn Game.clip_input(mut g: Game, name: str, n: i64) -> Input {
+    let what = clip_what(name)
+    let input = Input { elapsed:1.0/60.0 }
+    g.player.health = 100
+    if g.player.ammo < 2 { g.player.ammo = 8 }
+    let near = g.enemies.len()
+    let best = 10000.0
+    for i in 0..g.enemies.len() {
+        let d = g.enemies[i].p.sub(g.player.p)
+        if g.enemies[i].hp > 0 && d.dot(d) < best { best = d.dot(d); near = i }
+    }
+    if what == "watch" {
+        let h = hatch(1)
+        g.player.p = h.at(-4.4,0.0,5.2)
+        g.player.p.y = floor_level(g.land,g.player.p.up(0.3))
+        g.lab_aim(h.at(0.4,2.9,0.6),0.3)
+        for i in 0..g.enemies.len() { g.enemies[i].timer = 9.0 }
+        return input
+    }
+    if what == "side" || what == "front" || what == "duel" {
+        let h = hatch(1)
+        for i in 0..g.enemies.len() { if what != "duel" && g.enemies[i].cling.hung { g.enemies[i].cling.half = 0.5 } }
+        let see = if what != "duel" && near < g.enemies.len() { g.enemies[near].p.up(1.5) } else { h.at(0.0,2.6,0.6) }
+        g.lab_aim(see,0.3)
+        return input
+    }
+    let to_and_fro = if (n/75)%2 == 0 { 16 } else { 8 }
+    if what == "climb" || what == "pair" || what == "trio" {
+        let h = hatch(1)
+        g.lab_aim(h.at(right(h.yaw).dot(g.player.p.sub(h.face)),2.5,0.6),0.2)
+        input.bits = to_and_fro
+        // Never out of the lane it works in.
+        let out = g.player.p.sub(h.face).dot(h.front())
+        if out > 8.4 { input.bits = input.bits | 2 }
+        if out < 5.0 { input.bits = input.bits | 4 }
+        return input
+    }
+    if what == "reach" {
+        if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(2.0),0.2) }
+        if n > 240 && (n/50)%3 == 0 { input.bits = to_and_fro }
+        return input
+    }
+    if what == "maim" {
+        if near < g.enemies.len() {
+            let e = g.enemies[near]
+            let arm = [3i64,0,1,2][(clip_seed(name)%4).to_u64()]
+            g.lab_aim(if e.cling.loose == 0 { e.body_point(climber_pose(e).arm(arm).palm) } else { e.chest() },0.4)
+            if n >= 60 && n%78 == 0 { input.bits = 32 }
+        }
+        return input
+    }
+    if what == "drop" || what == "heap" {
+        if near < g.enemies.len() { g.lab_aim(g.enemies[near].chest(),0.4) }
+        for i in 0..g.enemies.len() { if what == "drop" && g.enemies[i].hp > 100 { g.enemies[i].hp = 100 } }
+        if n >= 60 && n%26 == 0 && near < g.enemies.len() { input.bits = 32 }
+        return input
+    }
+    if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.8),0.08) }
+    if what == "pack" || what == "floor" { input.bits = if (n/90)%3 == 0 { 4 } else { to_and_fro } }
+    input
+}

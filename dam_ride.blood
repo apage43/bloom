@@ -1,0 +1,226 @@
+namespace bloom
+
+// The kill, from where the runner stands. The last shot bursts the head, and
+// what was dammed up behind it comes out through the hole all at once. It
+// tears loose the mat of roots under the runner's feet and carries it back
+// across the bed, still facing the dam, to where the whole fall can be seen.
+//
+// The way there is worked out once, at the shot, and tried against everything
+// solid before it is taken: round what stands high, over what lies low. The
+// runner's feet stay on the mat and their eyes stay their own.
+const BACK_THERE: f64 = 2.42      // seconds after the shot, before the second landing
+const FAR_ENOUGH: f64 = -760.0    // from here on the dam is seen whole already
+const MAT: f64 = 0.3              // how high it lies on the bed
+const WIDE: f64 = 1.85
+@derive(Copy)
+struct Ride {
+    on: bool = false, t: f64 = 0.0,
+    from: V3 = V3 {}, turn: V3 = V3 {}, to: V3 = V3 {},
+    // What the runner was doing when it caught them, spent in half a second.
+    drift: V3 = V3 {},
+    wait: f64 = 0.0, swell: f64 = 0.0,
+    // Where the mat is, how wide it could spread, and how much of the view is
+    // still left to it. The first hand on the mouse takes that away.
+    p: V3 = V3 {}, wide: f64 = 0.0, lead: f64 = 1.0
+}
+fn soft(t: f64) -> f64 { let u = sat(t); u*u*(3.0-2.0*u) }
+// How far along, 0 to 1: thrown at the start, run out by the end.
+fn Ride.along(r: Ride, t: f64) -> f64 {
+    let u = sat((t-0.03-r.wait)/(BACK_THERE-0.03-r.wait))
+    u*u*(6.0-8.0*u+3.0*u*u)
+}
+// How high the swell under it stands.
+fn Ride.crest(r: Ride, t: f64) -> f64 {
+    r.swell*soft(t/(0.22+0.05*r.swell))*(1.0-soft((t-0.5-r.wait)/(BACK_THERE-0.62-r.wait)))
+}
+fn Ride.at(r: Ride, t: f64) -> V3 {
+    let u = r.along(t)
+    let v = 1.0-u
+    let q = r.from.mul(v*v).add(r.turn.mul(2.0*u*v)).add(r.to.mul(u*u))
+    q.y = mix(r.from.y,MAT,soft((t-0.1)/1.2))+r.crest(t)
+    let w = (1.0-t/0.5).max(0.0)
+    q.add(r.drift.mul(t*w*w))
+}
+// Metres from here to the nearest solid thing that stands higher than y. A
+// slope is only in the way where it stands higher than feet could step.
+const LOOK_OUT: f64 = 2.4
+const STEP_UP: f64 = 0.5
+fn Land.room(land: Land, p: V3, level: f64) -> f64 {
+    let best = LOOK_OUT
+    for idx in land.cells[area_slot(p)].ids {
+        let s = land.slabs[idx]
+        let y = if s.rise != 0.0 { level+STEP_UP } else { level }
+        if s.gate != 0 || s.p.y+s.run*s.rise.abs() <= y { continue }
+        if s.station != 55 && s.p.y-s.depth-s.run*s.rise.abs() > y+2.6 { continue }
+        let d = p.sub(s.p)
+        if s.station == -6 { best = best.min(d.flat().len()-s.half); continue }
+        // On a slope only the part of it above y is in the way.
+        let low = -s.run
+        let high = s.run
+        let left = -s.half
+        let cut = if s.rise == 0.0 { 0.0 } else { (y-s.p.y)/s.rise }
+        if s.rise > 0.0 { low = low.max(cut) } else if s.rise < 0.0 { high = high.min(cut) }
+        if s.hip { left = left.max(cut) }
+        let f = d.dot(s.axis)
+        let u = d.dot(s.side)
+        let a = f-clamp(f,low.min(high),high.max(low))
+        let b = u-clamp(u,left.min(s.half),s.half)
+        best = best.min((a*a+b*b).sqrt())
+    }
+    best
+}
+// Is this way clear, all of it, of stone, iron and the animal?
+fn Game.clear_ride(g: Game, r: Ride, steps: i64) -> bool {
+    let e = g.enemies[0]
+    let last = r.from
+    // Whoever has their shoulder to a wall starts with it there, and may be
+    // lifted straight up it before they are carried anywhere.
+    let near = g.land.room(r.from,r.from.y+0.1).min(0.39)-0.02
+    for i in 1..=steps {
+        let t = BACK_THERE*i.to_f64()/steps.to_f64()
+        let q = r.at(t)
+        let up = sat(t/0.4).min(sat(24.0*r.along(t)))
+        if q.y < -0.001 { return false }
+        // Feet over whatever is lower, the rest of the runner past whatever is not.
+        if g.land.room(q,q.y-0.42*up+0.02+0.08*(1.0-up)) < mix(near,0.87,up*up) { return false }
+        if floor_level(g.land,q.up(0.6)) > q.y+0.04 { return false }
+        if e.abutments(last,q).sub(q).len() > 0.02 { return false }
+        last = q
+    }
+    true
+}
+// How rough it is: the fastest it ever goes in m/s, or what comes to the same
+// in how hard it slows once it is under way, or how much is left at the end.
+fn Ride.pace(r: Ride) -> f64 {
+    let most: f64 = 0.0
+    let last = r.at(0.0)
+    let was = V3 {}
+    let dt = BACK_THERE/48.0
+    for i in 1..=48i64 {
+        let q = r.at(dt*i.to_f64())
+        let v = q.sub(last).mul(1.0/dt)
+        most = most.max(v.len())
+        if i >= 12 { most = most.max(v.sub(was).len()/dt*0.56) }
+        if i >= 43 { most = most.max(v.len()*7.4) }
+        last = q
+        was = v
+    }
+    most
+}
+const BRISK: f64 = 32.0
+fn Game.plan_ride(mut g: Game) {
+    let p = g.player
+    g.ride = Ride {}
+    if p.p.z > FAR_ENOUGH || p.health <= 0 { return }
+    let side = p.p.x-180.0
+    let r = Ride { on:true,from:p.p,p:p.p }
+    let v = p.vel.flat()
+    r.drift = v.mul((7.5/v.len().max(0.01)).min(1.0)).up(clamp(p.vel.y,-5.0,6.0))
+    // The gentlest way that is clear; a higher swell only where a low one will
+    // not do, or would have to hurry.
+    let best = Ride {}
+    let pace: f64 = 99.0
+    for force in 0..3i64 {
+        // Not far to the right if it can be helped: a shrub comes up there, and
+        // would fill the view.
+        r.to = xyz(180.0+clamp(0.55*side,-8.5,if force == 0 { 5.4 } else { 8.5 }),MAT,clamp(p.p.z+38.0,-757.5,-749.0))
+        if force == 2 { r.drift = V3 {} }
+        for swell in [1.7f64,2.3,3.0,3.8,4.7,5.6,6.5] {
+            for w in 0..(if swell > 5.0 { 13i64 } else { 8 }) {
+                // Straight back; or out round a wrist or the head first.
+                for (bend,far) in [(0.0f64,0.5f64),(-4.5,0.5),(4.5,0.5),(-5.0,0.2),(5.0,0.2),(-9.0,0.25),(9.0,0.25),(-9.0,0.04),(9.0,0.04),(-15.0,0.1),(15.0,0.1),(-7.0,-0.1),(7.0,-0.1),(-14.0,-0.04),(14.0,-0.04)] {
+                    r.swell = swell
+                    r.wait = 0.05*w.to_f64()
+                    r.turn = xyz(mix(r.from.x,r.to.x,0.2)+bend,MAT,mix(r.from.z,r.to.z,far))
+                    let quick = r.pace()
+                    if quick < pace-0.5 && g.clear_ride(r,48) && g.clear_ride(r,146) { best = r; pace = quick }
+                }
+            }
+            if pace < BRISK { break }
+        }
+        if best.on { g.ride = best; return }
+    }
+}
+// Where the look comes to rest: road, water and bed all in the frame.
+fn Ride.sight(r: Ride, eye: V3) -> (f64, f64) { (towards(xyz(180.0,0.0,-806.0).sub(eye)),0.215) }
+fn Game.ridden(mut g: Game, input: Input, dt: f64) {
+    let r = g.ride
+    let p = g.player
+    r.t = r.t+dt
+    let last = p.p
+    p.p = r.at(r.t)
+    p.vel = p.p.sub(last).mul(1.0/dt)
+    let over = r.t >= BACK_THERE
+    if over { p.p = r.to; p.vel = V3 {}; r.on = false }
+    r.p = p.p
+    // It spreads as it comes clear of things, and never into one.
+    r.wide = (r.wide+dt*4.2).min(WIDE).min(g.land.room(r.p,r.p.y-0.3)-0.06).max(0.0)
+    // Their own hand first, and what is left over leans towards the dam.
+    let mx = -input.mx*0.0021+axis(input.bits,32768,65536)*dt*2.35
+    let my = -input.my*0.0021
+    r.lead = decay(r.lead,2.4*(mx.abs()+my.abs()))
+    let (yaw,pitch) = r.sight(p.eye())
+    let pull = (1.0-(-dt*3.4).exp())*r.lead*soft((r.t-0.12)/0.7)
+    let off = yaw-p.yaw
+    off = off-6.283185307*(off/6.283185307+0.5).floor()
+    p.yaw = p.yaw+mx+clamp(off*pull,-1.1*dt*r.lead,1.1*dt*r.lead)
+    p.pitch = clamp(p.pitch+my+clamp((pitch-p.pitch)*pull,-0.6*dt*r.lead,0.6*dt*r.lead),-1.44,1.44)
+    let ease = (-dt*12.0).exp()
+    p.sway_x = clamp(p.sway_x*ease+input.mx*0.008,-1.0,1.0)
+    p.sway_y = clamp(p.sway_y*ease+input.my*0.008,-1.0,1.0)
+    p.lean = mix(p.lean,0.0,sat(dt*5.0))
+    p.speed = mix(p.speed,0.0,sat(dt*9.0))
+    p.dash = 0.0
+    p.jet = 0.0
+    p.jump_time = 0.0
+    p.fuel = (p.fuel+dt*0.88).min(2.0)
+    p.hurt = decay(p.hurt,dt*2.1)
+    p.hitmark = decay(p.hitmark,dt*5.6)
+    p.felled = decay(p.felled,dt*2.6)
+    p.kick = decay(p.kick,dt/0.19)
+    p.land = decay(p.land,dt*5.4)
+    p.jumps = 2
+    p.grounded = true
+    p.edge_time = 0.11
+    p.bounce = p.bounce-(p.dip*330.0+p.bounce*26.0)*dt
+    p.dip = p.dip+p.bounce*dt
+    p.riser = p.riser*(-dt*19.4).exp()
+    g.player = p
+    g.ride = r
+}
+// Once it has come to rest it is a low mound like any other growth, and is
+// walked off without a step.
+fn Ride.deck(r: Ride, p: V3) -> f64 {
+    if r.on || r.wide <= 0.0 { return 0.0 }
+    MAT*(1.0-soft((p.sub(r.p).flat().len()-0.5)/(r.wide-0.4).max(0.1)))
+}
+
+// ---- On show ----------------------------------------------------------------
+// BLOOM_SCENE=kill:<x>,<z>[:words] fires the last shot from there (metres from
+// the foot of the dam), three seconds in. Words: left or right for where the
+// head has been thrown, bridge for the vines up over the fallen hand, jump,
+// dash, look for a hand on the mouse all the way, down for a look at the mat.
+fn Game.ride_lab(mut g: Game, name: str) {
+    let what = look_part(name,2)
+    let at = look_part(name,1)
+    g.boss_hp = 1
+    if what.contains("bridge") { g.land.set_cradle(1.0) }
+    g.player.p = plug().add(floor_at(look_number(at,0),look_number(at,1)))
+    g.player.p.y = floor_level(g.land,g.player.p.up(5.0))
+}
+fn Game.ride_input(mut g: Game, name: str, n: i64) -> Input {
+    let what = look_part(name,2)
+    let input = Input { elapsed:1.0/60.0 }
+    if g.stage == 5 && !g.enemies.is_empty() {
+        g.enemies[0].timer = 9.0
+        if what.contains("bridge") { g.enemies[0].grip = Grip { kind:1,age:9.0,caught:3.0 } }
+        if what.contains("left") { g.enemies[0].gape = xyz(-5.96,-0.73,3.04) }
+        if what.contains("right") { g.enemies[0].gape = xyz(6.34,1.13,2.36) }
+        g.lab_aim(g.enemies[0].organ(),0.12)
+        if what.contains("jump") && n == 158 { input.bits = 64 }
+        if what.contains("dash") && n >= 172 { input.bits = 128+16 }
+        if n >= 180 && n%4 == 0 { input.bits = input.bits | 32 }
+    } else if what.contains("look") { input.mx = if n%120 < 60 { 14.0 } else { -14.0 } }
+    else if what.contains("down") && n < 212 { input.my = 18.0 }
+    input
+}

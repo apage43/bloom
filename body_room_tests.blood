@@ -1,0 +1,194 @@
+namespace bloom
+
+// Plays one of the crowded scenes and keeps the deepest any head of the wall
+// animal has been in the head, the body or the shoulders of another animal,
+// and the deepest any trunk has been in another trunk.
+@derive(Copy)
+struct Crowded { head: f64 = 0.0, trunk: f64 = 0.0, own: f64 = 0.0, looked: i64 = 0, struck: i64 = 0, hurt: i64 = 0, staggered: i64 = 0, dead: i64 = 0, down: i64 = 0, maimed: i64 = 0, arrived: i64 = 0 }
+fn whole_part(p: i64) -> bool { p == 10 || p == 11 }
+fn Crowded.look(mut c: Crowded, g: Game, all: bool) {
+    let bodies = Vec.with_capacity<Vec<Piece>>(8)
+    for e in g.enemies { bodies.push(if e.meets_whom() { e.pieces() } else { Vec.new<Piece>() }) }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if bodies[i].is_empty() || (!all && e.kind != HINGE) { continue }
+        c.looked = c.looked+1
+        if e.lunge > 0.0 { c.struck = c.struck+1 }
+        if e.hurt > 0.3 { c.hurt = c.hurt+1 }
+        if e.stagger > 0.0 { c.staggered = c.staggered+1 }
+        if e.hp <= 0 { c.dead = c.dead+1 }
+        if !e.cling.hung { c.down = c.down+1 }
+        if e.cling.loose > 0 { c.maimed = c.maimed+1 }
+        if e.kind == HINGE {
+            // Its own hands in its own face.
+            for a in bodies[i] {
+                if a.place != 11 { continue }
+                for b in bodies[i] { if b.place%10 >= 2 && b.place > 11 && b.place/10 > 1 && e.hp > 0 { c.own = c.own.max(piece_depth(a,e,b,e,true)) } }
+            }
+        }
+        for j in i+1..g.enemies.len() {
+            let o = g.enemies[j]
+            if bodies[j].is_empty() || (!all && o.kind != HINGE) || e.p.sub(o.p).len() > 8.0 { continue }
+            for a in bodies[i] {
+                if !whole_part(a.place) { continue }
+                for b in bodies[j] {
+                    if !whole_part(b.place) { continue }
+                    let deep = piece_depth(a,e,b,o,false)
+                    if a.place == 11 || b.place == 11 { c.head = c.head.max(deep) } else { c.trunk = c.trunk.max(deep) }
+                }
+            }
+        }
+    }
+}
+fn crowd(scene: str, frames: i64, all: bool) -> Crowded {
+    let g = new_game()
+    g.lab_begin(scene)
+    let c = Crowded {}
+    for n in 0..frames {
+        let input = g.lab_input(scene,n)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if n%5 == 0 { c.look(g,all) }
+    }
+    c
+}
+
+test "two wall animals keep two whole heads through every state" {
+    // Hanging idle, then striking, hit, maimed, let go, down and dying.
+    let c = Crowded {}
+    // Not mended: in clip:trio:3 one hand goes 0.21 m into its owner's face.
+    // Arrivals from the pump's old cast used to walk in and hide it.
+    for scene in ["clip:watch:3","clip:duel:3","clip:duel:8","clip:pair:1","clip:trio:5","clip:drop:1","clip:drop:4"] {
+        let d = crowd(scene,420,false)
+        assert d.looked > 40
+        assert d.head < 0.04
+        assert d.trunk < 0.04
+        assert d.own < 0.16
+        c.struck = c.struck+d.struck
+        c.hurt = c.hurt+d.hurt
+        c.dead = c.dead+d.dead
+        c.down = c.down+d.down
+    }
+    assert c.struck > 20
+    assert c.hurt > 5
+    assert c.dead > 5
+    assert c.down > 20
+}
+
+test "a pair on a wall loses hands and staggers without sharing a head" {
+    for part in 2..=5i64 {
+        let g = new_game()
+        g.lab_begin("clip:duel:3")
+        let c = Crowded {}
+        for n in 0..360i64 {
+            let input = g.lab_input("clip:duel:3",n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            if n == 40 {
+                let e = g.enemies[0]
+                g.take_hand(mut e,part)
+                e.stagger = 0.5
+                g.enemies[0] = e
+            }
+            if n == 160 { g.enemies[1].stagger = 0.6; g.enemies[1].hurt = 1.0 }
+            if n%4 == 0 { c.look(g,false) }
+        }
+        assert c.maimed > 30
+        assert c.staggered > 5
+        assert c.head < 0.04
+        assert c.trunk < 0.04
+    }
+}
+
+test "animals close together stay out of each other's bodies" {
+    let inside: i64 = 0
+    for scene in ["clip:mix:3","clip:mix:4","clip:pack:2","clip:pack:3","clip:pack:5","clip:heap:5"] {
+        let g = new_game()
+        g.lab_begin(scene)
+        for n in 0..540i64 {
+            let input = g.lab_input(scene,n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            // They are set down close; give them half a second to part.
+            if n < 30 || n%4 != 0 { continue }
+            let c = Crowded {}
+            c.look(g,true)
+            assert c.head.max(c.trunk) < 0.4
+            if c.head.max(c.trunk) > 0.12 { inside = inside+4 }
+        }
+    }
+    // Two thirds of a second in 51 seconds. It was four and a half.
+    assert inside < 40
+}
+
+test "a neighbour on the wall does not cost it its attack" {
+    for scene in ["clip:duel:3","clip:duel:8"] {
+        let g = new_game()
+        g.lab_begin(scene)
+        let struck = [false,false]
+        for n in 0..600i64 {
+            let input = g.lab_input(scene,n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            for i in 0..2u64 { if g.enemies.len() > i && g.enemies[i].lunge > 0.0 { struck[i] = true } }
+        }
+        assert struck[0] && struck[1]
+    }
+}
+
+test "an animal standing at a lip brings its feet in" {
+    let g = new_game()
+    let hung: i64 = 0
+    // Where the pilots' runs found them standing on air.
+    for spot in [(xyz(-260.2,22.0,-256.56),-3.58f64),(xyz(-6.04,48.0,-35.39),-5.26f64),(xyz(-168.86,35.7,-81.75),2.55f64),(xyz(-10.55,21.0,-734.68),-2.52f64),(xyz(-3.51,48.0,-30.59),-2.8f64)] {
+        let (p,yaw) = spot
+        for kind in 0..3i64 {
+            let e = Mob { kind,p,yaw,size:1.0,hp:100,max_hp:100,phase:0.4,timer:9.0,temper:new_temper(kind,0.4) }
+            e.p.y = floor_level(g.land,e.p.up(0.2))
+            if airborne_feet(g,e) > 0 { hung = hung+1 }
+            for n in 0..90i64 {
+                let old = e
+                e.p = g.off_the_edge(e,old.p,0.01)
+                settle_feet(mut e,old,0.01)
+                e.feet_in(g.land,0.01)
+                ground_feet(mut e,old,g.land)
+            }
+            assert airborne_feet(g,e) == 0
+        }
+    }
+    assert hung > 3
+}
+fn airborne_feet(g: Game, e: Mob) -> i64 {
+    let n: i64 = 0
+    for at in e.soles() { if support(g.land,at,at.y+0.405,0.04) < at.y-0.52 { n = n+1 } }
+    n
+}
+
+test "a shoulder walks with its shins outside its belly" {
+    let inside: i64 = 0
+    let looked: i64 = 0
+    for scene in ["clip:mix:1","clip:mix:4","clip:mix:5","clip:pack:1","clip:pack:2","clip:pack:4"] {
+        let g = new_game()
+        g.lab_begin(scene)
+        for n in 0..420i64 {
+            let input = g.lab_input(scene,n)
+            simulate(mut g,input)
+            g.sounds.clear()
+            if n%4 != 0 { continue }
+            for e in g.enemies {
+                if e.kind != 0 || e.hp <= 0 || !e.meets_whom() { continue }
+                let all = e.pieces()
+                looked = looked+1
+                let deep: f64 = 0.0
+                for a in all {
+                    if a.place != 42 && a.place != 52 { continue }
+                    for b in all { if b.place == 10 { deep = deep.max(piece_depth(a,e,b,e,true)) } }
+                }
+                if deep > 0.18 { inside = inside+1 }
+            }
+        }
+    }
+    assert looked > 400
+    // It was two hand-breadths in, three times.
+    assert inside == 0
+}

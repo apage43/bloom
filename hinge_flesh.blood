@@ -1,0 +1,195 @@
+namespace bloom
+
+// A trunk bent back on itself like a hook, three hands to hold the wall and
+// one to fish with. Out of the bend hangs a long, patient face with nothing
+// where its eyes should open. Its skin is a size too large at every joint.
+fn hinge_flesh(p: HingePose, mut c: Carcass) {
+    let k = p.scale
+    let s = p.side
+    let tangent = p.ridge.sub(p.root).mul(0.406)
+    let deep = k*(0.36+0.024*p.breath)
+    c.lay(lump(p.ridge,xyz(0.37,0.33,0.35).mul(k),xyz(p.lean-0.18*s,0.0,0.0),0.16,0.55,0.0).boned(0.4).tarred(0.4))
+    c.lay(lump(p.root,xyz(0.31,0.27,0.31).mul(k),xyz(p.lean+0.22*s,0.0,0.0),0.16,0.34,0.2).boned(0.4))
+    let high = band(p.ridge,p.belly.add(tangent),p.belly,0.32*k,deep,0.16,0.55,0.0).boned(0.3).pleated(0.35).tarred(0.3).packed_with(FROTH)
+    let low = band(p.belly,p.belly.sub(tangent),p.root,deep,0.25*k,0.16,0.26,0.25).boned(0.3).pleated(0.5)
+    c.lay(high)
+    c.lay(low)
+    hinge_face(p,mut c)
+    hinge_ropes(p,high,low,mut c)
+    for i in 0..4i64 { hinge_drape(p,p.arm(i),mut c) }
+    for i in 0..4i64 {
+        c.limb(2+i)
+        hook_flesh(p.arm(i),mut c)
+    }
+}
+// The outside of the bend is drawn into long ropes that close at the waist.
+fn hinge_ropes(p: HingePose, high: Tissue, low: Tissue, mut c: Carcass) {
+    let across = xyz(cos(p.lean),sin(p.lean),0.0)
+    let k = p.scale
+    for side in [-1.0f64,1.0] {
+        for j in 0..4i64 {
+            let q = sin(p.seed+2.216*j.to_f64()+1.41*side)
+            let a = side*(0.62+0.5*j.to_f64()+0.07*q)
+            let r = k*(0.105-0.009*j.to_f64()+0.016*q)
+            let blood = if j%2 == 0 { 0.62 } else { 0.3 }
+            let crown = hinge_flank(high,across,0.06+0.05*q,a*0.8)
+            let sweep = hinge_flank(high,across,0.56,a*0.97)
+            let waist = hinge_flank(low,across,0.06,a)
+            let hip = hinge_flank(low,across,0.94,a*(1.05+0.1*q))
+            c.dress(strap(crown,sweep,waist,r*0.85,r,0.035,blood,0.0).tarred(if j < 2 { 0.4 } else { 0.28 }))
+            c.dress(strap(waist,hinge_flank(low,across,0.5,a*1.04),hip,r,r*0.5,0.035,blood-0.1,0.15).pleated(0.4).tarred(if j == 1 { 0.3 } else { 0.0 }))
+        }
+        // Ribs show where the skin is drawn round the back of the waist.
+        for j in 0..3i64 {
+            let u = 0.18+0.2*j.to_f64()
+            c.dress(strap(hinge_flank(low,across,u-0.05,side*2.75),hinge_flank(low,across,u,side*1.95),hinge_flank(low,across,u+0.1,side*1.15),0.03*k,0.024*k,0.05,0.0,1.0).boned(0.8))
+        }
+    }
+}
+fn hinge_face(p: HingePose, mut c: Carcass) {
+    let k = p.scale
+    let s = p.side
+    let open = p.open
+    let d = p.palate.sub(p.neck)
+    let l = d.len()/k
+    let roll = p.lean+s*(0.158-0.086*open)+0.041*p.breath
+    // It points where the pose points it, to the side as well.
+    let turn = xyz(roll,(-d.flat().len()).atan2(-d.y),(d.x-0.037*s).atan2(d.z.max(0.2)))
+    let o = seat(p.neck,turn,k)
+    // Skull, long nose, and a jaw that hangs in its own bag of skin.
+    c.lay(lump(o.at(0.0,0.04,-0.02),xyz(0.225,0.25,0.25).mul(k),turn,0.09,0.12,0.45).boned(0.6).pleated(0.3))
+    c.lay(band(o.at(0.0,-0.02,0.04),o.at(0.012*s,-0.52*l,0.05),o.at(0.0,-l+0.06,0.0),0.176*k,0.118*k,0.09,0.1,0.45).boned(0.55).pleated(0.2))
+    let jaw = o.at(0.01*s,-l-0.035-0.1*open,-0.045-0.075*open)
+    c.lay(band(o.at(0.0,-0.24,-0.12),o.at(0.0,-0.62*l,-0.12),jaw,0.12*k,0.092*k,0.05,0.3,0.2).boned(0.5))
+    for side in [-1.0f64,1.0] {
+        c.dress(lump(o.at(0.128*side,-0.085,0.12),xyz(0.088,0.12,0.088).mul(k),xyz(roll+0.2*side,turn.y,turn.z),0.05,0.16,0.7))
+        c.dress(strap(o.at(0.05*side,0.03,0.225),o.at(0.15*side,0.03,0.17),o.at(0.215*side,-0.08,0.05),0.036*k,0.03*k,0.05,0.0,0.7).boned(0.6))
+        c.dress(strap(o.at(0.205*side,-0.12,0.03),o.at(0.15*side,-0.27,0.1),o.at(0.085*side,-0.66*l,0.1),0.042*k,0.026*k,0.05,0.05,0.85).boned(0.7))
+        c.dress(lump(o.at(0.128*side,-0.27,-0.05),xyz(0.07,0.17,0.105).mul(k),turn,0.05,0.4,0.0))
+        c.dress(lump(o.at(0.06*side,-l+0.15,0.085),xyz(0.058,0.075,0.062).mul(k),xyz(roll-0.3*side,turn.y,turn.z),0.035,0.5,0.15))
+    }
+    c.dress(strap(o.at(0.0,-0.04,0.215),o.at(0.008*s,-0.5*l,0.165),o.at(0.0,-l+0.18,0.115),0.05*k,0.052*k,0.05,0.0,0.85).boned(0.75))
+    // Loose throat, from the jaw back to where the face leaves the bend.
+    let bag = strap(o.at(0.0,-0.05,-0.2),o.at(-0.03*s,-0.5*l,-0.235),jaw.add(o.z.mul(-0.03)),0.12*k,0.07*k,0.07,0.2,0.6).pleated(0.9)
+    // Lids that never parted, nostrils, and the mouth.
+    for side in [-1.0f64,1.0] {
+        c.dress(strap(o.at(0.08*side,-0.145,0.198),o.at(0.15*side,-0.125,0.197),o.at(0.21*side,-0.075,0.13),0.011*k,0.008*k,0.016,0.6,0.0).of(GROOVE))
+        c.dress(lump(o.at(0.066*side,-l+0.145,0.145),xyz(0.017,0.036,0.05).mul(k),xyz(roll-0.5*side,turn.y,turn.z),0.018,1.0,0.0).of(GROOVE).boned(0.4))
+    }
+    let gape = 0.028+0.086*open
+    c.dress(lump(o.at(0.0,-l+0.012-0.05*open,0.07),xyz(0.118*k,gape*k,0.12*k),turn,0.014,1.0,0.0).of(GROOVE).boned(1.0))
+    c.lay(vital(lump(o.at(0.0,-l+0.008-0.05*open,-0.005),xyz(0.1*k,(gape+0.012)*k,0.085*k),turn,0.012,1.0,0.0).of(RAW),1))
+    let lip = 0.55
+    c.lay(vital(strap(o.at(-0.118,-l-0.004,0.03),o.at(0.045*s,-l+0.056+0.045*open,0.13),o.at(0.118,-l-0.012*s,0.03),0.024*k,0.022*k,0.02,lip,0.2),1).pleated(0.6))
+    c.lay(vital(strap(o.at(-0.112,-l-0.012,0.03),o.at(0.02*s,-l-0.04-0.145*open,0.115-0.045*open),o.at(0.112,-l-0.012,0.03),0.027*k,0.024*k,0.02,lip-0.1,0.2),1).pleated(0.6))
+    c.lay(bag)
+    // Blunt grazing teeth, not a predator's.
+    for j in 0..5i64 {
+        let u = j.to_f64()-2.0
+        let q = sin(3.79*u+p.seed)
+        c.dress(vital(lump(o.at(0.037*u+0.004*q,-l+0.012+0.03*open,0.1-0.006*u*u),xyz(0.0195,0.031+0.004*q,0.017).mul(k),xyz(roll+0.09*q,turn.y,turn.z-0.12*u),0.005,0.0,1.0).of(BONE),1))
+        if j == 4 { continue }
+        c.dress(vital(lump(o.at(0.037*(u+0.5),-l-0.014-0.125*open,0.078-0.045*open-0.005*u*u),xyz(0.0185,0.029-0.004*q,0.016).mul(k),xyz(roll-0.11*q,turn.y+0.25*open,turn.z-0.12*u),0.005,0.0,1.0).of(BONE),1))
+    }
+}
+// Skin enough for a bigger animal hangs in a lobe over each shoulder.
+fn hinge_drape(p: HingePose, a: HookArm, mut c: Carcass) {
+    let k = p.scale
+    let trunk = if a.index < 2 { p.ridge } else { p.root }
+    let out = a.elbow.sub(a.base).unit()
+    let back = trunk.sub(a.base).unit()
+    let across = out.cross(xyz(0.0,1.0,0.0)).unit()
+    for j in 0..2i64 {
+        let v = j.to_f64()-0.5
+        let q = sin(a.seed+3.1*v)
+        let top = a.base.add(back.mul(0.2*k)).add(across.mul(0.16*v*k)).up(0.17*k)
+        let mid = a.base.add(out.mul((0.1+0.03*q)*k)).add(across.mul(0.24*v*k)).up(0.19*k)
+        let tip = a.base.add(out.mul((0.17+0.03*q)*k)).add(across.mul(0.34*v*k)).up((-0.2-0.05*q)*k)
+        c.dress(strap(top,mid,tip,0.075*k,0.034*k,0.04,-0.15,0.9).pleated(0.5))
+        c.dress(lump(tip,xyz(0.04,0.062,0.036).mul(k),V3 {},0.03,0.05,0.7))
+    }
+}
+fn hook_flesh(a: HookArm, mut c: Carcass) {
+    let t = hinge_arm(a)
+    let s = a.scale
+    let out = a.elbow.sub(between(a.base,a.wrist,0.5)).unit()
+    let heavy = if a.fishing { 1.1 } else { 1.0 }
+    let thigh = a.elbow.sub(a.base).unit()
+    let along = a.wrist.sub(a.elbow).unit()
+    let across = thigh.cross(out).unit()
+    c.lay(lump(a.base,xyz(0.185,0.2,0.185).mul(s),xyz(-0.38*a.side,0.0,0.0),0.11,0.4,0.0).boned(0.5))
+    let upper = Tissue { r:0.128*s*heavy,tip:0.088*s*heavy,k:0.08,tone:xyz(0.32,0.2,0.0),core:0.36,..t[1] }
+    c.lay(upper)
+    c.lay(lump(a.elbow.add(out.mul(0.012*s)),xyz(0.108,0.112,0.108).mul(s*heavy),xyz(a.side*0.43,0.0,0.0),0.05,0.15,0.8).boned(0.7).pleated(0.6))
+    let fore = Tissue { r:0.1*s*heavy,tip:0.068*s,k:0.06,tone:xyz(0.26,0.3,0.0),core:0.4,..t[3] }
+    c.lay(fore)
+    if a.loose {
+        // Torn at the wrist: wet fibre, and the two bones still in it.
+        c.lay(Tissue { k:0.02,tone:xyz(1.0,0.0,0.0),..t[4] }.of(RAW))
+        for j in 0..2i64 {
+            let v = across.mul((j.to_f64()-0.5)*0.075*s)
+            c.dress(band(a.wrist.add(v),a.wrist.add(v).add(along.mul(0.08*s)),a.wrist.add(v).add(along.mul((0.15+0.05*j.to_f64())*s)),0.032*s,0.024*s,0.006,0.0,1.0).of(BONE))
+        }
+    } else { c.lay(vital(lump(a.wrist,xyz(0.088,0.088,0.088).mul(s),V3 {},0.05,0.1,0.7).boned(0.6).pleated(0.5),2+a.index)) }
+    c.dress(strap(a.base.add(out.mul(0.06*s)),upper.at(0.5).add(out.mul(0.115*s)),a.elbow.add(out.mul(0.06*s)),0.09*s,0.03*s,0.035,0.62,0.0).tarred(if a.index != 1 { 0.3 } else { 0.0 }))
+    c.dress(strap(a.base.sub(out.mul(0.05*s)),upper.at(0.55).sub(out.mul(0.1*s)),fore.at(0.12).sub(out.mul(0.03*s)),0.085*s,0.032*s,0.035,0.5,0.0))
+    c.dress(strap(a.base.up(-0.1*s),upper.at(0.46).up(-0.19*s),upper.at(0.93).up(-0.06*s),0.05*s,0.03*s,0.06,-0.1,0.9).pleated(0.7))
+    let turn = along.cross(out).unit()
+    for j in 0..3i64 {
+        let v = j.to_f64()-1.0
+        c.dress(strap(a.elbow.add(turn.mul(0.07*v*s)).add(out.mul(0.03*s)),fore.at(0.3).add(turn.mul(0.1*v*s)).add(out.mul((0.075-0.09*v.abs())*s)),fore.at(0.86).add(turn.mul(0.03*v*s)).add(out.mul(0.03*s)),0.062*s*heavy,0.016*s,0.022,0.5-0.2*v,0.1))
+    }
+    if a.loose { return }
+    hand_flesh(a,t,mut c)
+}
+// Knuckles, pads and black nails: the parts of a hand you feel holding you.
+fn hand_flesh(a: HookArm, t: [Tissue], mut c: Carcass) {
+    let s = a.scale
+    let n = a.normal
+    let part = 2+a.index
+    for i in 5..8u64 {
+        let f = t[i]
+        c.lay(Tissue { r:f.r*0.93,tip:f.tip*0.95,k:0.035,tone:xyz(0.3,0.25,0.0),core:0.4,fold:0.5,..f })
+    }
+    for j in 0..5u64 {
+        let i = 8+3*j
+        let near = t[i]
+        let far = t[i+1]
+        let nail = t[i+2]
+        let r = near.tip
+        c.lay(Tissue { r:near.r*0.98,tip:r*0.86,k:0.02,tone:xyz(0.18,0.4,0.0),core:0.5,fold:0.6,mat:16,..near })
+        c.lay(Tissue { r:far.r*0.9,tip:far.tip*1.05,k:0.014,tone:xyz(0.3,0.3,0.0),core:0.5,fold:0.5,mat:16,..far })
+        c.lay(Tissue { r:nail.r*1.12,tip:nail.tip*0.8,k:0.004,..nail }.of(HORN))
+        let bump = xyz(1.0,1.0,1.0)
+        c.dress(vital(lump(near.a.sub(n.mul(0.5*r)),bump.mul(1.12*r),V3 {},0.02,0.55,0.4).boned(0.6),part))
+        c.dress(vital(lump(near.c.sub(n.mul(0.15*r)),bump.mul(1.16*r),V3 {},0.014,0.5,0.5).boned(0.6).pleated(0.8),part))
+        c.dress(vital(lump(far.at(0.86).add(n.mul(0.1*r)),bump.mul(0.92*r),V3 {},0.014,0.6,0.0),part))
+        c.dress(vital(strap(a.wrist.sub(n.mul(0.055*s)),between(a.wrist,near.a,0.6).sub(n.mul(0.085*s)),near.a.sub(n.mul(1.2*r)),0.013*s,0.011*s,0.016,-0.1,1.0),part))
+    }
+}
+// A hand shot off at the wrist, tumbling about its own palm.
+fn shed_flesh(a: HookArm) -> Carcass {
+    let c = carcass()
+    let t = hinge_arm(a)
+    let lift = a.palm.mul(-1.0)
+    hand_flesh(a,t,mut c)
+    let along = a.palm.sub(a.wrist).unit()
+    c.dress(lump(between(a.wrist,a.palm,0.12),xyz(0.095,0.095,0.095).mul(a.scale),V3 {},0.03,1.0,0.0).of(RAW))
+    c.dress(band(a.wrist,a.wrist.sub(along.mul(0.05*a.scale)),a.wrist.sub(along.mul(0.12*a.scale)),0.034*a.scale,0.022*a.scale,0.008,0.0,1.0).of(BONE))
+    let moved = carcass()
+    for f in c.parts {
+        moved.parts.push(if f.r == 0.0 { Tissue { a:f.a.add(lift),..f } } else { Tissue { a:f.a.add(lift),b:f.b.add(lift),c:f.c.add(lift),..f } })
+    }
+    moved
+}
+// Where a hand came off, the same thing happens as in any other wound.
+fn hinge_stumps(e: Mob, h: Hide) needs { Draw } {
+    if e.cling.loose < 2 { return }
+    let a = climber_pose(e).arm(e.cling.loose-2)
+    let n = a.wrist.sub(a.elbow).unit()
+    let p = a.wrist.add(n.mul(0.1*a.scale))
+    let up = n.flat().len()
+    Draw.push(p.x,p.y,p.z,n.x.atan2(n.z),(-n.y).atan2(up),0.0,0.125*a.scale)
+    settle_in(h,Scar { born:a.broken,..h.scar },a.seed,h.time-a.broken,up)
+    Draw.pop()
+}

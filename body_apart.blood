@@ -1,0 +1,23 @@
+namespace bloom
+
+// Limbs go round a body, not through it. A pose says where a hand or a knee
+// wants to be; these hold it outside whatever it would sink into. They only
+// ever touch what is off the ground, so no foot slides because of them, and
+// they do nothing until two parts really meet.
+
+// Out of one mass the short way, eased, leaning towards `way`.
+fn V3.outside(p: V3, r: f64, f: Tissue, way: V3) -> V3 {
+    let deep = r-f.gap(p)
+    if deep <= 0.0 { return p }
+    let e: f64 = 0.01
+    let g = xyz(f.gap(p.add(xyz(e,0.0,0.0)))-f.gap(p.sub(xyz(e,0.0,0.0))),f.gap(p.up(e))-f.gap(p.up(-e)),
+        f.gap(p.add(xyz(0.0,0.0,e)))-f.gap(p.sub(xyz(0.0,0.0,e)))).mul(0.5/e)
+    // Right in the middle there is no short way, so it takes the given one.
+    let out = g.add(way.mul(0.35)).unit()
+    p.add(out.mul(deep/out.dot(g).max(0.45)))
+}
+fn V3.outside_all(p: V3, r: f64, masses: [Tissue], way: V3) -> V3 {
+    let q = p
+    for round in 0..3i64 { for f in masses { q = q.outside(r,f,way) } }
+    q
+}

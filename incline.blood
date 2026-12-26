@@ -23,18 +23,3 @@ fn track_u(p: V3) -> f64 { -24.0-p.z }
 fn track_v(p: V3) -> f64 { p.x+420.0 }
 fn rail_height(x: f64) -> f64 { mix(26.0,38.0,sat((-x-326.0)/27.0)) }
 fn kiln_height(z: f64) -> f64 { mix(38.0,61.0,sat((z+78.0)/55.0)) }
-
-@derive(Copy)
-struct Rake {
-    u: f64 = 12.0, speed: f64 = 0.0, age: f64 = 0.0, blow: f64 = 0.0,
-    snag: V3 = V3 {}, side: f64 = 0.0, lit: bool = false, spent: bool = false
-}
-fn Rake.at(r: Rake, x: f64, h: f64, z: f64) -> V3 { track_bed(r.u-z,x).up(h) }
-fn Rake.pin(r: Rake, side: f64) -> V3 { r.at(6.58*side,1.42,3.46) }
-// The last buffer trips the blade into its well. The step out is flush
-// even if the rider reaches the end against the centre of the teeth.
-fn Rake.retract(r: Rake) -> f64 { if r.spent { 0.83*beat_in(1.0-r.blow,0.0,0.68) } else { 0.0 } }
-fn Rake.near(r: Rake, p: V3) -> bool {
-    let u = track_u(p)
-    (r.u-u).abs() < 7.63 && track_v(p).abs() < 10.6 && (p.y-track_bed(u,0.0).y).abs() < 5.63
-}

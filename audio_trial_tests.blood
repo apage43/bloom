@@ -1,0 +1,99 @@
+namespace bloom
+
+fn AudioStream.hears(mut a: AudioStream, data: [f32], blocks: i64) -> f32 {
+    let top: f32 = 0.0
+    let out: [f32;256] = [0.0;256]
+    for i in 0..blocks {
+        both(mut a.mixer,mut a.trial,data,mut out)
+        for x in out { top = top.max(x.abs()) }
+    }
+    top
+}
+fn trial_stream(r: Rig) -> AudioStream {
+    let a = AudioStream {}
+    a.mixer.music = 1.0
+    a.mixer.effects = 1.0
+    a.mixer.score = r.d
+    a.mixer.bank[GUN].takes[0] = Take { frames:24000,channels:1 }
+    a.mixer.bank[GUN].count = 1
+    a.ready_trial()
+    a
+}
+
+test "Settings plays the fight and the gun while the game's own sound stands still" {
+    let r = rig(LEVELS)
+    let a = trial_stream(r)
+    let ear = Ear { mode:PLAY,volume:0.85,cue:2 }
+    a.hear(ear,[])
+    a.hears(r.data,300)
+    a.hear(Ear { mode:PAUSE,..ear },[])
+    a.hears(r.data,8)
+    let now = a.mixer.score.now
+    assert a.hears(r.data,4) == 0.0
+    a.hear(Ear { mode:TRYING,..ear },[])
+    let music = a.hears(r.data,200)
+    assert music > 0.1
+    // Only the trial hears the shot.
+    a.hear(Ear { mode:TRYING,..ear },[Trigger { gain:1.0,id:GUN }])
+    let shot = a.hears(r.data,20)
+    assert shot > music && a.trial.count > 0 && a.mixer.count == 0
+    // No music: the shot alone. No effects: silence.
+    a.hear(Ear { mode:TRYING,music:0.0,..ear },[])
+    a.hears(r.data,300)
+    assert a.hears(r.data,4) == 0.0
+    a.hear(Ear { mode:TRYING,music:0.0,..ear },[Trigger { gain:1.0,id:GUN }])
+    assert a.hears(r.data,20) > 0.1
+    a.hears(r.data,300)
+    a.hear(Ear { mode:TRYING,music:0.0,effects:0.0,..ear },[])
+    a.hears(r.data,300)
+    a.hear(Ear { mode:TRYING,music:0.0,effects:0.0,..ear },[Trigger { gain:1.0,id:GUN }])
+    assert a.hears(r.data,20) < 0.0001
+    // Back on the pause page: silence, and the game goes on from its own sample.
+    a.hear(Ear { mode:PAUSE,..ear },[])
+    a.hears(r.data,8)
+    assert a.hears(r.data,4) == 0.0 && a.mixer.score.now == now
+    a.hear(ear,[])
+    a.hears(r.data,10)
+    assert a.mixer.score.now == now+1280 && a.trial.master == 0.0
+}
+test "at the defaults the levels leave every sample as it was" {
+    let r = rig(LEVELS)
+    let l = Settings {}.levels()
+    let old = Mixer { music:1.0,effects:1.0,score:r.d }
+    let new = Mixer { music:1.0,effects:1.0,score:r.d }
+    old.accept(Ear { mode:PLAY,volume:85i64.to_f32()*0.01,cue:2 },[])
+    new.accept(Ear { mode:PLAY,volume:l.master,music:l.music,effects:l.effects,cue:2 },[])
+    let a: [f32;256] = [0.0;256]
+    let b: [f32;256] = [0.0;256]
+    for i in 0..400 {
+        old.render(r.data,mut a)
+        new.render(r.data,mut b)
+        for k in 0..256u64 { assert a[k] == b[k] }
+    }
+}
+test "a moving level glides, and everything at 100 stays inside full scale" {
+    let r = rig(LEVELS)
+    let a = trial_stream(r)
+    let l = Settings { master:100,music:100,effects:100 }.levels()
+    let ear = Ear { mode:TRYING,volume:l.master,music:l.music,effects:l.effects }
+    a.hear(ear,[])
+    let top: f32 = 0.0
+    for i in 0..60 {
+        a.hear(ear,[Trigger { gain:1.0,id:GUN },Trigger { gain:1.0,id:GUN }])
+        top = top.max(a.hears(r.data,10))
+    }
+    assert top > 0.9 && top < 0.98
+    // Music from full to half: no jump between two samples that would tick.
+    let out: [f32;256] = [0.0;256]
+    a.hears(r.data,600)
+    let last: f32 = -1.0
+    a.hear(Ear { music:0.5,..ear },[])
+    for i in 0..150 {
+        both(mut a.mixer,mut a.trial,r.data,mut out)
+        for k in 0..128u64 {
+            if last >= 0.0 { assert (out[k*2]-last).abs() < 0.01 }
+            last = out[k*2]
+        }
+    }
+    assert (a.trial.music-0.5).abs() < 0.001
+}

@@ -1,0 +1,80 @@
+namespace bloom
+
+// Is this a fight? The score asks before it opens a door, so the answer has to
+// be slow to change its mind: a stray in the distance, one kill in passing and
+// the breath between two waves are none of its business.
+const BOUT_FIGHT: i64 = 1  // a staged fight, with a pack's worth still to come
+const PACK_FIGHT: i64 = 2  // several at once, staged or not
+const DUEL_FIGHT: i64 = 3  // one animal, but it won't let go
+const FLOOD_FIGHT: i64 = 4 // the spillway run
+const DAM_FIGHT: i64 = 5
+const SPENT: i64 = 6       // everything that was coming has fallen
+const LEFT: i64 = 7        // run past
+const LULL: i64 = 8        // still there, but nobody has laid a hand on anybody
+@derive(Copy)
+struct Fight { why: i64 = 0, ended: i64 = 0, calm: f64 = 0.0, duel: f64 = 0.0, run: f64 = 0.0, idle: f64 = 0.0, cold: bool = false }
+
+// A staged fight that hasn't begun, whose ground starts a few strides away.
+fn Game.bout_ahead(g: Game) -> bool {
+    let p = g.player.p
+    let step = p.add(g.player.vel.flat().unit().mul(22.0))
+    for id in 0..=BOUTS {
+        if button(g.bouts.begun,1i64<<id) { continue }
+        let a = arena(id)
+        if a.holds(step) && a.p.distance(step) < a.p.distance(p) { return true }
+    }
+    false
+}
+
+// Reads the world and changes nothing in it.
+fn Game.judge_fight(g: Game, was: Fight, dt: f64) -> Fight {
+    let f = was
+    let p = g.player.p
+    if g.player.health <= 0 { return f }
+    if g.stage == RESTORED { return Fight { ended:SPENT } }
+    if g.engaged && g.stage == 5 { f.why = DAM_FIGHT; f.calm = 0.0; return f }
+    if g.flood > 0.0 && f.run < 26.0 { f.run = f.run+dt; f.why = FLOOD_FIGHT; f.calm = 0.0; return f }
+    let close: i64 = 0
+    let around: i64 = 0
+    let contest = g.player.hitmark > 0.0 || (g.clock-g.player.struck_at < 1.4 && g.clock >= g.player.struck_at)
+    for e in g.enemies {
+        if !e.loose() || e.sling > 0.0 { continue }
+        let d = e.p.sub(p)
+        if d.y.abs() > 14.0 { continue }
+        let r = d.len()
+        let striking = e.wind > 0.0 || e.lunge > 0.0
+        if r < 25.0 { close = close+1 }
+        if r < 36.0 || (striking && r < 48.0) { around = around+1 }
+        if striking && r < 17.0 { contest = true }
+    }
+    // What the cast lists still owe anyone standing here.
+    let owed: i64 = 0
+    let cast: i64 = 0
+    for id in 0..=BOUTS {
+        if !button(g.bouts.begun,1i64<<id) || !arena(id).holds(p) { continue }
+        let sent = g.bouts.sent[id.to_u64()]
+        let due = std.num.max(0,arena(id).count-sent)
+        cast = cast+due+g.bout_alive(id)
+        if due > 0 && (g.bout_alive(id) > 0 || on_ground(id,sent,p,g.opened)) { owed = owed+due }
+    }
+    f.duel = if around > 0 && contest { f.duel+dt } else { decay(f.duel,dt*0.4) }
+    f.idle = if around > 0 && contest { 0.0 } else { f.idle+dt }
+    if f.why == 0 {
+        // The same animals that went off the boil have to start it again.
+        if around == 0 { f.cold = false }
+        if f.cold && f.duel < 2.0 { return f }
+        f.cold = false
+        f.why = if close > 0 && cast >= 3 { BOUT_FIGHT } else if close >= 2 { PACK_FIGHT }
+            else if f.duel > 2.6 { DUEL_FIGHT } else { 0 }
+        f.calm = 0.0
+        f.idle = 0.0
+        return f
+    }
+    if around > 0 && f.idle > 14.0 { return Fight { ended:LULL, run:f.run, cold:true } }
+    if around > 0 { f.calm = 0.0; return f }
+    f.calm = f.calm+dt
+    // Someone is still on the way, or the next pack is round the corner: hold
+    // for them. Otherwise it is over.
+    if f.calm < (if owed > 0 { 7.0 } else if g.bout_ahead() { 5.5 } else { 3.0 }) { return f }
+    Fight { ended:if cast == 0 && g.alive() == 0 { SPENT } else { LEFT }, run:f.run }
+}

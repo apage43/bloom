@@ -1,0 +1,43 @@
+// Which parts of the screen any skin can be in, squares of 32 pixels. What has
+// to look at every pixel of the skin (flesh_gather.comp, flesh_mend.comp) then
+// goes nowhere else. Placed as flesh.vert places it, with a pixel to spare.
+layout(local_size_x=64) in;
+layout(std430,binding=8) readonly buffer Shapes { vec4 shapes[]; };
+uniform int base,start,total;
+uniform ivec2 grid,screen;
+uniform vec3 eye;
+uniform mat3 cam;
+uniform float aspect,focal;
+const float NEAR=.09;
+void main() {
+    int id=int(gl_GlobalInvocationID.x),cols=grid.x+1,each=cols*(grid.y+1);
+    if (id>=total) return;
+    int at=id%each,me=start+id;
+    if (at<cols || at%cols==0) return;
+    Pelt a=pelts[patches[base+id/each].pelt];
+    vec3 view[4]; bool ahead[4]; int behind=0;
+    for (int i=0;i<4;i++) {
+        vec3 Q=shapes[me-(i&1)-(i>>1)*cols].xyz;
+        view[i]=(a.x.xyz*Q.x+a.y.xyz*Q.y+a.z.xyz*Q.z+a.p.xyz-eye)*cam;
+        ahead[i]=view[i].z<-NEAR; if (!ahead[i]) behind++;
+    }
+    if (behind==4) return;
+    vec2 lo=vec2(9),hi=vec2(-9),lens=vec2(focal/aspect,focal);
+    for (int i=0;i<4;i++) {
+        if (ahead[i]) { vec2 p=view[i].xy*lens/-view[i].z; lo=min(lo,p); hi=max(hi,p); continue; }
+        // It comes through the plane in front of the eye: from there on it counts.
+        for (int j=0;j<4;j++) if (ahead[j]) {
+            vec2 p=mix(view[i],view[j],(view[i].z+NEAR)/(view[i].z-view[j].z)).xy*lens/NEAR;
+            lo=min(lo,p); hi=max(hi,p);
+        }
+    }
+    if (any(greaterThan(lo,vec2(1.01))) || any(lessThan(hi,vec2(-1.01)))) return;
+    ivec2 most=(screen+31)/32-1;
+    ivec2 from=clamp(ivec2(floor(((lo*.5+.5)*vec2(screen)-1.)/32.)),ivec2(0),most);
+    ivec2 to=clamp(ivec2(floor(((hi*.5+.5)*vec2(screen)+1.)/32.)),ivec2(0),most);
+    for (int y=from.y;y<=to.y;y++) for (int x=from.x;x<=to.x;x++) {
+        uint t=uint(y*(most.x+1)+x);
+        if (busy[t]!=0u || atomicOr(busy[t],1u)!=0u) continue;
+        tiles[atomicAdd(some[0],1u)]=t; atomicAdd(some[4],1u);
+    }
+}

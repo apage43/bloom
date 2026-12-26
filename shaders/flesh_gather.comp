@@ -1,0 +1,13 @@
+// Everyone who sees a loose square. Those that only dive under a neighbour
+// need no solving and are done.
+layout(local_size_x=8,local_size_y=8) in;
+void main() {
+    uint t=tiles[gl_WorkGroupID.x],wide=uint(textureSize(laid,0).x+31)/32u,part=gl_WorkGroupID.y;
+    ivec2 at=ivec2(t%wide,t/wide)*32+ivec2(part&3u,part>>2)*8+ivec2(gl_LocalInvocationID.xy);
+    if (any(greaterThanEqual(at,textureSize(laid,0)))) return;
+    if (texelFetch(fore,at,0).r==texelFetch(laid,at,0).r) { imageStore(tried,at,vec4(0)); return; }
+    Other s=nearest(at);
+    bool torn=cut(s.Q,pelts[patches[s.slot].pelt],airy(s));
+    if (!airy(s) && !torn) { leave(s); imageStore(tried,at,vec4(-s.z)); return; }
+    pixels[place(torn,atomicAdd(asking[torn?1:0],1u))]=s.pixel;
+}

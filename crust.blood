@@ -1,0 +1,65 @@
+namespace bloom
+
+// The works stand in a cut in the old evaporation pans. Outside its cliffs
+// there is only a skin of salt over brine: it holds a gull, not a body.
+// Off the outside of the rim the pan breaks underfoot, and the run goes back
+// to its last checkpoint. Two shelves are sound: the one below the start
+// court, with a vent that throws a stray back up to the beginning, and the
+// one behind the west bulkhead, with its service doors.
+@derive(Copy)
+struct Shore { z: f64, west: f64, east: f64 }
+const SHORES: [Shore;40] = [
+    Shore { z:-845.0,west:-293.0,east:258.0 },Shore { z:-812.0,west:-293.5,east:258.0 },Shore { z:-802.0,west:-300.0,east:258.0 },
+    Shore { z:-708.0,west:-300.0,east:258.0 },Shore { z:-698.0,west:-300.0,east:243.0 },Shore { z:-680.0,west:-300.0,east:241.0 },
+    Shore { z:-669.0,west:-236.0,east:239.0 },Shore { z:-622.0,west:-236.0,east:236.0 },Shore { z:-618.0,west:-250.0,east:235.0 },
+    Shore { z:-602.0,west:-250.0,east:235.0 },Shore { z:-598.0,west:-250.0,east:235.0 },Shore { z:-540.0,west:-250.0,east:232.0 },
+    Shore { z:-500.0,west:-225.0,east:221.0 },Shore { z:-430.0,west:-222.0,east:200.0 },Shore { z:-420.0,west:-222.0,east:190.0 },
+    Shore { z:-410.0,west:-226.0,east:62.0 },Shore { z:-400.0,west:-248.0,east:56.0 },Shore { z:-385.0,west:-262.0,east:55.0 },
+    Shore { z:-360.0,west:-285.0,east:55.0 },Shore { z:-352.0,west:-286.7,east:54.3 },Shore { z:-346.0,west:-345.0,east:53.8 },
+    Shore { z:-300.0,west:-345.0,east:50.0 },Shore { z:-275.0,west:-345.0,east:42.0 },Shore { z:-250.0,west:-345.0,east:34.0 },
+    Shore { z:-206.0,west:-345.0,east:27.6 },Shore { z:-198.0,west:-345.0,east:115.0 },Shore { z:-195.0,west:-345.0,east:115.0 },
+    Shore { z:-160.0,west:-345.0,east:115.0 },Shore { z:-120.0,west:-345.0,east:115.0 },Shore { z:-100.0,west:-345.0,east:115.0 },
+    Shore { z:-80.0,west:-345.0,east:115.0 },Shore { z:-60.0,west:-345.0,east:115.0 },Shore { z:-48.0,west:-345.0,east:115.0 },
+    Shore { z:-42.0,west:-300.0,east:115.0 },Shore { z:-41.0,west:-295.2,east:115.0 },Shore { z:-30.0,west:-243.0,east:115.0 },
+    Shore { z:-10.0,west:-236.0,east:115.0 },Shore { z:0.0,west:-228.0,east:115.0 },Shore { z:18.0,west:-222.0,east:115.0 },
+    Shore { z:46.0,west:-222.0,east:115.0 }]
+fn out_on_the_pan(p: V3) -> bool {
+    // South of the hill the start court stands on, and round behind it.
+    if p.z > 46.0 || (p.z > 18.0 && p.x < -14.0) { return p.y < 42.0 }
+    // The outer face of the wind walk is sheer to the pan, bar its string
+    // courses, and nobody climbs back up those.
+    if (p.z < -803.5 && p.x < -62.0) || (p.z < -780.0 && p.x < -310.0) { return p.y < 46.0 }
+    if p.y > 24.0 { return false }
+    if p.z < SHORES[0].z { return true }
+    let i: u64 = 0
+    while i+2 < SHORES.len() && SHORES[i+1].z <= p.z { i = i+1 }
+    let a = SHORES[i]
+    let b = SHORES[i+1]
+    let t = (p.z-a.z)/(b.z-a.z)
+    p.x < mix(a.west,b.west,t) || p.x > mix(a.east,b.east,t)
+}
+const CRUST: f64 = 0.62
+fn Game.give_way(mut g: Game, dt: f64) {
+    if !g.player.grounded || g.player.health <= 0 { return }
+    if !out_on_the_pan(g.player.p) { g.crust = 0.0; return }
+    let p = g.player.p
+    if g.crust == 0.0 {
+        g.cue(FX_LOAD,p,0.84)
+        g.fx.sparks(p.up(0.1),34,0xe8c9ae)
+        g.shake = g.shake.max(0.5)
+    }
+    // It takes two cracks, with time to see what is happening and none to
+    // get anywhere.
+    if g.crust < 0.3 && g.crust+dt >= 0.3 { g.cue(18,p,1.2); g.fx.sparks(p.up(0.1),26,0xe8c9ae) }
+    g.crust = g.crust+dt
+    g.player.vel = g.player.vel.mul((-dt*9.0).exp())
+    if g.crust < CRUST { return }
+    g.crust = 0.0
+    g.cue(FX_FLUID,p,1.1)
+    g.fx.spray(p,90,1.3)
+    if g.stage == 6 { g.rejoin() } else {
+        g.shake = 0.9
+        g.player.health = 0
+        g.player.hurt = 1.0
+    }
+}

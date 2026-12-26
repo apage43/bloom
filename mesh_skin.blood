@@ -102,8 +102,9 @@ fn web_height(u: f64, t: f64) -> f64 {
     arch*(0.77+crease)+0.17*sin(std.f64.PI*u)*sin(7.0*t+11.0*u)*t
 }
 fn Surface.web_mesh(mut m: Surface, coarse: bool) {
-    let cols: u64 = if coarse { 4 } else { 9 }
-    let rows: u64 = if coarse { 4 } else { 10 }
+    if coarse { m.web_grid(4,4) } else { m.web_grid(9,10) }
+}
+fn Surface.web_grid(mut m: Surface, cols: u64, rows: u64) {
     for j in 0..=rows {
         let t = j.to_f64()/rows.to_f64()
         for i in 0..=cols {

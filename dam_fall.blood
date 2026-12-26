@@ -1,0 +1,97 @@
+namespace bloom
+
+// How it comes down. The left legs fold first and the road tips that way;
+// then the right go, and the slabs, with nothing under them any longer, lie
+// back off the shoulders into the sump while the reservoir comes over the top
+// of them. The animal folds the way it lies when it sleeps, only flatter. No
+// part of it goes into the floor.
+//
+// Timing is fall_apart's: e.death runs to 1 over FAILING seconds.
+@derive(Copy)
+struct Fall {
+    // Seconds since the last shot, 0 while it lives; how far each side is
+    // down, 0 to 1; and how far the whole load is.
+    t: f64 = 0.0, l: f64 = 0.0, r: f64 = 0.0, m: f64 = 0.0
+}
+fn Mob.leg(e: Mob, from: f64, to: f64) -> f64 {
+    if e.kind != 3 || e.death <= 0.0 { return 0.0 }
+    drop_in(e.death*FAILING,from,to)
+}
+fn Mob.falling(e: Mob) -> Fall {
+    if e.kind != 3 || e.death <= 0.0 { return Fall {} }
+    let l = e.leg(0.72,FIRST_LEG)
+    let r = e.leg(1.92,SECOND_LEG)
+    Fall { t:e.death*FAILING,l,r,m:0.41*l+0.59*r }
+}
+fn Fall.side(f: Fall, s: f64) -> f64 { if s < 0.0 { f.l } else { f.r } }
+// The pose one side's legs are in: from standing to folded as it sleeps.
+fn Breach.folded(p: Breach, s: f64) -> Breach {
+    let u = p.fall.side(s)
+    Breach { rise:mix(p.rise,-ABED,u),crouch:mix(p.crouch,ABED,u),bank:p.bank*(1.0-u),..p }
+}
+
+// ---- The stone --------------------------------------------------------------
+// Standing, the slabs ride the carrier. Falling, they turn about the foot of
+// the long face, which ends across the arms with the rest lying back.
+const HEEL_OF_LOAD: V3 = xyz(0.0,25.0,8.7)
+const LAID_BACK: f64 = 0.44
+fn dam_load(p: Breach) -> Slip {
+    let k = p.standing()
+    let from = k.at(HEEL_OF_LOAD)
+    let f = p.fall
+    if f.t <= 0.0 { return Slip { at:HEEL_OF_LOAD,by:from.sub(HEEL_OF_LOAD),turn:xyz(k.roll,0.0,0.0) } }
+    // Two drops; and as the second lands it slides back off the shoulders.
+    let to = xyz(0.0,mix(from.y,14.6,f.m),mix(from.z,-3.0,0.15*f.l+0.85*f.r))
+    let roll = k.roll*(1.0-f.m)+0.12*(f.l-f.r)-0.085*f.r
+    Slip { at:HEEL_OF_LOAD,by:to.sub(HEEL_OF_LOAD),turn:xyz(roll,-0.1*f.l-(LAID_BACK-0.1)*f.r,0.0) }
+}
+// Where a piece ends up: driven back up its crack as the load lands on it.
+fn Breach.slip(p: Breach, id: u64) -> Slip {
+    let s = slab_slip(p.ruin,id)
+    let f = p.fall
+    if f.t <= 0.0 { return s }
+    let stay = 1.0-f.r
+    if id == SHOULDER {
+        return Slip { by:between(s.by,xyz(3.4,-1.2,1.6),f.r),turn:between(s.turn,xyz(-0.12,-0.1,0.1),f.r),..s }
+    }
+    Slip { by:s.by.mul(stay),turn:s.turn.mul(0.35+0.65*stay),..s }
+}
+
+// ---- The flesh --------------------------------------------------------------
+// The trunk poured out behind the arms, under the stone and down into the
+// sump. In the animal's own metres, in the order of breach_body.
+fn felled(i: u64) -> (V3, V3, f64) {
+    match i {
+        0 => (xyz(-2.0,7.6,-12.5),xyz(31.0,6.8,9.0),0.0),
+        1 => (xyz(-16.0,10.4,-13.6),xyz(21.0,7.6,8.0),-0.3),
+        2 => (xyz(6.0,8.6,-13.6),xyz(16.0,7.0,8.0),-0.3),
+        3 => (xyz(25.0,7.4,-10.5),xyz(14.0,6.6,8.5),-0.2),
+        4 => (xyz(-28.0,11.0,-10.5),xyz(10.5,8.0,8.0),-0.2),
+        5 => (xyz(-13.5,4.7,-4.6),xyz(14.6,4.5,8.5),0.0),
+        6 => (xyz(13.5,4.1,-5.0),xyz(14.6,4.1,8.5),0.0),
+        7 => (xyz(0.0,4.0,-5.0),xyz(9.6,4.0,7.5),0.0),
+        8 => (xyz(-13.0,7.0,-14.5),xyz(13.0,6.5,8.0),0.0),
+        9 => (xyz(13.0,6.2,-14.5),xyz(13.0,6.0,8.0),0.0),
+        10 => (xyz(-36.0,10.0,-5.0),xyz(2.6,7.6,6.0),0.0),
+        11 => (xyz(36.5,7.8,-7.0),xyz(5.0,6.6,6.5),0.0),
+        12 => (xyz(-32.0,7.6,-5.0),xyz(8.6,6.3,8.0),0.0),
+        _ => (xyz(32.0,6.6,-5.0),xyz(8.6,6.0,8.0),0.0)
+    }
+}
+fn Fall.lump(f: Fall, i: u64, t: Tissue) -> Tissue {
+    if f.t <= 0.0 { return t }
+    let (at,radii,lean) = felled(i)
+    let u = if at.x < -8.0 { mix(f.l*0.7,1.0,f.r)*f.l } else if at.x > 8.0 { f.r } else { f.m }
+    Tissue { a:between(t.a,at,u),b:between(t.b,radii,u),c:xyz(t.c.x*(1.0-u),mix(t.c.y,lean,u),t.c.z),..t }
+}
+fn let_down(p: V3) -> V3 { xyz(0.94*p.x,2.2+0.36*p.y,p.z-5.5) }
+// Everything strung over the trunk goes down on to it and slackens.
+fn Fall.string(f: Fall, t: Tissue) -> Tissue {
+    if f.t <= 0.0 { return t }
+    let u = f.m
+    if t.r == 0.0 { return Tissue { a:between(t.a,let_down(t.a),u),b:t.b.mul(1.0-0.3*u),..t } }
+    Tissue { a:between(t.a,let_down(t.a),u),b:between(t.b,let_down(t.b),u),c:between(t.c,let_down(t.c),u),r:t.r*(1.0-0.4*u),tip:t.tip*(1.0-0.4*u),..t }
+}
+fn felled_haunch(s: f64, row: i64) -> V3 {
+    match row { 0 => xyz(16.6*s,6.4,-0.6), 1 => xyz(33.4*s,6.6,-1.6), 2 => xyz(25.0*s,6.4,-8.6), _ => xyz(9.4*s,5.8,-13.0) }
+}

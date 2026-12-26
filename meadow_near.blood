@@ -20,8 +20,8 @@ fn meadow_seed(x: i64, z: i64, layer: i64) -> u64 {
     (n%2147483629+1).to_u64()
 }
 fn meadow_breeze(p: V3, time: f64) -> f64 {
-    let gust = sin(0.48*p.x+0.74*p.z+2.23*time)
-    0.29+0.66*gust+0.31*sin(1.38*p.x-0.94*p.z+3.65*time)
+    let gust = sway(0.48*p.x+0.74*p.z+2.23*time)
+    0.29+0.66*gust+0.31*sway(1.38*p.x-0.94*p.z+3.65*time)
 }
 
 // A translucent oat panicle beside a denser foxtail. Both keep the lowest
@@ -123,12 +123,31 @@ fn meadow_wear(path: Option<MeadowRun>, p: V3) -> f64 {
 
 @derive(Copy)
 struct MeadowTile { center: V3, u: V3, v: V3, verge: f64, deck: bool }
-fn meadow_patch(view: MeadowView, tile: MeadowTile, mut rng: u64) needs { Draw } {
+// Everything about one tuft that its place decides: only how far it has come
+// up depends on who is looking. `flower`: 0 grass alone, 1 with a flower, 2 oats.
+@derive(Copy)
+struct Tuft {
+    p: V3, reach: f64, foot: f64, h: f64, vitality: f64, spread: f64, yaw: f64, color: i64, coarse: bool,
+    flower: i64 = 0, palette: i64 = 0, lift: f64 = 0.0, branched: bool = false, seed: u64 = 0
+}
+// Working out where grass may stand is most of what the meadow costs, and it
+// never changes, so each tile is worked out once and kept while it is near.
+const TILES_KEPT: u64 = 4096
+struct MeadowPage { key: u64 = 0, tufts: Vec<Tuft> }
+struct MeadowBook { pages: Vec<MeadowPage> }
+fn meadow_book() -> MeadowBook {
+    let pages = Vec.with_capacity<MeadowPage>(TILES_KEPT)
+    for i in 0..TILES_KEPT { pages.push(MeadowPage { tufts:Vec.new<Tuft>() }) }
+    MeadowBook { pages:move pages }
+}
+// A tile that lands on another's page takes it over. The key is never nothing.
+fn meadow_key(x: i64, z: i64, layer: i64) -> u64 { (((layer+1)<<40)|((x+524288)<<20)|(z+524288)).to_u64() }
+fn meadow_page(key: u64) -> u64 { (key.wrapping_mul(0x9e3779b97f4a7c15)>>40)%TILES_KEPT }
+
+// The tufts of one tile in the order they thin out: a few of the same ones
+// survive far down the slope.
+fn meadow_sow(tile: MeadowTile, mut rng: u64, mut tufts: Vec<Tuft>) {
     let p = tile.center
-    let delta = p.sub(view.eye)
-    if delta.dot(delta) > 2025.0 || delta.dot(view.look) < -3.8 { return }
-    let d = delta.len()
-    if delta.dot(view.look)+4.3 < view.cone*d || (!tile.deck && d > 10.0 && p.z < -819.2) { return }
     let indoor = meadow_intake(p.x,p.z) && p.y < 63.9
     let bank = if tile.deck { 1000.0 } else { meadow_bank(p.x,p.z) }
     let skylight = (p.z+718.0).abs().min((p.z+772.0).abs())
@@ -138,21 +157,18 @@ fn meadow_patch(view: MeadowView, tile: MeadowTile, mut rng: u64) needs { Draw }
     let size = tile.u.flat().len()*width
     let count = (size*5.45).to_i64()
     let sink = 0.012+tile.u.y.abs()*0.046
+    let streams = channels_near(p,0.5*(width+tile.u.len()))
     for i in 0..count {
-        // Progressive sampling: a few of the same tufts survive far down
-        // the slope. Each shrinks separately through its last four metres.
         let quality = 1.0-i.to_f64()/count.to_f64()
         let square = quality*quality
         let rank = square*square
         let reach = 12.0+28.5*rank*square*quality
-        if d > reach+3.0 { break }
         let u = rand01(mut rng)-0.5
         let w = rand01(mut rng)-0.5
         let q = p.add(tile.u.mul(u)).add(tile.v.mul(w))
-        let range = q.sub(view.eye).len()
-        if range >= reach || (!tile.deck && (q.z < -817.0 || q.z > 99.0 || q.x.abs() > 558.0)) { continue }
+        if !tile.deck && (q.z < -817.0 || q.z > 99.0 || q.x.abs() > 558.0) { continue }
         let water = if bank < 20.0 { meadow_bank(q.x,q.z) } else { bank }
-        if water < 0.32 { continue }
+        if water < 0.32 || (streams != 0 && bankside_of(streams,q).clear < 0.12) { continue }
         // A slow bend and a finer crosswind interlace. Never tie a patch of
         // flowers, the shade or the height of the grain to a tile boundary.
         let canopy = sin(q.x*0.221+0.072*q.z)+0.58*sin(q.z*0.39-q.x*0.27)
@@ -162,32 +178,65 @@ fn meadow_patch(view: MeadowView, tile: MeadowTile, mut rng: u64) needs { Draw }
         let cover = (0.93+0.19*wave+0.13*canopy+0.21*damp)*(0.045+0.955*trail)*light
         let plant = (rng*69761+17)%2147483647
         if rand01(mut plant) > cover { continue }
-        let growth = view.growth(q)*sat((reach-range)*0.26)*view.parted(q)
-        if growth < 0.035 { continue }
         let vitality = (0.24+0.76*trail)*(0.68+0.32*light)
-        let h = (0.42+0.28*rand01(mut plant)+0.092*wave+0.071*canopy+0.05*damp)*growth*vitality
+        let h = 0.42+0.28*rand01(mut plant)+0.092*wave+0.071*canopy+0.05*damp
         let tint = 0.38+0.35*rand01(mut plant)+0.21*wave+0.122*canopy-0.18*damp-0.19*(1.0-light)
         let coarse = rank > 0.33
         let spread = (0.88+0.46*rand01(mut plant))*if coarse { 0.73 } else { 1.0 }
         let yaw = rand01(mut plant)*6.283
-        Draw.shape(if coarse { 4 } else { 10 },q.x,q.y-sink,q.z,spread,h,spread*0.84,yaw,0.0,0.0,groveGreen(tint),13)
+        let t = Tuft { p:q,reach,foot:q.y-sink,h,vitality,spread,yaw,color:groveGreen(tint),coarse }
         let pick = rand01(mut plant)
         let drift = sin(q.x*1.13-q.z*0.48+0.93*wave)+0.41*cos(q.z*1.76)
         let swatch = 0.49+0.31*sin(q.z*0.52-q.x*0.376+1.43*canopy)+0.17*drift
         if pick < 0.092+0.114*drift+0.22*damp+0.077*trail {
-            let palette: i64 = if damp > 0.4 || (swatch > 0.31 && swatch < 0.61) { 1 } else if swatch < 0.27 { 3 } else if swatch < 0.83 { 0 } else { 2 }
-            let lift = if palette == 2 { 0.252 } else { 0.162 }
-            meadow_flower(view,q,range,h+lift*growth*vitality,palette,mut plant)
-        } else if pick > 0.85-0.094*wave && range < 16.0 {
+            t.flower = 1
+            t.palette = if damp > 0.4 || (swatch > 0.31 && swatch < 0.61) { 1 } else if swatch < 0.27 { 3 } else if swatch < 0.83 { 0 } else { 2 }
+            t.lift = if t.palette == 2 { 0.252 } else { 0.162 }
+            t.seed = plant
+        } else if pick > 0.85-0.094*wave {
+            t.flower = 2
+            t.branched = swatch < 0.48
+        }
+        tufts.push(t)
+    }
+}
+fn meadow_patch(view: MeadowView, tile: MeadowTile, x: i64, z: i64, layer: i64, mut book: MeadowBook) needs { Draw } {
+    let p = tile.center
+    let delta = p.sub(view.eye)
+    if delta.dot(delta) > 2025.0 || delta.dot(view.look) < -3.8 { return }
+    let d = delta.len()
+    if delta.dot(view.look)+4.3 < view.cone*d || (!tile.deck && d > 10.0 && p.z < -819.2) { return }
+    let key = meadow_key(x,z,layer)
+    let page = meadow_page(key)
+    if book.pages[page].key != key {
+        let rng = meadow_seed(x,z,layer)
+        book.pages[page].key = key
+        book.pages[page].tufts.clear()
+        meadow_sow(tile,mut rng,mut book.pages[page].tufts)
+    }
+    for t in book.pages[page].tufts {
+        // Each shrinks separately through its last four metres.
+        if d > t.reach+3.0 { break }
+        let q = t.p
+        let range = q.sub(view.eye).len()
+        if range >= t.reach { continue }
+        let growth = view.growth(q)*sat((t.reach-range)*0.26)*view.parted(q)
+        if growth < 0.035 { continue }
+        let h = t.h*growth*t.vitality
+        Draw.shape(if t.coarse { 4 } else { 10 },q.x,t.foot,q.z,t.spread,h,t.spread*0.84,t.yaw,0.0,0.0,t.color,13)
+        if t.flower == 1 {
+            let seed = t.seed
+            meadow_flower(view,q,range,h+t.lift*growth*t.vitality,t.palette,mut seed)
+        } else if t.flower == 2 && range < 16.0 {
             let wind = meadow_breeze(q,view.time)
-            Draw.push(q.x,q.y,q.z,yaw*0.17,0.04*wind,-0.097*wind,(h+0.29*growth*vitality)*sat((16.0-range)*0.5))
-            meadow_oat(wind,swatch < 0.48,range < 5.2)
+            Draw.push(q.x,q.y,q.z,t.yaw*0.17,0.04*wind,-0.097*wind,(h+0.29*growth*t.vitality)*sat((16.0-range)*0.5))
+            meadow_oat(wind,t.branched,range < 5.2)
             Draw.pop()
         }
     }
 }
 
-fn meadow_local(view: MeadowView, land: Land) needs { Draw } {
+fn meadow_local(view: MeadowView, land: Land, mut book: MeadowBook) needs { Draw } {
     let eye = view.eye
     if eye.y < 43.0 {
         let sx = (eye.x*0.25).floor().to_i64()
@@ -195,8 +244,7 @@ fn meadow_local(view: MeadowView, land: Land) needs { Draw } {
         for i in (sx-11)..(sx+12) {
             for j in (sz-11)..(sz+12) {
                 let p = floor_at(i.to_f64()*4.0+2.0,j.to_f64()*4.0+2.0)
-                let rng = meadow_seed(i,j,0)
-                meadow_patch(view,MeadowTile { center: p, u: floor_at(0.0,4.0), v: floor_at(4.0,0.0), verge: 0.0, deck: false },mut rng)
+                meadow_patch(view,MeadowTile { center: p, u: floor_at(0.0,4.0), v: floor_at(4.0,0.0), verge: 0.0, deck: false },i,j,0,mut book)
             }
         }
     }
@@ -219,19 +267,18 @@ fn meadow_local(view: MeadowView, land: Land) needs { Draw } {
                 let w = span*(j.to_f64()+0.5)-run.width
                 let sign = if w < 0.0 { -1.0 } else { 1.0 }
                 let tile = MeadowTile { center: run.at(u,w), u: run.along.mul(length), v: run.across.mul(-sign*span), verge: run.width-w.abs(), deck: true }
-                let rng = meadow_seed(i,j,k.to_i64()+1)
-                meadow_patch(view,tile,mut rng)
+                meadow_patch(view,tile,i,j,k.to_i64()+1,mut book)
             }
         }
     }
 }
 
-fn near_meadow(g: Game, time: f64, aspect: f64) needs { Draw } {
+fn near_meadow(g: Game, time: f64, aspect: f64, mut book: MeadowBook) needs { Draw } {
     if g.stage != 6 || g.garden() <= 0.0 { return }
     let player = g.player
     let view = MeadowView { eye: player.eye(), look: direction(player.yaw,player.pitch),
         time, radius: g.garden()*1060.0, cone:cone_limit(aspect), lone:g.center,
         part:beat_in(g.victory,0.3,1.2)*(1.0-beat_in(g.victory,7.0,9.0)) }
-    meadow_local(view,g.land)
+    meadow_local(view,g.land,mut book)
     meadow_air(view)
 }

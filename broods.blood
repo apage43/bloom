@@ -34,24 +34,7 @@ fn Game.near_room(g: Game, p: V3, radius: f64, height: f64) -> bool {
     }
     true
 }
-fn Game.emerge(mut g: Game, kind: i64, mark: V3, delay: f64) {
-    let r = if kind == 2 { 1.34 } else { 0.91 }
-    for n in 0..9i64 {
-        let j = n.to_f64()
-        let q = mark.add(facing(j*2.39996).mul(1.56*j.sqrt()))
-        let floor = support(g.land,q,mark.y+1.15,0.0)
-        if (floor-mark.y).abs() > 1.82 { continue }
-        q.y = floor
-        let p = g.slide(q,q,r)
-        if p.distance(q) > 1.62 || (floor_level(g.land,p)-p.y).abs() > 0.29 { continue }
-        if p.sub(g.player.p).len() < 3.6 { continue }
-        let clear = true
-        for e in g.enemies {
-            if e.hp > 0 && e.p.sub(p).len() < r+1.16 { clear = false; break }
-        }
-        if clear { g.summon(kind,p,delay); return }
-    }
-}
+fn Game.emerge(mut g: Game, kind: i64, mark: V3, delay: f64) { let _ = g.burst_in(kind,mark,delay,g.door_for(kind,mark)) }
 // The first digit from the right is the leading animal: 1 shoulder,
 // 2 bellows, 3 trip. The vector is the actual spacing on the floor.
 fn Game.clutch(mut g: Game, cast: i64, x: f64, y: f64, z: f64, dx: f64, dz: f64) {
@@ -66,209 +49,17 @@ fn Game.clutch(mut g: Game, cast: i64, x: f64, y: f64, z: f64, dx: f64, dz: f64)
     }
 }
 fn Game.overflow_fights(mut g: Game) {
-    if g.wake(0,waypoint(0),15.0,4.0) { g.summon(0,xyz(-1.26,48.0,1.8),0.0) }
-    if !button(g.opened,2) { return }
-    // Give the overlook a breath. The first charge comes from the side as
-    // the body clears the cracked footing, not out of the middle of the view.
-    if g.wake(1,xyz(-14.0,48.0,-42.0),10.1,5.7) {
-        g.clutch(11,-25.0,48.0,-36.8,-6.1,-5.3)
-        g.clutch(2,-43.0,48.0,-46.3,0.0,0.0)
-    }
-    if g.wake(2,xyz(-18.0,43.5,-69.0),14.0,4.0) { g.clutch(211,-29.0,43.5,-67.2,-5.23,-1.24) }
-    if g.wake(3,xyz(-71.0,44.0,-43.0),16.7,6.4) { g.emerge(1,xyz(-91.8,38.7,-38.8),0.04) }
-    if g.wake(4,xyz(-115.0,36.0,-43.0),16.2,5.4) {
-        g.emerge(0,xyz(-124.4,36.0,-37.0),0.0)
-        g.emerge(0,xyz(-148.0,36.0,-47.0),0.68)
-    }
-    if g.wake(5,xyz(-145.0,36.0,-59.0),17.0,7.3) {
-        g.clutch(21,-148.5,36.0,-74.0,-3.66,-12.8)
-        g.clutch(1,-160.2,36.0,-51.5,0.0,0.0)
-    }
-    // The winder screens the two approaches from one another. Crossing
-    // the rear deck brings the third shoulder in from beside the chute.
-    if g.wake(110,xyz(-175.0,31.54,-22.8),12.4,3.21) {
-        g.emerge(0,xyz(-184.1,31.98,-35.6),0.0)
-        g.emerge(1,xyz(-191.6,32.49,-8.4),0.314)
-    }
-    if g.wake(111,xyz(-190.91,32.31,-33.6),11.4,4.2) {
-        g.emerge(0,xyz(-197.2,32.68,-43.4),0.06)
-        g.emerge(2,xyz(-188.0,32.43,-51.2),0.47)
-    }
-    if g.wake(6,xyz(-163.0,36.0,-90.0),15.6,5.1) { g.emerge(2,xyz(-181.0,32.9,-89.5),0.14) }
-    if g.wake(7,xyz(-212.0,26.0,-90.0),22.0,5.6) {
-        g.emerge(1,xyz(-231.0,26.0,-82.45),0.0)
-        g.clutch(11,-215.9,26.0,-95.17,-11.31,3.1)
-    }
-    // Shooting the low ports under the causeway is a complete alternate
-    // route. The riverbed gets its own nests and its own exit at the west end.
-    if g.wake(8,floor_at(0.0,-74.0),42.0,10.0) { g.clutch(211,-20.0,0.0,-89.0,-5.2,-1.31) }
-    if g.wake(9,floor_at(-78.0,-81.0),41.0,12.0) { g.clutch(121,-94.0,0.0,-77.0,-6.8,2.1) }
-    if g.wake(10,floor_at(-136.0,-94.0),29.0,12.0) { g.clutch(311,-154.0,0.0,-99.6,-7.23,-0.42) }
-    if g.wake(11,floor_at(-205.0,-89.0),33.0,10.0) { g.clutch(1211,-209.0,0.0,-95.0,-6.11,1.82) }
-}
-fn Game.aqueduct_fights(mut g: Game) {
-    if !button(g.opened,4) { return }
-    g.inspection(0)
-    g.inspection(1)
-    if g.wake(13,xyz(-268.0,25.0,-157.0),16.8,6.0) {
-        g.emerge(0,xyz(-260.1,25.1,-168.0),0.0)
-        g.emerge(0,xyz(-271.4,23.2,-186.4),0.52)
-    }
-    if g.wake(14,xyz(-268.0,23.0,-200.0),16.0,6.0) {
-        g.emerge(1,xyz(-280.1,25.7,-231.0),0.0)
-    }
-    // One charge down the narrowing span. Jump it, turn and let it go
-    // through the break, or use the side lip to keep firing.
-    if g.wake(15,xyz(-268.0,22.0,-252.0),18.2,6.0) { g.emerge(2,xyz(-268.0,22.0,-274.6),0.18) }
-    if g.wake(16,xyz(-268.0,22.0,-296.0),13.65,4.7) { g.clutch(21,-258.0,22.0,-304.7,12.5,2.49) }
-    if g.wake(17,xyz(-218.0,22.0,-302.0),21.5,5.8) { g.clutch(31,-211.0,22.0,-299.0,7.6,-5.12) }
-    if g.wake(18,xyz(-165.0,11.0,-302.0),16.7,6.6) {
-        g.emerge(0,xyz(-147.3,10.0,-299.2),0.03)
-        g.emerge(0,xyz(-130.0,10.0,-310.0),0.84)
-    }
-    if g.wake(19,xyz(-117.0,8.1,-327.0),20.1,6.4) { g.emerge(1,xyz(-120.4,4.3,-333.4),0.18) }
-    if g.wake(20,xyz(-241.0,19.0,-170.0),17.1,7.6) { g.clutch(11,-244.1,15.2,-182.0,3.83,-7.13) }
-    if g.wake(21,xyz(-241.0,9.0,-221.0),21.1,6.0) { g.clutch(121,-245.0,9.0,-229.3,3.9,-6.11) }
-    if g.wake(22,xyz(-241.0,8.1,-256.0),19.7,6.0) { g.emerge(2,xyz(-237.0,6.6,-267.4),0.14) }
-    if g.wake(23,floor_at(-246.0,-299.0),28.5,10.0) { g.clutch(312,-244.0,0.0,-315.2,1.74,-6.9) }
-    if g.wake(24,floor_at(-224.0,-348.0),24.3,5.51) { g.emerge(1,floor_at(-213.0,-348.0),0.13) }
-    if g.wake(25,floor_at(-266.0,-142.0),34.0,7.4) { g.clutch(121,-258.0,0.0,-165.0,4.21,-5.3) }
-    if g.wake(26,floor_at(-261.0,-222.0),39.0,6.0) { g.clutch(3111,-250.0,0.0,-233.0,-1.11,-4.32) }
-}
-fn Game.wheel_fights(mut g: Game) {
-    let p = g.player.p
-    let y = if p.y < 7.1 { 0.0 } else { 16.0 }
-    if g.wake(27,xyz(-155.0,8.0,-356.0),17.4,6.7) { g.emerge(0,xyz(-170.0,10.1,-359.1),0.05) }
-    if g.wake(28,floor_at(-186.0,-387.0),24.43,20.35) { g.clutch(121,-184.0,y,-404.7,-3.6,-6.4) }
-    if g.wake(29,floor_at(-184.0,-426.0),22.7,21.45) {
-        g.emerge(1,xyz(-163.0,y,-423.3),0.09)
-    }
-    if g.wake(30,floor_at(-131.0,-426.0),29.33,23.0) { g.clutch(13,-126.1,y,-422.73,15.24,-3.5) }
-    if g.wake(31,floor_at(-70.0,-426.0),26.7,22.3) {
-        g.emerge(0,xyz(-68.5,y,-430.0),0.03)
-        g.emerge(0,xyz(-49.9,y,-421.6),0.51)
-    }
-    if g.wake(32,floor_at(-34.0,-387.0),21.79,22.2) { g.emerge(1,xyz(-36.6,y,-380.6),0.12) }
-    if g.wake(33,floor_at(-111.0,-372.0),29.0,5.0) { g.clutch(121,-97.7,0.0,-366.0,4.94,-4.6) }
-    if g.wake(34,floor_at(17.0,-406.1),36.7,11.4) { g.clutch(31,24.8,0.0,-423.76,9.3,-5.34) }
-    if !button(g.opened,8) { return }
-    g.headrace_fight()
-    g.cleft_fight()
-    if g.wake(35,floor_at(60.0,-433.1),20.0,6.4) {
-        g.clutch(211,70.45,0.0,-437.74,4.91,-2.33)
-        g.clutch(2,78.4,0.0,-431.2,0.0,0.0)
-    }
-    if g.wake(36,floor_at(101.0,-444.1),26.81,6.7) {
-        g.emerge(0,floor_at(98.4,-436.72),0.28)
-        g.emerge(2,floor_at(109.8,-450.17),0.54)
-        g.emerge(1,xyz(122.7,5.01,-437.4),0.65)
-    }
-    if g.wake(37,xyz(163.0,6.0,-453.0),22.24,7.1) { g.clutch(121,171.4,8.13,-450.1,4.55,-3.31) }
-    if g.wake(38,xyz(198.0,12.0,-472.0),17.75,6.45) { g.clutch(311,201.2,12.0,-482.0,-3.85,-5.92) }
-    if g.wake(39,xyz(198.0,12.0,-519.0),19.8,6.4) { g.clutch(211,194.45,12.0,-523.5,2.8,-5.72) }
-    if g.wake(40,floor_at(136.0,-496.0),24.97,5.1) { g.clutch(321,142.2,0.0,-510.3,3.23,-6.73) }
-    if g.wake(41,floor_at(178.1,-560.0),24.3,5.2) { g.clutch(211,182.5,0.0,-570.8,6.05,-3.1) }
-    if button(g.opened,16) && g.wake(42,floor_at(133.0,-546.0),32.88,12.8) {
-        g.clutch(131,117.5,0.0,-537.7,-6.0,-3.03)
-    }
-}
-fn Game.leaf_fights(mut g: Game) {
-    if !button(g.opened,16) { return }
-    if g.wake(43,floor_at(72.0,-536.0),24.9,9.2) {
-        g.emerge(1,xyz(39.84,5.32,-542.2),0.11)
-    }
-    if g.wake(44,floor_at(29.0,-531.3),22.8,11.2) {
-        g.clutch(2,18.9,0.0,-532.36,0.0,0.0)
-        g.emerge(0,xyz(8.8,2.27,-510.5),0.83)
-    }
-    if g.wake(45,floor_at(7.2,-533.8),21.8,9.6) {
-        g.clutch(31,-7.7,0.0,-530.0,-8.14,-2.1)
-        g.emerge(1,xyz(-14.2,5.5,-543.2),0.67)
-    }
-    if button(g.opened,512) && g.wake(77,floor_at(7.0,-537.1),17.75,7.2) {
-        g.clutch(3,20.0,0.0,-541.2,0.0,0.0)
-        g.clutch(1,-9.8,0.0,-541.4,0.0,0.0)
-    }
-    if g.wake(46,floor_at(-46.0,-521.0),22.4,8.8) { g.clutch(11,-54.4,0.0,-524.78,-7.8,5.51) }
-    if g.wake(47,floor_at(-103.82,-541.0),25.24,9.4) {
-        g.emerge(2,floor_at(-115.6,-541.9),0.23)
-    }
-    if g.wake(48,floor_at(-146.0,-554.0),23.65,8.0) {
-        g.emerge(0,floor_at(-162.1,-561.75),0.0)
-        g.emerge(1,xyz(-165.4,5.0,-552.6),0.05)
-    }
-    if g.wake(49,floor_at(-185.0,-586.0),21.05,9.9) { g.clutch(11,-177.1,0.0,-596.2,-7.29,-9.1) }
-}
-fn Game.gallery_fights(mut g: Game) {
-    if !button(g.opened,32) { return }
-    if g.wake(50,waypoint(28),24.3,7.72) { g.emerge(0,floor_at(-170.5,-711.0),0.14) }
-    if g.wake(112,xyz(-192.1,6.0,-712.8),8.4,2.57) {
-        g.emerge(0,xyz(-193.1,7.76,-726.11),0.0)
-        g.emerge(1,xyz(-198.36,7.76,-739.31),0.21)
-    }
-    if g.wake(51,waypoint(30),21.1,6.3) {
-        g.emerge(1,xyz(-172.3,4.0,-759.3),0.27)
-        g.emerge(0,xyz(-190.0,4.0,-756.2),0.01)
-    }
-    if !button(g.opened,64) { return }
-    g.inspection(2)
-    g.inspection(3)
-    if g.wake(52,xyz(-215.0,4.0,-762.0),17.0,6.88) {
-        g.emerge(2,xyz(-234.2,4.0,-760.0),0.04)
-        g.emerge(0,xyz(-246.3,4.0,-757.8),0.53)
-    }
-    if g.wake(53,xyz(-266.0,4.0,-755.0),18.4,5.52) { g.clutch(121,-272.7,4.0,-750.5,-2.01,6.61) }
-    if g.wake(54,waypoint(33),19.2,5.44) { g.clutch(111,-278.1,4.0,-712.3,6.36,0.58) }
-    if g.wake(55,xyz(-238.0,12.0,-713.0),18.8,8.1) { g.clutch(211,-228.6,15.3,-715.64,4.38,1.47) }
-    if g.wake(56,xyz(-214.3,16.0,-735.0),19.1,5.17) { g.clutch(31,-211.0,16.0,-740.9,-5.61,-7.3) }
-    if g.wake(57,waypoint(36),23.3,8.46) { g.clutch(211,-249.3,27.7,-742.2,-4.4,-4.23) }
-    if g.wake(58,waypoint(37),21.79,7.32) { g.emerge(0,xyz(-257.3,28.0,-784.53),0.11) }
-    if g.wake(59,xyz(-206.0,41.0,-786.0),20.3,8.84) {
-        g.emerge(2,xyz(-196.3,42.0,-789.44),0.02)
-        g.emerge(1,xyz(-181.24,42.0,-781.1),0.33)
-    }
-    if g.wake(60,waypoint(39),25.3,5.14) { g.clutch(11,-148.0,42.0,-785.7,4.08,11.2) }
-    if g.wake(61,waypoint(40),17.6,7.0) { g.emerge(1,xyz(-133.7,42.0,-748.18),0.12) }
-    if g.wake(62,waypoint(41),26.44,7.95) {
-        g.emerge(0,xyz(-93.2,55.0,-752.7),0.08)
-        g.emerge(1,xyz(-81.9,55.0,-768.46),0.21)
-    }
+    if g.wake(0,waypoint(0),15.0,4.0) { g.emerge(0,xyz(-1.26,48.0,1.8),0.0) }
 }
 fn Game.crown_fights(mut g: Game) {
     if !button(g.opened,128) { return }
-    g.inspection(4)
     g.scour_fights()
-    if g.wake(63,waypoint(45),23.3,8.97) { g.clutch(3,-5.8,75.0,-820.1,0.0,0.0) }
-    if g.wake(64,waypoint(46),22.7,9.1) { g.clutch(11,-9.4,64.0,-778.8,5.1,6.1) }
-    if g.in_flight() && g.player.p.x > 24.0 && g.wake(65,wing_jet().to,53.0,51.0) {
-        g.emerge(0,xyz(81.79,49.0,-765.21),0.19)
-        g.emerge(2,xyz(71.45,49.0,-769.48),0.34)
-    }
-    if g.wake(65,xyz(52.0,51.0,-768.0),25.72,9.16) { g.clutch(31,65.91,49.0,-767.3,6.21,-4.07) }
-    if g.wake(66,waypoint(48),17.6,6.71) { g.emerge(1,xyz(91.7,49.0,-754.66),0.05) }
-    if g.wake(67,waypoint(49),25.3,6.1) { g.clutch(11,96.84,49.0,-707.83,-6.7,4.58) }
-    if g.wake(68,waypoint(50),24.9,10.48) { g.emerge(1,xyz(34.7,33.42,-699.6),0.03) }
-    if !button(g.opened,DRAINED) { return }
-    if g.wake(69,waypoint(51),21.8,6.24) { g.clutch(31,31.5,33.0,-666.3,-2.3,6.5) }
-    g.comb_fights()
-    g.guyline_fights()
-    if g.wake(71,gantry_stop(1),23.9,6.2) { g.clutch(211,106.0,16.0,-610.8,-1.65,6.2) }
-    if g.wake(72,gantry_stop(2),21.7,5.9) { g.clutch(131,100.55,16.0,-574.37,6.19,2.06) }
-    if !button(g.opened,256) { return }
-    if g.wake(73,gantry_stop(3),30.3,6.67) { g.clutch(211,156.3,16.0,-572.3,5.64,3.27) }
-    if g.wake(74,gantry_stop(4),23.6,6.6) { g.clutch(31,210.12,16.0,-572.36,4.6,-5.1) }
-    if g.wake(75,xyz(213.0,16.0,-634.0),21.2,7.9) { g.clutch(211,209.21,16.0,-638.41,2.23,-5.48) }
-    if g.wake(76,xyz(173.0,7.0,-687.0),21.6,9.2) { g.clutch(11,170.5,4.76,-695.3,5.83,-4.73) }
+    if button(g.opened,DRAINED) { g.guyline_fights() }
 }
 fn Game.rooms_nearby(mut g: Game, dt: f64) {
     let p = g.player.p
+    g.stage_fights(dt)
     if p.z > -141.0 { g.overflow_fights() }
-    if p.x < -243.0 && p.z > -178.0 && button(g.opened,4) { g.haul_fights() }
-    if p.z < -90.0 && p.z > -372.0 && p.x < -87.0 { g.aqueduct_fights() }
-    if p.z < -329.0 && p.z > -599.0 && button(g.opened,4) { g.wheel_fights() }
-    if p.z < -488.0 && p.x < 101.0 && p.z > -619.0 { g.leaf_fights() }
-    if p.z < -590.0 && p.x < -122.0 { g.feed_room(dt) }
-    if p.z < -791.0 && p.x < -54.0 && p.y > 53.0 { g.on_wing() }
-    if p.z < -665.0 && p.x < -54.0 { g.gallery_fights() }
+    if p.z < -791.0 && p.x < 9.0 && p.y > 53.0 { g.on_wing() }
     if p.z < -538.0 && p.x > -60.0 { g.crown_fights() }
 }

@@ -1,0 +1,127 @@
+namespace bloom
+
+// Every blow can be seen coming. Close up, one body hides another, so the pack
+// shares the runner's view: whoever has struck hauls itself out of the middle
+// of it, no two settle one in front of the other, and a fist only goes up where
+// it is not behind somebody. The pressure stays: they move aside, not back.
+const HIDES: f64 = 0.72      // how much to either side a body of size 1 hides
+const ELBOWS: f64 = 8.5      // metres: nearer than this they see to it
+fn Mob.broad(e: Mob) -> f64 { e.size*HIDES*(if e.kind == 2 { 1.7 } else { 1.0 }) }
+
+// Something alive and nearer stands in front of the raised fist.
+fn Game.screened(g: Game, e: Mob) -> bool {
+    let eye = g.player.eye()
+    let v = e.p.up(1.15*e.size).sub(eye)
+    let d = v.len()
+    let way = v.unit()
+    for o in g.enemies {
+        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 { continue }
+        let w = o.p.up(o.size).sub(eye)
+        let far = w.dot(way)
+        if far > 0.2 && far < d-0.7 && w.sub(way.mul(far)).len() < o.broad() { return true }
+    }
+    false
+}
+// Sideways out of the others' way, as seen from where the runner stands.
+fn Game.stands_clear(g: Game, e: Mob, run: V3, range: f64) -> V3 {
+    if range > ELBOWS || e.turn != 0.0 { return run }
+    let p = g.player.p
+    let me = e.p.sub(p).flat()
+    let mine = me.unit()
+    let left = floor_at(mine.z,-mine.x)
+    let hand: f64 = if e.temper.lane < 0.0 { -1.0 } else { 1.0 }
+    let push: f64 = 0.0
+    for o in g.enemies {
+        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 || (o.p.y-p.y).abs() > 2.4 { continue }
+        let d = o.p.sub(p).flat()
+        let far = d.len()
+        if far > ELBOWS+2.0 { continue }
+        let their = d.unit()
+        let along = mine.dot(their)
+        if along < 0.6 { continue }
+        // How far apart they are, against how far apart they need to be.
+        let across = left.dot(their)
+        let need = (e.broad()+o.broad())/far.min(range).max(1.6)
+        let short = sat(1.0-across.abs()/need.min(0.8))
+        if short <= 0.0 { continue }
+        // The one with its fist up keeps its ground; the other makes room.
+        let gives: f64 = if o.wind > 0.0 { 1.3 } else if far > range+0.2 { 1.0 } else { 0.7 }
+        push = push-gives*short*(if across.abs() < 0.04 { hand } else { across.signum() })
+    }
+    // Spent: out of the middle of the picture, to whichever side it is on.
+    let spent = if e.action > 0 && e.connected { beat_in(e.timer,0.10,0.35) } else { 0.0 }
+    if spent > 0.0 {
+        let ahead = facing(g.player.yaw)
+        let middle = sat((mine.dot(ahead)-0.72)/0.2)
+        let across = left.dot(ahead)
+        push = push-spent*middle*(if across.abs() < 0.06 { hand } else { across.signum() })
+    }
+    if push == 0.0 { return run }
+    let hard = sat(push.abs()*1.5)
+    // Not into the arms of the next one along: it waits until there is room.
+    let way = left.mul(push.signum())
+    for o in g.enemies {
+        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
+        let d = o.p.sub(e.p).flat()
+        if d.dot(way) <= 0.3 { continue }
+        hard = hard*sat((d.len()-(e.broad()+o.broad())-0.9)/0.9)
+    }
+    // Off to the side and no nearer; it drags itself, it does not spring.
+    let aside = left.mul(push.signum()*6.4*e.temper.pace).add(mine.mul(0.9*spent))
+    between(run,aside,0.9*hard)
+}
+
+// ---- Where it is going to come down ----------------------------------------
+// One that jumps after the runner shows where, from the moment it crouches: the
+// pool is pushed up in a ring round the place, and dust and grit jump off dry floor.
+fn Mob.aloft_for(e: Mob) -> f64 { if e.leap < 0.0 { CROUCH+e.leap } else { CROUCH+e.flight } }
+fn landing_mark(g: Game, e: Mob, time: f64) needs { Draw } {
+    if e.leap == 0.0 || e.hp <= 0 || e.kind == 3 { return }
+    let t = e.aloft_for()
+    let on = beat_in(t,0.0,0.22)
+    let near = if e.leap > 0.0 { sat(1.0-(e.p.y-e.target.y).max(0.0)/9.0) } else { 0.0 }
+    let top = g.water_at(e.target)
+    let wet = top > 0.0
+    let hub = if wet { xyz(e.target.x,top+0.03,e.target.z) } else { e.target.up(0.03) }
+    let r = e.size*(1.9-0.7*near)*on
+    if wet {
+        // The skin of it dances where the body is coming down, higher as it nears.
+        for i in 0..26i64 {
+            let n = i.to_f64()
+            let k = 0.5+0.5*sin(5.3*n)
+            let u = time*(2.1+0.9*k)+0.37*n
+            let v = u-u.floor()
+            let q = hub.add(facing(2.39996*n+0.6*u.floor()).mul(r*(0.15+0.85*k)))
+            let s = (0.028+0.034*k)*on
+            Draw.shape(2,q.x,q.y+(0.22+0.4*near)*(0.6+0.6*k)*4.0*v*(1.0-v)*on,q.z,s,s*(1.5-v),s,n,0.0,0.0,0x9c1420,17)
+        }
+    } else {
+        // Pale dust shaken off the floor there, as where one breaks in.
+        dust(hub.up(0.08),0.2+t*0.9,e.phase,1.0*e.size,STONE_DUST)
+        dust(hub.up(0.08),0.1+(t-0.42).max(-0.1)*0.9,e.phase+1.7,1.25*e.size,STONE_DUST)
+    }
+    let beat = time*2.6
+    for k in 0..3i64 {
+        let u = beat+k.to_f64()/3.0
+        let v = 1.0-(u-u.floor())
+        // Drawn in towards the middle: it is where something is going, not where it was.
+        let far = r*(1.0+0.75*v)
+        let high = (0.05+0.16*near)*sin(3.14159*v)*on
+        if high < 0.01 { continue }
+        for i in 0..22i64 {
+            let a = 0.2855993*i.to_f64()+k.to_f64()
+            let p = hub.add(facing(a).mul(far*(1.0+0.05*sin(7.0*a))))
+            let q = hub.add(facing(a+0.2855993).mul(far*(1.0+0.05*sin(7.0*(a+0.2855993)))))
+            if wet {
+                // Torn, not drawn with a compass: some of it stands up, some is flat.
+                let lift = high*(0.35+0.65*sin(2.7*i.to_f64()+1.9*k.to_f64()).abs())
+                let out = facing(a+0.143).mul(0.07+0.7*lift)
+                web(p.sub(out),q.sub(out),p.up(lift),q.up(lift),0.03,0x5c0a10,17)
+                web(p.up(lift),q.up(lift),p.add(out),q.add(out),0.03,0x8a1a22,17)
+            } else if i%2 == 0 {
+                let s = 0.036+0.045*sin(3.7*i.to_f64()).abs()
+                Draw.shape(8,p.x,p.y+high*2.2,p.z,s,0.7*s,s,a*3.0+time*4.0,a,0.0,0xa88a70,22)
+            }
+        }
+    }
+}

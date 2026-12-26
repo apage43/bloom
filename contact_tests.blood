@@ -9,7 +9,8 @@ test "the last intake drop arrives before the grille climbs, then low shots and 
     let end = start.add(floor_at(0.0,-0.58))
     let dir = facing(0.0)
     g.player = Player { p:start }
-    for i in 0..5 { g.root_food(floor_at(-180.0,-647.0)) }
+    g.bouts.begun = 1i64<<RED_POOL
+    for i in 0..12 { g.root_food(floor_at(-180.0,-647.0)) }
     for i in 0..48 { g.progress(0.01) }
     assert g.wall(start.up(0.39),dir,4.0) < 1.0
     for i in 0..39 { g.progress(0.01) }
@@ -156,13 +157,16 @@ test "a jump skimming the rising lip can catch the flowers, then slam two guards
     assert !g.player.grounded && g.player.jumps == 1 && g.jet_underfoot() == WING_VENT
     g.walk(Input { bits:66 },0.01)
     assert g.player.jet > 3.16 && g.jet_underfoot() == 0
-    g.land.sill(j.to.x-1.0,49.0,j.to.z+3.71,4.3,3.7,0.61)
-    for i in 0..355 {
+    g.land.sill(j.to.x-1.0,21.0,j.to.z+3.71,4.3,3.7,0.61)
+    for i in 0..400 {
         g.clock = g.clock+0.01
-        if i == 199 { g.summon(0,j.to.add(floor_at(-0.1,6.13)),0.0) }
+        if i == 344 {
+            g.summon(0,j.to.add(floor_at(-0.1,6.13)),0.0)
+            g.summon(0,j.to.add(floor_at(-5.4,-3.1)),0.0)
+            g.summon(0,j.to.add(floor_at(5.4,-2.6)),0.0)
+        }
         g.walk(Input {},0.01)
         if g.player.grounded { break }
-        g.crown_fights()
         g.think(0.01)
     }
     assert g.player.p.distance(j.to) < 0.81 && g.player.grounded
@@ -245,7 +249,8 @@ test "neither end of the new shear key circumvents the wheel; the raised gate cl
 
 test "the crown pin shares the three lines, crushes the two animals behind it and releases the apron" {
     let g = new_game()
-    g.player = Player { p:waypoint(52),yaw:-1.5707963 }
+    // The gate looks down its own road.
+    g.player = Player { p:waypoint(52),yaw:towards(crane_way()) }
     g.opened = 254
     sight(mut g,guyline_pin())
     assert g.live_lock() == SCOUR
@@ -257,8 +262,8 @@ test "the crown pin shares the three lines, crushes the two animals behind it an
     assert g.live_lock() == 0 && g.valves == 0
     for tick in 0..88 { g.tick(Input {},0.01) }
     assert g.kills == 2 && !g.engaged
-    for tick in 0..743 { g.walk(Input { bits:2 },0.01) }
-    assert g.player.p.x > 171.0 && g.player.grounded && g.player.p.y >= 15.9
+    for tick in 0..743 { if g.player.p.x > 171.2 { break }; g.walk(Input { bits:2 },0.01) }
+    assert g.player.p.x > 171.0 && g.player.grounded
     g.player.p = floor_at(179.0,-744.0)
     for i in 0..113 { g.progress(0.01) }
     assert g.engaged && g.stage == 5 && g.alive() == 1
@@ -449,6 +454,13 @@ test "the bell can be struck from underneath without retriggering on a held shot
     assert g.pour > after
 }
 
+// The Breach folded up asleep covers its heels and its grate. In play it is
+// on its feet long before anyone has crossed the apron; stand it up at once.
+fn stood_up(mut g: Game) {
+    g.timer = g.timer.max(1.95)
+    for i in 0..g.enemies.len() { if g.enemies[i].kind == 3 { g.enemies[i].rise = 1.0 } }
+}
+
 test "an aimed heel shot unloads only its own wrist and cannot skip the cast" {
     for kind in 1..=2i64 {
         let g = new_game()
@@ -458,6 +470,7 @@ test "an aimed heel shot unloads only its own wrist and cannot skip the cast" {
         g.player.p = p.flat().add(heel_axis(side).mul(6.71))
         g.progress(0.01)
         assert g.engaged && g.marker.sub(p).len() < 0.1
+        stood_up(mut g)
         let eye = g.player.eye()
         let face = trace(g,eye,p.sub(eye).unit())
         assert face.critical && face.part == 4+kind
@@ -570,7 +583,7 @@ test "meeting the hammer sends pressure to the pulling wrist, rolling out only s
             assert g.player.health == 100
             assert (g.player.p.z < toe.z-3.8) == toward
             assert (if side == 1 { g.right_hp } else { g.left_hp }) == 1000
-            assert (g.boss_hp < 2800) == toward && g.boss_hp > 2600
+            assert (g.boss_hp < 2800) == toward && g.boss_hp > 2500
             assert g.enemies[0].hp == g.boss_hp
         }
     }

@@ -70,3 +70,21 @@ test "a retry starts a fresh minute at the checkpoint" {
     assert !linger(mut g,55.0)
     assert linger(mut g,6.0)
 }
+
+test "after a fall the wind shows the way at once, and the key soon after" {
+    let g = new_game()
+    linger(mut g,1.0)
+    g.bearings.spent = true
+    g.player.p = g.player.p.up(-20.0)
+    linger(mut g,1.0)
+    assert g.bearings.fell && g.bearings.gust == 0.0
+    linger(mut g,2.0)
+    assert g.blown()
+    assert linger(mut g,14.0)
+    // A stair is not a fall.
+    let h = new_game()
+    linger(mut h,1.0)
+    h.bearings.spent = true
+    for k in 0..12i64 { h.player.p = h.player.p.up(-2.0); linger(mut h,0.1) }
+    assert !h.bearings.fell && !h.blown()
+}

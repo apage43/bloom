@@ -1,0 +1,228 @@
+namespace bloom
+
+struct Desk { m: Menu, s: Settings, title: bool, hand: Hand, aspect: f64 = 1.77778 }
+fn desk(title: bool) -> Desk {
+    let m = Menu {}
+    m.open(title,0)
+    Desk { m,s:Settings {},title,hand:Hand {} }
+}
+fn Desk.frame(mut d: Desk, bits: i64) -> i64 {
+    let did = d.m.step(mut d.s,Input { elapsed:1.0/60.0,aspect:d.aspect,bits,hand:d.hand },d.title)
+    d.hand.edges = 0
+    d.hand.moved = 0
+    d.hand.wheel = 0.0
+    did
+}
+fn Desk.idle(mut d: Desk, frames: i64) { for i in 0..frames { let _ = d.frame(0) } }
+// 1 up, 2 down, 3 left, 4 right
+fn Desk.arrow(mut d: Desk, dir: i64) { d.hand.edges = ARROW_DOWN<<(dir-1); let _ = d.frame(0) }
+fn Desk.point(mut d: Desk, x: f64, y: f64) { d.hand.x = x; d.hand.y = y; d.hand.moved = 1; let _ = d.frame(0) }
+fn Desk.click(mut d: Desk) -> i64 {
+    d.hand.held = 1
+    d.hand.edges = LEFT_DOWN
+    let early = d.frame(0)
+    assert early == NO_ITEM
+    d.hand.held = 0
+    d.hand.edges = LEFT_UP
+    d.frame(0)
+}
+const ENTER: i64 = 2048
+const ESCAPE: i64 = 1024
+
+test "Settings and Controls open from both pages and come back to the same row" {
+    for title in [true,false] {
+        for row in 1..=2i64 {
+            let d = desk(title)
+            for i in 0..row { d.arrow(2) }
+            assert d.m.row == row
+            assert d.frame(ENTER) == NO_ITEM
+            assert d.m.page == (if row == 1 { SETTINGS_PAGE } else { CONTROLS_PAGE })
+            assert d.frame(ESCAPE) == NO_ITEM && d.m.page == ROOT_PAGE && d.m.row == row
+            // And by the word Back.
+            let _ = d.frame(ENTER)
+            d.arrow(1)
+            let _ = d.frame(ENTER)
+            assert d.m.page == ROOT_PAGE && d.m.row == row
+        }
+    }
+}
+test "the keys that worked on the title and the pause page still do" {
+    let t = desk(true)
+    assert t.frame(ENTER) == GO_ITEM
+    t = desk(true)
+    assert t.frame(4096) == QUIT_ITEM && t.frame(ESCAPE) == NO_ITEM && t.frame(8388608) == NO_ITEM
+    let p = desk(false)
+    assert p.frame(ENTER) == GO_ITEM && p.frame(ESCAPE) == GO_ITEM
+    assert p.frame(8388608) == RETRY_ITEM && p.frame(4096) == QUIT_ITEM
+    // A page deeper they can't end the game or lose ground by accident.
+    p.m.turn(false,SETTINGS_PAGE,p.s)
+    assert p.frame(4096) == NO_ITEM && p.frame(8388608) == NO_ITEM && p.m.page == SETTINGS_PAGE
+}
+test "every row can be changed by keys alone, wrapping at both ends" {
+    let d = desk(false)
+    d.m.turn(false,SETTINGS_PAGE,d.s)
+    d.arrow(3)
+    assert d.s.master == 85
+    d.arrow(2); d.arrow(4)
+    assert d.s.music == 80
+    d.arrow(2); d.arrow(3); d.arrow(3)
+    assert d.s.effects == 65
+    d.arrow(2); d.arrow(3)
+    assert d.s.sensitivity == 0.98
+    d.arrow(2)
+    let _ = d.frame(ENTER)
+    assert d.s.invert
+    d.arrow(4)
+    assert !d.s.invert
+    d.arrow(3)
+    assert d.s.invert
+    d.arrow(2)
+    let _ = d.frame(ENTER)
+    assert d.s == Settings {} && d.m.page == SETTINGS_PAGE
+    d.arrow(2); d.arrow(2)
+    assert d.m.row == 0
+    d.arrow(1)
+    assert d.m.row == 6
+}
+test "a held arrow repeats, a key held since before the page opened does nothing" {
+    let d = desk(false)
+    d.m.turn(false,SETTINGS_PAGE,d.s)
+    d.hand.edges = ARROW_DOWN<<2
+    for i in 0..18 { let _ = d.frame(32768) }
+    assert d.s.master == 85
+    for i in 0..60 { let _ = d.frame(32768) }
+    assert d.s.master < 30
+    // Walking forward when the pause came.
+    let m = Menu {}
+    m.open(false,2)
+    let p = Desk { m,s:Settings {},title:false,hand:Hand {} }
+    for i in 0..90 { let _ = p.frame(2) }
+    assert p.m.row == 0
+    d.idle(2)
+    // Coming back to the forward key after a tap of another is no new press.
+    p.arrow(2)
+    for i in 0..90 { let _ = p.frame(2) }
+    assert p.m.row == 1
+}
+test "at every size the pointer finds each row, drags each slider and clicks each button" {
+    for aspect in [3440.0f64/1440.0,16.0/9.0,16.0/10.0,4.0/3.0] {
+        let p = sheet(aspect)
+        assert p.x > -p.edge && p.end < p.edge
+        let d = desk(false)
+        d.aspect = aspect
+        d.m.turn(false,SETTINGS_PAGE,d.s)
+        d.idle(10)
+        for row in 0..7i64 {
+            d.point(p.x+4.0,menu_y(false,SETTINGS_PAGE,row))
+            assert d.m.row == row
+        }
+        for row in 0..4i64 {
+            let y = menu_y(false,SETTINGS_PAGE,row)
+            d.point(p.track+p.span*0.5,y)
+            d.hand.held = 1
+            d.hand.edges = LEFT_DOWN
+            let _ = d.frame(0)
+            // Past the end, and off the row: the slider keeps hold of the hand.
+            d.point(p.edge,y+300.0)
+            assert d.m.row == row
+            assert (if row == 0 { d.s.master } else if row == 1 { d.s.music } else if row == 2 { d.s.effects } else { (d.s.sensitivity*20.0).to_i64() }) == 100
+            d.point(p.track+p.span*0.25,y)
+            d.hand.held = 0
+            d.hand.edges = LEFT_UP
+            let _ = d.frame(0)
+            d.point(p.track+p.span*0.9,y)
+        }
+        assert d.s.master == 25 && d.s.music == 25 && d.s.effects == 25 && (d.s.sensitivity-0.158).abs() < 0.0011
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,4))
+        let _ = d.click()
+        assert d.s.invert
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,5))
+        let _ = d.click()
+        assert d.s == Settings {}
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,6))
+        let _ = d.click()
+        assert d.m.page == ROOT_PAGE
+        // A press that slides off a button, or off onto one, is nothing.
+        d.idle(10)
+        d.point(p.x+20.0,menu_y(false,ROOT_PAGE,4))
+        d.hand.held = 1
+        d.hand.edges = LEFT_DOWN
+        let _ = d.frame(0)
+        d.point(p.x+20.0,menu_y(false,ROOT_PAGE,0))
+        d.hand.held = 0
+        d.hand.edges = LEFT_UP
+        assert d.frame(0) == NO_ITEM
+        assert d.click() == GO_ITEM
+        let t = desk(true)
+        t.aspect = aspect
+        t.idle(10)
+        t.point(title_x(p.edge),menu_y(true,ROOT_PAGE,3))
+        assert t.click() == QUIT_ITEM
+    }
+}
+test "the default can be found again by hand, and the wheel moves what it is over" {
+    let p = sheet(16.0/9.0)
+    let d = desk(true)
+    d.m.turn(true,SETTINGS_PAGE,d.s)
+    d.idle(10)
+    let y = menu_y(true,SETTINGS_PAGE,3)
+    d.point(p.track+p.span*(sensitivity_place(1.0)+0.007),y)
+    d.hand.held = 1
+    d.hand.edges = LEFT_DOWN
+    let _ = d.frame(0)
+    assert d.s.sensitivity == 1.0
+    d.hand.held = 0
+    let _ = d.frame(0)
+    d.hand.wheel = 1.0
+    let _ = d.frame(0)
+    assert d.s.sensitivity == 1.05
+    // Smooth wheels send parts of a click.
+    d.point(p.x,menu_y(true,SETTINGS_PAGE,1))
+    for i in 0..4 { d.hand.wheel = -0.25; let _ = d.frame(0) }
+    assert d.s.music == 70 && d.s.sensitivity == 1.05
+}
+test "a pointer lying where a row appears doesn't choose it" {
+    let p = sheet(16.0/9.0)
+    let d = desk(false)
+    d.point(p.x+20.0,menu_y(false,ROOT_PAGE,4))
+    assert d.m.row == 0 && d.frame(ENTER) == GO_ITEM
+}
+test "moving the master or the effects is heard, and no more than twice a second" {
+    let d = desk(false)
+    d.m.turn(false,SETTINGS_PAGE,d.s)
+    let shots: i64 = 0
+    d.arrow(2)
+    d.arrow(4)
+    assert !d.m.fires() // music answers for itself
+    d.arrow(1)
+    for i in 0..60 { d.s.master = (60+i%2).to_i64(); let _ = d.frame(0); if d.m.fires() { shots = shots+1 } }
+    assert shots >= 2 && shots <= 3
+    // Once more where it came to rest, then quiet.
+    for i in 0..60 { let _ = d.frame(0); if d.m.fires() { shots = shots+1 } }
+    assert shots <= 4
+    for i in 0..60 { let _ = d.frame(0); assert !d.m.fires() }
+}
+test "holding the right button tries the mouse on the real view and gives it back" {
+    for invert in [false,true] {
+        let d = desk(false)
+        d.s.sensitivity = 0.5
+        d.s.invert = invert
+        d.m.turn(false,SETTINGS_PAGE,d.s)
+        let p = Player { p:V3 {},yaw:1.234567,pitch:-0.2 }
+        d.hand.held = 2
+        d.hand.edges = RIGHT_DOWN
+        let _ = d.frame(0)
+        assert d.m.looking
+        d.m.look(mut p,Input {},d.s)
+        for i in 0..10 { let _ = d.frame(0); d.m.look(mut p,Input { mx:20.0,my:10.0 },d.s) }
+        assert (p.yaw-(1.234567-0.21)).abs() < 0.0000001
+        assert (p.pitch-(-0.2+(if invert { 0.105 } else { -0.105 }))).abs() < 0.0000001
+        d.hand.wheel = 1.0
+        let _ = d.frame(0)
+        assert d.s.sensitivity == 0.52 && d.m.looking
+        d.hand.held = 0
+        let _ = d.frame(0)
+        d.m.look(mut p,Input { mx:50.0 },d.s)
+        assert !d.m.looking && p.yaw == 1.234567 && p.pitch == -0.2 && d.m.page == SETTINGS_PAGE
+    }
+}

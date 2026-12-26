@@ -1,0 +1,144 @@
+namespace bloom
+
+// The lake, once the load is off it. It is one sheet of water from the sill
+// to the pool: over the road, down the stone, off the torn edge, over the
+// arms and the skull and whatever else lies under it, and out into the bed.
+// Every length is joined to its neighbours, so it thickens and lets go as one.
+const LAKE_COLS: i64 = 33
+const LAKE_ROWS: i64 = 19
+const LAKE_COVERS: f64 = 1.0    // seconds after daylight: nothing shows through it
+const LAKE_GONE: f64 = 2.7      // and by now the last of it is in the pool
+@derive(Copy)
+struct Bump { c: V3, r: f64 }
+// Everything of the animal the water can land on, as round things.
+fn dam_bumps(e: Mob, p: Breach) -> Vec<Bump> {
+    let v = Vec.with_capacity<Bump>(96)
+    for i in 0..4i64 {
+        let f = dam_leg(dam_step(e,p,i))
+        for k in 0..4u64 {
+            if f[k].r == 0.0 { v.push(Bump { c:f[k].a,r:0.92*f[k].b.y.max(f[k].b.x) }) } else {
+                for j in 0..=6i64 { let u = j.to_f64()/6.0; v.push(Bump { c:f[k].at(u),r:f[k].thickness(u) }) }
+            }
+        }
+    }
+    let h = dam_head(e,p)
+    for s in [-1.0f64,1.0] { v.push(Bump { c:h.skull.at(2.3*s,1.9,0.6),r:2.8 }) }
+    v.push(Bump { c:h.skull.at(0.0,0.6,0.0),r:3.7 })
+    v
+}
+// `wide` is the room it leaves round them: its lengths are metres apart, and a
+// corner between two of them would stand out of the water.
+fn bump_top(all: [Bump], x: f64, z: f64, wide: f64) -> f64 {
+    let y = 0.0
+    for b in all {
+        let r = b.r+wide
+        let d = r*r-(x-b.c.x)*(x-b.c.x)-(z-b.c.z)*(z-b.c.z)
+        if d > 0.0 { y = y.max(b.c.y+d.sqrt()) }
+    }
+    y
+}
+fn lake_x(i: i64) -> f64 { -48.0+3.0*i.to_f64() }
+fn lake_z(j: i64) -> f64 { SILL_Z+0.2+2.28*j.to_f64() }
+// The stone as something to run down: where its top and its torn lower edge lie.
+fn lake_stone(p: Breach, load: Slip, x: f64) -> (V3, V3) {
+    let id = if x < 3.0 { FACE } else if x < 15.5 { KEEL } else { SHOULDER }
+    let slip = p.slip(id)
+    let top = if x < 3.0 { edge_at(slab_high(ROAD),x).y } else { edge_at(slab_high(id),x).y }
+    (load.point(slip.point(xyz(x,top+0.2,11.0))),load.point(slip.point(xyz(x,edge_at(slab_low(id),x).y-0.1,11.15))))
+}
+// When the water gets to the lip of each length, and how far it is by now.
+fn lake_front(i: i64, t: f64) -> f64 {
+    let n = i.to_f64()
+    let u = (t-1.98-0.07*(0.5+0.5*sin(5.1*n))-0.09*(0.5+0.5*sin(0.9*n+1.0))-0.011*(n-14.0).abs()).max(0.0)
+    16.0*u+44.0*u*u
+}
+fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
+    let t = p.fall.t
+    if t < 1.98 { return }
+    let after = t-FAILING
+    let all = dam_bumps(e,p)
+    for f in breach_body(p) { if f.r == 0.0 { all.push(Bump { c:f.a.sub(xyz(0.35*f.b.x,0.0,0.0)),r:f.b.y.min(f.b.z) }); all.push(Bump { c:f.a.add(xyz(0.35*f.b.x,0.0,0.0)),r:f.b.y.min(f.b.z) }) } }
+    let load = dam_load(p)
+    // More and more of it, until the thing under it is only a shape in it.
+    let full = beat_in(t,3.0,FAILING+0.4)
+    let mass = beat_in(after,-0.5,LAKE_COVERS-0.1)
+    let deep = 0.3+0.4*full+1.2*mass
+    let wide = 2.2*beat_in(t,3.1,3.45)
+    let down = after-LAKE_COVERS-0.05
+    let grid = Vec.with_capacity<V3>((LAKE_COLS*LAKE_ROWS).to_u64())
+    for i in 0..LAKE_COLS {
+        let n = i.to_f64()
+        let x = lake_x(i)
+        let near = Vec.with_capacity<Bump>(24)
+        for b in all { if (b.c.x-x).abs() < b.r+wide { near.push(b) } }
+        let stone = x > -36.6 && x < 30.6
+        let (top,low) = if stone { lake_stone(p,load,x) } else { (V3 {},V3 {}) }
+        let y = SILL_Y+0.3
+        let fall = 0.25
+        let left = lake_front(i,t)
+        let last = V3 {}
+        let dry = false
+        for j in 0..LAKE_ROWS {
+            let z = lake_z(j)
+            if j > 0 {
+                y = y-fall*2.28
+                fall = (fall+0.62).min(3.4)
+                // Whatever it meets on the way it runs down over.
+                let floor = bump_top(near,x,z,wide)
+                if stone && z < low.z+0.4 { floor = floor.max(mix(top.y,low.y,(z-top.z)/(low.z-top.z).max(0.1)).min(top.y)) }
+                if floor+deep > y { fall = clamp((y-floor)/2.28,0.2,2.6); y = floor+deep }
+            }
+            // At the last there is so much of it that it only bows over what is there.
+            let u = sat((z-SILL_Z)/40.0)
+            let bow = (SILL_Y-3.0+1.6*sin(0.55*n+0.3)-0.02*(x+3.0)*(x+3.0))*(1.0-u*u*(1.4-0.4*u))+0.7*sin(1.7*n+0.9*j.to_f64())*u
+            let q = xyz(x+0.3*sin(1.3*n+0.7*z),y.max(bow*mass).max(0.02),z)
+            // The last of its length always goes in, in front of whatever is there.
+            if j == LAKE_ROWS-1 { q.z = q.z+0.8*q.y.min(4.0); q.y = 0.02 }
+            if j == 0 { last = q } else {
+                let d = q.sub(last).len()
+                if dry { q = last } else if left < d { q = between(last,q,sat(left/d.max(0.001))); dry = true }
+                left = left-d
+                last = q
+            }
+            // And then it comes away from the sill and goes down into the pool.
+            if down > 0.0 { let v = (down+0.035*sin(0.8*n)+0.008*sin(2.7*n)-0.004*j.to_f64()).max(0.0); q.y = (q.y-7.0*v-19.0*v*v).max(-0.4); q.z = q.z+4.0*v }
+            grid.push(q)
+        }
+    }
+    let side = LAKE_ROWS.to_u64()
+    for i in 0..LAKE_COLS-1 {
+        for j in 0..LAKE_ROWS-1 {
+            let at = (i*LAKE_ROWS+j).to_u64()
+            let (a,b,c,d) = (grid[at],grid[at+1],grid[at+side],grid[at+side+1])
+            if a.sub(b).len()+c.sub(d).len() < 0.05 || a.y.max(b.y).max(c.y.max(d.y)) < 0.04 { continue }
+            if e.p.add(between(a,d,0.5)).sub(eye).len() < 4.0 { continue }
+            let lead = j < LAKE_ROWS-2 && b.y.max(d.y) > 0.1 && grid[at+2].sub(b).len().min(grid[at+side+2].sub(d).len()) < 0.05
+            // Blue tells lit.frag which column it is and green which row, so that
+            // the fall runs down the sheet even where the sheet turns side on. In
+            // with the row goes how full it is, in thirteen steps.
+            let place = 256*(13*j+(12.0*full).to_i64())+0xc8+i
+            web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },24)
+            // A second skin over the first, nearer and more torn.
+            if j > 1 && mass < 0.5 {
+                let out = xyz(0.7,0.3+0.2*deep,0.5+0.3*deep)
+                web(e.p.add(a.add(out)),e.p.add(b.add(out)),e.p.add(c.add(out)),e.p.add(d.add(out)),0.05*sin(1.7*i.to_f64()+3.0*time),if lead { 0xffff90 } else { 0xfe0000+place },24)
+            }
+        }
+    }
+    // Where it goes in: thin drops thrown up all along the foot of it.
+    for i in 0..LAKE_COLS {
+        let foot = grid[(i*LAKE_ROWS).to_u64()]
+        for j in 1..LAKE_ROWS { let q = grid[(i*LAKE_ROWS+j).to_u64()]; if q.y > 0.05 { foot = q } }
+        let on = sat((lake_front(i,t)-54.0)/12.0)*(1.0-beat_in(down,1.0,1.6))
+        if on <= 0.0 { continue }
+        for d in 0..9i64 {
+            let m = d.to_f64()+1.3*i.to_f64()
+            let f = 1.5*time+0.618034*m
+            let v = f-f.floor()
+            let a = 2.39996*m
+            let q = e.p.add(xyz(foot.x+1.5*sin(4.1*m),0.1,foot.z+1.6-1.5*sin(2.3*m).abs())).add(facing(a).mul(0.4+2.4*v)).up(on*8.5*v*(1.0-v)*(0.3+0.7*sin(3.0*m).abs()))
+            if q.sub(eye).len() < 2.6 { continue }
+            stem(q,q.add(facing(a).mul(0.35)).up(1.0*(0.5-v)),0.055*(1.0-0.7*v),0.0,0xe3eeec,24)
+        }
+    }
+}

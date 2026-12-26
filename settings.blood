@@ -1,0 +1,140 @@
+namespace bloom
+
+// What a player may change, the scales behind the sliders, and the file it is
+// kept in. The defaults are the game as it was balanced: with every one of
+// them in place the mixer and the view get exactly the numbers they had
+// before there was a page to change them on.
+const MASTER_USUAL: i64 = 90
+const MUSIC_USUAL: i64 = 75
+const EFFECTS_USUAL: i64 = 75
+@derive(Copy, Eq)
+struct Settings {
+    master: i64 = 90, muted: bool = false, music: i64 = 75, effects: i64 = 75,
+    sensitivity: f64 = 1.0, invert: bool = false
+}
+
+// ---- Loudness ---------------------------------------------------------------
+// Something sounds half as loud at ten decibels less, so half a slider is ten
+// decibels: a gain of the 5/3 power. 1.0 is the level the game was mixed at.
+fn loudness(value: i64, usual: i64) -> f64 {
+    if value <= 0 { return 0.0 }
+    ((value.to_f64()/usual.to_f64()).ln()*5.0/3.0).exp()
+}
+@derive(Copy)
+struct Levels { master: f32, music: f32, effects: f32 }
+// The mixer's ceiling is 0.88 of full scale at a master of 1.0. This much more
+// is all there is before the output itself would clip.
+const LOUDEST: f32 = 1.1
+// Music or effects above their usual level raise the master and hold the other
+// one back. The balance is what was asked for, and the limiter is never handed
+// more than it gets with everything at the defaults.
+fn Settings.levels(s: Settings) -> Levels {
+    let music = loudness(s.music,MUSIC_USUAL)
+    let effects = loudness(s.effects,EFFECTS_USUAL)
+    let over = music.max(effects).max(1.0)
+    let usual = 85.0f32*0.01
+    let master = if s.muted { 0.0 } else { loudness(s.master,MASTER_USUAL)*over }
+    Levels { master:(usual*master.to_f32()).min(LOUDEST), music:(music/over).to_f32(), effects:(effects/over).to_f32() }
+}
+fn Settings.silent(s: Settings) -> bool { s.muted || s.master == 0 }
+fn Settings.mute(mut s: Settings) {
+    if s.master == 0 { s.master = MASTER_USUAL; s.muted = false } else { s.muted = !s.muted }
+}
+fn Settings.quieter(mut s: Settings) { if !s.muted { s.master = percent(s.master-5) } }
+fn Settings.louder(mut s: Settings) { s.muted = false; s.master = percent(s.master+5) }
+fn percent(v: i64) -> i64 { std.num.clamp(v,0,100) }
+
+// ---- The mouse --------------------------------------------------------------
+// Mice differ by a factor of ten and more, so the scale is even in ratios: two
+// hundred notches of 2.3% from end to end, and 1.00 is one of them.
+const SLOWEST: f64 = 0.05
+const FASTEST: f64 = 5.0
+const NOTCH: f64 = 0.02302585093 // ln(100)/200
+// A value is always exactly what the page shows of it.
+fn tidy_sensitivity(s: f64) -> f64 {
+    let v = clamp(s,SLOWEST,FASTEST)
+    if v < 0.4995 { (v*1000.0).round()/1000.0 } else { (v*100.0).round()/100.0 }
+}
+fn sensitivity_text(s: f64) -> str { std.text.fmt_f64_fixed(s,if s < 0.4995 { 3 } else { 2 }) }
+fn Settings.notch(mut s: Settings, steps: i64) {
+    let k = (s.sensitivity.ln()/NOTCH).round()+steps.to_f64()
+    s.sensitivity = tidy_sensitivity((k*NOTCH).exp())
+}
+fn sensitivity_at(t: f64) -> f64 { tidy_sensitivity(SLOWEST*(clamp(t,0.0,1.0)*200.0*NOTCH).exp()) }
+fn sensitivity_place(s: f64) -> f64 { clamp((s/SLOWEST).ln()/(200.0*NOTCH),0.0,1.0) }
+// The one place the mouse is scaled. Everything after it, the view, the ride at
+// the dam and the lag of the gun behind the view, takes these as its counts.
+fn Settings.steer(s: Settings, input: Input) -> Input {
+    let out = input
+    out.mx = input.mx*s.sensitivity
+    out.my = input.my*(if s.invert { -s.sensitivity } else { s.sensitivity })
+    out
+}
+
+// ---- The file ---------------------------------------------------------------
+fn yes_no(on: bool) -> str { if on { "yes" } else { "no" } }
+fn Settings.text(s: Settings) -> str {
+    let out = "# Bloom: High Water. Delete this file to go back to the defaults.\n"
+    out.push("master = ${s.master}\n")
+    out.push("muted = ${yes_no(s.muted)}\n")
+    out.push("music = ${s.music}\n")
+    out.push("effects = ${s.effects}\n")
+    out.push("mouse sensitivity = ${sensitivity_text(s.sensitivity)}\n")
+    out.push("invert mouse = ${yes_no(s.invert)}\n")
+    out
+}
+fn read_percent(text: str, usual: i64) -> i64 {
+    let v = std.num.parse_f64(text) ?? std.f64.NAN
+    if !std.f64.is_finite(v) { usual } else { clamp(v,0.0,100.0).round().to_i64() }
+}
+fn read_yes(text: str) -> bool { text == "yes" || text == "true" || text == "on" || text == "1" }
+// Every line stands alone. One that is missing, garbled or unknown costs
+// nothing but itself, and a number past an end is that end.
+fn read_settings(text: str) -> Settings {
+    let s = Settings {}
+    for line in text.lines() {
+        let parts = line.split("=")
+        if parts.len() != 2 { continue }
+        let key = parts[0].trim()
+        let value = parts[1].trim()
+        if key == "master" { s.master = read_percent(value,MASTER_USUAL) }
+        else if key == "music" { s.music = read_percent(value,MUSIC_USUAL) }
+        else if key == "effects" { s.effects = read_percent(value,EFFECTS_USUAL) }
+        else if key == "muted" { s.muted = read_yes(value) }
+        else if key == "invert mouse" { s.invert = read_yes(value) }
+        else if key == "mouse sensitivity" {
+            let v = std.num.parse_f64(value) ?? std.f64.NAN
+            if std.f64.is_finite(v) && v > 0.0 { s.sensitivity = tidy_sensitivity(v) }
+        }
+    }
+    s
+}
+// Where the player's own file is, or "" for a run that must neither read nor
+// write it: every replay, film, timing, tour and audit, and BLOOM_NOSAVE.
+// BLOOM_SETTINGS names another file to use in its place, but never in a replay.
+fn settings_file(playback: i64) -> str needs { std.sys.Env } {
+    if playback != 0 { return "" }
+    if std.sys.Env.var_non_empty("BLOOM_SETTINGS") is .Some(path) { return path }
+    if std.sys.Env.var("BLOOM_NOSAVE") is .Some(_) { return "" }
+    let base = std.sys.Env.var("XDG_CONFIG_HOME") ?? ""
+    if !base.starts_with("/") {
+        let home = std.sys.Env.var("HOME") ?? ""
+        if !home.starts_with("/") { return "" }
+        base = "$home/.config"
+    }
+    "$base/bloom-high-water/settings.txt"
+}
+fn load_settings(path: str) -> Settings needs { std.sys.Fs } {
+    if path == "" { return Settings {} }
+    read_settings(std.sys.Fs.read_text(path) ?? "")
+}
+// Fs.write makes a new file beside the old one, flushes it, then renames it
+// over. A link someone made to keep the file elsewhere stays a link.
+fn save_settings(path: str, s: Settings) needs { std.sys.Fs, std.sys.Stdio } {
+    if path == "" { return }
+    let real = std.sys.Fs.resolve(path) ?? path.clone()
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(real) ?? "/")?
+        std.sys.Fs.write(real,std.bytes.of_str(s.text()))?
+    } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("BLOOM | could not save the settings to $real") }
+}

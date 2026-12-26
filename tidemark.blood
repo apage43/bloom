@@ -15,7 +15,15 @@ fn depth_rod(p: V3, dir: V3, height: f64, tilt: f64) needs { Draw } {
     ashRing(0.0,0.0,0.0,0.189,0.041,0.11,10,0xbb743b,2)
     Draw.pop()
     block(0.0,height+0.22,0.0,0.28,0.052,0.44,0x572d19,1)
-    block(0.0,height+0.38,0.0,0.168,0.284,0.192,0xff9925,5)
+    // Smoked glass round a wick, held in iron. It has to look like a lamp
+    // from half a metre, when a boot is standing next to it.
+    block(0.0,height+0.38,0.0,0.15,0.284,0.17,0x8c3a0c,5)
+    Draw.rod(0.0,height+0.27,0.0,0.0,height+0.47,0.0,0.081,0.074,0xffb04c,5)
+    for a in [-1.0f64,1.0] {
+        for b in [-1.0f64,1.0] { block(a*0.082,height+0.38,b*0.092,0.026,0.3,0.026,0x35241a,1) }
+        block(a*0.084,height+0.39,0.0,0.014,0.018,0.19,0x35241a,1)
+        block(0.0,height+0.39,a*0.094,0.17,0.018,0.014,0x35241a,1)
+    }
     Draw.shape(0,0.0,height+0.57,-0.12,0.34,0.085,0.67,0.0,-0.13,0.0,0xa66832,2)
     Draw.pop()
 }
@@ -31,9 +39,11 @@ fn throw_line(a: V3, b: V3, side: f64, mut rng: u64) needs { Draw } {
         let p = a.add(axis.mul(at)).add(bank.mul(4.91+1.18*sin(t*6.28)))
         let h = 0.99+0.24*rand01(mut rng)+if j == n { 1.47 } else { 0.0 }
         let tilt = (rand01(mut rng)-0.5)*0.21
-        depth_rod(p,axis,h,tilt)
+        // None in the rebuilt stretch: the channel itself is the line there.
+        let pool = p.z < -118.0 && p.z > -672.0 && p.x < -60.0
+        if !pool { depth_rod(p,axis,h,tilt) }
         let q = p.up(h).sub(right(towards(axis)).mul(h*tilt))
-        if j != 0 && j%5 != 4 {
+        if j != 0 && j%5 != 4 && !pool {
             let mid = q.add(last).mul(0.5).up(-1.3-0.58*rand01(mut rng))
             Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.019,0.019,12,0x65482f,1)
         }
@@ -51,7 +61,7 @@ fn salt_soundings(seed: u64) needs { Draw } {
     for i in 2..5i64 { throw_line(wheel_stop(i).flat(),wheel_stop(i+1).flat(),-1.0,mut rng) }
     // Silt on the outside banks: broad shelves, then smaller crusts that
     // break into littoral pools. Keep to the foreground below the rim.
-    for j in 0..25 {
+    for j in 0..5 {
         let z = -66.0-j.to_f64()*10.43
         let slope = channel_slope(z)
         let dir = floor_at(slope,1.0).unit()
@@ -70,30 +80,12 @@ fn salt_soundings(seed: u64) needs { Draw } {
     }
 }
 fn flood_lip(mut rng: u64) needs { Draw } {
-    // A surviving brake jaw, its chain torn out over the water. The walk
-    // turns left of this stump; the open throat frames the entire bed.
+    // Where the lip broke away: its stones, and the bars that held them. All
+    // of it stays under the floor, clear of the first view.
     for i in 0..12 {
         let x = -16.1+i.to_f64()*1.63
         let r = 0.71+0.41*rand01(mut rng)
         Draw.shape(2,x,46.86,-49.69,1.31*r,0.97*r,0.81*r,x,0.23,-0.09,0x65554f,22)
         Draw.rod(x,47.71,-49.6,x+0.48,46.81,-50.1-r,0.065,0.06,0x8e4324,1)
     }
-    for k in 0..3i64 {
-        let x = 5.31+k.to_f64()*0.4
-        let h = 2.96+0.42*cos(3.0*x)
-        block(x,46.3,-46.43,0.34,h*2.47,1.31,0x663322,1)
-        block(x,46.3+h*1.15,-46.43,0.43,0.26,1.54,0x99603c,2)
-    }
-    Draw.rod(5.28,48.85,-46.51,6.31,48.85,-46.51,0.24,0.26,0x4d3831,1)
-    Draw.rod(4.89,48.85,-46.51,5.46,48.85,-46.51,0.17,0.17,0xb86f3d,2)
-    for i in 0..28 {
-        let v = i.to_f64()
-        let h = 49.0-0.29*v
-        let x = 5.6+0.26*sin(v*0.18)
-        let z = -47.2-0.067*v
-        Draw.push(x,h,z,if i%2 == 0 { 0.0 } else { 1.5708 },0.13,0.0,1.0)
-        ashRing(0.0,0.0,0.0,0.18,0.047,0.087,12,0x643c28,1)
-        Draw.pop()
-    }
-    depth_rod(xyz(-3.23,48.0,-46.59),floor_at(-1.0,0.0),1.78,-0.22)
 }

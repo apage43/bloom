@@ -59,11 +59,4 @@ fn Land.furnace_yard(mut land: Land) {
     land.still(-285.6,0.0,-144.54,2.89,30.52)
     land.haulage()
     land.conehouse()
-    land.shovel = land.slabs.len()
-    land.add(scooper(0.0))
-    // Index the entire swept prism just once. Slide, ray and footing
-    // queries all see the exact same four moving contact planes thereafter.
-    land.sled = land.slabs.len()
-    for j in 0..4 { land.physical(-420.0,64.0,-82.0,15.0,42.0,116.0) }
-    land.set_sled(Rake {})
 }

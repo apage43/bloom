@@ -1,0 +1,606 @@
+namespace bloom
+
+// Is there a way back from every place a player can stand? Nothing here is a
+// list of known spots. Stand a body on every slab in the level and on the
+// whole floor beneath, and work backwards from where each lock can be opened
+// over ordinary steps. Whatever is left over tries every step off, jump, dash
+// and vent with the player's own movement. What still can't get out is a trap
+// if a body can get in.
+struct Warren {
+    p: Vec<V3>, head: Vec<i64>, link: Vec<i64>,
+    // Landings that end on another stray, kept by where they land.
+    back: Vec<i64>, from: Vec<i64>, prior: Vec<i64>,
+    ok: Vec<bool>, entered: Vec<bool>, door: Vec<V3>,
+    // The pass in which each place was entered, and in which it was freed.
+    came: Vec<i64>, freed: Vec<i64>, pass: i64 = 0
+}
+// The searches are shared out between a few bodies, each in a copy of the
+// level of its own. They report where they came down; the map is one.
+@derive(Copy)
+struct Flight { from: u64, to: u64 }
+struct Scout { g: Game, hits: Vec<Flight>, note: str }
+const SCOUTS: u64 = 24
+fn scouts(state: i64) -> Vec<Scout> needs { std.tasks.Tasks } {
+    let ids: [u64;24] = [0;24]
+    std.tasks.par_map(ids,|_| Scout { g:stray_game(state),hits:Vec.new<Flight>(),note:"" })
+}
+// The service doors are opened by standing behind them.
+fn stray_game(state: i64) -> Game {
+    let g = reach_game(state)
+    if g.stage < 5 { g.opened = g.opened|(1i64<<STRAY) }
+    g
+}
+const REACH_X: i64 = 340
+fn reach_cell(x: f64, z: f64) -> i64 { ((x+498.0)/3.0).floor().to_i64()+REACH_X*((z+837.0)/3.0).floor().to_i64() }
+fn Game.fits(g: Game, p: V3) -> bool {
+    let q = g.slide(p,p,0.39)
+    q.sub(p).len() < 0.02 && (support(g.land,p,p.y+0.05,0.31)-p.y).abs() < 0.04
+}
+fn Warren.near(r: Warren, p: V3, flat: f64, high: f64) -> i64 {
+    let best: i64 = -1
+    let score = flat
+    for dz in -1..=1i64 {
+        for dx in -1..=1i64 {
+            let c = reach_cell(p.x+3.0*dx.to_f64(),p.z+3.0*dz.to_f64())
+            if c < 0 || c >= r.head.len().to_i64() { continue }
+            let i = r.head[c.to_u64()]
+            while i >= 0 {
+                let q = r.p[i.to_u64()]
+                let d = q.distance(p)
+                if d < score && (q.y-p.y).abs() < high { score = d; best = i }
+                i = r.link[i.to_u64()]
+            }
+        }
+    }
+    best
+}
+fn Warren.stand(mut r: Warren, g: Game, p: V3, gap: f64) {
+    if out_on_the_pan(p) { return }
+    if p.x.abs() > 495.0 || p.z < -834.0 || p.z > 58.0 { return }
+    if r.near(p,gap,0.3) >= 0 || !g.fits(p) { return }
+    let c = reach_cell(p.x,p.z).to_u64()
+    r.link.push(r.head[c])
+    r.head[c] = r.p.len().to_i64()
+    r.p.push(p)
+    r.back.push(-1)
+    r.ok.push(false)
+    r.entered.push(false)
+    r.door.push(V3 {})
+    r.came.push(-1)
+    r.freed.push(-1)
+}
+fn reach_grid(g: Game) -> Warren {
+    let r = Warren { p:Vec.new<V3>(),head:Vec.new<i64>(),link:Vec.new<i64>(),back:Vec.new<i64>(),from:Vec.new<i64>(),
+        prior:Vec.new<i64>(),ok:Vec.new<bool>(),entered:Vec.new<bool>(),door:Vec.new<V3>(),
+        came:Vec.new<i64>(),freed:Vec.new<i64>() }
+    for i in 0..REACH_X*304 { r.head.push(-1) }
+    // Every top first, down to the width of a boot, then the ground.
+    for s in g.land.slabs {
+        if s.gate != 0 { continue }
+        let n = (s.run/1.1).ceil().to_i64()
+        let m = (s.half/1.1).ceil().to_i64()
+        for i in 0..=n {
+            for j in 0..=m {
+                let f = (2.0*i.to_f64()/n.to_f64()-1.0)*(s.run-0.02)
+                let u = (2.0*j.to_f64()/m.to_f64()-1.0)*(s.half-0.02)
+                r.stand(g,s.p.add(s.axis.mul(f)).add(s.side.mul(u)).flat().up(s.height(f,u)),1.6)
+            }
+        }
+        r.stand(g,s.p,0.8)
+    }
+    for i in 0..397i64 { for k in 0..357i64 { r.stand(g,floor_at(-495.0+2.5*i.to_f64(),-833.0+2.5*k.to_f64()),1.2) } }
+    r
+}
+fn Game.steps(g: Game, a: V3, b: V3) -> bool {
+    let d = b.sub(a).flat()
+    let n = d.len()
+    if n < 0.05 { return (a.y-b.y).abs() < 0.12 }
+    let e = walk_probe(g,a,d.mul(1.0/n),n)
+    e.open == n && (e.foot.y-b.y).abs() < 0.12
+}
+// Everything that can walk or fall to an accepted place is accepted with it.
+// Forwards, everything an entered place can walk to is entered with it.
+fn Warren.spread(mut r: Warren, g: Game, first: u64, inward: bool) {
+    let work = Vec.new<u64>()
+    work.push(first)
+    if inward { r.entered[first] = true; r.came[first] = r.pass } else { r.ok[first] = true; r.freed[first] = r.pass }
+    while !work.is_empty() {
+        let n = work[work.len()-1]
+        work.truncate(work.len()-1)
+        let p = r.p[n]
+        for dz in -1..=1i64 {
+            for dx in -1..=1i64 {
+                let c = reach_cell(p.x+3.0*dx.to_f64(),p.z+3.0*dz.to_f64())
+                if c < 0 || c >= r.head.len().to_i64() { continue }
+                let j = r.head[c.to_u64()]
+                while j >= 0 {
+                    let k = j.to_u64()
+                    j = r.link[k]
+                    if (inward && r.entered[k]) || (!inward && r.ok[k]) { continue }
+                    let q = r.p[k]
+                    if q.distance(p) >= 3.1 || (q.y-p.y).abs() > 2.4 { continue }
+                    if inward {
+                        if g.steps(p,q) { r.entered[k] = true; r.came[k] = r.pass; r.door[k] = r.door[n]; work.push(k) }
+                    } else if g.steps(q,p) { r.ok[k] = true; r.freed[k] = r.pass; work.push(k) }
+                }
+            }
+        }
+        if inward { continue }
+        let e = r.back[n]
+        while e >= 0 {
+            let k = r.from[e.to_u64()].to_u64()
+            if !r.ok[k] { r.ok[k] = true; r.freed[k] = r.pass; work.push(k) }
+            e = r.prior[e.to_u64()]
+        }
+    }
+}
+// Where a body comes to rest: the node it stands at, if it can walk to it.
+fn Warren.rest(r: Warren, g: Game, p: V3) -> i64 {
+    let i = r.near(p,1.9,0.55)
+    if i < 0 { return -1 }
+    let d = r.p[i.to_u64()].sub(p).flat()
+    let n = d.len()
+    if n < 0.05 { return i }
+    if walk_probe(g,p,d.mul(1.0/n),n).open == n { i } else { -1 }
+}
+// Step off; jump; jump twice; jump and dash; jump twice and dash twice.
+const HOPS: i64 = 5
+// With a mark to land on, the run is let go just short of it.
+fn Game.hop(mut g: Game, p: V3, yaw: f64, mode: i64, far: f64) -> bool {
+    g.player = Player { p,yaw }
+    for i in 0..640i64 {
+        let bits: i64 = 2
+        if mode > 0 && i == 0 { bits = bits|64 }
+        if (mode == 2 || mode == 4) && i == 38 { bits = bits|64 }
+        if (mode == 3 && i == 20) || (mode == 4 && (i == 22 || i == 58)) { bits = bits|128 }
+        // Let go once over it, as a player would, so a ledge isn't overrun.
+        if (mode == 0 && !g.player.grounded) || g.player.p.distance(p) > far { bits = bits & ~2 }
+        g.walk(Input { bits },0.01)
+        g.sounds.clear()
+        if g.player.grounded && i > (if mode == 0 { 40 } else { 2 }) { return true }
+    }
+    false
+}
+// Where that hop comes to rest, if it is somewhere else.
+fn Warren.leap(r: Warren, mut c: Scout, i: u64, yaw: f64, mode: i64, far: f64) -> i64 {
+    if !c.g.hop(r.p[i],yaw,mode,far) { return -1 }
+    let e = r.rest(c.g,c.g.player.p)
+    if e < 0 || e == i.to_i64() { return -1 }
+    c.hits.push(Flight { from:i,to:e.to_u64() })
+    e
+}
+// Put what the scouts found on the map: how many places it freed or opened.
+fn Warren.chart(mut r: Warren, g: Game, mut crew: Vec<Scout>, back: bool) -> i64 {
+    let news: i64 = 0
+    for w in 0..crew.len() {
+        for h in 0..crew[w].hits.len() {
+            let f = crew[w].hits[h]
+            if back && r.ok[f.to] { if !r.ok[f.from] { r.spread(g,f.from,false); news = news+1 } }
+            else if back {
+                r.prior.push(r.back[f.to])
+                r.back[f.to] = r.from.len().to_i64()
+                r.from.push(f.from.to_i64())
+            }
+            if r.entered[f.from] && !r.entered[f.to] { r.door[f.to] = r.p[f.from]; r.spread(g,f.to,true); news = news+1 }
+        }
+        crew[w].hits.clear()
+    }
+    news
+}
+// Over the top of whatever stands between, if it is open.
+fn Game.airway(g: Game, p: V3, goal: V3) -> bool {
+    let sky = g.wall(goal.up(0.5),xyz(0.0,1.0,0.0),64.0)
+    let high = goal.up(0.5+(sky-0.1).min((p.y-goal.y+1.8).max(1.2)))
+    let ray = high.sub(p.up(2.2))
+    let gap = ray.len()
+    g.wall(p.up(2.2),ray.unit(),gap) >= gap-0.6
+}
+// Everywhere a body can get to: by steps, by vents, and then for each place
+// not yet stood on, by a drop, jump or dash aimed at it from around it. Each
+// pass asks only the places the last one opened. A few tries each soon find
+// most of it; whatever is left then gets the full number, from everywhere.
+fn Warren.explore(mut r: Warren, g: Game, mut crew: Vec<Scout>) needs { std.tasks.Tasks } {
+    for part in 0..2*ROUNDS {
+        let map = r
+        std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| map.venture(mut c[0],w,HASTY,true,part%ROUNDS))
+        r.pass = r.pass+1
+        let _ = r.chart(g,mut crew,false)
+    }
+    let all = true
+    loop {
+        let map = r
+        let every = all
+        std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| map.venture(mut c[0],w,TRIES,every,WHOLE))
+        r.pass = r.pass+1
+        all = false
+        if r.chart(g,mut crew,false) == 0 { return }
+    }
+}
+fn Warren.venture(r: Warren, mut c: Scout, w: u64, quota: i64, every: bool, part: u64) {
+    let last = r.pass
+    if w == 0 {
+        for v in 1..=vent_count() {
+            let i = r.near(relief_jet(v).base,2.4,0.6)
+            if i >= 0 && r.entered[i.to_u64()] { let _ = r.leap(mut c,i.to_u64(),0.0,1,0.0) }
+        }
+    }
+    for t in w..r.p.len() {
+        if t%SCOUTS != w || r.entered[t] || (part != WHOLE && t/SCOUTS%ROUNDS != part) { continue }
+        let goal = r.p[t]
+        let asked: i64 = 0
+        let there = false
+        for a in 0..121i64 {
+            let b = (a*37+60)%121
+            let cell = reach_cell(goal.x+3.0*(b%11-5).to_f64(),goal.z+3.0*(b/11-5).to_f64())
+            if cell < 0 || cell >= r.head.len().to_i64() { continue }
+            let i = r.head[cell.to_u64()]
+            while i >= 0 && asked < quota && !there {
+                let k = i.to_u64()
+                i = r.link[k]
+                if !r.entered[k] || (!every && r.came[k] != last) { continue }
+                let p = r.p[k]
+                let d = goal.sub(p)
+                if d.y > 3.6 || d.flat().len() > 15.0 { continue }
+                asked = asked+1
+                if !c.g.airway(p,goal) { continue }
+                asked = asked+4
+                for mode in [0i64,2,4] {
+                    if (mode == 0 && d.y > -0.4) || (mode == 4 && d.flat().len() < 7.0) { continue }
+                    if r.leap(mut c,k,towards(d),mode,(d.flat().len()-0.7).max(0.4)) == t.to_i64() { there = true; break }
+                }
+            }
+        }
+    }
+}
+const TRIES: i64 = 72
+const HASTY: i64 = 11
+// The quick rounds take a slice of the map at a time, so that what one finds
+// saves the next the trouble.
+const ROUNDS: u64 = 24
+const WHOLE: u64 = 999
+// And back. Vents first, and jumps from each stray at whatever good ground
+// is near it, as that spreads; and what is left tries everything, blind, in
+// sixteen directions.
+fn Warren.escape(mut r: Warren, g: Game, mut crew: Vec<Scout>) needs { std.tasks.Tasks } {
+    let tried = Vec.new<bool>()
+    for i in 0..r.p.len() { tried.push(false) }
+    loop {
+        for part in 0..2*ROUNDS {
+            let map = r
+            std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| map.return_to(mut c[0],w,HASTY,true,part%ROUNDS))
+            r.pass = r.pass+1
+            let _ = r.chart(g,mut crew,true)
+        }
+        let all = true
+        loop {
+            let map = r
+            let every = all
+            std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| map.return_to(mut c[0],w,TRIES,every,WHOLE))
+            r.pass = r.pass+1
+            all = false
+            if r.chart(g,mut crew,true) == 0 { break }
+        }
+        // One hop from each in turn, not every hop from one: whole pockets
+        // are freed by whichever of their places happens to have the way out.
+        let left = Vec.new<u64>()
+        for i in 0..r.p.len() { if !r.ok[i] && r.entered[i] && !tried[i] { left.push(i); tried[i] = true } }
+        if left.is_empty() { return }
+        for bout in 0..8i64 {
+            let map = r
+            let rest = left
+            std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| map.grope(mut c[0],w,rest,bout))
+            let _ = r.chart(g,mut crew,true)
+        }
+    }
+}
+fn Warren.grope(r: Warren, mut c: Scout, w: u64, left: Vec<u64>, bout: i64) {
+    for m in 0..left.len() {
+        let i = left[m]
+        if m%SCOUTS != w || r.ok[i] { continue }
+        for k in bout*2*HOPS..(bout+1)*2*HOPS {
+            let turn = (k*37)%(16*HOPS)
+            let e = r.leap(mut c,i,0.3927*(turn/HOPS).to_f64(),turn%HOPS,99.0)
+            if e >= 0 && r.ok[e.to_u64()] { break }
+        }
+    }
+}
+fn Warren.return_to(r: Warren, mut c: Scout, w: u64, quota: i64, every: bool, part: u64) {
+    let last = r.pass
+    if w == 0 {
+        for v in 1..=vent_count() {
+            let i = r.near(relief_jet(v).base,2.4,0.6)
+            if i >= 0 && r.entered[i.to_u64()] && !r.ok[i.to_u64()] { let _ = r.leap(mut c,i.to_u64(),0.0,1,0.0) }
+        }
+    }
+    for i in w..r.p.len() {
+        if i%SCOUTS != w || r.ok[i] || !r.entered[i] || (part != WHOLE && i/SCOUTS%ROUNDS != part) { continue }
+        let p = r.p[i]
+        let asked: i64 = 0
+        let away = false
+        for a in 0..121i64 {
+            let b = (a*37+60)%121
+            let cell = reach_cell(p.x+3.0*(b%11-5).to_f64(),p.z+3.0*(b/11-5).to_f64())
+            if cell < 0 || cell >= r.head.len().to_i64() { continue }
+            let j = r.head[cell.to_u64()]
+            while j >= 0 && !away && asked < quota {
+                let to = j.to_u64()
+                j = r.link[to]
+                // New ground, or all of it for a place only now fallen into.
+                if !r.ok[to] || (!every && r.freed[to] != last && r.came[i] != last) { continue }
+                let d = r.p[to].sub(p)
+                let far = d.flat().len()
+                if d.y > 3.6 || far > 15.0 { continue }
+                asked = asked+1
+                if !c.g.airway(p,r.p[to]) { continue }
+                asked = asked+4
+                for mode in [0i64,2,4] {
+                    if (mode == 0 && d.y > -0.4) || (mode == 4 && far < 7.0) { continue }
+                    let e = r.leap(mut c,i,towards(d),mode,(far-0.7).max(0.4))
+                    if e >= 0 && r.ok[e.to_u64()] { away = true; break }
+                }
+            }
+        }
+    }
+}
+const FLUSHED: i64 = 4096
+// Each gate and flood state of the run, in the order it can be met.
+fn reach_state(k: i64) -> (i64,i64) {
+    match k { 0 => (0,1), 1 => (2,3), 2 => (6,9), 3 => (30,24), 4 => (62,28), 5 => (126,31), 6 => (254,51),
+        7 => (254|TRAY_SPLIT,51), 8 => (254|TRAY_SPLIT|DRAINED|FLUSHED,51), 9 => (510|TRAY_SPLIT|DRAINED|FLUSHED,54),
+        10 => (510|TRAY_SPLIT|DRAINED|FLUSHED|(1i64<<THAW),55), _ => (30|512,24) }
+}
+fn reach_game(k: i64) -> Game {
+    let g = new_game()
+    let (opened,next) = reach_state(k)
+    g.opened = opened
+    g.next = next
+    g.stage = district(next)
+    g.seal = if button(opened,64) { 1.0 } else { 0.0 }
+    g.land.set_bridge(g.seal)
+    if button(opened,TRAY_SPLIT) { g.scour = Scour { cut:3.15,part:1.0 } }
+    g.land.part_tray(g.scour.part)
+    if button(opened,512) { g.wash = Wash { stroke:1.0,pinned:next >= 24 } }
+    g.land.set_wash(g.wash.stroke)
+    if k == 10 { g.stage = 6; g.next = 0 }
+    g
+}
+// Where the lock that is live can be answered from.
+fn Game.lock_in_sight(g: Game, p: V3, slot: i64) -> bool {
+    let id = g.live_lock()
+    if g.stage == 6 { return p.sub(waypoint(0)).len() < 6.0 }
+    if id == 0 { return inside_apron(p) && p.y < 0.5 }
+    if id == 5 { return p.y < 1.0 && p.distance(floor_at(-177.0,-634.0)) < 18.0 }
+    if id == SCOUR && !button(g.opened,TRAY_SPLIT) { return in_winding_house(p) && p.distance(tray()) < 9.0 && (p.y-21.0).abs() < 0.3 }
+    for low in [false,true] { if shot_from(g,p,pressure_point(id,slot,low)) { return true } }
+    false
+}
+// Everywhere the run can have got to in this state, by any way there is.
+fn footholds(state: i64) -> (Game,Warren,Vec<Scout>) needs { std.tasks.Tasks } {
+    let g = stray_game(state)
+    let crew = scouts(state)
+    let r = reach_grid(g)
+    let (opened,next) = reach_state(state)
+    for i in 0..next {
+        if !on_course(i) { continue }
+        let e = r.near(waypoint(i),2.4,0.6)
+        if e >= 0 && !r.entered[e.to_u64()] { r.spread(g,e.to_u64(),true) }
+    }
+    r.explore(g,mut crew)
+    (g,r,crew)
+}
+// Traps, each with where it is fallen into from. `slot` is which of a pair
+// of valves is the one still shut.
+fn traps(g: Game, mut r: Warren, mut crew: Vec<Scout>, slot: i64) -> str needs { std.tasks.Tasks } {
+    for i in 0..r.p.len() { if !r.ok[i] && g.lock_in_sight(r.p[i],slot) { r.spread(g,i,false) } }
+    r.escape(g,mut crew)
+    let out = ""
+    let held: i64 = 0
+    for i in 0..r.p.len() {
+        if r.ok[i] || !r.entered[i] { continue }
+        held = held+1
+        if held > 12 { continue }
+        let p = r.p[i]
+        let d = r.door[i]
+        out = "${out}\n${p.x.round()} ${(p.y*10.0).round()/10.0} ${p.z.round()} from ${d.x.round()} ${d.y.round()} ${d.z.round()}"
+    }
+    if held > 0 { "$held held:${out}" } else { "" }
+}
+fn Game.aims(g: Game) -> bool {
+    g.locked || g.hint == 5 || (g.hint >= 27 && g.hint <= 29) || (g.hint == 31 && g.marker.y > 36.0)
+}
+// Hold Tab and go where the petals end, over and over, until they end at
+// the marker. A sample of everywhere there is to stand.
+fn astray(state: i64, r: Warren, mut crew: Vec<Scout>, want: u64) -> str needs { std.tasks.Tasks } {
+    let all = Vec.new<u64>()
+    for i in 0..r.p.len() { if r.entered[i] { all.push(i) } }
+    std.tasks.par_for_chunks_mut(mut crew,1,|w, mut c| c[0].follow(state,r,all,w,want))
+    let out = ""
+    for w in 0..crew.len() { out = "$out${crew[w].note}" }
+    out
+}
+fn Scout.follow(mut c: Scout, state: i64, r: Warren, all: Vec<u64>, w: u64, want: u64) {
+    let out = ""
+    let nav = navigator()
+    for k in 0..want {
+        if k%SCOUTS != w { continue }
+        let g = reach_game(state)
+        g.guide = true
+        let from = r.p[all[(k*7919+k*all.len()/want)%all.len()]]
+        g.player = Player { p:from }
+        g.progress(0.0)
+        g.progress(0.0)
+        if g.hint == 0 { continue }
+        let done = false
+        for legs in 0..40 {
+            let shot = g.aims()
+            nav.begin(g,shot)
+            while !nav.solved { nav.search(g) }
+            if nav.lost { break }
+            let end = if nav.vent != 0 { relief_jet(nav.vent).to } else if nav.path.is_empty() { g.player.p } else { nav.path[0] }
+            g.player = Player { p:end }
+            // Over the edge on to the crust, which sends the run back.
+            if nav.brink != 0 { done = true; break }
+            // The wind over the gap has its own way of saying jump.
+            if end.sub(waypoint(44)).len() < 4.0 { done = true; break }
+            if nav.vent == 0 && ((shot && shot_from(g,end,g.marker)) || (!shot && g.marker.distance(end) < 2.2 && (g.marker.y-end.y).abs() < 3.6)) { done = true; break }
+            g.progress(0.0)
+            g.progress(0.0)
+        }
+        if !done { out = "${out}\nlost from ${from.x.round()} ${(from.y*10.0).round()/10.0} ${from.z.round()} hint ${g.hint}" }
+    }
+    c.note = out
+}
+// The slits, pits and rims the world audit found by looking at the map,
+// whether or not the search above has a way of falling into them. Each is a
+// box, on the ground or on a top a body has been seen to stand on.
+struct Pocket { x0: f64, x1: f64, z0: f64, z1: f64, y0: f64, y1: f64 }
+fn audited() -> [Pocket;16] {
+    [Pocket { x0:-117.0,x1:-103.0,z0:-338.0,z1:-322.0,y0:-1.0,y1:12.0 },
+     Pocket { x0:-285.0,x1:98.0,z0:-835.0,z1:-804.0,y0:-1.0,y1:70.0 },
+     Pocket { x0:-76.0,x1:85.0,z0:-612.0,z1:-586.0,y0:-1.0,y1:14.0 },
+     Pocket { x0:-91.0,x1:-61.0,z0:-165.0,z1:-146.0,y0:-1.0,y1:19.0 },
+     Pocket { x0:-117.0,x1:-107.0,z0:-206.0,z1:-188.0,y0:-1.0,y1:12.0 },
+     Pocket { x0:-107.0,x1:-88.0,z0:-152.0,z1:-140.0,y0:-1.0,y1:13.0 },
+     Pocket { x0:-190.0,x1:-182.0,z0:-146.0,z1:-136.0,y0:-1.0,y1:16.0 },
+     Pocket { x0:-496.0,x1:-374.0,z0:-835.0,z1:-807.0,y0:-1.0,y1:66.0 },
+     Pocket { x0:-478.0,x1:-474.0,z0:-215.0,z1:-211.0,y0:-1.0,y1:35.0 },
+     Pocket { x0:-128.0,x1:-124.0,z0:51.0,z1:56.0,y0:-1.0,y1:21.0 },
+     Pocket { x0:-231.0,x1:-226.0,z0:37.0,z1:41.0,y0:-1.0,y1:6.0 },
+     Pocket { x0:-475.0,x1:-471.0,z0:-247.0,z1:-243.0,y0:-1.0,y1:27.0 },
+     Pocket { x0:-469.0,x1:-465.0,z0:-258.0,z1:-254.0,y0:-1.0,y1:2.0 },
+     Pocket { x0:-120.0,x1:-116.0,z0:-807.0,z1:-802.0,y0:-1.0,y1:5.0 },
+     Pocket { x0:-271.0,x1:-267.0,z0:-817.0,z1:-812.0,y0:-1.0,y1:5.0 },
+     Pocket { x0:95.0,x1:99.0,z0:-816.0,z1:-812.0,y0:-1.0,y1:43.0 }]
+}
+fn way_back(state: i64) -> str needs { std.tasks.Tasks } {
+    let (g,r,crew) = footholds(state)
+    // Outside the walls before the first latch is opened is nowhere yet.
+    if state > 0 {
+        for q in audited() {
+            // Behind the dam there is nobody before the intake has opened.
+            if q.z1 < -700.0 && !button(g.opened,32) { continue }
+            for i in 0..r.p.len() {
+                let p = r.p[i]
+                if p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y > q.y0 && p.y < q.y1 { r.entered[i] = true }
+            }
+        }
+    }
+    traps(g,mut r,mut crew,0)
+}
+// With the first valve of a pair already shot, and only the other left.
+fn way_back_to_the_other(state: i64) -> str needs { std.tasks.Tasks } {
+    let (g,r,crew) = footholds(state)
+    traps(g,mut r,mut crew,1)
+}
+fn led_back(state: i64) -> str needs { std.tasks.Tasks } {
+    let (g,r,crew) = footholds(state)
+    astray(state,r,mut crew,48)
+}
+
+test "nowhere to be trapped at the start court" {
+    provide { std.tasks.PoolTasks } { assert way_back(0) == "" }
+}
+
+test "nowhere to be trapped after the court latch" {
+    provide { std.tasks.PoolTasks } { assert way_back(1) == "" }
+}
+
+test "nowhere to be trapped with the aqueduct open" {
+    provide { std.tasks.PoolTasks } { assert way_back(2) == "" }
+}
+
+test "nowhere to be trapped at the wash rack" {
+    provide { std.tasks.PoolTasks } { assert way_back(3) == "" }
+}
+
+test "nowhere to be trapped at the red pool" {
+    provide { std.tasks.PoolTasks } { assert way_back(4) == "" }
+}
+
+test "nowhere to be trapped at the pump house" {
+    provide { std.tasks.PoolTasks } { assert way_back(5) == "" }
+}
+
+test "nowhere to be trapped at the winding house" {
+    provide { std.tasks.PoolTasks } { assert way_back(6) == "" }
+}
+
+test "nowhere to be trapped with the tray let down" {
+    provide { std.tasks.PoolTasks } { assert way_back(7) == "" }
+}
+
+test "nowhere to be trapped in the drained overflow" {
+    provide { std.tasks.PoolTasks } { assert way_back(8) == "" }
+}
+
+test "nowhere to be trapped past the shutters" {
+    provide { std.tasks.PoolTasks } { assert way_back(9) == "" }
+}
+
+test "nowhere to be trapped on the walk home" {
+    provide { std.tasks.PoolTasks } { assert way_back(10) == "" }
+}
+
+test "nowhere to be trapped with the rack pinned and the yard still shut" {
+    provide { std.tasks.PoolTasks } { assert way_back(11) == "" }
+}
+
+test "nowhere to be trapped after the court latch, with one valve of the pair shot" {
+    provide { std.tasks.PoolTasks } { assert way_back_to_the_other(1) == "" }
+}
+
+test "nowhere to be trapped with the aqueduct open, with one valve of the pair shot" {
+    provide { std.tasks.PoolTasks } { assert way_back_to_the_other(2) == "" }
+}
+
+test "nowhere to be trapped at the pump house, with one valve of the pair shot" {
+    provide { std.tasks.PoolTasks } { assert way_back_to_the_other(5) == "" }
+}
+
+test "Tab leads back from anywhere at the start court" {
+    provide { std.tasks.PoolTasks } { assert led_back(0) == "" }
+}
+
+test "Tab leads back from anywhere after the court latch" {
+    provide { std.tasks.PoolTasks } { assert led_back(1) == "" }
+}
+
+test "Tab leads back from anywhere with the aqueduct open" {
+    provide { std.tasks.PoolTasks } { assert led_back(2) == "" }
+}
+
+test "Tab leads back from anywhere at the wash rack" {
+    provide { std.tasks.PoolTasks } { assert led_back(3) == "" }
+}
+
+test "Tab leads back from anywhere at the red pool" {
+    provide { std.tasks.PoolTasks } { assert led_back(4) == "" }
+}
+
+test "Tab leads back from anywhere at the pump house" {
+    provide { std.tasks.PoolTasks } { assert led_back(5) == "" }
+}
+
+test "Tab leads back from anywhere at the winding house" {
+    provide { std.tasks.PoolTasks } { assert led_back(6) == "" }
+}
+
+test "Tab leads back from anywhere with the tray let down" {
+    provide { std.tasks.PoolTasks } { assert led_back(7) == "" }
+}
+
+test "Tab leads back from anywhere in the drained overflow" {
+    provide { std.tasks.PoolTasks } { assert led_back(8) == "" }
+}
+
+test "Tab leads back from anywhere past the shutters" {
+    provide { std.tasks.PoolTasks } { assert led_back(9) == "" }
+}
+
+test "Tab leads back from anywhere on the walk home" {
+    provide { std.tasks.PoolTasks } { assert led_back(10) == "" }
+}
+
+test "Tab leads back from anywhere with the rack pinned and the yard still shut" {
+    provide { std.tasks.PoolTasks } { assert led_back(11) == "" }
+}

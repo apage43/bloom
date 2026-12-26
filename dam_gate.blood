@@ -1,0 +1,184 @@
+namespace bloom
+
+// The bars over the furnace, and how they go. The second flower takes hold;
+// the fire comes up behind them until they glow; they bow out from the
+// middle and part there, the centre one first. What is left is ten short ends
+// bent back over the rim, and nothing within a bar's reach of the axis.
+//
+// It has to be over when Game.brace first lets the mouth be hurt: GATE_OPEN
+// seconds after the cast.
+const GATE_OPEN: f64 = 0.69
+fn Ruin.opened(r: Ruin) -> f64 { beat_in(r.gate,0.46,GATE_OPEN) }
+fn gate_parts(j: i64) -> f64 { 0.46+0.04*j.abs().to_f64() }
+struct GateBar { x: f64, half: f64, bow: f64, at: f64, side: f64 }
+fn gate_bar(j: i64) -> GateBar {
+    let x = 0.63*j.to_f64()
+    let bow = match j.abs() { 0 => 0.95, 1 => 0.68, _ => 0.42 }
+    GateBar { x,half:(BORE*BORE-x*x).sqrt()+0.03,bow,at:0.24*sin(2.3*j.to_f64()+0.9),side:if j == 0 { 0.4 } else { j.to_f64().signum() } }
+}
+// How hot the broken steel is, by how long it has been out of the fire. The
+// ends stand in the furnace's breath, and never go quite dark.
+fn gate_heat(t: f64, dead: f64) -> f64 { (0.92-0.34*beat_in(t,0.0,0.45)-0.24*beat_in(t,0.4,3.4))*(1.0-beat_in(dead,0.0,0.3)) }
+fn gate_glow(t: f64, dead: f64) -> i64 {
+    if dead > 0.3 { 0x1c0806 } else if t < 0.4 { 0xffa040 } else if t < 1.2 { 0xe05a12 } else if t < 2.6 { 0x9c2e08 } else { 0x5e1804 }
+}
+// Square iron as thick as a leg, bent from a over b to c, one face turned to
+// `wide`. If it is torn at c, hot says how lately: the end stands up in teeth
+// that glow. Heat, 0 to 1, is how hot it is at c, whole or torn, and it is dark
+// iron again towards a.
+const BAR: f64 = 0.155
+fn square_iron(a: V3, b: V3, c: V3, wide: V3, seed: f64, torn: bool, hot: i64, heat: f64) needs { Draw } {
+    let steps: i64 = if !torn && heat > 0.02 { 8 } else { 5 }
+    let reach = 0.10+(if torn { 0.34 } else { 0.52 })*heat
+    let was: f64 = 0.0
+    let last: [V3;4] = [V3 {};4]
+    for i in 0..=steps {
+        // The last piece is the short hot one.
+        let u = if !torn { i.to_f64()/steps.to_f64() } else if i == steps { 1.0 } else { 0.86*i.to_f64()/(steps-1).to_f64() }
+        let v = 1.0-u
+        let p = a.mul(v*v).add(b.mul(2.0*u*v)).add(c.mul(u*u))
+        let along = b.sub(a).mul(v).add(c.sub(b).mul(u)).unit()
+        let s = wide.sub(along.mul(wide.dot(along))).unit()
+        let f = along.cross(s)
+        // Hammered, not extruded; drawn thin where it parted.
+        let k = BAR*(1.0+0.05*sin(seed+9.0*u))*(if torn && i == steps { 0.86 } else { 1.0 })
+        let ring = [p.add(s.mul(-k)).add(f.mul(-k)),p.add(s.mul(k)).add(f.mul(-k)),p.add(s.mul(k)).add(f.mul(k)),p.add(s.mul(-k)).add(f.mul(k))]
+        let now = heat*(1.0-v/reach).max(0.0)
+        if i > 0 {
+            for j in 0..4u64 {
+                let n = (j+1)%4
+                web(last[j],last[n],ring[j],ring[n],0.0,if was.max(now) > 0.0 { forged(was,now) } else if j%2 == 0 { 0x3a2c24 } else { 0x30251f },STEEL)
+            }
+        }
+        was = now
+        if torn && i == steps {
+            // The break is the last of it to cool, and its teeth stand up in it.
+            web(ring[0],ring[1],ring[3],ring[2],0.03,forged((1.12*heat).min(1.0),(1.12*heat).min(1.0)),STEEL)
+            for j in 0..16i64 {
+                let n = j.to_f64()
+                let q = p.add(s.mul(k*0.62*((j%4).to_f64()/1.5-1.0+0.12*sin(5.0*n+seed)))).add(f.mul(k*0.62*((j/4).to_f64()/1.5-1.0+0.12*cos(3.0*n+seed))))
+                let high = 0.03+0.11*sin(seed*5.0+4.3*n).abs()
+                let r = 0.40*k
+                let tip = q.add(along.mul(high)).add(s.mul(0.025*sin(7.0*n+seed)))
+                for m in 0..3i64 {
+                    let h = 2.094395*m.to_f64()+n+seed
+                    let g = h+2.094395
+                    let a1 = q.add(s.mul(r*cos(h))).add(f.mul(r*sin(h)))
+                    let b1 = q.add(s.mul(r*cos(g))).add(f.mul(r*sin(g)))
+                    let side = if m == 0 { 1.0 } else { 0.7 }
+                    web(a1,b1,between(a1,tip,0.45),between(b1,tip,0.45),0.0,forged(0.8*heat*side,heat),STEEL)
+                    web(between(a1,tip,0.45),between(b1,tip,0.45),between(a1,tip,0.78),between(b1,tip,0.78),0.0,forged(heat,(1.15*heat).min(1.0)),STEEL)
+                    web(between(a1,tip,0.78),between(b1,tip,0.78),tip,tip,0.0,ember_of(hot,side),5)
+                }
+            }
+        }
+        last = ring
+    }
+}
+// Iron with the fire in it: how hot one end of the piece is and the other, 0 to
+// 1. The shader takes it from there, scale, colour and all (lit.frag).
+fn forged(from: f64, to: f64) -> i64 { (255.0*sat(from)).to_i64()*65536+(255.0*sat(to)).to_i64()*256+0xff }
+fn ember_of(c: i64, k: f64) -> i64 {
+    let r = ((c/65536).to_f64()*k).to_i64()
+    let g = ((c/256%256).to_f64()*k*k).to_i64()
+    let b = ((c%256).to_f64()*k*k).to_i64()
+    r*65536+g*256+b
+}
+// The socket each end is let into: two cheeks riveted to the ring, turned the
+// way the ring runs there, with the bar between them.
+fn bar_socket(x: f64, y: f64) needs { Draw } {
+    let r = (x*x+y*y).sqrt()
+    let turn = -(x/r).asin()*(y/r).signum()*0.72
+    Draw.push(x,y,0.0,0.0,0.0,turn,1.0)
+    for side in [-1.0f64,1.0] { Draw.shape(0,side*0.215,0.0,-0.035,0.085,0.30,0.27,0.0,0.0,0.03*side,0x4a3831,STEEL) }
+    Draw.shape(0,0.0,0.115*(y/r).signum(),-0.05,0.43,0.09,0.25,0.0,0.0,0.0,0x44332c,STEEL)
+    Draw.pop()
+}
+// Drawn on the iron, its face at z = 0.
+fn dam_bars(p: Breach) needs { Draw } {
+    let g = p.ruin.gate
+    let square = xyz(1.0,0.0,0.0)
+    for j in -2i64..=2i64 {
+        let b = gate_bar(j)
+        let n = j.to_f64()
+        let split = gate_parts(j)
+        for up in [-1.0f64,1.0] { bar_socket(b.x,up*(b.half+0.05)) }
+        if g < split {
+            let bow = b.bow*beat_in(g,0.2,split)
+            let jam = 0.035*sin(95.0*g+2.0*n)*beat_in(g,0.0,0.1)
+            let mid = xyz(b.x+jam,b.at*beat_in(g,0.1,0.4),-0.1+bow)
+            let hot = beat_in(g,0.03,0.4)
+            for up in [-1.0f64,1.0] {
+                let root = xyz(b.x,up*b.half,-0.1)
+                square_iron(root,xyz(b.x+0.6*jam,0.55*up*b.half,-0.1+0.8*bow),mid,square,n+up,false,0,hot)
+            }
+            continue
+        }
+        let u = beat_in(g,split,GATE_OPEN)
+        // The ends run back out of their sockets and meet on a blow; sprung,
+        // they are bent right back over the rim.
+        let shut = swale(p.lid.max(0.0),0.0,1.0)
+        let wide = swale((-p.lid).max(0.0),0.0,1.0)
+        for up in [-1.0f64,1.0] {
+            let root = xyz(b.x,up*b.half,-0.1)
+            // Each wrenched its own way, out over the rim, and no two parted at
+            // the same place.
+            let k = (j+2).to_u64()*2+(if up > 0.0 { 1 } else { 0 })
+            let long = STUMPS[k]
+            let from = xyz(b.x,b.at+0.12*up,-0.1+b.bow)
+            let tip = between(from,xyz(root.x+LEANS[k]*(1.0+0.5*wide),root.y-up*long*(1.0-1.1*wide),0.16+(0.42+0.5*wide)*long),u)
+            let bend = between(from,xyz(root.x+0.18*LEANS[k],root.y-up*0.62*long,0.02),u)
+            if shut > 0.0 {
+                tip = between(tip,xyz(b.x+0.05*up,b.at-0.06*up,0.12),shut)
+                bend = between(bend,xyz(b.x,0.5*(root.y+b.at),0.05),shut)
+            }
+            square_iron(root,bend,tip,square,3.0*n+up,true,if shut > 0.5 { 0x3a1206 } else { gate_glow(g-split,p.fall.t) },gate_heat(g-split,p.fall.t)*(1.0-0.8*shut))
+        }
+    }
+}
+// By bar from the left, bottom then top.
+const STUMPS: [f64;10] = [1.25,0.62,0.55,0.95,0.42,0.6,0.85,0.7,0.5,1.05]
+const LEANS: [f64;10] = [-0.75,0.14,-0.2,0.3,0.16,-0.2,-0.12,0.2,0.3,0.55]
+
+// What comes out with them. In the animal's own frame, clear of the lens.
+fn gate_burst(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
+    let g = p.ruin.gate
+    if g < 0.04 || g > 3.2 { return }
+    let h = dam_head(e,p)
+    let iron = Seat { p:h.iron.at(0.0,0.0,2.25),..h.iron }
+    let heat = beat_in(g,0.04,0.46)*(1.0-0.75*beat_in(g,0.7,2.4))
+    let spread = beat_in(g,0.46,0.56)*(1.0-beat_in(g,0.75,1.7))
+    light(iron.at(0.0,0.4,3.2),0xff7a22,26.0,4.0*heat+11.0*spread)
+    // Iron that hot throws sparks; the fire itself stays in the bore.
+    for i in 0..170i64 {
+        let n = i.to_f64()
+        let u = 0.618034*n-(0.618034*n).floor()
+        let v = 0.754878*n-(0.754878*n).floor()
+        let age = g-(0.44+0.3*u*u)
+        if age <= 0.0 || age > 0.5+1.3*v { continue }
+        let a = 2.39996*n
+        let speed = xyz(cos(a)*(3.0+9.0*v),2.6+7.0*u+2.0*sin(a),5.0+8.0*sin(1.7*n).abs())
+        let q = iron.p.add(xyz(1.7*cos(a),1.7*sin(a),0.2)).add(speed.mul(age)).up(-4.9*age*age)
+        if q.y < 0.1 || q.sub(eye).len() < 2.0 { continue }
+        let trail = speed.up(-9.8*age).mul(0.028)
+        stem(q,q.sub(trail),(0.014+0.026*v*v).min(0.0016*q.sub(eye).len()),0.0,if v < 0.4 { 0xffe09a } else { 0xff8c26 },5)
+    }
+    // The middles of the five bars, thrown wide to either side.
+    for j in -2i64..=2i64 {
+        let b = gate_bar(j)
+        let n = j.to_f64()
+        let age = g-gate_parts(j)
+        if age <= 0.0 { continue }
+        let speed = xyz((4.6+2.1*n.abs())*b.side,8.2-1.3*n.abs()+0.9*n,6.4-1.2*n.abs())
+        let q = iron.at(b.x,b.at,b.bow).add(speed.mul(age)).up(-4.9*age*age)
+        if q.y < -0.6 || q.sub(eye).len() < 2.2 { continue }
+        let spin = 1.1*n+7.0*age
+        let axis = xyz(cos(0.7*n)*sin(spin),cos(spin),sin(0.7*n)*sin(spin)).mul(0.46+0.1*sin(4.0*n))
+        // Bent where it bulged, torn at both ends.
+        let side = axis.cross(xyz(0.3,0.2,1.0)).unit()
+        let knee = q.add(axis.cross(side).unit().mul(0.14))
+        for up in [-1.0f64,1.0] { square_iron(knee,q.add(axis.mul(0.5*up)),q.add(axis.mul(up)),side,2.0*n+up,true,gate_glow(0.7*age,0.0),gate_heat(0.7*age,0.0)) }
+    }
+    // And the bed jumps under it.
+    Crown { at:xyz(p.gape.x,0.0,13.4),foot:3.2,high:6.0,wide:4.5,seed:4.1,lean:floor_at(0.0,1.6) }.draw(g-0.5,eye,0.7)
+}

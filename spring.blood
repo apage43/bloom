@@ -1,0 +1,147 @@
+namespace bloom
+
+// ---- The spring stairs: the north end of the pans, under the way out. The
+// river rises here. What does not run south to the wheel spills over the end
+// of the flat, and the lime in it has built a stair of round-lipped basins,
+// each one filling the next. Either side of the water the flat simply stops,
+// in worn beds. Nobody ever stands on it.
+const STAIR_WEST: f64 = 96.0
+const STAIR_BACK: f64 = -595.0
+const STAIR_POOLS: i64 = 6
+const STAIR_BEDS: i64 = 9
+const RIM_PALE: i64 = 0xc6b69e
+const RIM_FACE: i64 = 0xc8bba6
+const RIM_STAIN: i64 = 0xc2b39c
+const RIM_FOOT: i64 = 0xac9c86
+
+// Height of the water in basin k; below the last one, tops of the bare beds.
+fn stair_level(k: i64) -> f64 {
+    match k { 0 => 23.53, 1 => 21.5, 2 => 18.6, 3 => 16.5, 4 => 13.9, 5 => 11.6, 6 => 8.2, 7 => 4.3, _ => -0.4 }
+}
+fn stair_reach(k: i64) -> f64 {
+    match k { 0 => 0.0, 1 => 4.6, 2 => 9.8, 3 => 16.4, 4 => 23.4, 5 => 31.4, _ => 31.4+1.3*(k-5).to_f64() }
+}
+fn stair_ease(t: f64) -> f64 { let u = sat(t); u*u*(3.0-2.0*u) }
+// How much of the stair there is at this x: one over the water, nothing out
+// on the cliffs, where only the bedding shows.
+fn stair_fan(x: f64) -> f64 { stair_ease((x-101.0)/14.0)*stair_ease((306.0-x)/46.0) }
+// Which basin of its row, and how far across it.
+fn stair_cell(x: f64, k: i64) -> f64 {
+    let n = k.to_f64()
+    x/(21.0+6.0*sin(n*2.7+1.0))+0.33*sin(x*0.13+n*1.9)+n*0.41
+}
+// The main fall: it leaves the river's head and works its way across the
+// stair to the middle of what the way out looks at.
+fn stair_weir(k: i64) -> f64 { match k { 0 => 203.0, 1 => 195.0, 2 => 186.0, 3 => 180.0, 4 => 174.0, _ => 169.0 } }
+fn stair_weir_half(k: i64) -> f64 { 8.5+1.1*k.to_f64() }
+fn stair_z(x: f64, k: i64) -> f64 {
+    let own = stair_line(x,k)
+    if k == 0 { own } else { own.min(stair_z(x,k-1)-1.0) }
+}
+fn stair_line(x: f64, k: i64) -> f64 {
+    let fan = stair_fan(x)
+    let n = k.to_f64()
+    let s = stair_cell(x,std.num.min(k,5))
+    let c = 2.0*(s-s.floor())-1.0
+    // Every lip bows out over the one below and meets its neighbour in a cusp.
+    let bow = (1.0-c*c).max(0.0).sqrt()*(2.7+1.2*sin(n*4.1+s.floor()*2.3))
+    let worn = 0.7*sin(x*0.19+n*0.8)+0.5*sin(x*0.47-n)
+    let west = (106.0-x).max(0.0)
+    STAIR_BACK+0.13*west*west-mix(1.25*n+worn,stair_reach(k)+bow+3.1*sin(x*0.037+n*1.75)*sat(n)-3.4*stair_ease(1.0-(x-stair_weir(k)).abs()/24.0)*sat(n),fan)
+}
+fn stair_drop(k: i64) -> f64 { stair_level(k)-stair_level(k+1) }
+// The rim stands proud of its water, unevenly; off the water it is the bed's top.
+fn stair_rim(x: f64, k: i64) -> f64 {
+    let bare = if k == 0 && (x-pans_course(-592.0)).abs() > pans_half(-592.0) { 0.75 } else { 0.0 }
+    // Highest at the cusps, worn down where the water goes over.
+    let dry = stair_ease(((x-stair_weir(k)).abs()-stair_weir_half(k)-0.5)/3.0)
+    stair_level(k)+0.15+0.05*sin(x*0.9+k.to_f64()*2.0)+bare+stair_fan(x)*dry*stair_cusp(x,k)*(0.62+0.3*sin(x*0.23+k.to_f64()))
+}
+// Nothing in the middle of a basin's lip, one where it meets the next.
+fn stair_cusp(x: f64, k: i64) -> f64 {
+    let s = stair_cell(x,std.num.min(k,5))
+    let c = 2.0*(s-s.floor())-1.0
+    c*c*c*c
+}
+struct StairCut { back: V3, crown: V3, lip: V3, brow: V3, waist: V3, foot: V3 }
+fn stair_cut(x: f64, k: i64) -> StairCut {
+    let z = stair_z(x,k)
+    let h = stair_drop(k)
+    let y = stair_rim(x,k)
+    let fan = stair_fan(x)
+    // Curtains of dripstone, no two alike.
+    let hang = fan*(sin(x*1.13+k.to_f64()*2.1)*sin(x*0.37+k.to_f64())).abs()+1.5*fan*stair_cusp(x,k)*stair_cusp(x,k)
+    let out = 0.18+0.30*fan+0.42*hang
+    StairCut {
+        back: xyz(x,stair_level(k)+mix(0.1,-0.12,fan),if k == 0 { -592.0 } else { stair_z(x,k-1)+0.1 }),
+        crown: xyz(x,y-0.03,z+0.55), lip: xyz(x,y-0.05,z),
+        brow: xyz(x,y-0.26*h,z-out), waist: xyz(x,y-0.62*h,z-out*0.75-0.25*hang), foot: xyz(x,stair_level(k+1)-0.15,z+0.12-1.0*hang)
+    }
+}
+fn stair_sheet(a: V3, b: V3, c: V3, d: V3, tone: i64) needs { Draw } { web(a,b,c,d,0.0,tone,SALTBED) }
+// Over the rim in one skin from x0 to x1, clear of the stone.
+fn stair_fall(x0: f64, x1: f64, k: i64) needs { Draw } {
+    let a = stair_cut(x0,k)
+    let b = stair_cut(x1,k)
+    // The lip bows; the sheet hangs clear of its foremost point.
+    let z = a.brow.z.min(b.brow.z)
+    for i in 1..8i64 { z = z.min(stair_cut(mix(x0,x1,i.to_f64()/8.0),k).brow.z) }
+    let at = floor_at(0.0,z-0.10)
+    let low = stair_level(k+1)
+    let top = stair_level(k)
+    let h = top-low
+    let p = [a.crown.level(top+0.2),at.east(x0).level(top+0.13),at.add(floor_at(x0,-0.05)).level(top-0.28*h),at.add(floor_at(x0+0.04,-0.16)).level(low+0.03)]
+    let q = [b.crown.level(top+0.2),at.east(x1).level(top+0.13),at.add(floor_at(x1,-0.05)).level(top-0.28*h),at.add(floor_at(x1-0.04,-0.16)).level(low+0.03)]
+    let along = 0.0
+    for j in 0..3u64 {
+        current_sheet(p[j],q[j],p[j+1],q[j+1],along,3.4,j.to_i64(),3)
+        along = along+p[j].distance(p[j+1])
+    }
+    // Where it lands the basin boils.
+    let back = floor_at(0.0,0.6)
+    let run = floor_at(0.0,-1.8)
+    let out = floor_at(0.9,0.0)
+    current_sheet(p[3].add(back).sub(out).up(0.02),q[3].add(back).add(out).up(0.02),p[3].add(run).sub(out).up(0.02),q[3].add(run).add(out).up(0.02),along,1.1,6,7)
+}
+fn spring_stairs() needs { Draw } {
+    let from: [f64;6] = [0.0;6]
+    let x = STAIR_WEST
+    while x < PANS_EAST {
+        let next = (x+(if x < 300.0 { 1.3 } else { 5.0 })).min(PANS_EAST)
+        for k in 0..(STAIR_BEDS-1) {
+            let a = stair_cut(x,k)
+            let b = stair_cut(next,k)
+            let fan = stair_fan(x)
+            let river = k > 0 || (x-pans_course(-592.0)).abs() < pans_half(-592.0)
+            let pool = k < STAIR_POOLS && fan > 0.05 && river
+            if pool {
+                let y = stair_level(k)
+                current_strip(a.crown.level(y),a.back.level(y),b.crown.level(y),b.back.level(y),x,0.125,0.0)
+            }
+            if !pool || fan < 0.7 { stair_sheet(if k == 0 { a.back.up(0.7) } else { a.back },if k == 0 { b.back.up(0.7) } else { b.back },a.crown,b.crown,RIM_PALE) }
+            stair_sheet(a.crown,b.crown,a.lip,b.lip,RIM_PALE)
+            stair_sheet(a.lip,b.lip,a.brow,b.brow,if fan > 0.5 { RIM_FACE } else { SALT_FACE })
+            stair_sheet(a.brow,b.brow,a.waist,b.waist,if fan > 0.5 { RIM_STAIN } else { SALT_FACE })
+            stair_sheet(a.waist,b.waist,a.foot,b.foot,RIM_FOOT)
+            let s = stair_cell(x,k)
+            let c = s-s.floor()
+            let key = sin(s.floor()*12.9+k.to_f64()*7.3)
+            let main = (x-stair_weir(k)).abs()
+            let falls = pool && main > stair_weir_half(k)+5.0 && fan > 0.6 && key > -0.2 && (c-0.5-0.12*key).abs() < 0.10+0.09*key.abs()
+            if k < STAIR_POOLS {
+                let i = k.to_u64()
+                if falls && from[i] == 0.0 { from[i] = x }
+                if !falls && from[i] > 0.0 { if x-from[i] > 1.5 { stair_fall(from[i],x,k) }; from[i] = 0.0 }
+            }
+        }
+        x = next
+    }
+    for k in 0..STAIR_POOLS {
+        let half = stair_weir_half(k)
+        let left = stair_weir(k)-half
+        for i in 0..8i64 {
+            let u = left+0.25*half*i.to_f64()
+            stair_fall(u-0.35,u+0.25*half+0.35,k)
+        }
+    }
+}

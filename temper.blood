@@ -23,12 +23,14 @@ fn new_temper(kind: i64, phase: f64) -> Temper {
 }
 fn Mob.tell_time(e: Mob) -> f64 {
     if e.kind == HINGE { return (if e.cling.loose == 5 { 0.49 } else { 0.682 })*e.temper.tell }
-    let base = if e.kind == 0 { 0.66 } else if e.kind == 1 { 0.89 } else { 0.69 }
+    let base = if e.kind == 0 { 0.8 } else if e.kind == 1 { 0.89 } else { 0.69 }
     base*e.temper.tell
 }
 // Reserve the start of the call AND the release. A fast attacker can
 // otherwise catch up to a slow one, giving the player a single muddy cue.
 fn Game.opening(g: Game, e: Mob) -> bool {
+    if !g.fair_turn(e) { return false }
+    if e.kind != 1 && e.kind != HINGE && e.p.distance(g.player.p) < ELBOWS && g.screened(e) { return false }
     let tell = e.tell_time()
     for other in g.enemies {
         if other.hp <= 0 || other.kind == 3 || other.wind <= 0.0 { continue }
@@ -77,7 +79,7 @@ fn Game.kick_off(mut g: Game, e: Mob) {
     let at = e.p.sub(e.front().mul(0.62*e.size)).up(0.13)
     g.fx.sparks(at,11,0x8f7a70)
     g.cue(18,at,0.62)
-    g.cue(4,at,1.5)
+    g.cue(FX_PALM,at,1.0)
 }
 // A ground wave has to be heard by someone looking the other way. Repeat a
 // short tearing rumble from its nearest point while it is still closing.

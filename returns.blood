@@ -1,0 +1,73 @@
+namespace bloom
+
+// Ways back. Falling is part of the works, but a fall has to land somewhere:
+// on a floor with a way up, never down a crack behind the scenery.
+//
+// Salt has drifted into the clefts between the rim's rocks and packed the
+// trench behind the wind walk. Each drift fills to within a jump of the
+// rock beside it, so whoever slides in climbs straight out over the top.
+struct Drift { x: f64, z: f64, w: f64, d: f64, top: f64 }
+fn drifts() -> [Drift;20] {
+    [// Clefts in the rim: by the blood head, the east line and the aqueduct.
+     Drift { x:-80.5,z:-154.5,w:23.0,d:19.0,top:9.0 },
+     Drift { x:-100.4,z:-142.7,w:16.0,d:6.6,top:9.4 },
+     Drift { x:-113.0,z:-192.8,w:5.4,d:6.4,top:9.1 },
+     Drift { x:-185.2,z:-137.2,w:6.0,d:5.2,top:11.6 },
+     // A rock against the intake's own wall.
+     Drift { x:-66.4,z:-674.2,w:5.2,d:5.2,top:31.6 },
+     // The crack between the pump house and the winding house. The passage
+     // home is bored through the foot of it.
+     Drift { x:-60.7,z:-701.0,w:6.8,d:112.0,top:29.6 },
+     // Behind the wind walk, between the cliff and the arcade's feet.
+     Drift { x:-44.5,z:-815.0,w:36.0,d:8.0,top:33.4 },
+     Drift { x:-3.0,z:-815.2,w:47.0,d:7.6,top:35.6 },
+     Drift { x:57.0,z:-815.8,w:73.0,d:7.0,top:37.8 },
+     // The same trench on west behind the arcade, two hundred metres of it, which
+     // used to go down to the pan with its only way out at the far end.
+     Drift { x:-104.0,z:-809.4,w:84.0,d:11.2,top:61.6 },
+     Drift { x:-186.0,z:-809.4,w:80.0,d:11.2,top:62.1 },
+     Drift { x:-263.5,z:-809.4,w:75.0,d:11.2,top:61.3 },
+     // The cleft between the two rows of rock south of the forebay.
+     Drift { x:1.0,z:-595.5,w:178.0,d:20.0,top:11.0 },
+     // Behind the start court.
+     Drift { x:0.5,z:21.0,w:21.0,d:10.4,top:44.3 },
+     // Outside the far wall of the north-west arcade.
+     Drift { x:-481.0,z:-820.0,w:32.0,d:30.0,top:62.4 },
+     Drift { x:-454.0,z:-823.5,w:23.0,d:23.0,top:62.7 },
+     Drift { x:-431.5,z:-826.5,w:23.0,d:17.0,top:62.5 },
+     Drift { x:-404.0,z:-829.0,w:33.0,d:12.0,top:62.8 },
+     Drift { x:-389.0,z:-831.0,w:8.0,d:8.0,top:62.2 },
+     // Packed in under the ramp's trestle, against the east line.
+     Drift { x:-112.3,z:-334.7,w:2.4,d:6.0,top:3.5 }]
+}
+fn Land.drifts(mut land: Land) {
+    for s in drifts() {
+        let rock = slab(s.x,s.top,s.z,s.w,s.top+1.24,s.d,0x82594b,29)
+        rock.station = -2
+        land.add(rock)
+    }
+    land.fallen_course()
+}
+// The rock shelf beside the first road is a jump too low to climb back from.
+// A length of the road's own edge has broken off and lies down on to it.
+fn Land.fallen_course(mut land: Land) {
+    let foot = xyz(-10.6,43.05,-31.75)
+    let head = xyz(-19.4,48.03,-32.35)
+    let v = head.sub(foot)
+    let axis = v.flat().unit()
+    land.add(Slab { p:between(foot,head,0.5),axis,side:floor_at(axis.z,-axis.x),half:1.72,run:0.5*v.flat().len(),
+        rise:v.y/v.flat().len(),depth:0.93,mat:14,color:0x927d72,station:-1 })
+}
+
+// The dam yard shuts before the crane has opened it, but it has no roof.
+// Until the grate lifts, the drain in its floor still has the pressure to
+// throw a stray back over the wall.
+const YARD_VENT: i64 = 20
+fn yard_jet() -> Jet { Jet { base:floor_at(175.0,-760.0),to:xyz(147.7,6.4,-700.6),lock:-8,loft:40.0 } }
+
+// The glazed overflow is dry until the chamber drains, and shut at both
+// ends. Like the service doors it stands open to anybody already inside.
+fn in_dry_overflow(p: V3, opened: i64) -> bool {
+    !button(opened,1i64<<DAYLIGHT) && p.x > 39.9 && p.x < 92.6 && p.z > -678.3 && p.z < -668.4 && p.y > 13.0 && p.y < 42.0
+}
+fn overflow_door(i: i64) -> V3 { if i == 0 { xyz(39.49,33.0,-673.28) } else { xyz(92.9,16.0,-673.28) } }

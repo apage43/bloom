@@ -1,0 +1,157 @@
+namespace bloom
+
+// Two rib shells stand open like the covers of a book, hinged on the spine.
+// Between them hangs the pleated red throat, and it all runs on two legs.
+@derive(Copy)
+struct Fan { lung: Tissue, crown: Tissue, side: f64, high: bool, fill: f64 }
+fn bellows_fan(p: Bellows, side: f64) -> Fan {
+    let high = side == p.lead
+    let fill = p.fill(side)
+    let reach = if high { 0.9-0.05*p.heft+0.03*p.rake } else if p.fused { 0.56+0.04*p.rake } else { 0.7+0.03*p.rake }
+    let tall = reach*(0.94+0.13*fill-0.24*p.blow+0.12*p.swell)
+    let thick = (0.275+0.03*p.heft+0.075*fill+0.05*p.swell-0.05*p.blow)*(1.0-0.3*p.furl)
+    let deep = 0.43+0.03*p.heft+0.08*fill+0.06*p.swell-0.1*p.blow
+    let cant = (if high { 0.27 } else { 0.4 })+0.22*fill+0.3*p.swell+0.03*p.breath
+    let pinch = side*p.strike
+    let spread = mix(cant+0.42*p.blow+side*p.twist*0.38-0.132*pinch,1.42-0.12*side,p.collapse)
+    spread = mix(spread,0.13+0.09*side,p.furl)
+    let open = (0.34+0.3*fill+0.3*p.swell-0.3*p.blow)*(1.0-0.4*p.collapse)*(1.0-0.8*p.furl)
+    let lean = -0.1-0.1*fill+0.28*p.blow
+    let turn = xyz(-side*spread,lean,-side*open)
+    let axis = tissue_turn(xyz(0.0,1.0,0.0),turn)
+    let root = p.hip.add(p.rock).add(xyz(side*(0.15+0.04*fill)+0.5*p.twist,0.07-0.1*pinch,-0.05-0.15*fill-0.1*p.swell-0.063*p.drag))
+    let centre = root.add(axis.mul(tall*0.93))
+    let lung = lump(centre,xyz(thick,tall,deep),turn,0.14,0.5,0.1).pleated(0.25).packed_with(FROTH)
+    let crown = lump(centre.add(axis.mul(0.3*tall)),xyz(thick*1.1,tall*0.66,deep*1.09),turn,0.16,0.46,0.1).pleated(0.2)
+    Fan { lung,crown,side,high,fill }
+}
+// The outline of lung and crown together. Zero is the open front edge and
+// angles run round the outside, whichever cover this is.
+fn Fan.at(f: Fan, y: f64, angle: f64, lift: f64) -> V3 {
+    let v = f.lung.latitude(y,f.side*angle).sub(f.lung.a)
+    let d = tissue_unturn(v,f.lung.c)
+    let up = tissue_unturn(f.crown.a.sub(f.lung.a),f.lung.c).y
+    let b = f.crown.b
+    let q = xyz(d.x/b.x,d.y/b.y,d.z/b.z)
+    let o = up/b.y
+    let qq = q.dot(q)
+    let root = q.y*o
+    let gap = root*root-qq*(o*o-1.0)
+    let reach = if gap > 0.0 { ((root+gap.sqrt())/qq).max(1.0) } else { 1.0 }
+    f.lung.a.add(v.mul(reach+lift/v.len()))
+}
+fn bellows_flesh(p: Bellows, mut c: Carcass) {
+    let a = bellows_fan(p,-1.0)
+    let b = bellows_fan(p,1.0)
+    c.lay(a.lung)
+    c.lay(b.lung)
+    // The spine between them, and a web of back that both covers hang from.
+    c.lay(back_web(p))
+    c.lay(lump(p.hip,xyz(0.25,0.18,0.2),xyz(-0.13*p.lead,0.0,0.0),0.14,0.5,0.1).pleated(0.6))
+    c.lay(band(p.hip.add(xyz(-0.07,0.03,-0.03)),between(p.hip,a.lung.a,0.4).add(xyz(-0.03,-0.03,-0.03)),between(p.hip,a.lung.a,0.8),0.17,0.2,0.16,0.62,0.1))
+    c.lay(band(p.hip.add(xyz(0.07,0.03,-0.03)),between(p.hip,b.lung.a,0.4).add(xyz(0.03,-0.03,-0.03)),between(p.hip,b.lung.a,0.8),0.17,0.2,0.16,0.62,0.1))
+    c.dress(a.crown)
+    c.dress(b.crown)
+    bellows_throat(p,a,b,mut c)
+    let valve = lump(p.valve,xyz(0.13+0.045*p.intake,0.112+0.045*p.intake,0.1+0.02*p.blow),xyz(p.lead*(0.3+0.2*p.rake),0.0,0.0),0.05,0.9,0.4).of(RAW)
+    c.lay(vital(valve,0))
+    // A skewed cleft, not a pair of lips. It parts to breathe and gapes to spit.
+    let open = 0.011+0.017*p.intake+0.05*p.blow
+    c.dress(lump(valve.a.add(xyz(0.012*p.lead,-0.004,valve.b.z*0.92)),xyz(open,0.082+0.03*p.intake,0.07),xyz(p.lead*(0.62+0.2*p.rake),0.0,0.0),0.022,1.0,0.0).of(GROOVE).boned(1.0))
+    bellows_crop(p,mut c)
+    bellows_spine(p,mut c)
+    bellows_ribs(p,a,mut c)
+    bellows_ribs(p,b,mut c)
+    c.limb(2)
+    runner_flesh(p.left,0.64,true,mut c)
+    c.limb(3)
+    runner_flesh(p.right,0.64,true,mut c)
+}
+fn bellows_throat(p: Bellows, a: Fan, b: Fan, mut c: Carcass) {
+    // Hollow both covers from the front, then hang the pleats in the hollow.
+    // Breath draws the covers apart and spreads the folds; a hard blow shuts
+    // the book on them.
+    let gape = (0.72+0.5*p.intake+0.3*p.swell-0.42*p.blow)*(1.0-0.5*p.collapse)*(1.0-0.55*p.furl)
+    let crest = between(a.lung.a,b.lung.a,0.5)
+    let tall = 0.5*(a.lung.b.y+b.lung.b.y)
+    let hollow = lump(crest.add(xyz(0.07*p.lead,0.16,0.3)),xyz(0.4*gape,tall*1.13,0.42),
+        xyz(0.5*(a.lung.c.x+b.lung.c.x)-0.06*p.lead,-0.1,0.0),0.05,0.95,0.0).of(GROOVE).boned(1.0)
+    c.dress(hollow)
+    let web = back_web(p)
+    for i in 0..2i64 {
+        let f = if i == 0 { a } else { b }
+        let n: i64 = if f.high { 9 } else { 7 }
+        for j in 0..n {
+            // One fold: up the wall of the hollow until it runs out of lung.
+            let u = j.to_f64()/(n-1).to_f64()
+            let climb = 0.36+1.14*u
+            let odd = if j%2 == 0 { 1.0 } else { 0.0 }
+            let end = 0.3
+            for k in 1..=11i64 {
+                let t = 0.3+0.075*k.to_f64()
+                let q = hollow.fold_at(f.side,climb,t)
+                if !(f.lung.holds(q) || f.crown.holds(q) || web.holds(q)) { break }
+                end = t
+            }
+            c.dress(strap(p.valve.add(xyz(f.side*(0.085-0.07*u),0.07+0.02*u,-0.07)),hollow.fold_at(f.side,climb,0.5*end),hollow.fold_at(f.side,climb,end),
+                0.022,0.026+0.014*odd+0.012*end,0.03,0.7+0.25*odd,0.0).of(RAW))
+        }
+    }
+}
+// The crop: a slack, folded bag deep in the throat until it fills. Then it
+// pushes out between the covers in unequal pouches, thin and pale where it is
+// stretched. It swells upward: the valve under it stays in plain sight.
+fn bellows_crop(p: Bellows, mut c: Carcass) {
+    let full = p.crop
+    let s = p.lead
+    let r = 0.075+0.25*full
+    let throat = between(p.hip,p.centre,0.62).add(xyz(0.03*s,0.02+0.3*full,-0.03+0.45*full))
+    let low = throat.add(xyz(-0.4*r*s,-0.52*r,0.1*r))
+    let slack = 1.0-full
+    c.dress(lump(throat.add(xyz(0.0,0.1*r,0.0)),xyz(0.92*r,1.1*r,0.76*r),xyz(0.33*s,0.21,0.0),0.05,0.75-0.45*full,0.2+0.75*full).pleated(0.9*slack))
+    c.dress(lump(low,xyz(0.88*r,0.76*r,0.8*r),xyz(-0.41*s,0.12,0.3*s),0.07,0.6-0.5*full,0.2+0.8*full).pleated(0.8*slack))
+    c.dress(lump(throat.add(xyz(0.47*r*s,-0.21*r,0.17*r)),xyz(0.54*r,0.69*r,0.52*r),xyz(0.5*s,0.3,0.2),0.05,0.65-0.4*full,0.2+0.7*full).pleated(0.8*slack))
+}
+fn Tissue.fold_at(f: Tissue, side: f64, climb: f64, t: f64) -> V3 {
+    f.latitude((-0.86+1.84*t*sin(climb)).min(0.99),3.14159-side*(0.1+2.0*t*cos(climb)))
+}
+fn Tissue.holds(f: Tissue, p: V3) -> bool {
+    let v = tissue_unturn(p.sub(f.a),f.c)
+    let q = xyz(v.x/f.b.x,v.y/f.b.y,v.z/f.b.z)
+    q.dot(q) < 1.04
+}
+// The skin of the back is drawn out sideways as the covers swing apart, and
+// comes forward between them. It must never lose hold of either.
+fn back_web(p: Bellows) -> Tissue {
+    let wide = (p.swell+0.45*p.intake)*(1.0-p.collapse)
+    lump(p.centre.add(xyz(0.0,0.02-0.1*wide,-0.13+0.19*wide)),xyz(0.29+0.1*p.collapse+0.13*wide,0.62-0.14*p.blow-0.25*p.collapse,0.17),xyz(-p.twist,-0.16,0.0),0.2,0.6,0.1)
+}
+fn bellows_spine(p: Bellows, mut c: Carcass) {
+    let web = back_web(p)
+    for j in 0..8i64 {
+        let u = j.to_f64()/7.0
+        let r = 0.052-0.016*u
+        let q = web.latitude(-0.86+1.66*u,3.14159+0.1*sin(3.7*u+p.rake))
+        c.dress(lump(q,xyz(r*0.8,r*1.25,r*1.15),xyz(0.0,0.5-0.9*u,0.0),0.035,0.35,0.85).boned(0.8))
+    }
+}
+fn bellows_ribs(p: Bellows, f: Fan, mut c: Carcass) {
+    let n: i64 = if f.high { 9 } else if p.fused { 6 } else { 7 }
+    for j in 0..n {
+        let u = j.to_f64()/(n-1).to_f64()
+        let skew = sin(4.133*j.to_f64()+5.3*p.rake+f.side)
+        let y = -0.8+1.62*u+0.02*skew
+        let r = (0.043-0.009*u+0.003*skew)*(1.0+0.1*p.heft)
+        let out = 0.35*r
+        let rear = f.at((y+0.08).min(0.95),2.75,0.1*r)
+        let far = f.at(y+0.03,2.2,out)
+        let flank = f.at(y,1.5,out)
+        let near = f.at(y-0.03,0.8,out)
+        // The lowest pair float free and point past the pelvis.
+        let loose = if j < 2 { 0.11-0.05*j.to_f64() } else { 0.0 }
+        let lip = f.at((y-0.05).max(-0.97),0.13+0.1*skew,out+loose)
+        c.dress(strap(rear,far,flank,r*0.85,r,0.012,0.0,1.0).of(BONE))
+        c.dress(strap(flank,near,lip,r,r*0.86,0.012,0.0,1.0).of(BONE))
+        c.dress(lump(lip,xyz(r*1.1,r*1.1,r*1.1),V3 {},0.012,0.0,1.0).of(BONE).hidden())
+    }
+}

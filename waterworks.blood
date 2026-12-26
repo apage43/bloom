@@ -1,0 +1,411 @@
+namespace bloom
+
+// The kit of parts the waterworks is built from. Lime concrete carries load,
+// dry flags and quiet plate carry feet, dull iron is there only where iron
+// does a job, and the salt is left alone. Every part is drawn inside the solid
+// it stands for: panels are set back, but plinths, piers and copings come out
+// to the face that stops a player or a pellet.
+const LIME: i64 = 56
+const FLAG: i64 = 57
+const PLATING: i64 = 58
+const IRON: i64 = 59
+const SALTBED: i64 = 60
+const LIME_WALL: i64 = 0x7e756d
+const LIME_COPE: i64 = 0x938a80
+const LIME_PIER: i64 = 0x888076
+const FLAG_TONE: i64 = 0x4a423e
+const PLATE_TONE: i64 = 0x3c3431
+const IRON_TONE: i64 = 0x54423a
+const IRON_DARK: i64 = 0x3a302c
+const IRON_WORN: i64 = 0x6b5142
+// Bare worn steel, and the hall's one paint.
+const STEEL_TONE: i64 = 0xb3aca2
+const HAZARD: i64 = 0xc88a2c
+const SALT_TONE: i64 = 0xb9a48c
+const PANEL_SET: f64 = 0.46
+
+// The stretch rebuilt so far: from the last of the aqueduct to the gate of the
+// red pool, on both roads, and the foot of the dam. The head cut keeps its own
+// rock.
+fn in_forebay(p: V3) -> bool { p.x > 100.0 && p.x < 276.0 && p.z < -644.0 && p.z > -842.0 }
+// The two ramps at the animal's feet are cast, like the wall behind them.
+fn on_banks(p: V3) -> bool { in_forebay(p) && p.z < -736.0 && p.y < 5.0 }
+// The pump hall behind the pool's gate, under its own roof.
+fn in_hall(p: V3) -> bool { p.x > -312.0 && p.x < -56.0 && p.z <= -671.5 && p.z > -806.0 && p.y < 70.0 }
+// The wind crossing along the top of the wall, and the scour basin under it.
+fn in_basin(p: V3) -> bool { p.x > -130.0 && p.x <= 100.0 && p.z < -596.0 && p.z > -850.0 }
+// The road on top of the wall is the wall's own concrete, bleached by the wind.
+fn on_crest(p: V3) -> bool { in_basin(p) && p.y > 55.5 && p.z < -770.0 }
+fn in_works(p: V3) -> bool {
+    if in_forebay(p) || in_hall(p) || in_basin(p) { return true }
+    p.z < -118.0 && p.z > -700.0 && p.x < -60.0 && !(p.x > -84.0 && p.z > -252.0)
+}
+// What a part older than the kit is made of, here and elsewhere.
+fn lime_at(here: bool, mat: i64) -> i64 { if here { if mat == 22 || mat == 26 { LIME } else if mat == 23 { PLATING } else if mat == 1 || mat == 2 || mat == 11 { IRON } else { mat } } else { mat } }
+fn lime_tone(here: bool, tone: i64) -> i64 { if here { LIME_PIER } else { tone } }
+fn iron_tone(here: bool, tone: i64) -> i64 { if here { IRON_TONE } else { tone } }
+
+// A battered pier against the face at +x: its toe is out on the face, its
+// head has leaned back to the panel. Y runs from `foot` up to `head`.
+fn battered_pier(face: f64, side: f64, z: f64, foot: f64, head: f64, wide: f64) needs { Draw } {
+    let h = head-foot
+    let lean = (0.30/h).atan2(1.0)
+    let thick = 1.5
+    Draw.shape(0,side*(face-0.5*thick-0.15),foot+0.5*h,z,thick,h,wide,0.0,0.0,side*lean,LIME_PIER,LIME)
+}
+// A retaining wall: plinth, set-back panel, battered piers at a regular bay,
+// and one coping that throws a shadow. Local +y is the top of the wall.
+fn retaining(x: f64, z: f64, h: f64, ground: f64, piers: bool) needs { Draw } {
+    let tall = h-ground
+    if tall < 3.2 {
+        block(0.0,-0.5*h-0.12,0.0,2.0*x-0.16,h-0.24,2.0*z-0.16,LIME_WALL,LIME)
+        block(0.0,-0.19,0.0,2.0*x,0.38,2.0*z,LIME_COPE,LIME)
+        return
+    }
+    let set = 2.0*PANEL_SET
+    block(0.0,-0.5*h-0.2,0.0,2.0*x-set,h-0.4,2.0*z-set,LIME_WALL,LIME)
+    block(0.0,-0.36,0.0,2.0*x,0.72,2.0*z,LIME_COPE,LIME)
+    block(0.0,-0.93,0.0,2.0*x-0.5,0.42,2.0*z-0.5,LIME_PIER,LIME)
+    let foot = -h+ground
+    block(0.0,foot-0.1,0.0,2.0*x,2.2,2.0*z,LIME_PIER,LIME)
+    if !piers { return }
+    let n = std.num.max(1,(2.0*z/7.2).round().to_i64())
+    for side in [-1.0f64,1.0] {
+        for i in 0..=n {
+            let q = (z-0.95)*(2.0*i.to_f64()/n.to_f64()-1.0)
+            battered_pier(x,side,q,foot,-0.7,1.9)
+        }
+    }
+}
+// A bench of the old lake bed: a pale crust over beds worn back by turns.
+fn salt_bench(x: f64, z: f64, h: f64) needs { Draw } {
+    block(0.0,-0.3,0.0,2.0*x,0.6,2.0*z,0xa08d79,SALTBED)
+    let y = -0.6
+    let k: i64 = 0
+    while y > -h {
+        let deep = 1.35+0.5*sin(k.to_f64()*2.3+h)
+        let back = if k%2 == 0 { 0.55 } else { 0.12 }
+        block(0.0,y-0.5*deep,0.0,2.0*(x-back),deep+0.02,2.0*(z-0.5*back),if k%2 == 0 { 0x94796a } else { SALT_TONE },SALTBED)
+        y = y-deep
+        k = k+1
+    }
+}
+fn built_cut(s: Slab) needs { Draw } {
+    Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),0.0,0.0,1.0)
+    if s.half > 20.0 && s.p.y < 17.0 { salt_bench(s.half,s.run,s.depth) }
+    else if in_forebay(s.p) && s.depth-s.p.y < 1.0 && s.depth > 14.0 { buttressed(s.half,s.run,s.depth) }
+    else { retaining(s.half,s.run,s.depth,(s.depth-s.p.y).max(0.0),!in_forebay(s.p)) }
+    Draw.pop()
+}
+// At the foot of the dam the lower half of a wall is its buttresses: two to a
+// bay, battered from the plinth to a cap, with the wall itself far enough back
+// behind them to lie in their shade. Plinth and caps come out to the solid.
+fn buttressed(x: f64, z: f64, h: f64) needs { Draw } {
+    let foot = 2.7
+    block(0.0,-h+0.5*foot,0.0,2.0*x,foot,2.0*z,LIME_PIER,LIME)
+    let tall = h-foot-1.2
+    for side in [-1.0f64,1.0] {
+        Draw.shape(0,side*(x-0.8),-h+foot+0.05,0.0,1.5,0.7,2.0*z-0.1,0.0,0.0,-side*0.42,LIME_COPE,LIME)
+        for end in [-0.56f64,0.56] {
+            let q = end*z
+            Draw.shape(0,side*(x-1.45),-1.2-0.5*tall,q,2.0,tall+0.3,3.1,0.0,0.0,side*(0.85/tall).atan2(1.0),LIME_PIER,LIME)
+            block(side*(x-0.5),-h+foot+0.55,q,0.9,1.4,3.7,LIME_PIER,LIME)
+            block(side*(x-1.42),-0.75,q,2.7,1.5,3.9,LIME_COPE,LIME)
+        }
+    }
+}
+// The sluice over the way into the pool, drawn right up out of the opening:
+// two leaves of rusted plate between black guides, on both faces of the lintel.
+const RUST_PLATE: i64 = 0x7a2a18
+fn sluice_gate() needs { Draw } {
+    for face in [-1.0f64,1.0] {
+        Draw.push(173.0,0.0,-725.0,if face > 0.0 { 0.0 } else { 3.14159265 },0.0,0.0,1.0)
+        let z = 4.86
+        for side in [-1.0f64,1.0] {
+            block(side*4.12,22.6,z+0.12,7.7,26.4,0.42,RUST_PLATE,IRON)
+            for y in [11.4f64,16.6,21.8,27.0,32.2] { block(side*4.12,y,z+0.42,7.7,0.34,0.3,RUST_PLATE,IRON) }
+            for u in [1.9f64,6.3] { block(side*u,22.6,z+0.38,0.26,26.4,0.2,RUST_PLATE,IRON) }
+            // Guides, and the wheels the leaves ran up on.
+            block(side*8.62,23.0,z+0.4,1.15,29.6,1.1,IRON_DARK,IRON)
+            for y in [12.0f64,20.0,28.0] { block(side*8.62,y,z+0.9,1.5,1.0,0.5,IRON_WORN,IRON) }
+        }
+        block(0.0,22.6,z+0.02,0.6,26.4,0.3,0x0c0a0a,IRON)
+        block(0.0,9.1,z+0.3,17.2,0.9,0.9,IRON_DARK,IRON)
+        block(0.0,36.3,z+0.5,18.6,1.4,1.5,IRON_DARK,IRON)
+        Draw.pop()
+    }
+}
+// The main along the dark bank. It weeps at every collar, and the wall under
+// it has never dried.
+fn wet_main() needs { Draw } {
+    let a = xyz(144.9,13.2,-737.0)
+    let b = xyz(133.6,13.2,-786.0)
+    let c = xyz(131.8,13.2,-801.0)
+    stem(a,b,0.95,0.95,IRON_TONE,IRON)
+    stem(b,c,0.95,0.95,IRON_TONE,IRON)
+    for i in 0..7i64 {
+        let q = between(a,b,i.to_f64()/6.0)
+        let d = b.sub(a).unit()
+        stem(q.sub(d.mul(0.2)),q.add(d.mul(0.2)),1.24,1.24,IRON_DARK,IRON)
+        // A saddle, back to the wall.
+        block(q.x-1.9,q.y-1.15,q.z,4.4,0.5,0.8,IRON_DARK,IRON)
+        block(q.x-1.9,q.y-1.9,q.z,3.4,1.0,0.35,IRON_DARK,IRON)
+    }
+    Draw.sweep(a.x,a.y,a.z,a.x+0.6,a.y,a.z+2.6,a.x-3.0,a.y,a.z+3.4,0.95,0.95,10,IRON_TONE,IRON)
+}
+// Twelve flat faces, exactly the solid of Land.still.
+fn drum(r: f64, low: f64, high: f64, tone: i64, mat: i64) needs { Draw } {
+    for k in 0..6i64 {
+        Draw.shape(0,0.0,0.5*(low+high),0.0,0.517638*r,high-low,1.931852*r,k.to_f64()*0.523598776,0.0,0.0,tone,mat)
+    }
+}
+// Settling tank: a cast drum with a plinth, two iron hoops, a rim and a low
+// boarded lid. Its scum line is the same flood that marked the walls.
+fn settling_tank(s: Slab) needs { Draw } {
+    let r = s.run/0.965926
+    let h = s.depth
+    let turn = (s.p.x*0.175+s.p.z*0.47).floor()*0.523598776
+    Draw.push(s.p.x,s.p.y-h,s.p.z,turn,0.0,0.0,1.0)
+    drum(r-0.17,0.0,h-0.5,LIME_WALL,LIME)
+    drum(r,-0.2,0.8,LIME_PIER,LIME)
+    drum(r,h-0.8,h,LIME_COPE,LIME)
+    let n = std.num.max(2,(h/5.5).to_i64())
+    for k in 1..n {
+        let y = 0.75+(h-1.6)*k.to_f64()/n.to_f64()
+        drum(r-0.07,y-0.17,y+0.17,IRON_TONE,IRON)
+    }
+    drum(r-0.7,h-0.3,h+0.03,IRON_DARK,IRON)
+    // One downcomer, from the rim to the plinth.
+    let face = s.run-0.02
+    Draw.rod(0.0,0.4,face,0.0,h-0.5,face,0.24,0.24,IRON_TONE,IRON)
+    for y in [1.1f64,h*0.5,h-1.0] { block(0.0,y,face-0.02,0.85,0.26,0.5,IRON_DARK,IRON) }
+    Draw.pop()
+}
+// Solid block of works: pier bases, sills, plugs and blind walls.
+fn lime_block(w: f64, t: f64, d: f64, ground: f64) needs { Draw } {
+    if t < 2.4 || w < 1.2 || d < 1.2 { block(0.0,-0.5*t,0.0,w,t,d,LIME_PIER,LIME); return }
+    let cope = if t > 8.0 { 0.7 } else { 0.38 }
+    let back = if t > 8.0 { 0.24 } else { 0.12 }
+    block(0.0,-0.5*(t+cope),0.0,w-back,t-cope,d-back,LIME_WALL,LIME)
+    block(0.0,-0.5*cope,0.0,w,cope,d,LIME_COPE,LIME)
+    if t-ground > 5.0 { block(0.0,-t+ground+0.5,0.0,w,1.0,d,LIME_PIER,LIME) }
+}
+// Cover. Cast cover is a plain block of masonry. The rest are the works' own
+// housings: a cast plinth, a body set well back under a slab of a lid, four
+// corner irons, and on each broad face the one thing the housing is there for.
+fn works_cover(s: Slab) needs { Draw } {
+    let h = s.depth
+    let w = 2.0*s.half
+    let d = 2.0*s.run
+    Draw.push(s.p.x,s.p.y,s.p.z,towards(s.axis),0.0,0.0,1.0)
+    if s.mat == 22 || s.half.max(s.run) > 2.4 { lime_block(w,h,d,0.0) }
+    else {
+        let wide = w >= d
+        Draw.push(0.0,0.0,0.0,if wide { 0.0 } else { 1.570796327 },0.0,0.0,1.0)
+        housing(w.max(d),h,w.min(d),((s.p.x*0.37).floor()+(s.p.z*0.29).floor()).abs().to_i64()%3,true)
+        Draw.pop()
+    }
+    Draw.pop()
+}
+fn housing(w: f64, h: f64, d: f64, job: i64, cast: bool) needs { Draw } {
+    let foot = 0.13*h
+    let lid = 0.10*h
+    let back = 0.30
+    let mid = -0.5*(h-foot+lid)
+    block(0.0,-h+0.5*foot,0.0,w,foot,d,LIME_PIER,LIME)
+    block(0.0,-0.5*lid,0.0,w,lid,d,IRON_DARK,IRON)
+    block(0.0,-lid-0.05,0.0,w-0.3,0.12,d-0.3,IRON_DARK,IRON)
+    block(0.0,mid,0.0,w-0.24,h-foot-lid,d-2.0*back,if cast { LIME_WALL } else { IRON_TONE },if cast { LIME } else { IRON })
+    for x in [-1.0f64,1.0] {
+        for z in [-1.0f64,1.0] {
+            block(x*(0.5*w-0.31),mid,z*(0.5*d-0.21),0.38,h-foot-lid,0.3,if cast { LIME_PIER } else { IRON_DARK },if cast { LIME } else { IRON })
+        }
+        // It breathes through a louvre in each end.
+        let tall = 0.46*(h-foot-lid)
+        let wide = 0.52*(d-2.0*back)
+        block(x*(0.5*w-0.11),mid+0.08*h,0.0,0.06,tall+0.16,wide+0.16,IRON_DARK,IRON)
+        for k in 0..5i64 { block(x*(0.5*w-0.06),mid+0.08*h+tall*(0.2*k.to_f64()-0.4),0.0,0.07,0.07*tall,wide,IRON_WORN,IRON) }
+        // Lifting eyes: the lid comes off with the crane.
+        block(x*0.32*w,-0.5*lid,0.5*d-0.02,0.2,0.09,0.1,STEEL_TONE,IRON)
+        block(x*0.32*w,-0.5*lid,-0.5*d+0.02,0.2,0.09,0.1,STEEL_TONE,IRON)
+    }
+    let r = 0.36*(h-foot-lid).min(w-2.0*back)
+    for side in [0.0f64,3.14159265] {
+        Draw.push(0.0,mid,0.0,side,0.0,0.0,1.0)
+        let z = 0.5*d-back
+        if job == 0 { vent_face(r*1.12,z) } else if job == 1 { valve_face(r,z,h-foot-lid) } else { cable_face(w-2.0*back,z,h-foot-lid) }
+        Draw.pop()
+    }
+}
+// An extract fan behind a ring and three guard bars.
+fn vent_face(r: f64, z: f64) needs { Draw } {
+    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.02,r,r,0x0b0b0c,IRON)
+    ashRing(0.0,0.0,z+0.04,r,0.13,0.16,20,IRON_DARK,IRON)
+    ashRing(0.0,0.0,z+0.13,r,0.03,0.03,20,STEEL_TONE,IRON)
+    for k in 0..5i64 {
+        Draw.push(0.0,0.0,z+0.05,0.0,0.0,1.25663706*k.to_f64()+0.3,1.0)
+        Draw.shape(0,0.0,0.55*r,0.0,0.36*r,0.72*r,0.03,0.0,0.5,0.0,IRON_WORN,IRON)
+        Draw.pop()
+    }
+    Draw.rod(0.0,0.0,z,0.0,0.0,z+0.12,0.2*r,0.16*r,IRON_DARK,IRON)
+    for y in [-0.5f64,0.0,0.5] { block(0.0,y*r,z+0.17,2.0*r*(1.0-y*y).sqrt(),0.045,0.03,IRON_DARK,IRON) }
+}
+// A stop valve: the pipe comes up out of the plinth, the wheel shuts it.
+fn valve_face(r: f64, z: f64, h: f64) needs { Draw } {
+    Draw.rod(0.0,-0.5*h,z+0.02,0.0,0.5*h,z+0.02,0.19,0.19,IRON_TONE,IRON)
+    for y in [-0.42f64,0.42] { Draw.rod(0.0,y*h-0.05,z+0.02,0.0,y*h+0.05,z+0.02,0.27,0.27,IRON_DARK,IRON) }
+    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.13,0.25,0.2,IRON_DARK,IRON)
+    Draw.rod(0.0,0.0,z+0.1,0.0,0.0,z+0.24,0.05,0.05,STEEL_TONE,IRON)
+    ashRing(0.0,0.0,z+0.21,r*0.86,0.055,0.055,20,STEEL_TONE,IRON)
+    for k in 0..3i64 {
+        Draw.push(0.0,0.0,z+0.21,0.0,0.0,1.04719755*k.to_f64(),1.0)
+        block(0.0,0.0,0.0,1.72*r,0.05,0.035,IRON_WORN,IRON)
+        Draw.pop()
+    }
+}
+// A cable joint box: four armoured cables up out of the floor, a gland to
+// each, and a bolted plate over the joints.
+fn cable_face(w: f64, z: f64, h: f64) needs { Draw } {
+    block(0.0,0.17*h,z+0.03,0.78*w,0.5*h,0.07,IRON_DARK,IRON)
+    for x in [-0.36f64,0.36] { for y in [-0.05f64,0.39] { Draw.rod(x*w,y*h,z+0.05,x*w,y*h,z+0.1,0.045,0.04,STEEL_TONE,IRON) } }
+    for k in 0..4i64 {
+        let x = (k.to_f64()-1.5)*0.19*w
+        Draw.rod(x,-0.5*h,z+0.14,x,-0.2*h,z+0.11,0.07,0.07,0x1a1716,IRON)
+        Draw.rod(x,-0.2*h,z+0.11,x,-0.08*h,z+0.09,0.1,0.085,STEEL_TONE,IRON)
+    }
+}
+// The road: dry flags on masonry, quiet plate on girders.
+fn works_deck(w: f64, t: f64, d: f64, metal: bool) needs { Draw } {
+    if metal { block(0.0,-0.5*t,0.0,w,t,d,PLATE_TONE,PLATING) }
+    else { block(0.0,-0.5*t,0.0,w,t,d,FLAG_TONE,FLAG) }
+}
+// Edges of a road, in the frame of deck_iron: a fascia, a kerb where there is
+// a rail, and the rail. Nothing is painted on the way itself.
+fn works_edge(s: Slab) needs { Draw } {
+    let i = s.station
+    let stone = s.mat == 14 || on_crest(s.p)
+    if i == 55 && on_banks(s.p) { bank_edges(s); return }
+    let l = s.run
+    let grade = s.rise
+    let lip = s.half-0.039
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
+    for side in [-1.0f64,1.0] {
+        let z = side*lip
+        let v = if stone { -0.68 } else { -0.42 }
+        ashBeam(-l,-l*grade+v,l,l*grade+v,z,if stone { 0.62 } else { 0.7 },0.34,if stone { LIME_PIER } else { IRON_DARK },if stone { LIME } else { IRON })
+        let b = rail_run(s,side)
+        if b <= 0.0 { continue }
+        let rot = grade.atan2(1.0)
+        let length = 2.0*b*(1.0+grade*grade).sqrt()
+        // On the crest a dark iron gutter runs inside the kerb; the way
+        // between the two is bare.
+        if on_crest(s.p) { Draw.shape(0,0.0,0.008,side*(lip-0.95),length,0.03,0.9,0.0,0.0,rot,IRON_DARK,IRON) }
+        Draw.shape(0,0.0,0.07,z,length,0.2,0.42,0.0,0.0,rot,if stone { LIME_COPE } else { IRON_DARK },if stone { LIME } else { IRON })
+        works_rail(-b,-b*grade,b,b*grade,z,i < 5,if in_hall(s.p) { HAZARD } else { IRON_WORN })
+    }
+    Draw.pop()
+}
+// The ramps at the pool: a thick cast slab on a wall, its long edges proud and
+// knocked about, a plate let into each end where the wheels came on.
+fn bank_edges(s: Slab) needs { Draw } {
+    if s.hip { return }
+    let l = s.run
+    let grade = s.rise
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
+    for side in [-1.0f64,1.0] {
+        ashBeam(-l,-l*grade-0.33,l,l*grade-0.33,side*(s.half-0.1),0.66,0.4,LIME_COPE,LIME)
+    }
+    if grade > 0.0 {
+        let rot = grade.atan2(1.0)
+        for end in [-1.0f64,1.0] {
+            let x = end*(l-0.42)
+            Draw.shape(0,x,x*grade-0.02,0.0,0.7,0.09,2.0*s.half+0.24,0.0,0.0,rot,IRON_WORN,IRON)
+            for side in [-1.0f64,1.0] { Draw.shape(0,x,x*grade-0.45,side*(s.half+0.12),0.7,0.8,0.09,0.0,0.0,rot,IRON_WORN,IRON) }
+        }
+    }
+    Draw.pop()
+}
+fn works_rail(x: f64, y: f64, end: f64, top: f64, z: f64, heavy: bool, paint: i64) needs { Draw } {
+    let n = 1+((end-x)/3.87).to_i64()
+    let r: f64 = if heavy { 0.079 } else { 0.051 }
+    for h in [0.53f64,1.04] { Draw.rod(x,y+h,z,end,top+h,z,r,r,paint,IRON) }
+    for j in 0..=n {
+        let t = j.to_f64()/n.to_f64()
+        let u = mix(x,end,t)
+        let v = mix(y,top,t)
+        block(u,v+0.55,z,0.15,1.14,0.13,if paint == HAZARD { paint } else { IRON_TONE },IRON)
+        if paint == HAZARD { block(u,v+0.03,z,0.34,0.1,0.34,IRON_DARK,IRON) }
+    }
+}
+
+// ---- One palette ------------------------------------------------------------
+// Whatever is built in this stretch and never moves is made of the kit's own
+// stuff, however it was once painted: copper, brass and blue steel all become
+// the one brown iron, and every casting the one concrete. Light and dark
+// within a part survive; hue does not.
+struct Finish { mat: i64, rgb: F3 }
+fn finished(p: F3, rgb: i64, mat: i64) -> Finish {
+    let tint = shade(rgb)
+    let stone = mat == 22 || mat == 26 || mat == 10
+    let iron = mat == 1 || mat == 2 || mat == 11
+    let wood = mat == 12
+    let at = xyz(p.x.to_f64(),p.y.to_f64(),p.z.to_f64())
+    if in_upland(at) { return upland_finish(at,rgb,mat) }
+    if iron && at_wheel(at) { return Finish { mat:IRON,rgb:shade(0x352c28) } }
+    if !stone && !iron && !wood && mat != 23 && mat != 14 { return Finish { mat,rgb:tint } }
+    if !in_works(at) { return Finish { mat,rgb:tint } }
+    let value = 0.35f32*tint.x+0.5f32*tint.y+0.15f32*tint.z
+    // Old boards, bleached grey.
+    if wood { return Finish { mat,rgb:shade(0x6e5c50).mul((0.5f32+0.9f32*value).min(1.1f32)) } }
+    if stone { return Finish { mat:LIME,rgb:shade(LIME_PIER).mul((0.78f32+0.55f32*value).min(1.05f32)) } }
+    if mat == 14 { return Finish { mat:FLAG,rgb:shade(FLAG_TONE) } }
+    if mat == 23 && on_banks(at) { return Finish { mat:LIME,rgb:shade(LIME_PIER) } }
+    if mat == 23 { return Finish { mat:PLATING,rgb:shade(PLATE_TONE) } }
+    if iron && in_hall(at) {
+        // Rails keep their yellow, brass has been rubbed to bare steel.
+        if mat == 1 && tint.x > 0.4 && tint.z < 0.17f32*tint.x { return Finish { mat:IRON,rgb:shade(HAZARD) } }
+        if rgb == 0xc08a35 { return Finish { mat:IRON,rgb:shade(HAZARD) } }
+        if mat == 2 && value > 0.24 { return Finish { mat:IRON,rgb:shade(STEEL_TONE) } }
+    }
+    Finish { mat:IRON,rgb:shade(IRON_TONE).mul((0.62f32+1.1f32*value).min(1.18f32)) }
+}
+// A road carried on two plate girders and their cross beams: one dark line
+// from the side, and a coffered soffit from the lane below.
+fn plate_girder(s: Slab) needs { Draw } {
+    if s.run == s.half || s.half < 2.0 || s.p.y < 0.1 { return }
+    let low = s.p.y-s.rise.abs()*s.run
+    let deep = 1.7f64.min((low+1.2).max(0.7))
+    Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
+    let l = s.run
+    let h = s.rise*l
+    for side in [-1.0f64,1.0] {
+        let z = side*(s.half-0.42)
+        ashBeam(-l,-h-0.42-0.5*deep,l,h-0.42-0.5*deep,z,deep,0.2,IRON_TONE,IRON)
+        ashBeam(-l,-h-0.42-deep,l,h-0.42-deep,z,0.14,0.62,IRON_DARK,IRON)
+    }
+    let n = 1+(2.0*l/6.0).to_i64()
+    for j in 0..n {
+        let x = l*((2.0*j.to_f64()+1.0)/n.to_f64()-1.0)
+        block(x,x*s.rise-0.98,0.0,0.34,0.85,2.0*s.half-0.9,IRON_DARK,IRON)
+    }
+    Draw.pop()
+}
+// The river's own edge: a low shelf of salt the flood has undercut. It comes
+// up out of the ground, stands a hand over the liquid, and turns with it.
+fn salt_shelf(z: f64, step: f64) needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        let a = bank_edge(z,side)
+        let b = bank_edge(z+step,side)
+        let c = bank_edge(z,side).add(floor_at(side*(2.6+0.9*sin(z*0.31+side)),0.0))
+        let d = bank_edge(z+step,side).add(floor_at(side*(2.6+0.9*sin((z+step)*0.31+side)),0.0))
+        // The shelves run out where the walls close in: the pool there lies
+        // on the floor itself.
+        let ha = 0.13*sat((z+738.0)/16.0)
+        let hb = 0.13*sat((z+step+738.0)/16.0)
+        web(a.up(ha),b.up(hb),c.up(0.0),d.up(0.0),0.0,SALT_TONE,20)
+        web(a.up(-0.1),b.up(-0.1),a.up(ha),b.up(hb),0.0,0x7a5a4c,20)
+    }
+}
+fn bank_edge(z: f64, side: f64) -> V3 {
+    floor_at(channel_x(z)+side*(bank_width(z)-0.35+0.16*sin(z*0.83+side)+0.1*sin(z*2.1)),z)
+}

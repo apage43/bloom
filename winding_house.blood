@@ -112,7 +112,8 @@ fn head_rack() needs { Draw } {
         ashBeam(x+2.87,47.43,x+5.85,45.21,-728.08,0.21,0.26,0x8f5133,1)
     }
 }
-fn scour_detail() needs { Draw } {
+fn scour_detail(land: Land) needs { Draw } {
+    bilge_footing()
     // A group of meshing wheels visible through the sling. Pale limestone
     // bands at three heights carry the previous waterlines around the room.
     bullwheel(-41.2,25.5,-756.18,8.1,0.31)
@@ -143,10 +144,10 @@ fn scour_detail() needs { Draw } {
     for i in 0..8i64 {
         let a = scour_stop(i)
         let dir = scour_stop(i+1).sub(a).flat().unit()
-        track_arrow(a.add(dir.mul(2.83)),dir)
-        track_arrow(a.add(dir.mul(4.37)),dir)
+        track_arrow(land,a.add(dir.mul(2.83)),dir)
+        track_arrow(land,a.add(dir.mul(4.37)),dir)
     }
-    track_arrow(chute_lip(),floor_at(0.0,-1.0))
+    track_arrow(land,chute_lip(),floor_at(0.0,-1.0))
     for j in 0..6i64 {
         let x = -42.8+9.4*j.to_f64()
         let y = 17.1+1.67*sin(x)
@@ -194,7 +195,7 @@ fn scour_detail() needs { Draw } {
         for i in 0..6i64 {
             let a = side*(0.52+0.37*i.to_f64())
             let p = sump().sub(facing(a).mul(10.78))
-            track_arrow(p,floor_at(cos(a)*side,-sin(a)*side))
+            track_arrow(land,p,floor_at(cos(a)*side,-sin(a)*side))
         }
         let u = 28.0+side*7.75
         Draw.rod(u,33.02,-679.09,u,44.72,-679.09,0.76,0.67,0x754634,1)

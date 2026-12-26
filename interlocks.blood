@@ -73,11 +73,23 @@ fn interlocks(g: Game, time: f64) needs { Draw } {
     for i in 0..3i64 {
         let side = i.to_f64()-1.0
         let a = xyz(173.0+side*4.0,16.0,-719.69)
-        let b = xyz(123.0+side*1.11,31.1,-651.0)
-        let c = xyz(138.0,27.14,-569.0+side*3.1)
+        let b = crane_site().at(123.0+side*1.11,31.1,-651.0)
         shutdown_line(g,i,a,b,6.92,time)
-        shutdown_line(g,i,b,c,9.13,time+0.37)
         stem(b,b.up(-0.77),0.37,0.24,0x8e4d36,2)
-        stem(c,c.up(-3.12),0.29,0.18,0x9a5731,2)
+        // Made off on the door: a yoke across both leaves, and a string of
+        // glazed insulators between it and each rope.
+        let mid = a.add(b).mul(0.5).up(-8.4)
+        let way = mid.sub(a).unit()
+        stem(a.sub(way.mul(0.3)),a.add(way.mul(2.6)),0.13,0.13,IRON_DARK,IRON)
+        for k in 0..5i64 {
+            let q = a.add(way.mul(0.55+0.4*k.to_f64()))
+            stem(q,q.add(way.mul(0.13)),0.46,0.4,0xe8dcc2,LIME)
+            stem(q.add(way.mul(0.13)),q.add(way.mul(0.3)),0.24,0.2,0xe8dcc2,LIME)
+        }
+        block(a.x,a.y,a.z-0.1,0.9,1.5,0.5,IRON_WORN,IRON)
+    }
+    block(173.0,16.0,-719.95,11.6,0.72,0.62,IRON_DARK,IRON)
+    for x in [-5.3f64,-2.0,2.0,5.3] {
+        Draw.rod(173.0+x,16.0,-719.7,173.0+x,16.0,-719.5,0.24,0.2,IRON_WORN,IRON)
     }
 }

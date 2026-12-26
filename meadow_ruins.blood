@@ -59,6 +59,7 @@ fn meadow_silt(r: MeadowRun, indoor: bool, mut rng: u64) needs { Draw } {
             let q = r.at(along,across*side)
             let h = (0.39+0.34*rand01(mut rng))*(1.0-0.43*t)
             let tone = 0.18+0.41*t+0.19*life
+            if bankside(q).clear < 0.14 { continue }
             Draw.shape(9,q.x,q.y+0.056,q.z,0.59,h*0.48,0.42,a,0.1,-0.09,groveGreen(tone-0.14),6)
             meadow_tuft(q,h,tone,if k%3 == 0 { flowers } else { -1 },mut rng)
         }

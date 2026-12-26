@@ -1,0 +1,140 @@
+namespace bloom
+
+// The way back after the last shot (dam_ride), from everywhere it can be fired.
+fn ready_to_kill(head: i64, bridge: bool) -> Game {
+    let g = at_the_breach(3)
+    let e = g.enemies[0]
+    e.timer = 90.0
+    e.action = 1
+    e.gape = match head { 1 => xyz(-5.96,-0.73,3.04), 2 => xyz(6.34,1.13,2.36), _ => V3 {} }
+    if bridge { g.land.set_cradle(1.0); e.grip = Grip { kind:1,age:9.0,caught:3.0 } }
+    g.enemies[0] = e
+    g.boss_hp = 1
+    g
+}
+// Put someone there, and let the game's own floor and walls say whether they
+// can be there at all, and in range.
+fn Game.stands_at(mut g: Game, x: f64, z: f64) -> bool {
+    g.player.p = plug().add(floor_at(x,z))
+    g.player.p.y = floor_level(g.land,g.player.p.up(5.0))
+    g.player.vel = V3 {}
+    g.player.health = 100
+    let at = g.player.p
+    for k in 0..12 { g.walk(Input {},0.016) }
+    let p = g.player
+    p.p.sub(at).flat().len() < 0.12 && p.eye().distance(g.enemies[0].organ()) < (if p.p.y > 3.0 { 16.7 } else { 13.0 })
+}
+// Follow it, and ask the shot tracer, which the planner does not use, whether
+// shin, chest or eye ever meets anything on the way.
+fn Game.rides_clear(g: Game) {
+    let r = g.ride
+    assert r.on
+    let last = r.at(0.0)
+    let was = V3 {}
+    // Tucked in behind a wrist, right under the dam, there is further to go round.
+    let hard = if r.from.z > -795.0 { 1.0 } else { 1.36 }
+    let steps: i64 = 146
+    for i in 1..=steps {
+        let t = BACK_THERE*i.to_f64()/steps.to_f64()
+        let dt = BACK_THERE/steps.to_f64()
+        let q = r.at(t)
+        let d = q.sub(last)
+        for high in [0.45f64,1.1,1.75] {
+            if d.len() > 0.001 { assert g.wall(last.up(high),d.unit(),d.len()) >= d.len()-0.001 }
+        }
+        assert floor_level(g.land,q.up(0.6)) < q.y+0.05
+        assert g.enemies[0].abutments(last,q).sub(q).len() < 0.05
+        let v = d.mul(1.0/dt)
+        assert v.len() < 37.0*hard
+        // Thrown once, at the start. After that nothing jerks.
+        if t > 0.6 { assert v.sub(was).len()/dt < 62.0*hard }
+        if t > BACK_THERE-0.25 { assert v.len() < 5.2*hard }
+        if t > BACK_THERE-0.08 { assert v.len() < 1.0 }
+        // Well out before the first legs land.
+        if t > FIRST_LEG-0.1 { assert q.z > plug().z+30.0 }
+        was = v
+        last = q
+    }
+    assert last.z >= -757.51 && last.z <= -748.99 && (last.x-180.0).abs() < 8.6 && (last.y-MAT).abs() < 0.01
+    assert last.sub(r.from).flat().len() > 24.0
+}
+fn try_every_stand(head: i64, bridge: bool) -> i64 {
+    let g = ready_to_kill(head,bridge)
+    let tried: i64 = 0
+    for j in 0..12i64 {
+        for i in -12i64..=12 {
+            if !g.stands_at(2.0*i.to_f64()+0.3*j.to_f64(),7.6+1.9*j.to_f64()) { continue }
+            g.plan_ride()
+            g.rides_clear()
+            tried = tried+1
+        }
+    }
+    tried
+}
+test "a way back from every stand, the head straight ahead" { assert try_every_stand(0,false) > 60 }
+test "a way back from every stand, the head thrown left" { assert try_every_stand(1,false) > 60 }
+test "a way back from every stand, the head thrown right" { assert try_every_stand(2,false) > 60 }
+test "a way back from every stand, the vines up over the fallen hand" {
+    assert try_every_stand(0,true) > 60
+    assert try_every_stand(2,true) > 60
+}
+test "a way back out of a jump, a fall and a dash" {
+    let g = ready_to_kill(0,false)
+    for (x,z) in [(0.0f64,23.0f64),(-12.0,17.0),(12.0,15.0),(4.0,19.0),(-18.0,19.0),(19.0,18.0)] {
+        for (vx,vy,vz,up) in [(0.0f64,8.0f64,0.0f64,0.6f64),(0.0,-9.0,0.0,2.4),(14.0,0.0,0.0,0.0),(-14.0,2.0,4.0,1.0),(0.0,3.0,-14.0,0.8)] {
+            g.player.p = plug().add(floor_at(x,z))
+            g.player.p.y = floor_level(g.land,g.player.p.up(5.0))+up
+            g.player.vel = xyz(vx,vy,vz)
+            g.plan_ride()
+            g.rides_clear()
+        }
+    }
+}
+test "whoever already stands far enough back is left where they are" {
+    let g = ready_to_kill(0,false)
+    g.player.p = xyz(183.0,0.0,-757.0)
+    g.finish()
+    assert !g.ride.on
+    for i in 0..(60.0*FAILING).to_i64() { g.tick(Input {},1.0/60.0) }
+    assert g.player.p.flat().distance(xyz(183.0,0.0,-757.0)) < 0.05
+}
+test "the view comes round to the dam slowly, and a hand on the mouse has it at once" {
+    for start in [0.0f64,1.3,-1.3] {
+        for hand in 0..2i64 {
+            let g = ready_to_kill(0,false)
+            g.player.p = xyz(181.0,0.0,-787.0)
+            g.player.yaw = start
+            g.finish()
+            let dt = 1.0/60.0
+            let mine = start
+            for i in 0..(60.0*BACK_THERE).to_i64()+2 {
+                let was = g.player.yaw
+                let mx = if hand == 1 && i > 6 { 9.0 } else { 0.0 }
+                g.tick(Input { mx },dt)
+                mine = mine-mx*0.0021
+                let turned = g.player.yaw-was+mx*0.0021
+                assert turned.abs() < 1.12*dt
+            }
+            let (yaw,pitch) = g.ride.sight(g.player.eye())
+            if hand == 0 { assert (yaw-g.player.yaw).abs() < 0.3 && (pitch-g.player.pitch).abs() < 0.12 }
+            else { assert (mine-g.player.yaw).abs() < 0.3 }
+        }
+    }
+}
+test "it comes to rest before the second landing, and is walked off without a step" {
+    assert BACK_THERE < SECOND_LEG && SECOND_LEG < FAILING
+    let g = ready_to_kill(0,false)
+    g.player.p = xyz(181.0,0.0,-787.0)
+    g.finish()
+    while g.failing() {
+        g.tick(Input {},1.0/60.0)
+        if g.victory+FAILING > BACK_THERE+0.05 { assert (g.player.p.y-MAT).abs() < 0.05 && g.player.vel.flat().len() < 0.1 }
+    }
+    let last = g.player.p.y
+    for i in 0..90 {
+        g.tick(Input { bits:2 },1.0/60.0)
+        assert (g.player.p.y-last).abs() < 0.09
+        last = g.player.p.y
+    }
+    assert g.player.p.y < 0.05
+}

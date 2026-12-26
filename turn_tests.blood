@@ -1,0 +1,13 @@
+namespace bloom
+
+test "the drawing sine is finer than the card can keep" {
+    let worst: f64 = 0.0
+    for i in -40000..40000i64 {
+        let a = i.to_f64()*0.0173+0.0009
+        let (s,c) = turn_of(a)
+        worst = worst.max((s-a.sin()).abs()).max((c-a.cos()).abs())
+    }
+    assert worst < 5.0e-8
+    let (s,c) = turn_of(0.0)
+    assert s == 0.0 && c == 1.0
+}

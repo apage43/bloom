@@ -1,0 +1,239 @@
+namespace bloom
+
+// Does the Breach pass through itself, its load, or the room? It is held to
+// stricter rules than the small animals, and from its first breath. Clear
+// daylight has to stay between limbs, head and stone, because skin closes
+// over a gap narrower than its own fold; and nothing it carries may sink into
+// anything. BLOOM_CLASH=1 prints the narrowest place found for every pair.
+//
+//   1 trunk   2-9 limbs   10 head   11 neck
+//   20 face  21 keel  22 road  23 shoulder  24 stub  25 brow  26 iron  27 pipes
+//   30 floor  31 jambs  32 masonry, crates and ramps
+@derive(Copy)
+struct Rub { a: i64, b: i64, i: u64, j: u64, gap: f64, limit: f64, frames: i64 = 1, when: f64, wind: f64, lunge: f64, act: i64, rise: f64, grip: f64, death: f64, at: V3 }
+struct DamClash { all: Vec<Rub>, poses: i64 = 0, turn: i64 = 0, slice: i64 = 0, of: i64 = 1 }
+fn dam_clash() -> DamClash { DamClash { all:Vec.with_capacity<Rub>(64) } }
+
+// The neck is the first thing laid of the head, and the two long cords wound
+// round it, which melt deepest into the chest.
+fn Tissue.region(t: Tissue, index: u64) -> i64 {
+    if t.group == 10 { if t.id == 0 || t.k > 3.0 { 11 } else { 10 } } else { t.group }
+}
+// Where the skin of one part is, closely enough to run into something.
+fn Tissue.shell(f: Tissue, fine: bool) -> Vec<V3> {
+    let out = Vec.with_capacity<V3>(48)
+    if f.r == 0.0 {
+        for i in -1i64..=1 { for j in -1i64..=1 { for k in -1i64..=1 {
+            if i == 0 && j == 0 && k == 0 { continue }
+            let d = xyz(i.to_f64(),j.to_f64(),k.to_f64()).unit()
+            out.push(f.a.add(tissue_turn(xyz(d.x*f.b.x,d.y*f.b.y,d.z*f.b.z),f.c)))
+        } } }
+        return out
+    }
+    let steps: i64 = if fine { 8 } else { 5 }
+    for i in 0..=steps {
+        let u = i.to_f64()/steps.to_f64()
+        let s = f.section_at(u)
+        for j in 0..8i64 {
+            let (y,x) = (0.7853982*j.to_f64()).sin_cos()
+            out.push(f.at(u).add(s.side.mul(x*f.thickness(u))).add(s.outer.mul(y*f.thickness(u))))
+        }
+    }
+    out
+}
+// Rays from inside the block out to its nearest face: how deep p is in it.
+fn Slab.inside(s: Slab, p: V3) -> f64 {
+    let d = p.sub(s.p)
+    let f = d.dot(s.axis)
+    let u = d.dot(s.side)
+    let top = s.height(f,u)
+    (s.run-f.abs()).min(s.half-u.abs()).min(top-p.y).min(p.y-top+s.depth)
+}
+fn DamClash.note(mut s: DamClash, e: Mob, when: f64, a: i64, b: i64, gap: f64, limit: f64, at: V3, i: u64, j: u64) {
+    let r = Rub { a:if a < b { a } else { b },b:if a < b { b } else { a },i,j,gap,limit,when,wind:e.wind,lunge:e.lunge,act:e.action%3,rise:e.rise,grip:e.grip.sectors(),death:e.death,at }
+    for i in 0..s.all.len() {
+        let old = s.all[i]
+        if old.a != r.a || old.b != r.b { continue }
+        let new = if gap-limit < old.gap-old.limit { r } else { old }
+        new.frames = old.frames+1
+        s.all[i] = new
+        return
+    }
+    s.all.push(r)
+}
+fn flesh_gap(parts: [Tissue], p: V3, of: i64) -> f64 {
+    let d: f64 = 99.0
+    for i in 0..parts.len() { if parts[i].kind != GROOVE && parts[i].region(i) == of { d = d.min(parts[i].gap(p)) } }
+    d
+}
+// The room each two regions have to leave one another.
+fn daylight(e: Mob, a: i64, b: i64) -> f64 {
+    // Dead, it lies in a heap: skin may rest on skin, but not go into it.
+    let room = if e.death > 0.0 { -0.35 } else { 0.6 }
+    let lo = if a < b { a } else { b }
+    let hi = if a < b { b } else { a }
+    // The trunk is what they all grow from; the neck joins it to the head.
+    if lo == 1 { return if hi == 10 && e.rise >= 1.0 && e.death <= 0.0 { 0.45 } else { -99.0 } }
+    if lo == 10 && hi == 11 { return -99.0 }
+    if hi > 11 { return -99.0 }
+    if hi >= 10 { return room+0.2 }
+    let hammer = e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0)
+    let arm: i64 = if e.target.x < e.p.x { 4 } else { 5 }
+    let hand: i64 = if e.grip.side() < 0.0 { 4 } else { 5 }
+    if hammer && (lo == arm || hi == arm) || (e.grip.live() || e.grip.pinned()) && (lo == hand || hi == hand) { room+0.2 } else { room }
+}
+fn DamClash.look(mut s: DamClash, land: Land, e: Mob, when: f64) {
+    s.poses = s.poses+1
+    let c = e.muscles()
+    let n = c.parts.len()
+    let p = breach_pose(e)
+    for i in 0..n {
+        let f = c.parts[i]
+        if f.kind == GROOVE { continue }
+        let a = f.region(i)
+        let (o,r,_) = f.girth()
+        let near = Vec.with_capacity<u64>(24)
+        for j in 0..n {
+            let g = c.parts[j]
+            if g.kind == GROOVE || g.region(j) == a { continue }
+            let limit = daylight(e,a,g.region(j))
+            if limit < 0.0 { continue }
+            let (q,t,_) = g.girth()
+            if o.sub(q).len()-r-t < limit { near.push(j) }
+        }
+        let foot = a >= 2 && a <= 9
+        let low = o.y-r < 0.4
+        let working = foot && (a == 4 || a == 5)
+        let wide = o.x.abs()+r > 38.5 && o.z-r < -9.9 && a != 1
+        if near.is_empty() && !low && !working && !wide { continue }
+        for q in f.shell(true) {
+            // What lies inside the trunk, or just under its fold, is a root.
+            for j in near {
+                let g = c.parts[j]
+                let d = g.gap(q)
+                let limit = daylight(e,a,g.region(j))
+                if a+g.region(j) == 11 && q.z < 7.5+e.gape.z { continue }
+                if d < limit && (a == 10 || g.region(j) == 10 || flesh_gap(c.parts,q,1) > 1.5) { s.note(e,when,a,g.region(j),d,limit,q,i,j) }
+            }
+            if wide && q.x.abs() > 39.0 && q.z < -10.0 && a <= 11 { s.note(e,when,a,31,39.0-q.x.abs(),0.0,q,i,0) }
+            if !low && !working { continue }
+            let w = q.add(e.p)
+            // The pads of the toes are pressed flat by what stands on them.
+            let sole = if foot && f.id == -1 { -0.4 } else { -0.06 }
+            if q.y < sole && !(e.grip.pinned() && a == 5) { s.note(e,when,a,30,q.y,sole,q,i,0) }
+            // A flat palm on a ramp digs in this far at its edge. And where the nail is while it can be shot is not ours to move.
+            if !working || f.vital { continue }
+            for id in land.cells[area_slot(w)].ids {
+                let solid = land.slabs[id]
+                if solid.moves || !solid.visible || solid.p.y < e.p.y+0.1 { continue }
+                let deep = solid.inside(w)
+                if deep > 0.35 { s.note(e,when,a,32,-deep,-0.35,q,i,0) }
+            }
+        }
+    }
+    s.load(c,e,p,when)
+}
+// The stone it wears against every part of it, and against the other stone.
+fn DamClash.load(mut s: DamClash, c: Carcass, e: Mob, p: Breach, when: f64) {
+    let k = dam_load(p)
+    let h = dam_head(e,p)
+    let slabs = Vec.with_capacity<V3>(400)
+    let owner = Vec.with_capacity<i64>(400)
+    for id in [FACE,KEEL,ROAD,SHOULDER] {
+        let cast = slab_cast(id)
+        let left = cast.low[0].x
+        let right = cast.low[cast.low.len()-1].x
+        for i in 0..=12i64 {
+            let x = mix(left,right,i.to_f64()/12.0)
+            for t in [0.0f64,0.25,0.5,0.75,1.0] {
+                slabs.push(k.point(p.slip(id).point(cast.face(x,t))))
+                owner.push(20+(id-FACE).to_i64())
+            }
+        }
+    }
+    for i in 0..=2i64 {
+        for q in [xyz(0.0,43.0,11.1),xyz(0.0,38.0,12.6),xyz(0.0,33.0,14.0),xyz(0.0,28.6,15.2),xyz(0.0,26.9,13.9)] {
+            slabs.push(k.point(p.slip(FACE).point(stub_at(0.5*i.to_f64(),q.y,q.z))))
+            owner.push(24)
+        }
+    }
+    // The weep pipes come out through the chest: only once they are out do
+    // their rims have to be clear of it.
+    if (p.cast & 2) == 0 && p.spread > 0.7 {
+        for side in [-1.0f64,1.0] {
+            let g = dam_weep(p,side)
+            for i in 0..14i64 {
+                let d = drain(i/2-3,side)
+                let q = d.root.add(d.way.mul(d.long))
+                slabs.push(g.at(q.x,q.y+(if i%2 == 0 { 0.3 } else { -0.3 }),q.z))
+                owner.push(27)
+            }
+        }
+    }
+    for i in 0..slabs.len() {
+        let q = slabs[i]
+        for j in 0..c.parts.len() {
+            let f = c.parts[j]
+            if f.kind == GROOVE { continue }
+            let a = f.region(j)
+            if a > 11 { continue }
+            let limit = if e.death > 0.0 { -0.4 } else if a == 1 { 0.12 } else if a == 11 { 0.3 } else if a == 10 { 1.0 } else { 0.6 }
+            let (o,r,_) = f.girth()
+            if q.sub(o).len()-r > limit { continue }
+            let d = f.gap(q)
+            if d < limit { s.note(e,when,a,owner[i],d,limit,q,j,i) }
+        }
+        if q.x.abs() > 38.65 && q.z < -9.6 { s.note(e,when,owner[i],31,39.0-q.x.abs(),0.35,q,i,0) }
+    }
+    // Brow and iron: bare on the face, and clear of everything that isn't it.
+    let mask = seat(h.skull.at(0.0,0.0,-0.9*h.open),h.turn,1.0)
+    for i in 0..15i64 {
+        for w in [0.0f64,0.5,1.0] {
+            let b = brow_set(brow_side(BROW_EDGE,i.to_f64(),0.0,BROW_THICK,w,41.0))
+            // Behind the brow ridge the hide has closed over it.
+            s.hard(c,e,when,25,mask.at(b.x,b.y,b.z),if i > 9 || i == 0 || w > 0.0 { -1.4 } else { 0.05 },slabs,owner)
+        }
+    }
+    for i in 0..16i64 {
+        let (y,x) = (0.3926991*i.to_f64()).sin_cos()
+        s.hard(c,e,when,26,h.iron.at(FLANGE*x,FLANGE*y,2.25),0.04,slabs,owner)
+        s.hard(c,e,when,26,h.iron.at(BORE*x,BORE*y,2.2),0.04,slabs,owner)
+    }
+}
+fn DamClash.hard(mut s: DamClash, c: Carcass, e: Mob, when: f64, me: i64, q: V3, bare: f64, slabs: [V3], owner: [i64]) {
+    if q.y < 0.0 { s.note(e,when,me,30,q.y,0.0,q,0,0) }
+    for j in 0..c.parts.len() {
+        let f = c.parts[j]
+        if f.kind == GROOVE { continue }
+        let a = f.region(j)
+        // The neck has grown well up over the back of it.
+        let limit = if a == 11 && bare < -1.0 { bare-1.0 } else if a == 10 || a == 11 { bare } else if a == 1 { 0.45 } else { 0.8 }
+        if a > 11 || (me == 26 && f.vital) { continue }
+        let (o,r,_) = f.girth()
+        if q.sub(o).len()-r > limit { continue }
+        let d = f.gap(q)
+        if d < limit { s.note(e,when,a,me,d,limit,q,j,0) }
+    }
+    for i in 0..slabs.len() {
+        let d = slabs[i].sub(q).len()
+        let room = if e.death > 0.0 { 0.4 } else { 1.0 }
+        if d < room { s.note(e,when,me,owner[i],d,room,q,i,0) }
+    }
+}
+fn DamClash.worst(s: DamClash) -> f64 {
+    let w: f64 = 0.0
+    for r in s.all { w = w.max(r.limit-r.gap) }
+    w
+}
+fn DamClash.report(mut s: DamClash) needs { std.sys.Stdio } {
+    if s.poses == 0 { return }
+    std.sys.Stdio.eprintln("dam poses ${s.poses} pairs ${s.all.len()}")
+    for rank in 0..s.all.len() {
+        let best = rank
+        for i in rank..s.all.len() { if s.all[i].limit-s.all[i].gap > s.all[best].limit-s.all[best].gap { best = i } }
+        let r = s.all[best]
+        s.all[best] = s.all[rank]
+        s.all[rank] = r
+        std.sys.Stdio.eprintln("rub ${r.a} ${r.b} gap ${tidy(r.gap)} of ${r.limit} frames ${r.frames} t ${tidy(r.when)} act ${r.act} wind ${tidy(r.wind)} lunge ${tidy(r.lunge)} rise ${tidy(r.rise)} grip ${tidy(r.grip)} death ${tidy(r.death)} at ${tidy(r.at.x)} ${tidy(r.at.y)} ${tidy(r.at.z)} parts ${r.i} ${r.j}")
+    }
+}

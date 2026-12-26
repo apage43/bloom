@@ -1,0 +1,233 @@
+namespace bloom
+
+// The one place the raking fire will not reach, and what the rest of the floor
+// looks like meanwhile.
+//
+// The flowers that wrenched the gate open let two cords of root down from its
+// lip and send them out along the floor, lit from inside. It lies on the floor
+// and stays there: nothing of it may come between the eye and the mouth. Between the cords
+// broad leaves stand up folded and drop open, left and right in turn, towards
+// the place to stand; there a whole rosette lies open. Light runs down the
+// veins the same way.
+//
+// Both materials take what they need from the colour (lit.frag):
+//   GROWN  red how far out this piece starts, in thirtieths of a metre times
+//         255; green how lit it is; blue what it is: ff leaf, 80 root, 40 petal
+//   MOLTEN   red which lane, green which length of it (0 to 5), blue how hot
+const GROWN: i64 = 44
+const MOLTEN: i64 = 45
+const POURS: i64 = 6
+
+fn road_tint(out: f64, lit: f64, kind: i64) -> i64 {
+    (255.0*sat(out/30.0)).to_i64()*65536+(255.0*sat(lit)).to_i64()*256+kind
+}
+@derive(Copy)
+struct SafeRoad { from: V3, along: V3, off: V3, turn: f64, length: f64 }
+fn SafeRoad.at(r: SafeRoad, out: f64, side: f64, high: f64) -> V3 { r.from.add(r.along.mul(out)).add(r.off.mul(side)).up(high) }
+// Narrow where it comes out from under the gate, full width by a third of the way.
+fn SafeRoad.half(r: SafeRoad, out: f64) -> f64 { 0.56+0.50*beat_in(out,0.08*r.length,0.42*r.length) }
+
+// One leaf, hinged at its stalk. It stands up rolled, falls over the way it
+// points and spreads as it falls.
+fn SafeRoad.leaf(r: SafeRoad, foot: V3, turn: f64, half: f64, long: f64, open: f64, out: f64, seed: f64) needs { Draw } {
+    if open <= 0.0 { return }
+    let fall = beat_in(open,0.10,0.86)
+    let wide = half*(0.16+0.84*beat_in(open,0.28,1.0))
+    let lean = 0.62*(1.0-fall)+0.055+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
+    let tall = long*(0.4+0.6*beat_in(open,0.0,0.5))
+    let c = foot.add(facing(turn).mul(tall*cos(lean))).up(tall*sin(lean))
+    Draw.shape(11,c.x,c.y,c.z,wide,tall,(0.085+0.5*(1.0-fall))*half/0.7,turn,lean-1.5707963,0.05*sin(5.3*seed),road_tint(out,1.0,0xff),GROWN)
+}
+const KNOT: f64 = 0.74
+fn SafeRoad.knot(r: SafeRoad, k: i64, side: f64, strand: f64) -> V3 {
+    let out = r.length*0.09+KNOT*k.to_f64()
+    let a = 1.7*k.to_f64()+3.14159*strand+0.8*side
+    r.at(out,side*(r.half(out)+0.10+0.13*sin(a)+0.05*sin(2.3*a)),0.10+0.07*cos(a))
+}
+// A cord of root down one side: two strands that cross over each other, the
+// lit one on top as often as not.
+fn SafeRoad.cord(r: SafeRoad, lip: V3, side: f64, reach: f64, lit: f64) needs { Draw } {
+    let step = KNOT
+    let n = (r.length*0.93/step).to_i64()+1
+    for strand in 0..2i64 {
+        let f = strand.to_f64()
+        // Down from the gate, where it has a hold on the iron.
+        let wide = if strand == 0 { 0.115 } else { 0.07 }
+        let hold = lip.add(r.off.mul(side*(0.78+0.34*f))).up(0.30*f)
+        let land = between(r.knot(-1,side,f),r.knot(0,side,f),0.5)
+        let bed = land.sub(r.along.mul(0.8+0.3*f))
+        let tint = road_tint(0.0,0.8*lit,0x80)
+        sinew(hold,bed,land,wide*0.72,wide,9,tint,GROWN)
+        for t in 0..3i64 {
+            // Toes over the rim, each its own length.
+            let q = 1.0+0.5*sin(4.1*t.to_f64()+2.0*f+side)
+            let over = hold.add(r.off.mul(side*(0.24*t.to_f64()-0.2)*q)).up(0.36*q)
+            sinew(hold.up(-0.1),between(hold,over,0.6).add(r.along.mul(0.2)),over.sub(r.along.mul(0.34)),wide*0.6,0.012,6,tint,GROWN)
+        }
+        for k in 0..n {
+            let out = r.length*0.09+step*k.to_f64()
+            if out > reach { break }
+            let last = r.knot(k-1,side,f)
+            let here = r.knot(k,side,f)
+            let next = r.knot(k+1,side,f)
+            let thick = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*out/r.length)
+            let thin = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*(out+step)/r.length)
+            sinew(between(last,here,0.5),here,between(here,next,0.5),thick,thin,if strand == 0 { 9 } else { 6 },road_tint(out,lit,0x80),GROWN)
+            if strand == 0 && k%2 == 1 {
+                // It has taken hold of the floor.
+                let toe = here.add(r.off.mul(side*(0.31+0.09*sin(3.0*out)))).add(r.along.mul(0.2*sin(7.0*out)))
+                sinew(here,between(here,toe,0.6).up(0.03),xyz(toe.x,r.from.y+0.02,toe.z),0.036,0.006,5,road_tint(out,0.6*lit,0x80),GROWN)
+            }
+        }
+    }
+}
+// A sprig standing on the cord, three leaves deep, to show where it runs.
+fn SafeRoad.sprig(r: SafeRoad, out: f64, side: f64, size: f64, up: f64, time: f64) needs { Draw } {
+    if up <= 0.0 { return }
+    let foot = r.at(out,side*(r.half(out)+0.10),0.13)
+    for i in 0..3i64 {
+        let n = i.to_f64()
+        let a = r.turn+side*(0.9+0.5*sin(3.0*out))+2.1*n
+        let s = size*up*(1.0-0.17*n)
+        let lean = 1.13-0.24*n+0.04*sin(time*2.1+3.0*out+n)
+        let c = foot.add(facing(a).mul(s*cos(lean))).up(s*sin(lean))
+        Draw.shape(11,c.x,c.y,c.z,0.36*s,s,0.10*s,a,lean-1.5707963,0.0,road_tint(out,1.0,0xff),GROWN)
+    }
+}
+// A bell of five petals hanging open towards the runner.
+fn road_bell(p: V3, yaw: f64, nod: f64, size: f64, out: f64, phase: f64) needs { Draw } {
+    Draw.push(p.x,p.y,p.z,yaw,nod,0.0,size)
+    for i in 0..5i64 {
+        let a = 1.2566371*i.to_f64()+phase
+        Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
+        Draw.shape(11,0.0,0.42,-0.30,0.33,0.47,0.17,0.0,-0.62,0.0,road_tint(out,1.0,0x40),GROWN)
+        Draw.pop()
+    }
+    Draw.shape(3,0.0,0.0,-0.18,0.11,0.11,0.24,0.0,0.0,0.0,0x2c6b4c,6)
+    Draw.pop()
+}
+// Bells standing low outside the cords, in pairs, all the way to the place to
+// stand. They never rise over a runner's waist, and never lean in over the
+// road: the mouth and what comes out of it are seen between them.
+const MARKER_HIGH: f64 = 0.62
+fn SafeRoad.markers(r: SafeRoad, wind: f64, gone: f64, time: f64) needs { Draw } {
+    let look = towards(r.along)+3.14159
+    for i in 0..4i64 {
+        let u = 0.30+0.21*i.to_f64()
+        let rise = beat_in(wind,0.05+0.06*i.to_f64(),0.17+0.06*i.to_f64())*gone
+        if rise <= 0.0 { continue }
+        let out = u*r.length
+        for side in [-1.0f64,1.0] {
+            let sway = 0.03*sin(time*2.3+2.0*u+side)
+            let foot = r.at(out,side*(r.half(out)+0.12),0.06)
+            let knee = r.at(out,side*(r.half(out)+0.34),0.36*rise)
+            let head = r.at(out+0.10,side*(r.half(out)+0.50+sway),MARKER_HIGH*rise)
+            sinew(foot,knee,head,0.05*rise,0.018*rise,7,road_tint(out,0.75,0x80),GROWN)
+            road_bell(head,look+side*0.34,-0.42+sway,0.30*rise,out,0.3*side)
+        }
+        light(r.at(out,0.0,0.7),0x7dffc0,4.0,0.9*rise)
+    }
+}
+// `wind` is how far the breath has been drawn, 1 once it is let go; `leave` how
+// far the road has closed again behind the last of the fire.
+fn grown_road(lip: V3, from: V3, mark: V3, stand: f64, wind: f64, leave: f64, time: f64) needs { Draw } {
+    let line = mark.sub(from)
+    let along = line.flat().unit()
+    let r = SafeRoad { from,along,off:floor_at(along.z,-along.x),turn:towards(along),length:line.flat().len() }
+    let gone = 1.0-leave
+    // The cords are there first, end to end, before any leaf has moved.
+    let reach = r.length*1.03*beat_in(wind,0.0,0.055)
+    for side in [-1.0f64,1.0] {
+        r.cord(lip,side,reach,gone)
+        let k: i64 = 0
+        while 0.17*r.length+1.84*k.to_f64() < r.length*0.98 {
+            let out = 0.17*r.length+1.84*k.to_f64()
+            r.sprig(out,side,0.27+0.06*sin(3.3*out+side),beat_in(wind,0.05+0.15*out/r.length,0.13+0.15*out/r.length)*gone,time)
+            k = k+1
+        }
+    }
+    // Left and right in turn, each lying over the stalk of the next.
+    let start = 0.09*r.length
+    let last = r.length-1.75
+    let n = ((last-start)/0.66).ceil().max(2.0)
+    for i in 0..=n.to_i64() {
+        let u = i.to_f64()/n
+        let out = start+(last-start)*u
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let open = beat_in(wind,0.012+0.13*u,0.09+0.13*u)*(1.0-beat_in(leave,0.6*u,0.4+0.6*u))
+        let size = (r.half(out+0.8)+0.12)/1.18
+        let foot = r.at(out,side*0.36*size,0.11+0.012*(i%3).to_f64())
+        r.leaf(foot,r.turn-side*(0.62+0.09*sin(3.9*i.to_f64())),0.76*size,1.22*size,open,out,i.to_f64())
+        if i%5 == 2 { light(r.at(out+0.5,0.0,0.8),0x7dffc0,4.0,1.3*open) }
+    }
+    // Where to stand.
+    for i in 0..7i64 {
+        let a = r.turn+3.1415927+0.897598*i.to_f64()+0.2
+        let open = beat_in(wind,0.02+0.02*i.to_f64(),0.12+0.02*i.to_f64())*(1.0-beat_in(leave,0.5,1.0))
+        r.leaf(xyz(mark.x,stand,mark.z).up(0.12+0.014*(i*3%7).to_f64()).add(facing(a).mul(0.04)),a,0.60,0.69+0.05*sin(2.6*i.to_f64()),open,r.length,2.0+i.to_f64())
+    }
+    r.markers(wind,gone,time)
+    light(mark.up(0.8),0x7dffc0,4.0,1.4*beat_in(wind,0.02,0.1)*gone)
+}
+
+// Iron run out over the stone: a stream that finds its own way down the lane,
+// skinned over where it slows, in a bed it has burnt black. `run` is how far
+// it has come from the mouth, `heat` how much is left once the clot is past.
+fn iron_run(from: V3, mark: V3, lane: i64, run: f64, heat: f64) needs { Draw } {
+    let line = mark.sub(from)
+    let along = line.flat().unit()
+    let off = floor_at(along.z,-along.x)
+    let start = 0.36
+    let end = 1.075
+    for s in 0..POURS {
+        let a = start+(end-start)*s.to_f64()/POURS.to_f64()
+        let b = start+(end-start)*(s+1).to_f64()/POURS.to_f64()
+        if a > start+(end-start)*run { break }
+        b = b.min(start+(end-start)*run)
+        let wa = 0.34+0.42*a
+        let wb = 0.34+0.42*b
+        let p = between(from,mark,a).up(0.128)
+        let q = between(from,mark,b).up(0.128)
+        web(p.sub(off.mul(wa)),p.add(off.mul(wa)),q.sub(off.mul(wb)),q.add(off.mul(wb)),0.0,lane*20*65536+s*256+(255.0*sat(heat)).to_i64(),MOLTEN)
+    }
+}
+
+// ---- Over the bridge -------------------------------------------------------
+// The grown bridge lies across the lanes, and hides the floor beyond it from
+// whoever stands on it. So each lane is burnt over its back as well, and the
+// green one runs over it too.
+const BACK: f64 = 2.36       // half the width that is walked on
+fn on_the_back(from: V3, mark: V3, z: f64, growth: f64) -> V3 {
+    let line = mark.sub(from)
+    let k = (-783.28+z-from.z)/line.z
+    let x = from.x+line.x*k
+    let p = cradle(x-180.0,growth)
+    xyz(x,p.y+0.13,-783.28+z)
+}
+fn iron_over(from: V3, mark: V3, lane: i64, growth: f64, heat: f64) needs { Draw } {
+    if growth < 0.98 || mark.z < -786.0 { return }
+    for s in 0..4i64 {
+        let a = on_the_back(from,mark,-BACK+0.5*BACK*s.to_f64(),growth)
+        let b = on_the_back(from,mark,-BACK+0.5*BACK*(s+1).to_f64(),growth)
+        if (a.x-180.0).abs() > 13.5 { return }
+        // It stands up over the ribs of the leaf, and is as wide as on the floor.
+        let w = 0.52
+        let lift = cradle(a.x-180.0+w,growth).y-cradle(a.x-180.0-w,growth).y
+        let off = xyz(w,0.5*lift,0.0)
+        web(a.sub(off),a.add(off),b.sub(off),b.add(off),0.0,lane*20*65536+(s+1)*256+(255.0*sat(heat)).to_i64(),MOLTEN)
+    }
+}
+fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
+    if growth < 0.98 || mark.z < -786.0 || on <= 0.0 { return }
+    let a = on_the_back(from,mark,-BACK,growth)
+    let b = on_the_back(from,mark,BACK,growth)
+    if (a.x-180.0).abs() > 13.5 { return }
+    for side in [-1.0f64,1.0] {
+        let off = xyz(0.95*side,0.04,0.0)
+        sinew(a.add(off),between(a,b,0.5).add(off).add(xyz(0.12*side,0.05,0.0)),b.add(off),0.10*on,0.08*on,8,road_tint(8.0,on,0x80),GROWN)
+    }
+    for i in 0..3i64 {
+        let q = between(a,b,0.22+0.28*i.to_f64())
+        Draw.shape(11,q.x,q.y+0.05,q.z,0.62*on,0.72*on,0.07,if i%2 == 0 { 0.5 } else { 2.6 },-1.5707963,0.0,road_tint(8.0,1.0,0xff),GROWN)
+    }
+}

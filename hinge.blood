@@ -10,7 +10,9 @@ struct Cling {
     snap: V3 = V3 {},
     fall: f64 = 1.0, lift: f64 = 0.0, flare: f64 = 0.0,
     hands: [V3;3] = [V3 {};3], planted: bool = false,
-    off: i64 = -1, swing: f64 = 0.0, start: V3 = V3 {}
+    off: i64 = -1, swing: f64 = 0.0, start: V3 = V3 {},
+    // Each arm's way round the others (hinge_clear.blood): elbow, free hand.
+    bow: [V3;4] = [V3 {};4], veer: [V3;4] = [V3 {};4]
 }
 // Local coordinates. +Z away from the wall, fingertip points along fingers,
 // normal is directed OUT through the palm (into rock for a planted hand).
@@ -56,6 +58,7 @@ fn Mob.hand_home(e: Mob, i: i64) -> V3 {
 // in world space. Horizontal movement, breathing and recoil cannot drag the
 // pads across the wall; a moving target may still change the next print.
 fn Mob.palms(mut e: Mob, old: V3, dt: f64) {
+    e.stance.sway = e.stance.sway.next(e,Mob { p:old,..e },dt)
     let c = e.cling
     let lag = if c.hung { 0.57 } else { 0.49 }
     let loose: i64 = -1
@@ -84,7 +87,9 @@ fn Mob.palms(mut e: Mob, old: V3, dt: f64) {
         let pull = if c.hung { e.front() } else { xyz(0.0,1.0,0.0) }
         let step = e.p.sub(old)
         let anticipation = step.mul((0.161/dt.max(0.001)).min(0.65/step.len().max(0.001)))
-        c.hands[hand] = between(c.start,home.add(anticipation),beat_in(c.swing,0.04,1.0)).add(pull.mul(0.238*arc))
+        let along = between(c.start,e.free_hold(c.off,home.add(anticipation),c.start),beat_in(c.swing,0.04,1.0))
+        // Over another hand, not through it.
+        c.hands[hand] = along.add(pull.mul((0.238+0.3*e.over_a_hand(c.off,along))*arc))
         if c.swing == 1.0 { c.off = -1 }
     }
     e.cling = c
@@ -119,7 +124,9 @@ fn Mob.fishing(e: Mob, root: V3, side: f64, strike: f64) -> V3 {
     if strike > 0.0 {
         let mark = e.relative(e.target)
         let whip = (1.0-2.0*e.lunge)*sin(3.141593*strike)
-        paw = between(paw,mark,strike).add(xyz(-0.59*side*whip,-0.23*whip,0.0))
+        // Out in front of its own face first, then across to the mark.
+        let clear = 4.0*strike*(1.0-strike)*sat(2.0*e.lunge)
+        paw = between(paw,mark,strike).add(xyz(-0.59*side*whip,-0.23*whip,0.0)).add(xyz(0.34*side,-0.16,0.42).mul(clear))
     }
     paw.y = paw.y.max(0.176-0.84*e.cling.lift)
     paw
@@ -150,15 +157,19 @@ fn Mob.hook(e: Mob, i: i64, base: V3, side: f64, bend: f64, strike: f64) -> Hook
     }
     if loose { palm = between(e.relative(c.snap),palm,beat_in(e.anim-c.broken,0.013,0.28)) }
     let relax = drop_in(e.fallen(),0.0,0.24)
-    palm = between(palm,xyz(a*(1.18-0.14*sin(t)),0.123,base.z+0.48),relax)
+    // Dead, every arm is thrown out to its own side and nothing lies on it.
+    palm = between(palm,xyz(base.x+a*(if free { 1.34 } else { 0.98-0.14*sin(t) }),0.123,base.z+(if free { 0.38 } else if i == 0 { -0.12 } else if i == 2 { 0.02 } else { 0.1 })),relax)
     fingers = fingers.sub(normal.mul(fingers.dot(normal))).unit()
     let wrist = palm.sub(fingers.mul(0.18*scale)).sub(normal.mul(0.09*scale))
     // Elbows have a preferred folding plane. At full reach the two
     // humeral seams line up and the thin forearm takes over the span.
     let length = wrist.sub(base).len()
     let axis = wrist.sub(base).unit()
-    let bow = if free { xyz(a*0.53,-1.0,0.13).unit() }
+    // On the ground the long elbow swings ahead of the hand that stands
+    // beside it.
+    let bow = if free { xyz(a*0.53,-1.0,0.13+0.75*bend).unit() }
         else { xyz(a*0.86,if i == 2 { 0.42 } else { 0.73 },bend*0.38+0.12*sin(t)).unit() }
+    bow = between(bow,xyz(a*0.8,0.3,if i == 0 { -0.7 } else if i == 1 { -0.1 } else { -0.2 }),relax)
     let pole = bow.sub(axis.mul(bow.dot(axis))).unit()
     let rest = if free { 1.48+0.12*e.temper.heft } else { 1.07+0.071*cos(t) }
     let radius = (rest*rest-0.227*length*length).max(0.042).sqrt()
@@ -186,14 +197,19 @@ fn climber_pose(e: Mob) -> HingePose {
         xyz(-0.097*s+roll,1.49+0.09*breath+e.stride*0.11*sin(e.gait),-0.341),bend).add(dive)
     let belly = between(xyz(0.08*s+roll,1.91+0.141*breath,1.395+0.072*breath),
         xyz(roll,1.41+0.073*breath+e.stride*0.104*cos(e.gait),0.221),bend).add(dive)
-    let neck = belly.add(xyz(-0.081*s,0.157-0.105*bend,0.24+0.071*breath))
-    let chin = neck.add(xyz(0.067*s+0.076*cos(0.73*t),-0.434-0.093*c.flare,
-        0.38+0.163*c.flare+0.261*bend+0.31*flex))
+    // The head lifts and goes aside, and looks along its own arm at you.
+    // Dead, it comes to rest on the roots of its arms, turned from the long one.
+    let aside = if c.loose == 5 { 0.0 } else { sat(1.6*strike)*(1.0-relax) }
+    let neck = belly.add(xyz(-0.081*s-0.13*s*aside,0.157-0.105*bend+0.13*aside+0.12*relax,0.24+0.071*breath))
+    let chin = neck.add(xyz(0.067*s+0.076*cos(0.73*t)-0.24*s*aside-0.25*s*relax,-0.74-0.06*c.flare+0.17*bend+0.36*aside+0.22*relax,
+        0.33+0.16*c.flare+0.33*bend+0.31*flex))
     let palate = chin.add(xyz(-0.03*s,0.087+0.032*breath,0.115+0.079*c.flare))
     let upper = e.hook(0,ridge.add(xyz(-shoulder,0.057,-0.136)),s,bend,strike)
     let middle = e.hook(1,ridge.add(xyz(shoulder+0.133*s,-0.31,-0.19)),s,bend,strike)
     let lower = e.hook(2,root.add(xyz(-0.171*s,-0.032,-0.148)),s,bend,strike)
     let reach = e.hook(3,root.add(xyz(0.18*s,-0.106,0.145)),s,bend,strike)
-    HingePose { ridge,belly,root,neck,chin,palate,scale:1.0+0.124*e.temper.heft,
+    let pose = HingePose { ridge,belly,root,neck,chin,palate,scale:1.0+0.124*e.temper.heft,
         lean:roll+relax*0.62*s,side:s,open:c.flare,breath,seed:e.phase,upper,middle,lower,reach }
+    if e.entering() { pose = e.unfold(pose) }
+    pose.packed(e).round_itself(e)
 }

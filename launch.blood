@@ -2,17 +2,27 @@ namespace bloom
 
 struct Launch {
     playback: i64, start: i64 = 0, end: i64 = 0, seed: u64 = 177013,
-    lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool,
-    scene: str = ""
+    lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool, clash: bool,
+    scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false
 }
 fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
     let mode = std.sys.Env.var("BLOOM_REPLAY") ?? ""
     let playback: i64 = if mode == "" { 0 } else if mode == "video" { 2 } else if mode == "sound" { 3 }
-        else if mode == "bench" { 4 } else if mode == "live" { 5 } else if mode == "takeover" { 6 } else { 1 }
+        else if mode == "bench" { 4 } else if mode == "live" { 5 } else if mode == "takeover" { 6 }
+        else if mode == "tour" { 7 } else if mode == "audit" { 8 } else { 1 }
     let opts = Launch { playback,lower:(std.sys.Env.var("BLOOM_ROUTE") ?? "") == "lower",
         scenic:std.sys.Env.var("BLOOM_SCENIC") is .Some(_),
         sun:(std.sys.Env.var("BLOOM_CAST") ?? "") == "sunflower",bonus:(std.sys.Env.var("BLOOM_BONUS") ?? "") != "0",
-        hide:std.sys.Env.var("BLOOM_NOHUD") is .Some(_),trace:std.sys.Env.var("BLOOM_TRACE") is .Some(_) }
+        hide:std.sys.Env.var("BLOOM_NOHUD") is .Some(_),trace:std.sys.Env.var("BLOOM_TRACE") is .Some(_),clash:std.sys.Env.var("BLOOM_CLASH") is .Some(_),
+        audit:std.sys.Env.var("BLOOM_AUDIT") is .Some(_),
+        average:false }
+    let person = std.sys.Env.var("BLOOM_PILOT") ?? ""
+    opts.average = person == "average" || person == "still" || person == "quick" || person == "lost"
+    opts.habit = if person == "still" { STANDS } else if person == "quick" { MOVES } else if person == "lost" { LOST } else { 0 }
+    opts.settings = settings_file(playback)
+    opts.script = playback == 0 && std.sys.Env.var_non_empty("BLOOM_SCRIPT").is_some()
+    if playback != 0 { opts.scene = std.sys.Env.var("BLOOM_SCENE") ?? "" }
+    if std.sys.Env.var("BLOOM_LUCK") is .Some(text) { opts.luck = (std.num.parse_u64(text) ?? 9001) }
     if playback != 0 { opts.scene = std.sys.Env.var("BLOOM_SCENE") ?? "" }
     if playback != 3 && std.sys.Env.var("BLOOM_SEED") is .Some(text) {
         let seed = std.num.parse_u64(text) ?? 0

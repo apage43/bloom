@@ -4,32 +4,45 @@ struct Bellows {
     centre: V3, hip: V3, valve: V3, left: Leg, right: Leg,
     intake: f64, breath: f64, twist: f64, drag: f64, blow: f64, collapse: f64, strike: f64,
     lead: f64, heft: f64, rake: f64, fused: bool, high_fill: f64, low_fill: f64,
-    rock: V3, vent: f64, swell: f64
+    rock: V3, vent: f64, swell: f64, furl: f64, crop: f64
 }
 fn Bellows.fill(p: Bellows, side: f64) -> f64 {
     if side == p.lead { p.high_fill } else { p.low_fill }
 }
-fn bellows_print(s: f64) -> V3 { xyz(0.571*s,if s < 0.0 { 0.087 } else { 0.097 },0.083*s) }
+fn bellows_print(s: f64) -> V3 { xyz(0.47*s,if s < 0.0 { 0.087 } else { 0.097 },0.083*s) }
 fn bellows_leg(e: Mob, centre: V3, side: f64, gait: V3, load: f64, hit: RecoilSide) -> Leg {
     let brace = side*e.temper.lane
     let size = 1.244+0.114*e.temper.heft+0.097*brace
     let hip = centre.add(xyz(side*0.143,-0.014-0.075*hit.load,-0.062*brace+0.094*hit.low))
     let bed = e.stance.bed
     let toe = e.contact(bellows_print(side),gait,0.547,if side < 0.0 { bed.a } else { bed.b })
+    // It sits down hard and its legs shoot out in front, clear of the ribs
+    // that come down on either side of it.
+    let down = drop_in(e.fallen(),0.05,0.27)
+    toe = between(toe,e.on_grade(xyz(side*0.27-0.05,0.09,0.86-0.13*side)),down).up(0.34*down*(1.0-down))
+    if e.entering() { toe = between(toe,xyz(0.19*side,-0.16-0.11*side,-0.21),e.climb().furl) }
     let curl = gait.y*(1.0-beat_in(e.fallen(),0.0,0.15))*(1.0+0.38*(side*e.stance.limp).max(0.0))
     let ankle = toe.add(xyz(-side*(0.081+0.093*hit.low),0.225+0.176*curl-0.067*hit.load,-0.194-0.168*curl))
     // Buckle the knee outboard instead of telescoping the entire shin
     // when the valve is driven all the way down to the salt.
     let span = hip.sub(ankle)
     let bend = (0.646-0.242*span.dot(span)).max(0.013).sqrt()
-    let knee = between(hip,ankle,0.48).add(xyz(side*(0.243+0.49*bend+0.119*load+0.055*brace+
+    // Standing, the knee drives forward like a runner's. Only the drop to the
+    // floor spreads the thighs and clears the valve between them.
+    let squat = sat(1.22-span.len())
+    let knee = between(hip,ankle,0.48).add(xyz(side*(0.155+0.55*squat+0.119*load+0.055*brace+
         0.205*hit.low+0.125*hit.load),0.093-0.145*curl+0.103*brace-0.152*hit.low,
         0.139+0.746*bend+0.119*curl-0.196*brace-0.253*hit.low+0.172*hit.load))
-    Leg { hip,knee,ankle,foot:toe,side,size,curl }
+    if down > 0.0 {
+        // One knee stays up and the other tips over.
+        let tip = if side*e.temper.lane > 0.0 { xyz(0.09*side,0.5,0.1) } else { xyz(0.31*side,0.3,0.2) }
+        knee = between(knee,between(hip,ankle,0.5).add(tip),down)
+    }
+    Leg { hip,knee,ankle,foot:toe,side,size,curl,slope:e.grade }
 }
 fn bellows_pose(e: Mob) -> Bellows {
     let a = e.effort()
-    let feet = e.stance
+    let feet = e.poised()
     let pump = feet.a.y+feet.b.y
     let swing = feet.a.y-feet.b.y
     let heft = e.temper.heft
@@ -40,6 +53,11 @@ fn bellows_pose(e: Mob) -> Bellows {
     // Rise onto the toes and fill past anything it does while walking. The
     // two banks stand apart like raised wings, then it all goes to the floor.
     let swell = a.weight*(beat_in(a.wind,0.05,0.58)-beat_in(a.wind,0.79,0.97))
+    // The spit rises where it can be seen, and is wrung flat at release.
+    let crop = if e.hp <= 0 { 0.0 } else { beat_in(e.wind,0.04,0.7)*(1.0-beat_in(e.wind,0.86,1.0)) }
+    let entry = if e.entering() { e.climb() } else { Climb { p:e.p } }
+    let furl = entry.furl
+    swell = swell.max(0.94*entry.gasp)
     let fall = drop_in(e.fallen(),0.03,0.235)
     let collapse = beat_in(e.fallen(),0.13,0.42)
     let r = e.recoil()
@@ -57,6 +75,7 @@ fn bellows_pose(e: Mob) -> Bellows {
     let rake = sin(2.71*e.phase+0.53)
     let fused = rake >= 0.0
     let draw = a.weight*(beat_in(a.wind,0.05,0.356)-beat_in(a.wind,0.377,0.739))
+    intake = sat(intake*(1.0-furl)+0.83*entry.gasp)
     let transfer = 0.41*draw+0.151*breath-0.29*lead*strike
     let high_fill = sat(intake+transfer)
     let low_fill = if fused { 0.227*intake } else { sat(intake-transfer) }
@@ -87,14 +106,17 @@ fn bellows_pose(e: Mob) -> Bellows {
         hip = hip.add(xyz(0.0,lift,0.13*full-0.24*kick))
     } else { hip = between(hip.up(0.52*swell),xyz(0.0,0.415,0.011),blow) }
     hip = between(hip,e.on_grade(xyz(-0.263*e.scar.side,0.218,-0.149)),fall)
+    let tug = e.tug()
+    hip = hip.add(xyz(0.34*(tug.right-tug.left),0.3*(tug.left+tug.right)-0.4*tug.won,-0.12*(tug.left+tug.right)))
     let rock = xyz(0.0,0.105*r.chest.y-0.122*r.core,0.206*r.chest.z).mul((1.0-collapse)*(1.0-0.74*blow))
     let centre = hip.add(rock).add(xyz(twist,0.513+0.131*intake-0.197*blow-0.293*collapse,
         -0.112-0.211*intake+0.169*kick+0.141*feet.lean))
     let valve = hip.add(xyz(twist*0.22*(1.0-blow),-0.037,0.237+0.068*intake+0.074*blow-0.116*r.core*(1.0-blow)))
-    Bellows { centre,hip,valve,left:bellows_leg(e,hip,-1.0,feet.a,full,r.left),
+    let pose = Bellows { centre,hip,valve,left:bellows_leg(e,hip,-1.0,feet.a,full,r.left),
         right:bellows_leg(e,hip,1.0,feet.b,full,r.right),intake,breath,twist,
         drag:0.853*swing-0.74*kick+0.48*feet.bank+0.44*e.temper.lane*full-0.89*brace,
-        blow,collapse,strike,lead,heft,rake,fused,high_fill,low_fill,rock,vent:r.core,swell }
+        blow,collapse,strike,lead,heft,rake,fused,high_fill,low_fill,rock,vent:r.core,swell,furl,crop }
+    pose.packed(e)
 }
 fn alveolus(p: Bellows, side: f64) -> Tissue {
     // One long bank pulls back against a short, forward-canted one.
@@ -116,6 +138,8 @@ fn alveolus(p: Bellows, side: f64) -> Tissue {
     let pinch = side*p.strike
     let spread = mix(cant+0.514*p.blow+side*p.twist*0.38-0.132*pinch,
         1.48-0.126*side,p.collapse)
+    spread = mix(spread,0.09*side+0.13,p.furl)
+    r = r*(1.0-0.42*p.furl)
     let depth = if high { -0.162-0.326*fill+0.209*p.blow } else { 0.079+0.051*fill }
     let centre = p.hip.add(p.rock).add(xyz(side*(0.184+h*sin(spread))+0.89*p.twist,
         h*cos(spread)+0.123+side*p.drag*0.068-0.163*pinch,
@@ -123,270 +147,4 @@ fn alveolus(p: Bellows, side: f64) -> Tissue {
     mass(centre,xyz(r*(0.976+0.337*fill),h,r*(1.117+0.36*fill+0.087*p.breath-0.103*pinch)),
         -side*spread,if high { 0x904f49 } else { 0x803e3d },16)
 }
-// A third chamber can crowd the high bank, hang under the short one,
-// or fill the hollow behind the diaphragm. Its neck stays in the host.
-fn bellows_blind_sac(p: Bellows, high: Tissue, low: Tissue) -> Tissue {
-    let fill = if p.rake < -0.38 { p.low_fill } else { p.high_fill }
-    let r = (0.248+0.045*p.heft)*(1.0+0.415*fill)
-    let stretch = 1.0-0.392*p.blow-0.457*p.collapse
-    if p.rake > 0.28 {
-        let root = high.latitude(0.324,1.973*p.lead)
-        return mass(root,xyz(r,0.546*stretch,r*1.15),high.c.x-0.436*p.lead,0x71393b,16)
-    }
-    if p.rake < -0.38 {
-        let root = low.latitude(0.062,-1.272*p.lead)
-        return mass(root,xyz(1.154*r,(0.351+0.135*fill)*stretch,r),0.328*p.lead,0x8c4a40,16)
-    }
-    let root = between(p.centre,high.latitude(-0.137,-2.773*p.lead),0.733)
-    mass(root,xyz(1.17*r,0.537*stretch,1.267*r),0.445*p.lead,0x6f3939,16)
-}
-fn bellows_brace(p: Bellows, sac: Tissue, l: Leg) -> Tissue {
-    let s = l.side
-    if s == p.lead {
-        // A suspensory arch on the loaded side. Leave daylight between
-        // this and the thigh; the small bank has no such attachment.
-        let root = sac.latitude(-0.229,1.914*s)
-        let bow = between(root,l.knee,0.526).add(xyz(s*(0.397-0.153*p.high_fill),0.184,-0.132))
-        return bundle(root,bow,l.knee,0.112*l.size,0.057*l.size,0x74413b,4)
-    }
-    let belly = between(l.hip,l.knee,0.461).add(xyz(0.125*s,-0.235,-0.184))
-    bundle(l.hip,belly,l.knee,0.164*l.size,0.076*l.size,0x653635,4)
-}
-fn bellows_mantle(p: Bellows, sac: Tissue, s: f64) -> Tissue {
-    if p.fused && s != p.lead {
-        // Broad healed callus across the two short, immobile ribs. Both
-        // ends turn back into the same flank, never out into free space.
-        return bundle(sac.latitude(0.718,-0.243*s),sac.latitude(0.124,0.893*s).add(xyz(0.12*s,0.0,0.114)),
-            sac.latitude(-0.411,1.433*s),0.126+0.023*p.heft,0.086,0xb38368,4)
-    }
-    let low = if s == p.lead { -0.328 } else { 0.026+0.174*p.rake }
-    let crown = sac.latitude(0.863,-0.499*s)
-    let root = sac.latitude(low,1.795*s)
-    let back = sac.latitude(0.691,1.122*s).add(xyz(0.124*s,0.065,0.114))
-    bundle(between(crown,sac.a,0.126),back,between(root,sac.a,0.148),
-        0.109+0.019*p.heft,0.084+0.023*p.fill(s),0x91574e,4)
-}
-fn bellows_body(p: Bellows) -> [Tissue; 12] {
-    let a = alveolus(p,-1.0)
-    let b = alveolus(p,1.0)
-    let extra = if p.lead < 0.0 { bellows_blind_sac(p,a,b) } else { bellows_blind_sac(p,b,a) }
-    [a,b,
-     mass(p.centre,xyz(0.327+0.148*p.intake+0.321*p.collapse,0.574+0.06*p.intake-0.187*p.blow-0.328*p.collapse,
-        0.275+0.113*p.intake),-p.twist,0x642d35,4),
-     mass(p.hip,xyz(0.349,0.233,0.262),-0.13*p.lead,0x713b3d,16),
-     bundle(p.hip,p.centre.add(xyz(-0.261,-0.097,0.241)),a.latitude(0.487,0.936),0.162,0.109,0x833a3c,4),
-     bundle(p.hip,p.centre.add(xyz(0.309,-0.158,0.217)),b.latitude(0.412,-1.137),0.163,0.122,0x762e39,4),
-     vital(mass(p.valve,xyz(0.205+0.043*p.intake,0.167+0.046*p.intake,0.154),
-        p.lead*(0.505+0.233*p.rake),0xdca783,4),0),
-     extra,bellows_brace(p,a,p.left),bellows_brace(p,b,p.right),
-     bellows_mantle(p,a,-1.0),bellows_mantle(p,b,1.0)]
-}
-fn draw_ribs(e: Mob, h: Hide, p: Bellows, sac: Tissue, s: f64) needs { Draw } {
-    // The slips share a short insertion inside the bank. They separate
-    // across the flank under pressure and concertina below the mantle.
-    let high = s == p.lead
-    let n: i64 = if high { if p.rake < -0.14 { 5 } else { 4 } } else if p.heft > 0.33 { 2 } else { 3 }
-    let fill = p.fill(s)
-    let fixed = p.fused && !high
-    let fan = 0.801+0.378*fill-0.328*p.blow
-    for j in 0..n {
-        if h.lod == 0 && j%2 == 1 { continue }
-        let k = j.to_f64()
-        let u = k/(n-1).to_f64()
-        let skew = sin(4.133*k+e.phase+s)
-        let lat = -0.56+u*fan+0.049*skew
-        let start = -0.674+u*0.613-0.072*s*p.drag
-        let end = lat+0.115+0.095*skew+if fixed { 0.0 } else { 0.061*p.breath }
-        let root = sac.latitude(start,-s*(0.98-0.24*u))
-        let arc = sac.latitude(lat,0.237*s)
-        let flank = sac.latitude(end,1.503*s)
-        let r = (0.062+0.023*(1.0-u)+0.008*skew)*(1.0-0.23*fill)
-        let hue: i64 = if fixed { 0xb88970 } else if j%2 == 0 { 0x9e594e } else { 0x81413d }
-        if h.lod == 0 {
-            ridge(root,arc,flank,r*0.67,r,hue,4)
-            continue
-        }
-        let bridge = sac.latitude(mix(start,lat,0.573),-0.387*s)
-        let crest = sac.latitude(end+0.054,0.918*s)
-        let back = sac.latitude(end-0.182,2.684*s)
-        ridge(root,bridge,arc,r*0.48,r,hue,4)
-        ridge(arc,crest,flank,r,r*0.817,hue,4)
-        ridge(flank,sac.latitude(end-0.013,2.066*s),back,r*0.817,r*0.24,0x683135,16)
-        // Only the crowns of some ribs break the skin. They emerge
-        // from under neighbouring folds rather than encircling the body.
-        let bare = if high { j == 1 || j == n-2 } else { j == 0 && !fixed }
-        if bare {
-            let knot = sac.latitude(lat-0.073,-0.093*s)
-            let bone = sac.latitude(end-0.068,0.824*s).add(xyz(0.033*s,0.0,0.033))
-            ridge(knot,bone,flank,r*0.25,r*0.48,0xb48a68,3)
-            if h.lod >= 2 {
-                welt(knot.up(-0.041),bone.up(-0.038),flank.up(-0.069),0.029,0x59232c,4)
-                sinew(bone,between(bone,flank,0.341).up(0.047),flank,0.016,0.004,6,0xe0bf95,3)
-            }
-        }
-        if h.lod < 2 { continue }
-        let tuck = sac.latitude(lat-0.116,0.357*s)
-        welt(root,tuck,crest,r*0.312,0x4a2028,4)
-        ridge(bridge,arc.add(xyz(0.016*s,0.031,r*0.944)),crest,0.015,0.004,0xab6b56,16)
-        if h.lod == 3 {
-            for i in 0..3 {
-                let v = i.to_f64()
-                let angle = s*(0.207*v-0.697+0.108*skew)
-                let y = mix(start,lat,0.492+0.151*v)
-                let a = sac.latitude(y-0.104,angle)
-                let b = sac.latitude(y+0.028,angle+0.154*s).add(xyz(0.0,0.0,0.91*r))
-                let c = sac.latitude(y+0.137,angle+0.036*s)
-                ridge(a,b,c,0.011,0.002,if i == 0 { 0x58202c } else { 0x96554a },4)
-            }
-        }
-    }
-    if h.lod < 2 { return }
-    tar_spill(sac,0.917,if high { -0.283 } else { 0.151 },-s*0.54,0.473,e.phase+s,h)
-    bruise(sac,0.482+0.218*p.rake,s*1.532,-0.487*s,0.032,h)
-    let rear = sac.latitude(-0.834,s*2.44)
-    ridge(sac.latitude(0.899,s*2.788),sac.latitude(0.039,s*2.576),rear,0.042,0.013,0x21141c,28)
-    oil_thread(rear,0.171+0.039*s,0.009,h.t,0.067*e.stride)
-}
-fn diaphragm(e: Mob, h: Hide, p: Bellows, a: Tissue, b: Tissue) needs { Draw } {
-    // Leave the cleft between the banks open. The contracting membrane
-    // stretches from each costal margin to the side of the valve.
-    for s in [-1.0f64,1.0] {
-        let sac = if s < 0.0 { a } else { b }
-        let top = sac.latitude(0.531,-0.713*s)
-        let heel = p.valve.add(xyz(0.142*s,0.039,0.004))
-        let fill = p.fill(s)
-        let fold = between(heel,top,0.392).add(xyz(-0.037*s,-0.119+0.086*fill,0.069+0.063*fill))
-        welt(heel,fold,top,0.112-0.034*fill,0x91403e,4)
-        ridge(top,fold.add(xyz(-0.061*s,0.01,0.021)),heel,0.019,0.044,0x5b202e,4)
-        if h.lod >= 2 {
-            let count: i64 = if h.lod == 3 { 6 } else { 3 }
-            for j in 0..count {
-                let t = j.to_f64()/(count-1).to_f64()
-                let root = heel.add(xyz(-0.081*s*t,0.087*t,-0.027*t))
-                let end = sac.latitude(0.309+0.298*t,-s*(0.521+0.847*t))
-                let mid = fold.add(xyz(s*(0.045-0.097*t),0.069*t,0.091-0.039*t))
-                ridge(root,mid,end,0.019-0.009*t,0.003,if j%3 == 0 { 0x9f594b } else { 0x612531 },4)
-            }
-        }
-    }
-    if e.scar.group == 1 && e.scar.id == 6 && e.growth > 0.0 && h.lod >= 1 {
-        // Only a torn valve vents. The flap responds to the pressure
-        // release and then hangs limp, rather than beating continuously.
-        for j in 0..4 {
-            let k = j.to_f64()
-            let root = p.valve.add(xyz(0.072+0.029*k,0.028,0.112))
-            let flick = (0.79*p.blow+p.vent)*(1.0-0.148*k)
-            let end = root.add(xyz(0.093+0.031*k,-0.139+0.091*flick,0.171*e.growth))
-            sinew(root,between(root,end,0.56).up(0.076*flick),end,0.024*sat(5.0*e.growth),0.002,6,0xb74542,4)
-        }
-    }
-}
-fn bellows_haunch(h: Hide, p: Bellows, l: Leg, brace: Tissue, mantle: Tissue) needs { Draw } {
-    let s = l.side
-    let k = l.size
-    let patella = l.knee.add(xyz(0.074*s,0.012,0.061).mul(k))
-    let hock = between(l.knee,l.ankle,0.367).add(xyz(0.071*s,0.026,-0.099).mul(k))
-    welt(l.hip,between(l.hip,patella,0.47).up(0.063*k),patella,0.123*k,0x81463e,4)
-    welt(patella,hock,l.ankle,0.091*k,0x653636,4)
-    if h.lod < 2 { return }
-    flexors(brace,h.lod,16,s)
-    flexors(mantle,h.lod,4,-s)
-    let pinch = brace.meridian(0.729,0.714*s)
-    let seam = l.knee.add(xyz(s*0.116,0.0,0.064).mul(k))
-    welt(pinch,seam,hock,0.042*k,0x986353,16)
-    ridge(hock,l.ankle.add(xyz(0.054*s,0.024,-0.071).mul(k)),l.foot,0.033*k,0.017*k,0x512932,4)
-    if s == p.lead {
-        tar_flexor(brace,s,h)
-        if h.lod == 3 { oil_thread(brace.meridian(0.613,1.212*s),0.143,0.011,h.t,0.039*p.drag) }
-    }
-}
-// The spit rises where it can be seen: a slack bag under the ribs that fills
-// pale and tight, one lobe ahead of the other, and is wrung flat at release.
-fn gullet(e: Mob, h: Hide, p: Bellows) needs { Draw } {
-    if e.hp <= 0 { return }
-    let full = beat_in(e.wind,0.04,0.7)*(1.0-beat_in(e.wind,0.86,1.0))
-    let s = p.lead
-    let quake = 1.0+0.05*sin(h.t*39.0+e.phase)*full
-    let throat = between(p.hip,p.centre,0.62).add(xyz(0.03*s,0.02,0.3+0.2*full))
-    let r = (0.13+0.35*full)*quake
-    // Thin skin over a full crop: flushed at the neck, palest where it is
-    // stretched, hanging off centre in unequal pouches.
-    let neck: i64 = 0x9a4c43
-    let pale: i64 = if full > 0.35 { 0xd48e6c } else { 0x9b5a49 }
-    let low = throat.add(xyz(-0.34*r*s,-0.46*r-0.12*full,0.1*r))
-    Draw.shape(1,throat.x,throat.y+0.1*r,throat.z,r*0.92,r*1.1,r*0.72,0.0,0.21,0.33*s,neck,31)
-    Draw.shape(1,low.x,low.y,low.z,r*0.86,r*0.74,r*0.78,0.3*s,0.12,-0.41*s,pale,4)
-    Draw.shape(1,throat.x+0.47*r*s,throat.y-0.21*r,throat.z+0.17*r,r*0.52,r*0.67,r*0.49,0.2,0.3,0.5*s,0xb86a55,4)
-    if h.lod == 0 || full < 0.05 { return }
-    for i in 0..6i64 {
-        let n = i.to_f64()
-        let a = (-1.2+0.47*n+0.16*sin(n*4.1))*s
-        let top = throat.add(xyz(0.8*r*sin(a),(0.62+0.16*sin(n*2.3))*r,0.5*r*cos(a)))
-        let mid = low.add(xyz(0.72*r*sin(a+0.25),(0.35+0.2*sin(n*3.7))*r,0.79*r*cos(a+0.25)))
-        let end = low.add(xyz(0.6*r*sin(a-0.4),-(0.35+0.25*sin(n*1.7))*r,0.72*r*cos(a-0.4)))
-        ridge(top,mid,end,0.03*full,0.006,if i%2 == 0 { 0x7a1f2b } else { 0x8f3a35 },31)
-    }
-}
-fn bellows_valve(p: Bellows, valve: Tissue, h: Hide) needs { Draw } {
-    // A skewed, branching pressure seam, not a pair of lips. The pale
-    // lining stays exposed to either side as the dark cleft opens.
-    let s = p.lead
-    let open = 0.014+0.025*p.intake+0.056*p.blow+0.022*(p.high_fill-p.low_fill).abs()
-    let top = valve.latitude(0.846,-0.579*s)
-    let fork = valve.latitude(0.111,-0.107*s)
-    let bottom = valve.latitude(-0.923,0.453*s)
-    let edge = valve.latitude(0.437,0.884*s)
-    ridge(top,valve.latitude(0.531,-0.433*s),fork,0.009,open,0x36121d,4)
-    ridge(fork,valve.latitude(-0.418,0.073*s),bottom,open,0.006,0x27101b,4)
-    ridge(fork,valve.latitude(0.213,0.347*s),edge,open*0.779,0.003,0x562127,4)
-    if h.lod == 0 { return }
-    let pad = valve.latitude(-0.193,-s*(0.341+3.4*open))
-    welt(top,pad,bottom,0.048,0xe4b58d,4)
-    welt(edge,valve.latitude(-0.013,0.796*s),bottom,0.034,0xc68566,4)
-    let jowl = valve.latitude(-0.537,-1.074*s)
-    welt(p.hip.add(xyz(-0.237*s,0.128,0.131)),jowl,bottom,0.053,0x8a4740,16)
-    if h.lod < 2 { return }
-    for j in 0..5 {
-        let u = j.to_f64()*0.221
-        let a = valve.latitude(-0.723+u,-1.249*s)
-        let m = valve.latitude(-0.566+u,-0.695*s)
-        let b = valve.latitude(-0.258+u,-0.278*s)
-        ridge(a,m.add(xyz(0.0,-0.016,0.043)),b,0.004,0.008,if j == 1 { 0x8b483c } else { 0xc68765 },4)
-    }
-    if h.lod == 3 { oil_thread(jowl,0.137+0.071*p.intake,0.008,h.t,0.037*p.drag) }
-}
-fn draw_bellows(e: Mob, h: Hide) needs { Draw } {
-    let p = bellows_pose(e)
-    let m = bellows_body(p)
-    h.skin(1,m)
-    draw_runner(h,2,p.left,true)
-    draw_runner(h,3,p.right,true)
-    draw_ribs(e,h,p,m[0],-1.0)
-    draw_ribs(e,h,p,m[1],1.0)
-    if h.lod > 0 {
-        bellows_haunch(h,p,p.left,m[8],m[10])
-        bellows_haunch(h,p,p.right,m[9],m[11])
-        diaphragm(e,h,p,m[0],m[1])
-        let extra = m[7]
-        welt(extra.latitude(0.81,-1.83*p.lead),extra.latitude(0.121,-0.18*p.lead),
-            extra.latitude(-0.918,1.293*p.lead),0.059,0x8a4941,4)
-        if h.lod >= 2 { tar_spill(extra,0.934,-0.49,2.131*p.lead,0.694,e.phase,h) }
-    }
-    bellows_valve(p,m[6],h)
-    gullet(e,h,p)
-    let jet = beat_in(e.lunge,0.31,0.85)*(1.0-beat_in(e.lunge,0.91,1.0))
-    if h.lod >= 1 && jet > 0.0 && e.hp > 0 {
-        let open = 0.029+0.061*p.intake+0.097*p.blow
-        let tilt = if e.spit { (p.valve.y*e.size+e.p.y-e.target.y-1.09).atan2(e.p.distance(e.target)) } else { 0.12 }
-        Draw.push(p.valve.x,p.valve.y,p.valve.z+0.122,0.0,tilt,-0.12,1.0)
-        for j in 0..9 {
-            let k = j.to_f64()
-            let a = 2.4*k
-            let len = (0.59+0.38*sin(k*4.1))*jet
-            let start = xyz(0.09*cos(a),open*0.68*sin(a),0.016)
-            let tip = xyz((0.14+0.17*len)*cos(a),-0.088*len+0.121*sin(a),len)
-            sinew(start,between(start,tip,0.5).up(0.032*sin(11.0*h.t+k)),tip,0.016*jet,0.002*jet,5,0xddd7cd,27)
-        }
-        Draw.pop()
-    }
-}
+

@@ -156,76 +156,9 @@ fn KiteStand.iron(k: KiteStand) needs { Draw } {
 
 // The wind-polished landing sole broadens towards the break. Inlays sit
 // above the expansion seams, inside the existing drains and hatch face.
-fn kite_sole(side: f64, hand: f64, i: i64) -> V3 {
-    let t = i.to_f64()*0.125
-    xyz(93.0+hand*(1.34+2.31*cos(1.52*t)),49.022,-733.0+side*(6.27+12.4*t))
-}
-fn kite_tread(side: f64) needs { Draw } {
-    for hand in [-1.0f64,1.0] {
-        let a = kite_sole(side,hand,0)
-        for i in 0..8i64 {
-            let b = kite_sole(side,hand,i+1)
-            let u = xyz(93.0,a.y,a.z+0.41*side)
-            let v = xyz(93.0,b.y,b.z+0.41*side)
-            let l = between(a,u,0.16)
-            let r = between(b,v,0.16)
-            web(a,l,b,r,0.0,0x2c2426,1)
-            web(l,u,r,v,0.0,if i%3 == 1 { 0x476962 } else { 0x385557 },1)
-            stem(a,b,0.031,0.031,0xc4965e,2)
-            stem(l,r,0.021,0.021,0x997142,2)
-            stem(a,u,0.021,0.021,0x241f22,1)
-            let dog = between(a,l,0.5)
-            let pin = between(dog,between(b,r,0.5),0.13)
-            stem(pin,pin.up(0.024),0.061,0.052,0xb7874e,2)
-            let bed = between(a,l,0.48)
-            let end = between(b,r,0.48)
-            stem(between(bed,end,0.28),between(bed,end,0.88),0.043,0.043,0x795438,1)
-            // The steel has been combed lengthwise by boots and grit.
-            for j in 0..3i64 {
-                let n = (i*3+j).to_f64()+hand*1.3
-                let t = 0.49+0.36*sin(4.7*n)
-                let c = between(between(l,u,t),between(r,v,t),0.49)
-                Draw.shape(2,c.x,c.y+0.002,c.z,0.023+0.016*cos(n),0.009,0.48+0.31*sin(n*1.37),
-                    -0.072*hand*side,0.0,0.0,if j == 1 { 0xbb9865 } else { 0x74877b },1)
-            }
-            a = b
-        }
-    }
-    // The old hazard paint and its hanging rebar remain on the last metre.
-    // Backlight the sheared face itself rather than drawing across the void.
-    let z = -733.0+side*4.838
-    block(93.0,48.732,z,13.91,0.438,0.038,0x37282b,1)
-    for j in 0..13i64 {
-        let x = 87.0+j.to_f64()
-        block(x,48.733,z-0.024*side,0.806,0.299,0.041,0x965534,1)
-        block(x,48.738,z-0.047*side,0.676,0.149,0.029,0x24191d,1)
-        block(x,48.763,z-0.064*side,0.594,0.052,0.019,0xee812a,5)
-        for s in [-1.0f64,1.0] {
-            let u = x+0.352*s
-            Draw.rod(u,48.643,z-0.033*side,u,48.643,z-0.072*side,0.037,0.034,0xbd8458,2)
-        }
-    }
-}
 fn spill_kite() needs { Draw } {
-    for side in [-1.0f64,1.0] {
-        kite_stand(side).iron()
-        kite_tread(side)
-        // The two laced selvedges pass either side of the existing brass
-        // arrows and run right out onto the open eastern end of the net.
-        let z = -733.0+side*1.91
-        block(97.23,45.406,z,20.38,0.028,0.43,0x37494a,1)
-        for j in 0..17i64 {
-            let x = 87.63+j.to_f64()*1.2
-            block(x,45.421,z,1.08,0.021,0.113,0x9e6b3f,2)
-            block(x-0.49,45.431,z,0.124,0.021,0.42,0x312824,1)
-            Draw.rod(x-0.49,45.438,z,x-0.49,45.459,z,0.044,0.04,0xcd985b,2)
-        }
-    }
+    for side in [-1.0f64,1.0] { kite_stand(side).iron() }
 }
-
-// Three starts of wound hide on the solid barrel. Each quarter-turn strip
-// shares its two edges with its neighbours, so neither the twists nor the
-// passing highlights can open up an apparent hole in the cylinder.
 fn kite_winding(p: V3, turn: f64, fade: f64, green: bool) needs { Draw } {
     let r = mix(1.445,1.665,fade)
     let delta = 0.523598776
@@ -296,65 +229,6 @@ fn kite_sail(k: KiteStand, time: f64, fade: f64, green: bool) needs { Draw } {
     }
 }
 
-// A pulse runs up one sole, carries flecks on the arc, and dies down the
-// other. When the player drops, the air under the lip flows to the walk.
-fn kite_wake(eye: V3, time: f64, fade: f64, green: bool) needs { Draw } {
-    let wind = if green { -1.0 } else { 1.0 }
-    let hot: i64 = if green { 0x91ffca } else { 0xffb03a }
-    let clock = time*0.62+0.032*sin(time*4.72)
-    for side in [-1.0f64,1.0] {
-        let phase = clock-side*wind*0.173
-        let wave = phase-phase.floor()
-        let shine = sat(1.0-4.1*(wave-0.49).abs())
-        let z = -733.0+side*4.838
-        for i in 0..8i64 {
-            let pulse = phase-0.044*side*wind*i.to_f64()
-            let glow = sat(1.0-5.2*(pulse-pulse.floor()-0.54).abs())*fade
-            if glow < 0.04 { continue }
-            for hand in [-1.0f64,1.0] {
-                let a = kite_sole(side,hand,i)
-                let b = kite_sole(side,hand,i+1)
-                let u = between(a,xyz(93.0,a.y,a.z+0.41*side),0.0768).up(0.036)
-                let v = between(b,xyz(93.0,b.y,b.z+0.41*side),0.0768).up(0.036)
-                stem(between(u,v,0.31),between(u,v,0.31+0.53*glow),0.023,0.019,hot,5)
-            }
-        }
-        if shine > 0.01 {
-            for hand in [-1.0f64,1.0] {
-                let x = 93.0+hand*2.91
-                light(xyz(x,49.36,z-0.25*side),hot,4.42,2.86*shine*fade)
-            }
-        }
-    }
-    let low = eye.y < 49.42 && eye.x > 85.0
-    let n: i64 = if low { 24 } else { 48 }
-    for i in 0..n {
-        let j = i.to_f64()
-        let pod = (i/4).to_f64()
-        let side = if (i/4)%2 == 0 { 1.0 } else { -1.0 }
-        let cycle = clock+pod*0.381966+0.039*cos(j*3.61)
-        let t = cycle-cycle.floor()
-        let arc = sin(t*3.141593)
-        let turn = 3.6*time+j*2.397
-        let v = sin(turn)
-        let p = if low {
-            xyz(87.3+20.76*t,45.57+arc*(0.59+0.31*v),-733.0+side*(1.94+0.19*cos(turn)))
-        } else {
-            xyz(93.0+side*(2.64+0.74*cos(3.97*pod)+0.28*v),49.12+arc*(2.06+0.69*cos(pod*2.34)+0.33*v),
-                -733.0+wind*(t-0.5)*17.4)
-        }
-        let size = fade*arc*sat(eye.distance(p)-0.69)
-        if size < 0.04 { continue }
-        if green {
-            Draw.shape(11,p.x,p.y,p.z,0.094*size,0.147*size,0.028*size,turn*2.17,turn,turn*0.69,
-                if i%3 == 0 { 0xffbc35 } else { 0xfd3a23 },7)
-        } else {
-            let yaw = if low { 1.570796327 } else { 0.067*v }
-            Draw.shape(5,p.x,p.y,p.z,0.021*size,0.016*size,(0.23+0.113*cos(j))*size,yaw,
-                -0.39*cos(t*3.141593),turn,if i%4 == 0 { 0xffad46 } else { 0xf8dcb6 },if i%4 == 0 { 5 } else { 27 })
-        }
-    }
-}
 fn kite_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     let distance = eye.distance(xyz(93.0,51.0,-733.0))
     if distance >= 115.0 { return }
@@ -372,5 +246,4 @@ fn kite_motion(g: Game, eye: V3, time: f64) needs { Draw } {
             light(k.at(2.18,1.82,-0.83*side),if green { 0xffd86b } else { 0xff6e27 },4.6,power)
         }
     }
-    if distance < 53.0 { kite_wake(eye,time,sat((53.0-distance)/14.0),green) }
 }

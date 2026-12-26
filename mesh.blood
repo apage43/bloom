@@ -2,10 +2,10 @@ namespace bloom
 
 // Mesh ids are the vertex shader's geometry modes. Each static VAO carries a
 // fine and a reduced surface. A single pair of scratch buffers builds them all.
-fn mesh_count() -> u64 { 24 }
+fn mesh_count() -> u64 { 32 }
 struct Surface { points: Vec<Vertex>, indices: Vec<u16> }
 @derive(Copy)
-struct Counts { near: u32, far: u32 }
+struct Counts { near: u32, far: u32, plain: u32 }
 fn mesh_bank() -> Vec<Counts> needs { Gpu } {
     let table = Vec.with_capacity<Counts>(mesh_count())
     let m = Surface { points:Vec.with_capacity<Vertex>(1024),indices:Vec.with_capacity<u16>(6144) }
@@ -15,8 +15,11 @@ fn mesh_bank() -> Vec<Counts> needs { Gpu } {
         m.tessellate(id,false)
         let near = m.indices.len()
         m.tessellate(id,true)
+        let both = m.indices.len()
+        // A sheet with no belly is all in its corners: see plain_sheet.
+        if id == WEB { m.web_grid(1,1) }
         Gpu.mesh(id,m.points,m.indices)
-        table.push(Counts { near:near.to_u32(),far:(m.indices.len()-near).to_u32() })
+        table.push(Counts { near:near.to_u32(),far:(both-near).to_u32(),plain:(m.indices.len()-both).to_u32() })
     }
     table
 }
@@ -30,11 +33,14 @@ fn Surface.tessellate(mut m: Surface, id: u64, coarse: bool) {
         10 => m.sward_mesh(coarse),
         12 => m.tube_mesh(if coarse { 5 } else { 8 },if coarse { 3 } else { 6 }),
         13 => m.tube_mesh(if coarse { 6 } else { 12 },if coarse { 6 } else { 14 }),
+        // A rod as thick as a man is round, not eight-sided.
+        23 => m.tube_mesh(if coarse { 14 } else { 28 },1),
         19 => m.cut_mesh(coarse),
         20 => m.scoop_mesh(coarse),
         21 => m.web_mesh(coarse),
         22 => m.frond_mesh(coarse),
-        _ => m.shell_mesh(if id == 23 { 1 } else { id },coarse)
+        25 | 26 | 27 | 28 | 29 | 30 | 31 => m.dam_mesh(id,coarse),
+        _ => m.shell_mesh(if id == 24 { 1 } else { id },coarse)
     }
 }
 fn V3.cross(a: V3, b: V3) -> V3 { xyz(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x) }

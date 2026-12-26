@@ -1,0 +1,96 @@
+namespace bloom
+
+// Break a wrist at any moment of any blow, then run straight up the green line
+// to the flower. Its animals are left out: they are seen, and have their own
+// tells. What is asked is whether the wall itself still has something coming.
+fn follow_the_line(cast: i64, kind: i64) -> str {
+    let out = ""
+    for at in [xyz(-12.0,0.0,15.0),xyz(9.0,0.0,19.0),xyz(16.0,0.0,12.0),xyz(0.0,0.0,24.0)] {
+        for blow in 0..3i64 {
+            for delay in [0.35f64,1.0,1.25,1.5,2.0,2.6] {
+                if blow == HAMMER && cast != 0 { continue }
+                let g = in_act(cast,at)
+                g.familiar.fist = true
+                g.enemies[0].timer = 0.0
+                while g.enemies[0].action%3 != blow { g.enemies[0].action = g.enemies[0].action+1 }
+                for i in 0..(delay*100.0).to_i64() { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01) }
+                g.player.health = 100
+                g.player.struck_at = -9.0
+                let _ = g.brace(kind,9999,6.0)
+                let t: f64 = 0.0
+                // To the foot of the bank, then up along it, as it is drawn.
+                let on: i64 = 0
+                while g.owned == cast && t < 7.0 {
+                    g.enemies.truncate(1)
+                    let goal = if on == 0 { heel_ramp(kind,0.0) } else if on == 1 { heel_ramp(kind,1.0) } else { shrine(kind) }
+                    if goal.sub(g.player.p).flat().len() < 1.0 && on < 2 { on = on+1 }
+                    let to = approach(g,goal).sub(g.player.p).flat()
+                    g.player.yaw = towards(to)
+                    g.tick(Input { bits:2 },0.01)
+                    t = t+0.01
+                }
+                if g.owned == cast { out = "$out late:${at.x},$blow,$delay@${g.player.p.x.round()},${g.player.p.y.round()},${g.player.p.z.round()}" }
+                if g.player.health < 100 { out = "$out hit:${at.x},$blow,$delay" }
+            }
+        }
+    }
+    out
+}
+test "following the green line at once is never punished: the first wrist" { assert follow_the_line(0,1) == "" && follow_the_line(0,2) == "" }
+test "following the green line at once is never punished: the second wrist" { assert follow_the_line(1,2) == "" && follow_the_line(2,1) == "" }
+
+test "from the crown of the bridge the gate, the lanes and the hand's stroke are all in sight" {
+    let g = in_act(3,V3 {})
+    g.land.set_cradle(1.0)
+    // The drawn plait stays below the sill on that side.
+    for i in -9i64..=9i64 {
+        for row in 0..3i64 {
+            let k = row.to_f64()-3.5
+            assert woodway(i.to_f64(),k,1.0).y+0.51 <= cradle(i.to_f64(),1.0).y+SILL
+        }
+    }
+    let mouth = g.enemies[0].organ()
+    for x in [-3.0f64,0.0,3.0] {
+        for z in [-1.4f64,0.0] {
+            let eye = cradle(x,1.0).add(xyz(0.0,1.65,z))
+            for to in [mouth.up(-1.9),mouth.up(1.9),mouth.add(xyz(-1.9,0.0,0.0)),mouth.add(xyz(1.9,0.0,0.0)),xyz(mouth.x,plug().y+0.2,mouth.z)] {
+                let v = to.sub(eye)
+                // Over the lip with a hand's breadth to spare for what grows on it.
+                let edge = (-783.28-2.87-eye.z)/v.z
+                assert eye.y+v.y*edge > cradle(x+v.x*edge,1.0).y+SILL+0.1
+            }
+        }
+    }
+}
+
+test "the ring hurts whom its crest reaches: feet above what is drawn are over it, feet below are in it" {
+    let g = new_game()
+    g.stage = 5
+    g.cast = 3
+    g.wave_center = g.center
+    for k in 0..40i64 {
+        let a = 0.157*k.to_f64()
+        let at = g.center.flat().add(facing(a).mul(9.0))
+        let crest = wave_cut(g.wave_center,9.0,towards(at.sub(g.wave_center)),1.0)
+        assert crest.dir.dot(facing(a)) > 0.999
+        assert crest.top.y > 0.4 && crest.top.y < 0.81
+        g.player = Player { p:at.up(crest.top.y+0.02) }
+        assert !g.ring(9.0,false) && g.player.health == 100
+        g.player = Player { p:at.up(crest.top.y-0.02) }
+        assert g.ring(9.0,false) && g.player.health == 82
+    }
+}
+test "a ring with a second behind it shows it: the dam heaves up again and comes down as the second leaves" {
+    let e = Mob { kind:3,p:plug(),size:1.0,hp:100,max_hp:100,phase:0.0,timer:0.0,rise:1.0,twin:true }
+    e.blow[1] = 10.0
+    e.anim = 10.05
+    assert e.again() == 0.0
+    e.anim = 10.0+0.62
+    let up = breach_pose(e).rise
+    assert e.again() > 0.99
+    e.anim = 10.0+(ECHO_GAP-0.1)/19.0
+    assert e.again() < 0.05
+    e.anim = 10.0+0.62
+    e.twin = false
+    assert up > breach_pose(e).rise+2.0
+}

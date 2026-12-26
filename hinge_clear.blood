@@ -1,0 +1,302 @@
+namespace bloom
+
+// Four long arms and a face in one place. Each arm keeps to its own side of
+// the others: an elbow swings round the line from shoulder to hand, and a
+// hand that holds nothing goes round what is in its way. The detour is kept
+// from tick to tick, so an arm that has gone outside stays outside until it
+// is past, and it never jumps. A hand on the wall is never moved.
+@derive(Copy)
+struct Bone { a: V3, b: V3, r: f64 }
+fn Bone.at(s: Bone, u: f64) -> V3 { between(s.a,s.b,u) }
+// Where two bones come closest, as a fraction of each.
+fn bones_near(p: Bone, q: Bone) -> (f64,f64) {
+    let u = p.b.sub(p.a)
+    let v = q.b.sub(q.a)
+    let w = p.a.sub(q.a)
+    let a = u.dot(u).max(0.000001)
+    let e = v.dot(v).max(0.000001)
+    let b = u.dot(v)
+    let c = u.dot(w)
+    let f = v.dot(w)
+    let d = a*e-b*b
+    let s = if d > 0.00001*a*e { sat((b*f-c*e)/d) } else { 0.5 }
+    let t = (b*s+f)/e
+    if t < 0.0 { return (sat(-c/a),0.0) }
+    if t > 1.0 { return (sat((b-c)/a),1.0) }
+    (s,t)
+}
+// Upper arm clear of its shoulder, forearm, hand.
+fn HookArm.bone(a: HookArm, k: i64) -> Bone {
+    let s = a.scale
+    match k {
+        0 => Bone { a:between(a.base,a.elbow,0.4),b:a.elbow,r:0.15*s },
+        1 => Bone { a:a.elbow,b:a.wrist,r:0.125*s },
+        _ => Bone { a:a.wrist,b:a.palm.add(a.fingers.mul((0.24-0.16*sat(a.tuck))*s)),r:(if a.loose { 0.08 } else { 0.165 })*s }
+    }
+}
+// The same hand with its fingers spread, as a neighbour or a face meets it.
+// 3 is the thumb, which stands out half a metre to one side.
+fn HookArm.spread(a: HookArm, k: i64) -> Bone {
+    if k == 3 {
+        let out = if a.loose { 0.0 } else { 0.31*a.scale }
+        return Bone { a:a.palm,b:a.palm.sub(a.across().mul(out)).sub(a.fingers.mul(0.2*out)),r:0.085*a.scale }
+    }
+    let b = a.bone(k)
+    if k < 2 || a.loose { return b }
+    Bone { a:b.a,b:b.b.add(a.fingers.mul(0.1*a.scale)),r:b.r+0.05*a.scale }
+}
+// The two halves of the bend, the long face, and the throat that hangs under it.
+fn HingePose.mass_bone(p: HingePose, k: i64) -> Bone {
+    match k {
+        0 => Bone { a:p.ridge,b:p.belly,r:0.36*p.scale },
+        1 => Bone { a:p.belly,b:p.root,r:0.33*p.scale },
+        2 => Bone { a:p.neck,b:p.palate.add(p.palate.sub(p.neck).unit().mul(0.07)),r:0.2*p.scale }
+        _ => {
+            let d = p.palate.sub(p.neck)
+            let under = xyz(0.0,-d.z,d.y).unit().mul(0.17*p.scale)
+            Bone { a:p.neck.add(d.mul(0.12)).add(under),b:p.palate.add(under.mul(0.7)),r:0.19*p.scale }
+        }
+    }
+}
+fn Mob.free_hand(e: Mob, i: i64) -> bool { i == 3 || i+2 == e.cling.loose || e.hp <= 0 }
+fn HingePose.round_itself(p: HingePose, e: Mob) -> HingePose {
+    let q = p
+    q.upper = p.upper.gone_round(e)
+    q.middle = p.middle.gone_round(e)
+    q.lower = p.lower.gone_round(e)
+    q.reach = p.reach.gone_round(e)
+    q.face_aside(e)
+}
+// The head leans out of the way of its own hands, there and then. The arms
+// only have to do the rest.
+fn HingePose.face_aside(p: HingePose, e: Mob) -> HingePose {
+    let tip = V3 {}
+    let neck = V3 {}
+    for i in 0..4i64 {
+        let a = p.arm(i)
+        for k in (if i == 3 && e.hp > 0 { 1i64 } else { 0i64 })..4i64 {
+            let bone = a.spread(k)
+            // Face or throat, whichever is further in.
+            let deep: f64 = 0.0
+            let at: f64 = 0.0
+            let way = V3 {}
+            for m in 2..4i64 {
+                let face = p.mass_bone(m)
+                let (u,v) = bones_near(face,bone)
+                let d = face.at(u).sub(bone.at(v))
+                // The skull is wider than the nose.
+                let gone = face.r+(if m == 2 { 0.06*(1.0-u)*p.scale } else { 0.0 })+bone.r-d.len()
+                if gone > deep { deep = gone; at = u; way = d }
+            }
+            if deep <= 0.0 { continue }
+            way = way.add(xyz(-0.04*a.side,0.03,0.0)).unit().mul(deep)
+            tip = tip.add(way.mul(0.35+0.65*at))
+            neck = neck.add(way.mul(0.8*(1.0-at)))
+        }
+    }
+    if tip.dot(tip)+neck.dot(neck) == 0.0 { return p }
+    let q = p
+    let far = if e.hp > 0 { 0.12 } else { 0.3 }
+    tip = within(tip,0.3)
+    q.neck = p.neck.add(within(neck,far))
+    q.chin = p.chin.add(tip)
+    q.palate = p.palate.add(tip)
+    q
+}
+fn HookArm.gone_round(a: HookArm, e: Mob) -> HookArm {
+    let i = a.index.to_u64()
+    let bow = e.cling.bow[i]
+    let veer = e.cling.veer[i]
+    if bow.dot(bow)+veer.dot(veer) < 0.0000001 { return a }
+    let q = a
+    let floor = 0.12-e.cling.lift
+    q.palm = a.palm.add(veer)
+    q.palm.y = q.palm.y.max(floor.min(a.palm.y))
+    q.wrist = a.wrist.add(q.palm.sub(a.palm))
+    let pole = a.elbow.add(bow).sub(between(a.base,q.wrist,0.5))
+    q.elbow = hinge_joint(a.base,q.wrist,a.elbow.sub(a.base).len(),a.wrist.sub(a.elbow).len(),pole)
+    q.elbow.z = q.elbow.z.max((-0.036-0.93*e.bending()).min(a.elbow.z))
+    q.elbow.y = q.elbow.y.max((0.23-e.cling.lift).min(a.elbow.y))
+    q
+}
+@derive(Copy)
+struct Nudge { bow: V3 = V3 {}, veer: V3 = V3 {} }
+// Bone k of an arm is pushed by d at u. What that does to elbow and hand.
+fn Nudge.take(n: Nudge, k: i64, u: f64, d: V3, free: bool) -> Nudge {
+    let elbow = if k == 0 { 0.4+0.6*u } else if k == 1 { 1.0-u } else { 0.0 }
+    let hand = if !free || k == 0 { 0.0 } else if k == 1 { u } else { 1.0 }
+    let lever = (elbow*elbow+hand*hand).max(0.16)
+    Nudge { bow:n.bow.add(d.mul(elbow/lever)),veer:n.veer.add(d.mul(hand/lever)) }
+}
+fn yields_there(k: i64, u: f64, free: bool) -> f64 {
+    if k == 0 { 0.4+0.6*u } else if free { 1.0 } else if k == 1 { 1.0-u } else { 0.0 }
+}
+// Its arms bend round the animals beside it as they do round its own.
+fn Game.round_others(g: Game, index: u64, e: Mob, a: HookArm, theirs: Vec<Bone>) -> Nudge {
+    let out = Nudge {}
+    let free = e.free_hand(a.index)
+    // A blow keeps its line. It gives way less than it needs to land.
+    let give = if a.fishing && e.lunge > 0.0 { 0.4 } else { 1.0 }
+    for j in 0..g.enemies.len() {
+        let o = g.enemies[j]
+        // Another of its own kind is met bone by bone, below.
+        if j == index || o.kind == HINGE || !o.solid_flesh() || o.p.sub(e.p).len() > 6.5 { continue }
+        for (k,u) in [(0i64,1.0f64),(1i64,0.5f64),(2i64,0.0f64),(2i64,1.0f64)] {
+            let bone = a.bone(k)
+            let at = bone.at(u)
+            let p = e.body_point(at)
+            let r = bone.r*e.size
+            let deep: f64 = 0.0
+            let way = V3 {}
+            for n in 0..std.num.min(o.drum_count(),7) {
+                let m = o.drum(n)
+                let q = o.p.add(right(o.yaw).mul(m.x*o.size)).add(o.front().mul(m.z*o.size))
+                let top = o.p.y+m.high*o.size+r-p.y
+                if top <= 0.0 || p.y+r < o.p.y+m.low*o.size { continue }
+                let d = p.sub(q).flat()
+                let gone = m.r*o.size+r-d.len()
+                if gone.min(top) <= deep { continue }
+                deep = gone.min(top)
+                way = if top < gone { xyz(0.0,top,0.0) } else { d.unit().mul(gone) }
+            }
+            if deep > 0.0 { out = out.take(k,u,e.relative(p.add(way)).sub(at).mul(give),free) }
+        }
+    }
+    for n in 0..4i64 {
+        let bone = a.spread(n)
+        let k = std.num.min(n,2)
+        for limb in theirs {
+            let (u,v) = bones_near(bone,limb)
+            if yields_there(k,u,free) == 0.0 { continue }
+            let d = bone.at(u).sub(limb.at(v))
+            let deep = bone.r+limb.r+0.03-d.len()
+            if deep > 0.0 { out = out.take(k,u,d.add(xyz(0.0,0.02,0.0)).unit().mul(deep*give),free) }
+        }
+    }
+    out
+}
+// The bones of every other wall animal within reach, seen from this one.
+fn Game.bones_beside(g: Game, index: u64, e: Mob) -> Vec<Bone> {
+    let all = Vec.with_capacity<Bone>(16)
+    for j in 0..g.enemies.len() {
+        let o = g.enemies[j]
+        if j == index || o.kind != HINGE || !o.solid_flesh() || o.p.sub(e.p).len() > 7.5 { continue }
+        let p = climber_pose(o)
+        for n in 0..20i64 {
+            let b = if n < 4 { p.mass_bone(n) } else { p.arm((n-4)/4).spread((n-4)%4) }
+            all.push(Bone { a:e.relative(o.body_point(b.a)),b:e.relative(o.body_point(b.b)),r:b.r*o.size/e.size })
+        }
+    }
+    all
+}
+// A hand coming down is set beside a neighbour's hand, not on it.
+fn Game.hand_beside(g: Game, index: u64, mut e: Mob) {
+    let c = e.cling
+    // Up to and with the tick it lands on.
+    let off = if c.off < 0 && c.swing == 1.0 { g.enemies[index].cling.off } else { c.off }
+    if off < 0 || c.hung { return }
+    let hand = c.hands[off.to_u64()]
+    let aside = V3 {}
+    for j in 0..g.enemies.len() {
+        let o = g.enemies[j]
+        if j == index || o.kind != HINGE || o.cling.hung || !o.solid_flesh() || !o.cling.planted || o.p.sub(e.p).len() > 7.5 { continue }
+        for i in 0..3i64 {
+            if i+2 == o.cling.loose { continue }
+            let d = hand.sub(o.cling.hands[i.to_u64()]).flat()
+            let room = 0.4*(e.size*e.palm_scale(off)+o.size*o.palm_scale(i))
+            if d.len() < room { aside = aside.add(d.add(e.p.sub(o.p).flat().unit().mul(0.1)).unit().mul(room-d.len())) }
+        }
+    }
+    if aside.dot(aside) == 0.0 { return }
+    e.cling.hands[off.to_u64()] = hand.add(within(aside,0.36*e.size).mul(beat_in(c.swing,0.1,0.8)))
+}
+fn Game.untangle(g: Game, index: u64, mut e: Mob, dt: f64) {
+    let c = e.cling
+    let p = climber_pose(e)
+    // An arm under a falling head can only go out sideways.
+    let out = if e.hp <= 0 { 0.25 } else { 0.02 }
+    let push = [Nudge {},Nudge {},Nudge {},Nudge {}]
+    for i in 0..4i64 {
+        let a = p.arm(i)
+        let free = e.free_hand(i)
+        for k in 0..3i64 {
+            let bone = a.bone(k)
+            for m in 0..4i64 {
+                // The upper arm grows out of the trunk.
+                if k == 0 && m < 2 { continue }
+                let mass = p.mass_bone(m)
+                let (u,v) = bones_near(bone,mass)
+                let d = bone.at(u).sub(mass.at(v))
+                let deep = bone.r+mass.r+0.02-d.len()
+                if deep > 0.0 && yields_there(k,u,free) > 0.0 { push[i.to_u64()] = push[i.to_u64()].take(k,u,d.add(xyz(out*a.side,0.0,0.03)).unit().mul(deep),free) }
+            }
+            for j in i+1..4i64 {
+                let b = p.arm(j)
+                let other = e.free_hand(j)
+                for l in 0..3i64 {
+                    let limb = b.bone(l)
+                    let (u,v) = bones_near(bone,limb)
+                    let d = bone.at(u).sub(limb.at(v))
+                    let deep = bone.r+limb.r+0.02-d.len()
+                    if deep <= 0.0 { continue }
+                    let mine = yields_there(k,u,free)
+                    let its = yields_there(l,v,other)
+                    if mine+its < 0.05 { continue }
+                    let way = d.add(xyz(0.0,0.0,0.01)).unit().mul(deep)
+                    push[i.to_u64()] = push[i.to_u64()].take(k,u,way.mul(mine/(mine+its)),free)
+                    push[j.to_u64()] = push[j.to_u64()].take(l,v,way.mul(-its/(mine+its)),other)
+                }
+            }
+        }
+    }
+    if e.solid_flesh() && g.enemies.len() > 1 {
+        let theirs = g.bones_beside(index,e)
+        for i in 0..4i64 {
+            let n = g.round_others(index,e,p.arm(i),theirs)
+            let o = push[i.to_u64()]
+            push[i.to_u64()] = Nudge { bow:o.bow.add(n.bow),veer:o.veer.add(n.veer) }
+        }
+    }
+    // As quick as the arm itself: a strike has to clear the face in time.
+    let rate = (if e.lunge > 0.0 { 13.0 } else { 6.0 })*dt
+    let ease = (-dt*2.6).exp()
+    for n in 0..4u64 {
+        let a = p.arm(n.to_i64())
+        let axis = a.wrist.sub(a.base).unit()
+        let bow = push[n].bow
+        bow = bow.sub(axis.mul(bow.dot(axis))).mul(0.34)
+        let veer = push[n].veer.mul(0.34)
+        let old = c.bow[n].sub(axis.mul(c.bow[n].dot(axis)))
+        c.bow[n] = within(old.mul(ease).add(within(bow,rate)),1.1)
+        c.veer[n] = within(c.veer[n].mul(if e.free_hand(n.to_i64()) { ease } else { (-dt*14.0).exp() }).add(within(veer,rate)),0.9)
+    }
+    e.cling = c
+}
+fn within(v: V3, r: f64) -> V3 { let n = v.len(); if n > r { v.mul(r/n) } else { v } }
+// A new hold is a hand's breadth clear of the other two, on the side it is
+// coming from, so that no hand is set down on another or across it.
+fn Mob.free_hold(e: Mob, i: i64, home: V3, from: V3) -> V3 {
+    let q = home
+    for j in 0..3i64 {
+        if j == i || j+2 == e.cling.loose { continue }
+        let o = e.cling.hands[j.to_u64()]
+        let room = 0.36*e.size*(e.palm_scale(i)+e.palm_scale(j))
+        let d = q.sub(o)
+        let n = d.len()
+        if n >= room { continue }
+        let away = d.add(from.sub(o).mul(0.5))
+        if !e.cling.hung { away.y = 0.0 } else { away = away.sub(e.front().mul(away.dot(e.front()))) }
+        let to = o.add(away.unit().mul(room))
+        q = if e.cling.hung { to.add(e.front().mul(home.sub(to).dot(e.front()))) } else { xyz(to.x,home.y,to.z) }
+    }
+    q
+}
+// How near this hand is to passing over another one, 0 to 1.
+fn Mob.over_a_hand(e: Mob, i: i64, p: V3) -> f64 {
+    let near: f64 = 0.0
+    for j in 0..3i64 {
+        if j == i || j+2 == e.cling.loose { continue }
+        near = near.max(1.0-p.sub(e.cling.hands[j.to_u64()]).len()/(0.95*e.size))
+    }
+    sat(2.0*near)
+}

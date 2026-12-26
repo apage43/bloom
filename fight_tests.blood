@@ -1,0 +1,101 @@
+namespace bloom
+
+fn pack_at(count: i64, distance: f64) -> Game {
+    let g = new_game()
+    g.enemies.clear()
+    for i in 0..count {
+        let a = i.to_f64()*0.7
+        g.summon(0,g.player.p.add(floor_at(sin(a)*distance,-cos(a)*distance)),0.0)
+    }
+    g
+}
+fn Game.watch(mut g: Game, seconds: f64) {
+    for i in 0..(seconds*60.0).round().to_i64() {
+        g.clock = g.clock+1.0/60.0
+        g.fight = g.judge_fight(g.fight,1.0/60.0)
+    }
+}
+
+test "a lone animal, near or far, and a kill in passing are not a fight" {
+    for d in [6.0f64,20.0,33.0] {
+        let g = pack_at(1,d)
+        g.watch(20.0)
+        assert g.fight.why == 0
+        g.player.hitmark = 1.0
+        g.watch(0.5)
+        g.player.hitmark = 0.0
+        g.enemies[0].hp = 0
+        g.watch(5.0)
+        assert g.fight.why == 0
+    }
+    // Unless it keeps at it.
+    let g = pack_at(1,5.0)
+    g.enemies[0].wind = 0.5
+    g.watch(4.0)
+    assert g.fight.why == DUEL_FIGHT
+}
+
+test "a pack is a fight, and a three second gap doesn't end it" {
+    let g = pack_at(3,12.0)
+    g.watch(0.1)
+    assert g.fight.why == PACK_FIGHT
+    g.enemies.clear()
+    g.watch(2.9)
+    assert g.fight.why != 0
+    g.summon(0,g.player.p.add(floor_at(0.0,-20.0)),0.0)
+    g.watch(1.0)
+    g.enemies.clear()
+    g.watch(2.5)
+    assert g.fight.why != 0
+    g.watch(4.0)
+    assert g.fight.why == 0 && g.fight.ended == SPENT
+}
+
+test "a staged fight opens with its first animal and holds while more are owed" {
+    let g = new_game()
+    g.player.p = floor_at(-26.0,-30.0).up(48.0)
+    g.bouts.begun = 1i64<<FORECOURT
+    g.enemies.clear()
+    g.watch(3.0)
+    assert g.fight.why == 0
+    g.summon(0,g.player.p.add(floor_at(0.0,-18.0)),0.0)
+    g.enemies[0].bout = FORECOURT
+    g.bouts.sent[FORECOURT.to_u64()] = 1
+    g.watch(0.1)
+    assert g.fight.why == BOUT_FIGHT
+    g.enemies.clear()
+    g.watch(6.5)
+    assert g.fight.why == BOUT_FIGHT
+    // The cast is spent: over in the usual time.
+    g.bouts.sent[FORECOURT.to_u64()] = arena(FORECOURT).count
+    g.watch(0.1)
+    assert g.fight.why == 0
+}
+
+test "a stand-off goes quiet, and stays quiet until somebody means it" {
+    let g = pack_at(4,9.0)
+    g.watch(13.0)
+    assert g.fight.why != 0
+    g.watch(2.0)
+    assert g.fight.why == 0 && g.fight.ended == LULL
+    g.watch(30.0)
+    assert g.fight.why == 0
+    g.player.hitmark = 1.0
+    g.watch(2.5)
+    assert g.fight.why != 0
+}
+
+test "running past a pack ends the fight, and the dam is always one" {
+    let g = pack_at(3,12.0)
+    g.watch(1.0)
+    g.player.p = g.player.p.add(floor_at(0.0,300.0))
+    g.watch(6.0)
+    assert g.fight.why == 0 && g.fight.ended == LEFT
+    g.stage = 5
+    g.engaged = true
+    g.watch(60.0)
+    assert g.fight.why == DAM_FIGHT
+    g.player.health = 0
+    g.watch(5.0)
+    assert g.fight.why == DAM_FIGHT
+}

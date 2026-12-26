@@ -35,13 +35,15 @@ test "only the last phase sends a second ring, and each ring can be jumped on it
     for cast in [0i64,1,2,3] {
         let g = at_the_breach(cast)
         g.wave_center = g.center
+        // What the ring was as it left the dam.
+        g.drill.pair = g.pairs()
         g.wave = ECHO_GAP-0.1
         g.wave_hit = true
         g.echo_ring(0.01)
         g.wave = ECHO_GAP+0.05
         g.echo_ring(0.01)
         assert (g.echo > 0.0) == (cast == 3)
-        assert cues(g,FX_SURGE) == (if cast == 3 { 1 } else { 0 })
+        assert cues(g,FX_RING) == (if cast == 3 { 1 } else { 0 })
     }
     for height in [0.0f64,1.2] {
         let g = at_the_breach(3)
@@ -76,7 +78,7 @@ test "the furnace rakes ten clots across the marked line and only after both cas
         }
     }
 }
-test "the dam fails for 2.4 seconds, harmlessly, before daylight" {
+test "the dam fails for 3.9 seconds, harmlessly, before daylight" {
     let g = at_the_breach(3)
     g.player.health = 1
     g.wave = 4.0
@@ -125,8 +127,23 @@ test "warnings outrank everything and make room; ordinary answers do not" {
         assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && r.attack_ms >= 600
     }
     for id in FX_CRAWL..=FX_WHIP { assert feel_route(id.to_u64()).priority < 6 && feel_route(id.to_u64()).score == 0.0 }
-    for id in FX_RUSH..=FX_FLUID { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
-    assert !effect_id(FX_RUSH-1) && !effect_id(FX_FLUID+1)
+    for id in FX_RUSH..=FX_SHUT_IRON { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
+    assert FX_RUSH-1 == FX_OUTLET && effect_id(FX_OUTLET) && audio_route(FX_OUTLET.to_u64()).priority == 6
+    assert !effect_id(PINNED.to_i64())
+    // The shoulder has three of them, by how far it has to come.
+    for id in [FX_JAB,FX_HEAVE] {
+        let r = feel_route(id.to_u64())
+        assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && from_a_body(id.to_u64())
+    }
+    assert shoulder_tell(3.0) == FX_JAB && shoulder_tell(7.0) == FX_RUSH && shoulder_tell(12.0) == FX_HEAVE
+    // The weight of a body, and what a fitting does after it: 112 to 122.
+    for id in FX_LOAD..=FX_HEAVE { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
+    // The dam's teeth and its fist on the thorns never talk over a warning.
+    for id in [FX_SHUT_BONE,FX_SHUT_IRON,FX_STOP_BONE,FX_STOP_IRON,FX_SPRING_BONE,FX_SPRING_IRON,FX_FIST_CATCH,FX_FIST_FREE] {
+        let r = feel_route(id.to_u64())
+        assert effect_id(id) && r.level > 0.0 && r.priority < 6 && r.score == 0.0
+    }
+    assert effect_id(FX_FIST_HOLD) && world_route(FX_FIST_HOLD.to_u64()).priority < 6
 }
 // Hands that only know what the screen and the floor show. They look at the
 // mouth, wait a quarter of a second, then strafe or jump like anyone would.
@@ -138,6 +155,8 @@ fn last_stand(at: V3, action: i64) -> Game {
     g.enemies[0].action = action
     g.enemies[0].timer = 0.0
     g.enemies[0].rise = 1.0
+    // Past the first phrase of the act, which is a lesson.
+    g.drill.act = 3
     g
 }
 fn stands() -> [V3;6] {
@@ -161,7 +180,7 @@ test "a runner who reads the lanes strafes into the hole in the furnace rake" {
                 }
                 g.tick(input,0.01)
                 thrown = std.num.max(thrown,g.bolts.len())
-                if e.action != action { break }
+                if e.action%3 != action%3 { break }
             }
             assert thrown > 4 && g.player.health == 100
         }
@@ -194,7 +213,7 @@ test "one ordinary jump per ring clears both, from anywhere on the apron" {
         assert idle.player.health == 64
     }
 }
-test "the last shot leaves the runner standing where they fired" {
+test "the fall itself never shoves the runner: only the ride (ride_tests) moves them" {
     for at in stands() {
         let g = at_the_breach(3)
         g.player.p = g.center.add(at)

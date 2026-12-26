@@ -12,7 +12,7 @@ fn cleft_low(z: f64) -> V3 { floor_at(-170.35,z) }
 // Take a piece out of the courses already laid. The remaining rock keeps
 // its bedding, so the skyline on either side is still the surveyed one.
 fn Land.breach(mut land: Land, first: u64, lo: f64, hi: f64) {
-    let keep = first
+    let kept = Vec.new<Slab>()
     for i in first..land.slabs.len() {
         let s = land.slabs[i]
         let a = s.p.x-s.run
@@ -28,10 +28,15 @@ fn Land.breach(mut land: Land, first: u64, lo: f64, hi: f64) {
             s.p = s.p.add(s.axis.mul((from+to)*0.5-s.p.x))
             s.run = (to-from)*0.5
         }
-        land.slabs[keep] = s
-        keep = keep+1
+        kept.push(s)
     }
-    land.slabs.truncate(keep)
+    // The pieces left have moved, shrunk and changed their numbers. Lay them
+    // again, so that the grid the body asks knows them where they are.
+    land.slabs.truncate(first)
+    for i in 0..land.cells.len() {
+        while land.cells[i].ids.len() > 0 && land.cells[i].ids[land.cells[i].ids.len()-1] >= first { land.cells[i].ids.truncate(land.cells[i].ids.len()-1) }
+    }
+    for s in kept { land.add(s) }
 }
 fn Land.cleft(mut land: Land) {
     let z = cleft_gate_z()
@@ -45,6 +50,7 @@ fn Land.cleft(mut land: Land) {
     land.sill(-187.3,0.0,z,2.6,27.2,3.4)
     land.sill(-170.2,9.6,z,8.7,17.6,3.0)
     land.sill(-165.6,0.0,z,1.9,27.2,3.4)
+    land.overshot()
 }
 fn in_cleft(p: V3) -> bool {
     p.x > -190.0 && p.x < -164.0 && p.z < -433.0 && p.z > -531.0
@@ -84,14 +90,6 @@ fn Game.open_cleft(mut g: Game) {
         g.store()
     }
 }
-fn Game.cleft_fight(mut g: Game) {
-    // One in the spray at the heel, seen all the way down the grade.
-    if g.wake(119,xyz(-178.0,8.0,-468.0),16.0,10.0) {
-        g.emerge(0,floor_at(-179.2,-538.0),0.1)
-        g.emerge(1,floor_at(-171.4,-546.0),0.35)
-    }
-}
-
 // Running water carries a runner who goes with it. The same rule as the
 // headrace: purchase in the middle, dry edges, and no push against a halt.
 fn spillrun(i: i64) -> Flume {
@@ -108,13 +106,36 @@ fn spillrun(i: i64) -> Flume {
         // The drained shaft crosses the high apron first. Its mouth is round
         // a corner from the vent, so the water has to show the turn.
         8 => Flume { a:xyz(29.8,33.0,-694.0),b:xyz(29.8,33.0,-679.6) },
-        _ => Flume { a:xyz(29.8,33.0,-679.6),b:xyz(41.54,33.0,-673.29) }
+        9 => Flume { a:xyz(29.8,33.0,-679.6),b:xyz(41.54,33.0,-673.29) },
+        // From the kiln screen to the first grade, and from the heel of the
+        // cut out into the pool, so both rides start and end at a fight.
+        10 => Flume { a:xyz(-268.0,26.0,-96.0),b:xyz(-268.0,26.0,-139.3) },
+        11 => Flume { a:cleft_toe(),b:floor_at(-178.4,-590.0) },
+        12 => Flume { a:xyz(-265.0,22.0,-302.0),b:xyz(-216.0,22.0,-303.0) },
+        13 => Flume { a:xyz(-242.5,26.0,-90.0),b:xyz(-268.0,26.0,-96.0) },
+        14 => Flume { a:xyz(-241.0,9.0,-205.4),b:xyz(-241.0,9.0,-254.0) },
+        15 => Flume { a:floor_at(-241.0,-288.0),b:floor_at(-241.0,-342.0) },
+        16 => Flume { a:floor_at(-238.0,-344.4),b:floor_at(-196.0,-344.4) },
+        // On past the crane to the toe of the dam, held by its gate.
+        17 => Flume { a:xyz(89.28,16.0,-673.29),b:xyz(98.6,16.0,-673.3) },
+        18 => Flume { a:xyz(98.6,16.0,-673.3),b:xyz(104.0,16.0,-673.3) },
+        19 => Flume { a:xyz(104.0,16.0,-673.3),b:crane_site().at(119.4,16.0,-656.0) },
+        20 => Flume { a:waypoint(53).sub(crane_way().mul(0.1)),b:crane_brow() },
+        21 => Flume { a:crane_brow(),b:crane_toe() },
+        _ => Flume { a:crane_toe(),b:waypoint(54).sub(crane_way().mul(3.4)) }
     }
 }
-fn spillrun_count() -> i64 { 10 }
+fn spillrun_count() -> i64 { 23 }
 fn spillrun_live(i: i64, opened: i64) -> bool {
-    if i > 3 && i < 8 { return true }
-    button(opened,1i64<<(if i < 3 { 3 } else { DAYLIGHT }))
+    if (i > 3 && i < 8) || i == 10 || (i > 11 && i < 17) { return true }
+    if i > 19 { return button(opened,256) }
+    button(opened,1i64<<(if i < 3 || i == 11 { 3 } else { DAYLIGHT }))
+}
+fn spillrun_speed(i: i64) -> f64 { if i == 0 || i == 5 || i == 8 || i == 9 || i == 18 || i == 19 || i == 20 { 8.7 } else { 13.2 } }
+fn spillruns() -> [Flume;23] {
+    let runs = [spillrun(0);23]
+    for i in 1..spillrun_count() { runs[i.to_u64()] = spillrun(i) }
+    runs
 }
 fn spillrun_push(p: V3, wish: V3, opened: i64) -> V3 {
     for i in 0..spillrun_count() {
@@ -130,22 +151,20 @@ fn spillrun_push(p: V3, wish: V3, opened: i64) -> V3 {
         if r2 >= 7.3 { continue }
         let axis = flat.unit()
         let grip = beat_in(wish.dot(axis),0.15,0.85)*(1.0-beat_in(r2,3.6,7.3))
-        let speed = if i == 0 || i == 5 || i > 7 { 8.7 } else { 13.2 }
-        return axis.mul(grip*speed)
+        return axis.mul(grip*spillrun_speed(i))
     }
     V3 {}
 }
-fn cleft_iron() needs { Draw } {
-    for i in 0..spillrun_count() { flume_bed(spillrun(i)) }
-    track_arrow(xyz(-180.4,16.012,-437.5),floor_at(0.0,-1.0))
-    track_arrow(cleft_low(-446.5),floor_at(0.0,-1.0))
-    track_arrow(xyz(36.6,33.02,-673.29),floor_at(1.0,0.0))
+fn cleft_iron(land: Land) needs { Draw } {
+    let runs = spillruns()
+    for i in 0..runs.len() { flume_bed(runs[i],knit(runs,i)) }
+    track_arrow(land,xyz(36.6,33.02,-673.29),floor_at(1.0,0.0))
 }
 fn spillrun_motion(g: Game, time: f64) needs { Draw } {
-    for i in 0..spillrun_count() {
-        if !spillrun_live(i,g.opened) { continue }
-        let run = spillrun(i)
-        if g.player.p.distance(between(run.a,run.b,0.5)) > 128.0 { continue }
-        flume_water(run,g.stage == 6,time,false)
+    let runs = spillruns()
+    for i in 0..runs.len() {
+        if !spillrun_live(i.to_i64(),g.opened) { continue }
+        if g.player.p.distance(between(runs[i].a,runs[i].b,0.5)) > 128.0 { continue }
+        flume_water(runs[i],knit(runs,i),spillrun_speed(i.to_i64()))
     }
 }

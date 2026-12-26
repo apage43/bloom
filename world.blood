@@ -2,12 +2,17 @@ namespace bloom
 
 @derive(Copy)
 struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
+@inline(always)
 fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
 fn floor_at(x: f64, z: f64) -> V3 { xyz(x,0.0,z) }
+@inline(always)
 fn V3.add(a: V3, b: V3) -> V3 { xyz(a.x+b.x,a.y+b.y,a.z+b.z) }
+@inline(always)
 fn V3.sub(a: V3, b: V3) -> V3 { xyz(a.x-b.x,a.y-b.y,a.z-b.z) }
+@inline(always)
 fn V3.mul(a: V3, k: f64) -> V3 { xyz(a.x*k,a.y*k,a.z*k) }
 fn V3.up(a: V3, y: f64) -> V3 { xyz(a.x,a.y+y,a.z) }
+@inline(always)
 fn V3.dot(a: V3, b: V3) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
 fn V3.len(a: V3) -> f64 { a.dot(a).sqrt() }
 fn V3.unit(a: V3) -> V3 { a.mul(1.0/a.len().max(0.00001)) }
@@ -29,7 +34,7 @@ fn axis(bits: i64, pos: i64, neg: i64) -> f64 {
 @repr(C) @derive(Copy)
 struct Input {
     elapsed: f64 = 0.0, mx: f64 = 0.0, my: f64 = 0.0, aspect: f64 = 1.77778,
-    bits: i64 = 0, width: i32 = 0, height: i32 = 0
+    bits: i64 = 0, width: i32 = 0, height: i32 = 0, hand: Hand = Hand {}
 }
 
 @derive(Copy)
@@ -42,8 +47,7 @@ struct Player {
     sway_x: f64 = 0.0, sway_y: f64 = 0.0, lean: f64 = 0.0, last_hit: f64 = 0.0,
     struck_at: f64 = -3.0, felled: f64 = 0.0, pad: i64 = 0,
     grounded: bool = true, edge_time: f64 = 0.0, jump_time: f64 = 0.0, land: f64 = 0.0,
-    surf: f64 = 0.0, crest: f64 = 0.0, pressure_lane: i64 = 0,
-    haul: f64 = 0.0,
+    
     dip: f64 = 0.0, bounce: f64 = 0.0, riser: f64 = 0.0, jet: f64 = 0.0
 }
 // Two frames of climb the hand answers at once: never enough to lose the bead.
@@ -60,10 +64,27 @@ struct Mob {
     bit_at: f64 = -3.0, knock: V3 = V3 {}, jolt: f64 = 9.0, charm: i64 = 0,
     grade: V3 = V3 {}, stagger: f64 = 0.0, travel: f64 = 0.0, turn: f64 = 0.0, rise: f64 = 0.0,
     stance: Stance = Stance {}, temper: Temper = Temper {},
+    furl: f64 = 0.0, freed: f64 = 0.0,
     sling: f64 = 0.0, shunt: V3 = V3 {}, grip: Grip = Grip {},
-    cling: Cling = Cling {},
-    water_until: f64 = 0.0, spit: bool = false, toss: f64 = 0.0, flight: f64 = 0.0, milled: bool = false,
-    gape: V3 = V3 {}, compression: [f64;2] = [0.0,0.0],
+    cling: Cling = Cling {}, come: Coming = Coming {}, mood: Mood = Mood {}, round: Round = Round {},
+    // Which staged fight sent it, or -1.
+    bout: i64 = -1,
+    water_until: f64 = 0.0, spit: bool = false, toss: f64 = 0.0, flight: f64 = 0.0, sown: bool = false,
+    // Jumping after the player: below zero is the crouch. How long it has been stuck.
+    leap: f64 = 0.0, thwart: f64 = 0.0,
+    // The pair: how much of the cord has been shot through, 0 to 1.
+    frayed: f64 = 0.0,
+    // The dam: the ring it has just sent has a second one behind it.
+    twin: bool = false,
+    // gaze is only ever drawn: how far the dam's head has turned and hangs, and
+    // how far past that its eye has. gave: seconds since each wrist was lost.
+    // The dam: when the last hammer and the last ring landed, and where.
+    blow: [f64;2] = [-9.0,-9.0], fell: V3 = V3 {},
+    // Its teeth, or the bars and the jaw once the gate is open: 1 shut, 0 open, -1 sprung wide.
+    lid: f64 = 0.0,
+    // How far its weight has gone down on the wrist beside the arm that missed.
+    slump: f64 = 0.0,
+    gape: V3 = V3 {}, gaze: V3 = V3 {}, compression: [f64;2] = [0.0,0.0], gave: [f64;2] = [0.0,0.0], snare: Snare = Snare {},
     previous: [Scar;3] = [Scar {},Scar {},Scar {}]
 }
 fn Mob.front(e: Mob) -> V3 { floor_at(sin(e.yaw),cos(e.yaw)) }
@@ -75,18 +96,17 @@ struct Bolt {
 @derive(Copy)
 struct Cue { id: i64, p: V3, gain: f64 }
 @derive(Copy)
-struct Seed { p: V3, life: f64 = 2.0 }
+struct Seed { p: V3, life: f64 = 2.0, fall: f64 = 0.0 }
 @derive(Copy)
 struct Checkpoint {
     player: Player, next: i64, stage: i64, kills: i64, opened: i64, random: u64,
     elapsed: f64, taken: i64, seal: f64, lower: bool, collapse: f64 = 0.0,
     tear: V3 = V3 {},
-    rake: Rake = Rake {},
-    teeth: Teeth = Teeth {},
-    rooms: Rooms = Rooms {}, valves: i64 = 0, intake: i64 = 0, sap: i64 = 0, reed_count: u64 = 0
+    rooms: Rooms = Rooms {}, bouts: Bouts = Bouts {}, valves: i64 = 0, intake: i64 = 0, sap: i64 = 0, reed_count: u64 = 0
 }
 struct Game {
     player: Player, enemies: Vec<Mob>, bolts: Vec<Bolt>, fx: Effects, land: Land,
+    openings: Openings,
     hands: Vec<LostHand>,
     sounds: Vec<Cue>, seeds: Vec<Seed>, save: Checkpoint, stage: i64 = 0, zone: i64 = 0,
     timer: f64 = 0.0, clock: f64 = 0.0, kills: i64 = 0, saved: f64 = 0.0,
@@ -96,15 +116,12 @@ struct Game {
     spill: Spill = Spill {},
     pour: f64 = 0.0,
     gust: Gust = Gust {},
-    backwash: Backwash = Backwash {},
-    rake: Rake = Rake {}, scoop: Shovel = Shovel {},
-    teeth: Teeth = Teeth {},
     covey: Covey = Covey {},
-    wakes: Wakes = Wakes {},
+    wakes: Wakes = Wakes {}, stirred: Stirred = Stirred {},
     boss_hp: i64 = 3000, braces: i64 = 0, left_hp: i64 = 1000, right_hp: i64 = 1000,
-    blocked: f64 = 0.0, victory: f64 = 0.0, dead_time: f64 = 0.0, random: u64 = 32174,
+    blocked: f64 = 0.0, victory: f64 = 0.0, dead_time: f64 = 0.0, crust: f64 = 0.0, random: u64 = 32174,
     rebound: V3 = V3 {},
-    volume: i64 = 85, volume_time: f64 = 0.0, unmute: i64 = 85, guide: bool = false,
+    prefs: Settings = Settings {}, volume_time: f64 = 0.0, guide: bool = false,
     marker: V3 = V3 {}, hint: i64 = 1, locked: bool = false, shards: i64 = 0,
     scent: Scent = Scent {},
     familiar: Familiar = Familiar {}, bearings: Bearings = Bearings {},
@@ -113,15 +130,17 @@ struct Game {
     wave_hit: bool = false, echo: f64 = 0.0, echo_hit: bool = false, fracture: f64 = 0.0, hammer: f64 = 0.0,
     circuit: i64 = 0, under: bool = false, rattle: f64 = 0.0, charge: f64 = 0.0,
     wash: Wash = Wash {},
-    scour: Scour = Scour {},
+    scour: Scour = Scour {}, flood: f64 = 0.0,
     last_brace: i64 = 0, chute: i64 = 0,
     next: i64 = 1, branch: i64 = 0, lower: bool = false, engaged: bool = false,
-    rooms: Rooms = Rooms {}, intake: i64 = 0, nest: f64 = 0.0, feeds: [RootFeed;5] = [RootFeed {};5],
-    sap: i64 = 0, briar_time: f64 = 0.0, briar_origin: V3 = V3 {},
-    canes: [Cane;23] = [Cane {};23], seed_miss: f64 = 0.0,
+    rooms: Rooms = Rooms {}, bouts: Bouts = Bouts {}, fight: Fight = Fight {}, intake: i64 = 0, feeds: [RootFeed;5] = [RootFeed {};5],
+    sap: i64 = 0, fed: f64 = -9.0, fed_from: V3 = V3 {}, bare: bool = false, briar_time: f64 = 0.0, briar_origin: V3 = V3 {},
+    thickets: Vec<Thicket>, seed_miss: f64 = 0.0,
     opened: i64 = 0, door_id: i64 = 0, door_lift: f64 = 1.0, valves: i64 = 0,
     socket_age: f64 = 5.0, socket_id: i64 = 0, socket_slot: i64 = 0,
-    seal: f64 = 0.0, tear: V3 = V3 {}, collapse: f64 = 0.0, shells: bool = true
+    tread: Tread = Tread {}, flows: [Current;5] = [Current {};5],
+    seal: f64 = 0.0, tear: V3 = V3 {}, collapse: f64 = 0.0, shells: bool = true,
+    ride: Ride = Ride {}, hush: Hush = Hush {}, pack: Pack = Pack {}, surge: Surge = Surge {}, drill: Drill = Drill {}
 }
 fn Game.garden(g: Game) -> f64 { sat((g.victory-0.4)/13.0) }
 fn Game.alive(g: Game) -> i64 {
@@ -147,7 +166,7 @@ fn new_game() -> Game {
     let save = Checkpoint { player, next: 1, stage: 0, kills: 0, opened: 0,
         random: 32174, elapsed: 0.0, taken: 0, seal: 0.0, lower: false }
     let g = Game { player, save, land: make_land(), enemies: Vec.with_capacity<Mob>(16),
-        hands:Vec.new<LostHand>(),
+        hands:Vec.new<LostHand>(), thickets:Vec.new<Thicket>(), openings:new_openings(),
         bolts: Vec.with_capacity<Bolt>(72), sounds: Vec.with_capacity<Cue>(48), seeds: Vec.with_capacity<Seed>(12),
         center: plug().add(floor_at(0.0,13.0)), marker: waypoint(1), fx: new_effects() }
     g.fx.checkpoint()
@@ -172,9 +191,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     p.kick = decay(p.kick,dt/0.19)
     p.land = decay(p.land,dt*5.4)
     p.jet = decay(p.jet,dt)
-    p.surf = decay(p.surf,dt)
-    p.crest = decay(p.crest,dt)
-    let lane = g.runout(mut p)
     // A late press at a lip still leaves the second jump. A press just
     // before touchdown survives contact, but never buys a third air jump.
     // A launcher answers the weight before it answers the jump.
@@ -191,17 +207,7 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
             g.fx.spray(p.p,64,1.21)
         } else {
             p.jet = 0.0
-            if lane > 0 && race(lane).can_spring(p.p) { g.lift_off(mut p,lane,wish) }
-            else if p.grounded && g.shovel_rider(p.p) {
-                p.vel.y = if g.scoop.crush { 20.38 } else { 18.94 }
-                p.haul = (if g.scoop.crush { 16.52 } else { 14.64 })*sat(wish.z)
-                p.bounce = 1.56
-                g.cue(FX_LAUNCH,p.p,0.95)
-                g.fx.sparks(p.p,24,0xffca6b)
-            } else if p.grounded && g.rake.speed > 0.0 && g.land.aboard(p.p) {
-                p.vel.y = 8.7
-                p.haul = -g.rake.speed
-            } else if p.grounded && g.land.takeoff(p.p) {
+            if p.grounded && g.land.takeoff(p.p) {
                 p.vel.y = 12.13
                 g.cue(FX_LAUNCH,p.p,0.7)
                 g.fx.spray(p.p,38,1.21)
@@ -214,8 +220,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     }
     if button(input.bits,128) && p.dash <= 0.0 && p.fuel >= 1.0 {
         p.jet = 0.0
-        p.surf = 0.0
-        p.haul = 0.0
         p.dash = 0.145
         p.fuel = p.fuel-1.0
         p.grace = p.grace.max(0.2)
@@ -239,21 +243,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.vel.y = p.vel.y-22.0*dt
     }
     let goal = p.p.add(p.vel.mul(dt))
-    if p.haul != 0.0 {
-        goal.z = goal.z+p.haul*dt
-        p.haul = p.haul*(-dt*0.41).exp()
-    }
-    if lane > 0 || p.surf > 0.0 || (p.dash > 0.0 && p.grounded && g.stage == 4 && intake_envelope(p.p)) {
-        if p.dash > 0.0 {
-            let caught = if lane > 0 { lane } else { g.dash_crest(p.p) }
-            if caught > 0 && !g.backwash.powered(caught) {
-                g.player = p
-                g.turn_spray(caught,p)
-                p = g.player
-            }
-        }
-        goal = goal.add(p.surf_step(wish,lane,dt,g.backwash))
-    }
     if g.stage == 2 && p.grounded && p.dash <= 0.0 {
         if in_race(p.p) { goal = goal.add(g.land.carry(p.p).mul(dt)) }
         if button(g.opened,16) { goal = goal.add(headrace_push(p.p,wish).mul(dt)) }
@@ -287,13 +276,12 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     if blocked > 0.0000000001 {
         let into = p.vel.dot(lost)
         if into > 0.0 { p.vel = p.vel.sub(lost.mul(into/blocked)) }
-        if p.haul*lost.z > 0.0 { p.haul = p.haul*(1.0-lost.z*lost.z/blocked) }
         if p.dash > 0.0 && p.vel.flat().dot(p.vel) < 1.0 { p.dash = 0.0 }
     }
     if p.vel.y > 0.0 && p.p.y < goal.y-0.001 { p.vel.y = 0.0; p.jet = 0.0 }
     // Intersect the fall from the *old* foot height at the new horizontal
     // position. A fast fall can pass through a whole grating in one tick.
-    let floor = support(g.land,p.p,from.y+0.405,0.31)
+    let floor = support(g.land,p.p,from.y+0.405,0.31).max(g.ride.deck(p.p))
     if p.vel.y <= 0.0 && g.stage < 6 {
         for i in 0..g.enemies.len() {
             let e = g.enemies[i]
@@ -327,7 +315,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         if p.vel.y < -7.4 {
             p.land = sat((-p.vel.y-6.0)*0.079)
             p.bounce = -p.land*4.3
-            g.cue(if g.zone >= 3 && g.zone < 5 { 5 } else { 4 },p.p,0.43+p.land*0.48)
             if p.vel.y < -33.0 && g.in_flight() && p.p.distance(wing_jet().to) < 4.0 {
                 g.player = p
                 g.windfall(xyz(p.p.x,floor,p.p.z))
@@ -337,8 +324,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.p.y = floor
         p.vel.y = 0.0
         p.jet = 0.0
-        p.surf = 0.0
-        p.haul = 0.0
         p.jumps = 2
         p.grounded = true
         p.edge_time = 0.11
@@ -359,10 +344,6 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     }
     let stride = if p.grounded && p.dash <= 0.0 { sat(p.p.distance(from)/(9.35*dt)) } else { 0.0 }
     p.speed = mix(p.speed,stride,sat(dt*19.0))
-    let cycle = (p.step/3.14159265).floor()
     p.step = p.step+dt*10.5*stride
-    if (p.step/3.14159265).floor() != cycle {
-        g.cue(if g.zone >= 3 && g.zone < 5 { 5 } else { 4 },p.p,0.47)
-    }
     g.player = p
 }

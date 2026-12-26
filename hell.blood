@@ -84,7 +84,7 @@ fn ashBrazier(mut seed: u64, x: f64, y: f64, z: f64, scale: f64) needs { Draw } 
         Draw.shape(2, dx*0.31,h*0.29,dz*0.31, 0.23,h*0.38,0.19, a,0.0,dx*0.27,0xe64507,9)
         Draw.rod(dx*0.26,0.12,dz*0.26, dx*0.21+0.12,h,dz*0.19, 0.19,0.0,0xff9d26,5)
     }
-    Draw.light(0.0,0.72,0.92, 0xff6e26,7.8,7.6)
+    Draw.light(0.0,0.95,0.92, 0xff7c34,12.5,14.0)
     Draw.pop()
 }
 
@@ -199,7 +199,6 @@ fn ashBay(mut seed: u64, width: f64, style: i64) needs { Draw } {
         }
         if style == 4 { ashBanner(mut seed,6.9,-0.31,5.8) }
     } else if ruined {
-        ashChain(-span,6.4,span,4.4,-1.29,2.24,17)
         for i in 0..15 {
             let dx = (rand01(mut seed)-0.5)*(width-1.6)
             let h = 0.46+rand01(mut seed)*1.31
@@ -215,6 +214,13 @@ fn ashBay(mut seed: u64, width: f64, style: i64) needs { Draw } {
             Draw.pop()
         }
         ashRing(0.0,4.08+span*0.77,-1.21, span*0.235,0.18,0.5,16,0x635057,10)
+        // Three stubs of tracery hold the rose to the arch round it.
+        for k in -1..=1i64 {
+            let a = 1.2*k.to_f64()
+            let r = span*0.235
+            Draw.rod(r*sin(a),4.08+span*0.77+r*cos(a),-1.21, 1.6*r*sin(a),4.08+span*0.77+(r+0.75)*cos(a),-1.21, 0.15,0.2,0x635057,10)
+        }
+        Draw.rod(0.0,4.08+span*0.77-span*0.235,-1.21, 0.0,4.0,-1.21, 0.15,0.21,0x635057,10)
     }
 }
 
@@ -296,71 +302,33 @@ fn ashThreshold(mut seed: u64, z: f64, height: f64) needs { Draw } {
     Draw.pop()
 }
 
-// Damascened tracks inset in the old flags.
-fn ashTrack(x: f64, z: f64, yaw: f64, length: f64, n: i64) needs { Draw } {
-    Draw.push(x,0.0,z, yaw,0.0,0.0,1.0)
-    block(0.0,0.002,0.0, 0.42,0.021,length,0x352b34,1)
-    for side in [-1.0f64, 1.0] {
-        block(side*0.17,0.014,0.0, 0.034,0.015,length,0x986544,2)
-    }
-    let step = length/n.to_f64()
-    for i in 0..n {
-        let dz = (i.to_f64()+0.5)*step-length*0.5
-        block(0.0,0.016,dz, 0.21,0.019,step*0.76,0x584445,0)
-        Draw.shape(0, 0.0,0.021,dz-step*0.5, 0.126,0.022,0.126, 0.785398,0.0,0.0,0xc78850,2)
-    }
-    Draw.pop()
-}
-
-fn ashPavement(mut seed: u64, z: f64, r: f64, width: f64) needs { Draw } {
-    Draw.push(0.0,0.0,z, 0.0,0.0,0.0,1.0)
-    for side in [-1.0f64, 1.0] {
-        ashTrack(side*(width-0.69),0.0,0.0,width*2.0-1.27,28)
-        ashTrack(0.0,side*(width-0.69),1.5707963,width*2.0-1.27,28)
-    }
-    Draw.push(0.0,0.012,0.0, 0.0,-1.5707963,0.0,1.0)
-    ashRing(0.0,0.0,0.0,r,0.52,0.022,64,0x392d35,1)
-    ashRing(0.0,0.0,0.014,r-0.17,0.047,0.014,64,0xb67a47,2)
-    ashRing(0.0,0.0,0.014,r+0.17,0.042,0.014,64,0x986345,2)
-    for i in 0..48 {
-        let a = i.to_f64()*0.130899694
-        Draw.push(0.0,0.0,0.0, 0.0,0.0,a,1.0)
-        if i % 6 == 0 {
-            for side in [-1.0f64, 1.0] {
-                ashBeam(side*0.42,r+0.25,0.0,r-1.43,0.021,0.093,0.016,0x98704f,2)
-                ashBeam(side*0.42,r+0.25,0.0,r+0.87,0.021,0.093,0.016,0x98704f,2)
-            }
-            Draw.shape(0,0.0,r,0.024, 0.34,0.34,0.018, 0.0,0.0,0.785398,0x9b4430,2)
-        } else {
-            let length = 0.21+rand01(mut seed)*0.27
-            block(0.0,r,0.017, length,0.081,0.018,0x86654d,2)
-            if i % 2 == 0 { block(0.0,r-0.39,0.0, 0.049,0.21,0.017,0x59383b,1) }
+fn ashPavement(z: f64, r: f64) needs { Draw } {
+    // One ring let into the flags, and it stops against the locker's plinth.
+    for i in 0..64i64 {
+        let a = i.to_f64()*0.0981747704
+        let p = floor_at(r*sin(a),z+r*cos(a))
+        if p.x < -3.95 && (p.z-1.8).abs() < 1.95 { continue }
+        Draw.shape(0,p.x,0.004,p.z,0.0981747704*r+0.03,0.03,0.34,a,0.0,0.0,BRONZE,IRON)
+        for edge in [-0.23f64,0.23] {
+            Draw.shape(0,sin(a)*(r+edge),0.004,z+cos(a)*(r+edge),0.0981747704*(r+edge)+0.03,0.036,0.07,a,0.0,0.0,BLACK_IRON,IRON)
         }
-        Draw.pop()
     }
-    Draw.pop()
-    Draw.pop()
 }
 
 fn furnace_court(land: Land, mut seed: u64) needs { Draw } {
     Draw.push(0.0,floor_level(land,waypoint(0)),0.0,0.0,0.0,0.0,1.0)
-    ashPavement(mut seed,2.0,4.5,12.0)
+    ashPavement(2.0,4.5)
     for side in [-1.0f64,1.0] {
         let yaw = -side*1.57079633
         let offset: i64 = if side < 0.0 { 1 } else { 0 }
-        ashTrack(side*3.34,-19.3,0.0,18.21,22)
         ashWall(mut seed,side*12.0,2.0,yaw,24.0,3,offset)
         ashWall(mut seed,side*8.5,-10.0,0.0,7.0,1,4)
         ashPillar(mut seed,side*7.0,6.0,7.11,5.89)
         ashPillar(mut seed,side*7.0,-4.0,8.62,5.89)
-        Draw.push(side*7.0,0.0,1.0,yaw,0.0,0.0,1.0)
-        ashChain(-5.0,7.1,5.0,7.27,0.0,2.43,23)
-        Draw.pop()
     }
     ashWall(mut seed,0.0,14.0,3.14159265,24.0,3,1)
     ashThreshold(mut seed,-10.0,6.43)
     ashArch(mut seed,7.0,6.54,6.22,-4.0,0.87,1.08,6,4)
-    ashChain(-7.0,8.67,7.0,8.67,-4.0,2.25,29)
     Draw.pop()
 }
 
@@ -373,30 +341,37 @@ fn masonry(land: Land, seed: u64) needs { Draw } {
     aqueduct(land,mut rng)
     salt_works(land,mut rng)
     salt_banks(mut rng)
+    upland_stream(land)
+    west_river()
     pump_house(land,mut rng)
     crest_works(land)
     inspection_covers()
 }
 
-// A hot fault burns down through the wet joint of each abutment. Keep its
-// deepest return behind the high-water mark, which runs across the stone.
-fn burning_joint(mut seed: u64, side: f64) needs { Draw } {
-    let x = 180.0+side*40.3
-    let y: f64 = 63.1
-    let z: f64 = -814.3
-    for i in 0..36 {
-        let u = 180.0+side*(41.0+0.21*i.to_f64()+1.8*sin(i.to_f64()*0.51)+rand01(mut seed)*2.3)
-        let v = y-1.73
-        let w = -813.36+(64.0-v)*0.151
-        let r = 0.064+0.18*rand01(mut seed)
-        Draw.rod(x,y,z,u,v,w,r*2.26,r*2.8,0x262326,28)
-        Draw.rod(x,y,z+0.45,u,v,w+0.45,r*0.52,r*0.68,0xd75321,9)
-        if i%5 == 0 {
-            Draw.rod(u,v,w,u+side*3.53,v-3.4,w+0.61,0.13,0.012,0xbc4817,9)
+// Where the animal pulled its share of the dam out of the wall. Each lift of
+// the pour has broken off at its own length, turned a little, and left its
+// reinforcement hanging in the slot. Nothing reaches lower than a wrist.
+fn torn_jamb(mut seed: u64, side: f64) needs { Draw } {
+    let y: f64 = 9.6
+    while y < 61.0 {
+        let h = 2.1+0.9*rand01(mut seed)
+        for deep in 0..3i64 {
+            let out = 0.5+2.3*rand01(mut seed)*rand01(mut seed)+0.7*sin(0.21*y+side+0.9*deep.to_f64()).abs()
+            let z = -811.2-5.6*deep.to_f64()-0.8*rand01(mut seed)
+            let x = 180.0+side*(39.4-0.5*out)
+            Draw.shape(0,x,y+0.5*h,z,out+1.6,h*(0.93+0.2*rand01(mut seed)),5.9,
+                side*(rand01(mut seed)-0.5)*0.34,(rand01(mut seed)-0.5)*0.10,(rand01(mut seed)-0.5)*0.20,LIME_WALL,LIME)
+            if deep == 2 { continue }
+            for k in 0..2i64 {
+                let a = xyz(x-side*(0.5*out+0.5),y+h*(0.25+0.45*k.to_f64()),z+3.6*(rand01(mut seed)-0.5))
+                let long = 0.7+1.9*rand01(mut seed)
+                let b = a.add(xyz(-side*0.62*long,-0.12*long,0.25*(rand01(mut seed)-0.5)))
+                let c = b.add(xyz(-side*0.22*long,-0.55*long,0.3*(rand01(mut seed)-0.5)))
+                stem(a,b,0.058,0.055,IRON_TONE,IRON)
+                stem(b,c,0.055,0.045,IRON_TONE,IRON)
+            }
         }
-        x = u
-        y = v
-        z = w
+        y = y+h
     }
 }
 
@@ -408,13 +383,11 @@ fn hell(land: Land, seed: u64) needs { Draw } {
         ashBrazier(mut rng,side*12.43,h+1.92,2.0,1.12)
         ashBrazier(mut rng,side*8.26,h+1.91,14.36,0.93)
         for z in [-4.0f64,6.0] {
-            Draw.light(side*5.57,h+1.42,z,0xff5f27,5.43,2.9)
+            Draw.light(side*5.57,h+1.42,z,0xff7030,5.43,1.6)
             Draw.shape(6,side*5.96,h+2.03,z,0.098,0.76,0.05,-side*1.5707963,0.0,3.14159,0xe25819,9)
         }
-        burning_joint(mut rng,side)
     }
     pitch_grooves(mut rng)
-    furnace_soot(mut rng)
 }
 
 fn furnace_drift(p: V3, time: f64) needs { Draw } {

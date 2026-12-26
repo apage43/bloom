@@ -1,0 +1,216 @@
+namespace bloom
+
+// The other half of the self-clipping check. body_clash.blood asks whether a
+// pose is worse than the resting body, so it is blind to parts that already
+// cross at rest and to a second animal. This one knows which parts of an
+// animal should never touch at all, and compares every two animals that
+// stand near each other. It runs with BLOOM_CLASH and prints
+//
+//   meet self  <kind> <part> <part>  deep  frames  longest  over  t  state
+//   meet pair  <kind.part> <kind.part> ...
+//
+// deep is metres of flesh inside flesh at the worst moment, frames how long
+// it lasted in all at 60 a second, longest the longest unbroken stretch, over
+// the frames deeper than 5 cm.
+@derive(Copy)
+struct Meet {
+    pair: bool, ka: i64, kb: i64, a: i64, b: i64, one: f64, two: f64,
+    deep: f64, frames: i64 = 0, run: i64 = 0, longest: i64 = 0, over: i64 = 0, last: i64 = 0, when: f64 = 0.0,
+    hung: bool = false, off: i64 = -1, wind: f64 = 0.0, lunge: f64 = 0.0, death: f64 = 0.0, stagger: f64 = 0.0, loose: i64 = 0, birth: f64 = 0.0
+}
+@derive(Copy)
+struct Piece { f: Tissue, place: i64, p: V3, r: f64 }
+struct Meets { all: Vec<Meet>, went: Vec<Went>, shots: i64 = 0, bodies: i64 = 0, tick: i64 = 0, every: i64 = 2 }
+// How often each animal struck and how often it landed, so that making room
+// can be seen to cost no attacks.
+@derive(Copy)
+struct Went { who: f64, kind: i64, lunge: f64 = 0.0, open: bool = false, strikes: i64 = 0, hits: i64 = 0 }
+fn meets() -> Meets { Meets { all:Vec.with_capacity<Meet>(256),went:Vec.with_capacity<Went>(16) } }
+
+// Ten for the limb's group, one for how far out along it. 10 is the trunk,
+// 11 the wall animal's face; its arms end in 1 upper, 2 elbow, 3 fore, 4 hand.
+fn piece_place(kind: i64, f: Tissue) -> i64 {
+    if kind == HINGE {
+        if f.group == 1 { return if f.id < 4 { 10 } else { 11 } }
+        return f.group*10+(if f.id >= 4 { 4 } else { f.id })
+    }
+    if f.group == 1 { return 10 }
+    if kind == 2 { return f.group*10+(if f.id < 2 { 0 } else if f.id < 5 { 1 } else if f.id < 7 { 2 } else { 3 }) }
+    f.group*10+(if f.id < 1 { 0 } else if f.id < 3 { 1 } else { 2 })
+}
+fn place_name(kind: i64, place: i64) -> str {
+    let g = place/10
+    if g == 1 { return if place == 10 { "trunk" } else { "face" } }
+    if kind == HINGE {
+        let arm = match g { 2 => "upper", 3 => "middle", 4 => "lower", _ => "reach" }
+        let end = match place%10 { 0 => "root", 1 => "arm", 2 => "elbow", 3 => "fore", _ => "hand" }
+        return "${arm}.${end}"
+    }
+    "limb${g}.${place%10}"
+}
+// Its main members, trimmed to what stands clear of its own shoulder.
+fn Mob.pieces(e: Mob) -> Vec<Piece> {
+    let out = Vec.with_capacity<Piece>(128)
+    for g in e.body().parts {
+        if g.id < 0 || g.kind == GROOVE { continue }
+        let f = g
+        let place = piece_place(e.kind,f)
+        if e.kind == HINGE && place%10 == 1 && place > 11 {
+            // The first two fifths of an upper arm belong to its shoulder.
+            f = Tissue { a:f.at(0.4),b:between(between(f.a,f.b,0.4),between(f.b,f.c,0.4),1.0),r:f.thickness(0.4),..f }
+        }
+        let (p,r,_) = f.girth()
+        out.push(Piece { f,place,p:e.body_point(p),r:r*e.size })
+    }
+    out
+}
+// Deepest point of f inside g, in metres of the world.
+fn Piece.inside(q: Piece, e: Mob, g: Piece, o: Mob, same: bool) -> f64 {
+    let f = q.f
+    let deep: f64 = -9.0
+    if f.r > 0.0 {
+        for i in 0..5i64 {
+            let u = 0.25*i.to_f64()
+            let p = f.at(u)
+            let at = if same { p } else { o.relative(e.body_point(p)) }
+            deep = deep.max(f.thickness(u)*e.size-g.f.gap(at)*o.size)
+        }
+        return deep
+    }
+    for i in 0..15i64 {
+        // Its middle, then the surface all round.
+        let y = if i == 0 { 0.0 } else { 0.9-0.128*i.to_f64()+0.064 }
+        let a = 2.39996*i.to_f64()
+        let p = if i == 0 { f.a } else { f.latitude(y,a) }
+        let at = if same { p } else { o.relative(e.body_point(p)) }
+        deep = deep.max(-g.f.gap(at)*o.size)
+    }
+    // A thin plate through the middle of something thick is all the way in.
+    deep
+}
+fn piece_depth(a: Piece, e: Mob, b: Piece, o: Mob, same: bool) -> f64 {
+    if a.p.sub(b.p).len() > a.r+b.r { return -9.0 }
+    a.inside(e,b,o,same).max(b.inside(o,a,e,same))
+}
+fn should_part(kind: i64, a: i64, b: i64) -> bool {
+    if kind != HINGE {
+        // Shins and feet out of the trunk and out of the other limbs.
+        if a/10 == b/10 { return false }
+        // The pair's cord is held in its belly.
+        if a == 10 || b == 10 { let far = std.num.max(a%10,b%10); return far >= 2 && !(kind == 2 && far == 3) }
+        return a%10 >= 1 && b%10 >= 1
+    }
+    // Same arm: only a hand folded back into its own upper arm.
+    if a/10 == b/10 { return a > 11 && ((a%10 == 1 && b%10 == 4) || (a%10 == 4 && b%10 == 1)) }
+    if a%10 == 0 && a > 11 || b%10 == 0 && b > 11 { return false }
+    // Upper arms grow out of the trunk, and the face hangs from it.
+    if a == 10 { return b > 11 && b%10 >= 3 }
+    if b == 10 { return a > 11 && a%10 >= 3 }
+    true
+}
+fn Meets.note(mut s: Meets, e: Mob, m: Meet) {
+    let at = s.all.len()
+    for i in 0..s.all.len() {
+        let o = s.all[i]
+        if o.pair == m.pair && o.a == m.a && o.b == m.b && o.one == m.one && o.two == m.two { at = i; break }
+    }
+    let new = m
+    if at < s.all.len() { new = s.all[at] } else { s.all.push(m) }
+    if m.deep > new.deep || new.frames == 0 {
+        new = Meet { frames:new.frames,run:new.run,longest:new.longest,over:new.over,last:new.last,
+            hung:e.cling.hung,off:e.cling.off,wind:e.wind,lunge:e.lunge,death:e.death,stagger:e.stagger,loose:e.cling.loose,birth:e.birth,..m }
+    }
+    new.run = if new.last == s.tick-1 { new.run+s.every } else { s.every }
+    new.last = s.tick
+    new.frames = new.frames+s.every
+    if m.deep > 0.05 { new.over = new.over+s.every }
+    new.longest = std.num.max(new.longest,new.run)
+    s.all[at] = new
+}
+fn Mob.meets_whom(e: Mob) -> bool { e.kind != 3 && e.birth <= 0.0 && e.sling <= 0.0 && e.death < 0.7 }
+fn Meets.watch(mut s: Meets, g: Game) {
+    s.tick = s.tick+1
+    for e in g.enemies {
+        let at = s.went.len()
+        for i in 0..s.went.len() { if s.went[i].who == e.phase { at = i } }
+        if at == s.went.len() { s.went.push(Went { who:e.phase,kind:e.kind }) }
+        let w = s.went[at]
+        if e.lunge > w.lunge { w.strikes = w.strikes+1; w.open = true }
+        if w.open && e.lunge > 0.0 && e.connected { w.hits = w.hits+1; w.open = false }
+        w.lunge = e.lunge
+        s.went[at] = w
+    }
+    let bodies = Vec.with_capacity<Vec<Piece>>(16)
+    for e in g.enemies { bodies.push(if e.meets_whom() && e.p.sub(g.player.p).len() < 45.0 { e.pieces() } else { Vec.new<Piece>() }) }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if bodies[i].len() == 0 { continue }
+        s.bodies = s.bodies+1
+        if e.kind != 3 {
+            if e.kind == HINGE { s.shots = s.shots+1 }
+            let worst = Vec.with_capacity<Meet>(16)
+            for a in 0..bodies[i].len() {
+                for b in a+1..bodies[i].len() {
+                    let u = bodies[i][a]
+                    let v = bodies[i][b]
+                    if !should_part(e.kind,u.place,v.place) { continue }
+                    let deep = piece_depth(u,e,v,e,true)
+                    if deep > 0.0 { keep_deepest(mut worst,Meet { pair:false,ka:e.kind,kb:e.kind,a:u.place,b:v.place,one:e.phase,two:e.phase,deep,when:g.clock }) }
+                }
+            }
+            for m in worst { s.note(e,m) }
+        }
+        for j in i+1..g.enemies.len() {
+            let o = g.enemies[j]
+            if bodies[j].len() == 0 || e.p.sub(o.p).len() > 11.0 { continue }
+            let worst = Vec.with_capacity<Meet>(16)
+            for u in bodies[i] {
+                for v in bodies[j] {
+                    let deep = piece_depth(u,e,v,o,false)
+                    if deep > 0.0 { keep_deepest(mut worst,Meet { pair:true,ka:e.kind,kb:o.kind,a:u.place,b:v.place,one:e.phase,two:o.phase,deep,when:g.clock }) }
+                }
+            }
+            for m in worst { s.note(if o.death > e.death { o } else { e },m) }
+        }
+    }
+}
+fn keep_deepest(mut all: Vec<Meet>, m: Meet) {
+    for i in 0..all.len() {
+        if all[i].a == m.a && all[i].b == m.b { if m.deep > all[i].deep { all[i] = m }; return }
+    }
+    all.push(m)
+}
+fn Meets.deepest(s: Meets, pair: bool) -> f64 {
+    let d: f64 = 0.0
+    for m in s.all { if m.pair == pair { d = d.max(m.deep) } }
+    d
+}
+fn Meets.report(mut s: Meets) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("meet poses ${s.bodies} hinge ${s.shots}")
+    for w in s.went { std.sys.Stdio.eprintln("went ${w.kind} strikes ${w.strikes} hits ${w.hits}") }
+    for pass in 0..2i64 {
+        let all = Vec.with_capacity<Meet>(64)
+        // Every animal of a kind under one line.
+        for m in s.all {
+            if m.pair != (pass == 1) { continue }
+            let at = all.len()
+            for i in 0..all.len() { if all[i].ka == m.ka && all[i].kb == m.kb && all[i].a == m.a && all[i].b == m.b { at = i } }
+            if at == all.len() { all.push(m); continue }
+            let o = all[at]
+            let q = if m.deep > o.deep { m } else { o }
+            q.frames = o.frames+m.frames
+            q.over = o.over+m.over
+            q.longest = std.num.max(o.longest,m.longest)
+            all[at] = q
+        }
+        for rank in 0..all.len() {
+            let best = rank
+            for i in rank..all.len() { if all[i].deep > all[best].deep { best = i } }
+            let m = all[best]
+            all[best] = all[rank]
+            all[rank] = m
+            if m.deep < 0.01 { break }
+            std.sys.Stdio.eprintln("meet ${if m.pair { "pair" } else { "self" }} ${m.ka}.${place_name(m.ka,m.a)} ${m.kb}.${place_name(m.kb,m.b)} deep ${tidy(m.deep)} frames ${m.frames} longest ${m.longest} over ${m.over} t ${tidy(m.when)} hung ${m.hung} off ${m.off} wind ${tidy(m.wind)} lunge ${tidy(m.lunge)} stagger ${tidy(m.stagger)} loose ${m.loose} death ${tidy(m.death)}")
+        }
+    }
+}

@@ -3,7 +3,12 @@ namespace bloom
 fn cheek_iron(g: Game) needs { Draw } {
     if g.scour.part >= 1.0 { return }
     let impact = beat_in(g.scour.cut,0.18,1.14)-beat_in(g.scour.cut,1.16,1.79)
-    let glow: i64 = if impact > 0.0 { 0xff531e } else { 0xe69c36 }
+    // Two leaves meet under the load. The joint is black iron with a worn lip
+    // until the load is cut loose; then it lights, for as long as it is danger.
+    let hot = g.scour.cut > 0.0 && g.scour.cut < 1.9
+    let glow: i64 = if hot { 0xff531e } else { IRON_WORN }
+    let lit: i64 = if hot { 5 } else { IRON }
+    Draw.kit(true)
     for side in [-1.0f64,1.0] {
         let s = cheek_leaf(side,g.scour.part)
         let x = s.p.x-s.half*side
@@ -12,21 +17,19 @@ fn cheek_iron(g: Game) needs { Draw } {
         Draw.push(0.0,0.0,s.p.z,0.0,0.0,0.0,1.0)
         block(s.p.x,20.36,0.0,r*2.0,1.28,15.8,0x665046,23)
         block(x+b*side,20.33,0.0,b*2.0,1.39,15.8,0x73422f,1)
-        block(x+side*b,21.042,0.0,b,0.035,15.73,glow,5)
+        block(x+side*b,21.042,0.0,b,0.035,15.73,glow,lit)
         for k in 0..9i64 {
             let z = k.to_f64()*1.76-7.04
             block(s.p.x,19.84,z,r*2.0,0.31,0.47,0x3b2c29,1)
             if r < 0.39 { continue }
             let o = side*(r*2.0-0.32)
-            block(x+o,21.017,z,0.49,0.05,0.91,0xb2713d,2)
-            if k%2 == 0 {
-                Draw.shape(0,x+side*r,21.027,z,r*1.45,0.061,0.21,0.39*side,0.0,0.0,0xb27d3b,2)
-            }
+            block(x+o,21.017,z,0.49,0.05,0.91,0x4a3a33,1)
         }
         Draw.pop()
     }
+    Draw.kit(false)
     let q = tray()
-    if g.scour.part < 0.08 { ring(q.up(0.091),4.89,0.056+impact*0.082,glow,5,26) }
+    if g.scour.part < 0.08 && hot { ring(q.up(0.091),4.89,0.056+impact*0.082,glow,5,26) }
     if impact > 0.0 { light(q.up(3.1),glow,9.1,8.2*impact) }
 }
 fn grip_strands(e: Mob, time: f64, cut: f64) needs { Draw } {
@@ -143,22 +146,12 @@ fn clot_face(time: f64, gone: f64) needs { Draw } {
         Draw.push(p.x,p.y,p.z,0.0,0.053*sin(time*4.1),0.11,swell)
         orb(0.0,0.0,0.0,1.12,1.16,0.87,0x930513,16)
         orb(-0.02,-0.08,-0.52,0.59,0.87,0.48,0xd02319,19)
-        for k in 0..11i64 {
-            let a = k.to_f64()*0.57119866+0.156*sin(k.to_f64()*4.71)
-            let b = xyz(sin(a),cos(a),0.0)
-            let u = b.mul(1.28)
-            let v = b.mul(0.76)
-            let end = b.mul(0.25+0.15*shift+0.16*sin(a*5.1))
-            let mid = v.add(xyz(0.14*sin(a+time),0.021,-1.58))
-            sinew(u.up(0.06),mid,end.add(xyz(-0.064,-0.05,-0.99)),0.233,0.041,8,if k%3 == 0 { 0xb05e56 } else { 0x70182a },4)
-            let tip = end.add(xyz(-0.064,-0.05,-0.99))
-            let knuckle = between(b.mul(0.96),tip,0.57)
-            let scale = 0.138+0.09*cos(5.0*a)
-            orb(knuckle.x,knuckle.y,-0.863,scale,1.4*scale,scale*1.2,0x961526,16)
-            stem(tip,tip.add(xyz(-0.13*b.x,-0.17*b.y,-0.17)),0.069,0.014,0xddb996,4)
-        }
         Draw.pop()
-        light(p.add(floor_at(0.0,-2.2)),0xff481f,8.52,swell*(3.26+shift))
+        // The same gold lock as on every gate: this is what to shoot.
+        Draw.push(p.x,p.y,p.z-0.95,0.0,0.0,0.0,swell/1.23)
+        pressure_plate(3,1,V3 {},time,gone == 0.0,gone > 0.0,0.3*gone)
+        Draw.pop()
+        light(p.add(floor_at(0.0,-2.2)),0xffa02d,8.52,swell*(3.26+shift))
     }
     if gone > 0.0 {
         Draw.push(p.x,p.y+0.31*gone,p.z-0.38,3.17,0.024,-0.17,1.87*gone)
