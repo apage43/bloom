@@ -430,7 +430,17 @@ vec4 apron(vec3 p,float foot,float dist) {
     float puddle=smoothstep(.55,.70,.62*broad.a+.38*wear.r);
     return vec4(tone,open_,puddle,knock);
 }
-float hash1(vec2 p) { return fract(sin(dot(p,vec2(12.99,78.23)))*437.585); }
+// The last digit of this sum decides the dice below. The browser's compiler
+// rounds it another way than native's and gave walls other stains, so there
+// the order is spelled out: the one native's takes by itself.
+float dice(vec2 p,vec2 k) {
+#ifdef WEB
+    return fma(p.y,k.y,p.x*k.x);
+#else
+    return dot(p,k);
+#endif
+}
+float hash1(vec2 p) { return fract(sin(dice(p,vec2(12.99,78.23)))*437.585); }
 // Concrete cast against boards, lift on lift, then left out for a hundred
 // years. Returns tone; writes how it stands proud and how much rust is on it.
 float shuttered(vec2 at,float foot,float dist,vec4 broad,vec4 wear,vec4 grit,out float high,out float rust,out float salt) {
@@ -808,7 +818,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
 #if !ROOMS
         if (yard) { side_=min(e.x,e.y)-.020*(grit.r-.35)-.05*smoothstep(.3,.0,e.x+e.y); joint=(1.-smoothstep(.004,.034+foot,side_))*(1.-smoothstep(9.,34.,dist)); }
 #endif
-        float stone=fract(sin(dot(floor(cell),vec2(41.7,17.3)))*913.1);
+        float stone=fract(sin(dice(floor(cell),vec2(41.7,17.3)))*913.1);
         vec4 wear=texture(mineral,P.xz*.067+P.y*.03+.05*broad.ra);
         float near_=1.-smoothstep(14.,46.,dist);
         float pit=smoothstep(.58,.74,.5*wear.a+.5*grit.a);
@@ -1802,7 +1812,7 @@ void main() {
             vec4 fine=texture(mineral,uv*vec2(.83,.71)),wide=texture(mineral,uv*.021+.31);
             // It was cast in lifts, and each took the weather its own way.
             vec2 lift2=floor((uv+vec2(.6*(weather.a-.5),.35*(fine.r-.5)))/vec2(9.1,6.2));
-            float pour=fract(sin(dot(lift2,vec2(12.9898,78.233)))*43758.5453);
+            float pour=fract(sin(dice(lift2,vec2(12.9898,78.233)))*43758.5453);
             float aggregate=.58*a.r+.34*b.r+.08*grains;
             // What has run down it from the road, blackest just under the edge.
             float brim=mix(56.,46.,smoothstep(-30.,20.,uv.x)),fall=max(0.,brim-uv.y);
