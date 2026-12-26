@@ -21,6 +21,9 @@ const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'P
 function say(line) { console.log(line); if (report) { log.push(line); if (log.length > 400) flushLog(); } }
 function flushLog() { if (log.length) post('log', log.join('\n') + '\n'); log = []; }
 if (report) setInterval(flushLog, 1000); // so that a page that hangs has still said how far it got
+// The line in the middle, or none. Once something went wrong nothing else may
+// take its place there.
+function tell(text) { if (stopped) return; note.textContent = text ?? ''; note.hidden = !text; }
 async function end(why) {
     if (stopped) return;
     stopped = true;
@@ -123,9 +126,9 @@ class Host {
     }
     // Something is to be drawn whose pipelines are still being built.
     async hold(keys) {
-        const { renderer } = this, told = () => { note.textContent = `Preparing ${renderer.done} of ${renderer.all}`; }, again = setInterval(told, 100), from = performance.now();
-        told(); note.hidden = false;
-        try { await renderer.until(keys); } finally { clearInterval(again); note.hidden = true; }
+        const { renderer } = this, told = () => tell(`Preparing ${renderer.done} of ${renderer.all}`), again = setInterval(told, 100), from = performance.now();
+        told();
+        try { await renderer.until(keys); } finally { clearInterval(again); tell(); }
         this.input.take(); // whatever the hand did meanwhile was not meant for the game
         this.then = performance.now(); say(`held for ${(this.then - from).toFixed(0)} ms: ${keys.join(' ')}`);
     }
@@ -142,7 +145,7 @@ class Host {
             bl_web_keep: (at, n) => { const text = new TextDecoder().decode(M.bytes(at, n)); if (text !== this.kept) { this.kept = text; try { localStorage[KEPT] = text; } catch {} } },
             bl_open: mode => {
                 this.mode = Number(mode); this.then = performance.now();
-                if (!this.replay || options.weary) renderer.watched = () => { const hint = document.getElementById('hint'); hint.textContent = SLOW; hint.hidden = false; renderer.watched = null; say('told the player that the card is slow'); setTimeout(() => { hint.hidden = true; }, 12000); };
+                if (!this.replay) renderer.watched = () => { const hint = document.getElementById('hint'); hint.textContent = SLOW; hint.hidden = false; renderer.watched = null; say('told the player that the card is slow'); setTimeout(() => { hint.hidden = true; }, 12000); };
             },
             bl_poll: new WebAssembly.Suspending(at => this.poll(at)),
             bl_present: new WebAssembly.Suspending(snap => this.present(Number(snap))),
@@ -201,12 +204,12 @@ async function start() {
     for (const f of files.packs) f.url = new URL(f.url, location).href;
     files.decoder = new URL(files.decoder, location).href;
     const module = WebAssembly.compileStreaming(fetch(files.bloom).then(there)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
-    module.catch(() => {});
+    module.catch(e => e.gone && end(String(e.stack ?? e)));
     const opening = openCard(options, new Promise(yes => { files.shaders = yes; }));
     opening.catch(() => {}); // told below, once there is room for it
     for await (const { got, name, bytes } of stream(first)) {
         if (name) { have.set(name, bytes); if (name === 'shaders.json') files.shaders(JSON.parse(text(name))); }
-        else note.textContent = `Loading ${Math.floor(100 * got / first.bytes)}%`;
+        else tell(`Loading ${Math.floor(100 * got / first.bytes)}%`);
     }
     took.pack = performance.now() - t0;
     const sound = new Sound({ options, files, say, post: report && post,
@@ -217,7 +220,7 @@ async function start() {
     const i = card.adapter.info; say(`BLOOM ${about.dataset.version} | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
     took.card = performance.now() - t0 - took.pack;
     const geometry = new Geometry(card), flesh = new Flesh(card), letters = await new Letters(card).load(have.get('letters/letters.png'), text('letters/letters.txt')), renderer = new Renderer(card, geometry, flesh, letters);
-    await renderer.prepare((n, all) => { note.textContent = `Preparing ${n} of ${all}`; });
+    await renderer.prepare((n, all) => tell(`Preparing ${n} of ${all}`));
     took.shaders = performance.now() - t0 - took.pack - took.card;
     have.clear();
     const host = new Host(card, renderer, geometry, flesh, letters, sound), imports = host.imports();
@@ -233,7 +236,8 @@ async function start() {
     if (options.BLOOM_REPLAY && !options.eager || options.only === 'prepare') await whole;
     if (options.only === 'prepare') return end();
     if (options.only === 'built') whole.then(() => stopped || end());
-    note.hidden = true;
+    if (stopped) return;
+    tell();
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
 }

@@ -25,13 +25,20 @@ version=$(git show -s --format=%cd --date=format:%Y-%m-%d)-$(git rev-parse --sho
 out=releases/$version
 [ ! -e "$out" ] || no "$out is there already. The same commit gives the same files."
 
+# naga turns the shaders into the browser's language. Any worktree's will do.
+if [ -z "${NAGA:-}" ]; then
+    while read -r tree; do [ -x "$tree/.blood/web/cargo/bin/naga" ] && NAGA=$tree/.blood/web/cargo/bin/naga && break; done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+fi
+[ -x "${NAGA:-}" ] || no "naga is missing. The head of web/build.py says how to get it."
+for tool in clang glslangValidator spirv-opt brotli node; do command -v "$tool" > /dev/null || no "$tool is missing."; done
+
 # Built from the commit itself, in a copy, so that nothing else can get in.
 mkdir -p .blood releases
 copy=$(mktemp -d "$PWD/.blood/release.XXXXXX")
 trap 'rm -rf -- "${copy:?}"' EXIT
 git archive HEAD | tar x -C "$copy"
 mkdir -p "$copy/.blood/web"
-NAGA=${NAGA:-$PWD/.blood/web/cargo/bin/naga} BLOOM_VERSION=$version nice python3 "$copy/web/build.py"
+NAGA=$NAGA BLOOM_VERSION=$version nice python3 "$copy/web/build.py"
 
 new=$copy/release; mkdir "$new"
 mv "$copy/web/dist" "$new/site"

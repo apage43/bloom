@@ -1,6 +1,6 @@
 // Everything the page says when the game can't run: what is wrong, then what to do.
 export const TOUCH = 'Bloom is played with a mouse and a keyboard.\nPlease open this page on a computer.';
-export const NO_WEBGPU = 'This browser can’t show the game: it has no WebGPU, which draws it.\nPlease use a current Chrome, Edge, Firefox or Safari on a computer.\nIf yours is up to date, this browser doesn’t offer WebGPU on this system yet.';
+export const NO_WEBGPU = 'This browser can’t show the game: it has no WebGPU, which draws it.\nPlease use a current Chrome, Edge, Firefox or Safari on a computer.\nIf it is up to date already, it doesn’t have WebGPU on this kind of computer yet.';
 export const OLD = 'This browser is too old for the game.\nPlease update it, or use Chrome or Edge 137, Firefox 153, Safari 27, or anything newer.';
 export const NO_CARD = 'The browser found no graphics card it can use.\nCheck that graphics acceleration is on in the browser’s settings, update the graphics driver, then restart the browser.';
 export const NO_REAL_CARD = 'The browser is drawing without the graphics card, which is far too slow for the game.\nCheck that graphics acceleration is on in the browser’s settings, update the graphics driver, then restart the browser.';

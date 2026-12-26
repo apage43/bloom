@@ -144,7 +144,7 @@ export class Renderer {
         for (let i = 0; i < Math.min(card.wide, this.all); i++) one();
         this.flesh.keys = keys.filter(key => turn(key) === 2);
         this.everything = this.until(keys); this.everything.catch(() => {});
-        await this.until(first);
+        await this.until(first); progress = null; // the title is there: from now on `hold` in main.js tells
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
     }
     // Those move to the head of the line.
@@ -454,9 +454,9 @@ export class Renderer {
         if (last <= begun || to < last) return 0;
         const drawn = ms(begun, last);
         p.card = drawn + Math.min(ms(last, to), .15 * drawn); p.high = high; p.turn++;
-        // Two seconds and more at under thirty pictures a second, by the card's own
+        // Two seconds and more at under thirty pictures a second (`weary`), by the card's own
         // clock and at the size the rule has come down to: `watched` is told once.
-        this.weary = p.card > 1000 / 30 ? (this.weary ?? 0) + 1 : 0;
+        this.weary = p.card > this.card.weary ? (this.weary ?? 0) + 1 : 0;
         if (this.weary === 120) this.watched?.();
         return p.card;
     }

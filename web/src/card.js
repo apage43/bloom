@@ -21,10 +21,10 @@ export async function openCard(options, shaders) {
     // 3840x2160. Only for a larger one the page wants larger buffers, and where
     // the card has none it draws a smaller picture: see `most` below.
     const requiredLimits = Object.fromEntries(['maxStorageBufferBindingSize', 'maxBufferSize'].map(n => [n, adapter.limits[n]]));
-    const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits }).catch(e => { console.error(e); throw new Error(SMALL_CARD); });
+    const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits }).catch(e => { console.error(e); throw /memory/i.test(e.message) ? e : new Error(SMALL_CARD); });
     const { blocks, tissues, programs, code } = await shaders;
     const card = { adapter, device, blocks, tissues, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
-        clock: device.features.has('timestamp-query') && options.clock !== 'no', timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query') && options.clock !== 'no', corner: !!options.corner, shapes: new Map(),
+        clock: device.features.has('timestamp-query') && options.clock !== 'no', timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query') && options.clock !== 'no', corner: !!options.corner, weary: +(options.weary ?? 1000 / 30), shapes: new Map(),
         most: Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 16) }; // pixels, 16 bytes each on the animals' page
     // How many pipelines may be built side by side. NVIDIA's driver on Linux
     // (620.85) damages its own records when there is more than one: of 20 first
