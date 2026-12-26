@@ -44,7 +44,6 @@
 #define BLUFF 16
 #define TALL_BLUFF 17
 #define CUT_BLOCK 19
-#define SCOOP 20
 #define PATCH 21
 #define DRUM 23
 layout(location=0) in vec3 vertex;
@@ -68,7 +67,7 @@ out vec3 P,N,albedo,shadowUV;
 out vec2 leafUV;
 out vec3 local;
 out float ao;
-flat out int mat,incisions;
+flat out int mat;
 invariant gl_Position;
 out float radius;
 flat out vec3 span,seat;
@@ -77,7 +76,6 @@ void main() {
     vec3 q=vertex,n=normal;
     mat=int(properties.x)&63;
     int tag=int(properties.x)>>6;
-    incisions=layer==1?0:tag;
     // The garden behind its front (tree_growth). `sap` is how many metres of
     // wood there has been time for since this part's turn came.
     float taper=properties.y,sap=1e6,stout=1.;
@@ -202,18 +200,6 @@ void main() {
         vec3 span=sweep?vec3(radius,length(axisX)+length(axisY),radius):sqrt(scale2);
         local=q*sqrt(span)*sqrt(mat==DAM_HIDE?1.9:13.);
     }
-    if (mesh==SCOOP) {
-        // Inverse of the bowed, asymmetric tool used in both fragment
-        // passes. Seat the rim lower on narrow wrists and ankles.
-        float theta=q.z*(1.385-.314*taper);
-        float r=sin(theta)+q.z*n.x;
-        float x=1.223*r*q.x;
-        float y=.808*r*q.y-.202*x*x;
-        float z=.22-cos(theta)+n.x*q.z;
-        offset=basis*vec3(x,y,z);
-        N=normalize(basis*vec3(-r*(.818*q.x+.499*x*q.y),-1.237*r*q.y,cos(theta)));
-        local=vec3(x,y,z);
-    }
     if (mesh==PATCH) {
         // Bilinear ruled patch with buckling perpendicular to the skin.
         // Its first derivatives are shared by shadow and lighting passes.
@@ -328,6 +314,6 @@ void main() {
         gl_Position=vec4(view.xy*vec2(f/aspect,f),zeroToOne?near:2.*near+view.z,-view.z);
     }
     // Laying the scene down as depth: whatever lit.frag may cut a hole in waits.
-    if (laying && (incisions!=0 || mat==CURRENT || mat==RIVER || mat==SHEET_WATER || mat==THIN_POUR || mat==FAR_VALLEY || mat==BLOOD || mat==POOLED_BLOOD ||
+    if (laying && (mat==CURRENT || mat==RIVER || mat==SHEET_WATER || mat==THIN_POUR || mat==FAR_VALLEY || mat==BLOOD || mat==POOLED_BLOOD ||
         mat==FALLING_WATER || mat==FALLING_BLOOD || mat==GROWN || mat==MOLTEN || mat==FLYING_BLOOD || mat==FALLING_SLAG)) gl_Position=vec4(2.,2.,2.,1.);
 }

@@ -36,7 +36,6 @@ fn Surface.tessellate(mut m: Surface, id: u64, coarse: bool) {
         // A rod as thick as a man is round, not eight-sided.
         DRUM => m.tube_mesh(if coarse { 14 } else { 28 },1),
         CUT_BLOCK => m.cut_mesh(coarse),
-        SCOOP => m.scoop_mesh(coarse),
         PATCH => m.web_mesh(coarse),
         FROND => m.frond_mesh(coarse),
         25 | 26 | 27 | 28 | 29 | 30 | 31 => m.dam_mesh(id,coarse),

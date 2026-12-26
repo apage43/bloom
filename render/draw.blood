@@ -23,11 +23,8 @@ service Draw {
     fn light(x: f64, y: f64, z: f64, color: i64, radius: f64, intensity: f64)
     // The skin of a water bends round x, z (water_contact). Age below zero: it stands there.
     fn stir(x: f64, z: f64, r: f64, top: f64, age: f64, load: f64, vx: f64, vz: f64)
-    fn start_skin()
-    fn cavity(curvature: f64)
     fn web(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, cx: f64, cy: f64, cz: f64,
         dx: f64, dy: f64, dz: f64, belly: f64, color: i64, mat: i64)
-    fn end_skin()
     // Shapes that have stopped changing. If this key was drawn before, draw it
     // again under the current push and answer true. If not, answer false and
     // remember everything drawn from here to keep(): shapes, not lights or wounds.

@@ -325,6 +325,6 @@ fn Studio.submit(mut s: Studio, width: i32, height: i32, snapshot: i64) needs { 
     for id in [VIEWMODEL,WORLD,LEAVES,PERMANENT,RUINS,GARDEN] { s.list.schedule(o,s.layers,s.counts,s.clips,id,4) }
     for id in [PERMANENT,RUINS,GARDEN,WORLD] { s.list.schedule(o,s.layers,s.counts,s.clips,id,5) }
     s.skins.upload(eye,s.bright)
-    Gpu.render(s.frame,s.clips,s.bright,s.cuts,s.list.batches,s.list.work,snapshot)
+    Gpu.render(s.frame,s.clips,s.bright,s.list.batches,s.list.work,snapshot)
     s.frame.shadows = 2
 }

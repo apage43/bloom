@@ -76,7 +76,6 @@
 #define BLUFF 16
 #define TALL_BLUFF 17
 #define CUT_BLOCK 19
-#define SCOOP 20
 #define PATCH 21
 #define FROND 22
 #define DRUM 23
@@ -101,9 +100,7 @@ in vec3 local;
 in vec2 leafUV;
 uniform bool macroView;
 in float ao;
-flat in int mat,incisions;
-struct Cut { vec4 origin,tangent,bitangent; };
-layout(std430,binding=1) readonly buffer Wounds { Cut wound[]; };
+flat in int mat;
 in float radius;
 flat in vec3 span,seat;
 uniform vec3 eye,epicenter;
@@ -1208,24 +1205,6 @@ void main() {
     // Worked out before anything else is held, and kept folded small.
 #if ROOMS && KIND!=1
     if ((IS(SALT_CRUST) || (IS(LIME) && N.y>.5 && P.y<5.)) && P.x>96. && P.z<-640.) laid=packUnorm4x8(apron(P,max(fwidth(P.x),fwidth(P.z)),distance(P,eye))*vec4(.5,1.,1.,1.));
-#endif
-    float lip=0.;
-#if KIND==0
-    for (int mask=incisions&15;mask!=0;mask&=mask-1) {
-        Cut cut=wound[(incisions>>4)+findLSB(mask)];
-        vec3 a=cut.tangent.xyz,b=cut.bitangent.xyz;
-        vec3 v=(P-cut.origin.xyz)*cut.origin.w;
-        vec3 d=vec3(dot(v,a),dot(v,b),dot(v,cross(a,b)));
-        d=vec3(.818*d.x,1.237*(d.y+.202*d.x*d.x),d.z-.22);
-        float q=dot(d,d);
-        if (q>1.43) continue;
-        // Ripped, not drilled. A narrow band of broken fibres ends in a
-        // wet edge. Deeper geometry and the inset bowl survive behind it.
-        vec3 tooth=sin(d*vec3(23.,17.,31.));
-        q+=.125*tooth.x*tooth.z+.073*tooth.y;
-        if (q<1.) discard;
-        lip=max(lip,1.-smoothstep(1.,1.33,q));
-    }
 #endif
     bool gun=layer==3;
     vec3 delta=(gun?vec3(0.):eye)-P;
@@ -2336,7 +2315,6 @@ void main() {
             vec4 strand=volume(pos*vec3(5.83,1.17,3.75)+.68*curd.rgb);
             float sinew=smoothstep(.18,.88,strand.a-.36*strand.g+.27*curd.r);
             base*=mix(vec3(.21,.092,.12),vec3(1.91,1.02,.77),sinew);
-            if (mesh==SCOOP) base*=.17+1.21*smoothstep(-.79,-.23,local.z);
             height=.008*(sinew+.42*curd.g);
             wet=.91; shine=vec3(.092,.073,.068); power=380.;
             transmit=.64; wrap=.38;
@@ -2429,11 +2407,6 @@ void main() {
         n=relief(n,height);
 #endif
 #endif
-    }
-    if (lip>0.) {
-        base=mix(base,vec3(.49,.002,.012),lip*.93);
-        wet=max(wet,lip); power=max(power,lip*362.);
-        glow+=vec3(.12,.001,.004)*lip;
     }
     // Broaden subpixel highlights by screen-space normal variance.
     vec3 dx=dFdx(n),dy=dFdy(n);
