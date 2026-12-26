@@ -1,7 +1,7 @@
 // The graphics card: the device, the shaders from shaders.json, and the small
 // things every drawing file needs. Nothing here knows about the game.
+import { NO_CARD, NO_REAL_CARD, SMALL_CARD, LOST } from './trouble.js';
 export async function openCard(options, shaders) {
-    if (!navigator.gpu) throw new Error('This browser has no WebGPU.');
     let adapter;
     // Now and then the browser needs a moment before it has a card to give.
     for (let i = 3; i && !adapter; i--) {
@@ -13,17 +13,18 @@ export async function openCard(options, shaders) {
     // after three crashes in a row, and waiting 40 s did not help) only a reload
     // by the person brings the card back, and does.
     if (!adapter && sessionStorage.again && !sessionStorage.refused) { sessionStorage.refused = 1; options.restart('no card after a lost one'); await new Promise(() => {}); }
-    if (!adapter && sessionStorage.again) { delete sessionStorage.again; delete sessionStorage.refused; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
-    if (!adapter) throw new Error('WebGPU found no graphics card it can use.');
+    if (!adapter && sessionStorage.again) { delete sessionStorage.again; delete sessionStorage.refused; throw new Error(LOST); }
+    if (!adapter) throw new Error(NO_CARD);
+    if (adapter.info.isFallbackAdapter && !options.soft) throw new Error(NO_REAL_CARD);
     const features = ['timestamp-query'].filter(f => adapter.features.has(f));
     // Everything keeps to what WebGPU promises on every card, up to a picture of
     // 3840x2160. Only for a larger one the page wants larger buffers, and where
     // the card has none it draws a smaller picture: see `most` below.
     const requiredLimits = Object.fromEntries(['maxStorageBufferBindingSize', 'maxBufferSize'].map(n => [n, adapter.limits[n]]));
-    const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
+    const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits }).catch(e => { console.error(e); throw /memory/i.test(e.message) ? e : new Error(SMALL_CARD); });
     const { blocks, tissues, programs, code } = await shaders;
     const card = { adapter, device, blocks, tissues, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
-        timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map(),
+        clock: device.features.has('timestamp-query') && options.clock !== 'no', timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query') && options.clock !== 'no', corner: !!options.corner, weary: +(options.weary ?? 1000 / 30), shapes: new Map(),
         most: Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 16) }; // pixels, 16 bytes each on the animals' page
     // How many pipelines may be built side by side. NVIDIA's driver on Linux
     // (620.85) damages its own records when there is more than one: of 20 first

@@ -17,3 +17,4 @@
 *.mp4
 /web/dist/
 __pycache__/
+/releases/

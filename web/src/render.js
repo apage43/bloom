@@ -29,8 +29,9 @@ fn over(m: i32, i: i32) -> vec3f {
     let n = m / 2; return vec3f(f32(n - i), f32(n), f32(i + 1)) / f32(m);
 }
 @fragment fn smaller(v: Out) -> @location(0) vec4f {
-    let m = vec2i(textureDimensions(large)); let at = vec2i(v.at.xy);
-    if (all(m % 2 == vec2i(0))) { return textureSampleLevel(large, smooth_, v.uv, 0.); }
+    // The corner number says how much of the larger one is drawn.
+    let m = vec2i(i32(v.corner & 0xffffu), i32(v.corner >> 16u)); let at = vec2i(v.at.xy);
+    if (all(m % 2 == vec2i(0))) { return textureSampleLevel(large, smooth_, v.uv * (vec2f(m) / vec2f(textureDimensions(large))), 0.); }
     let x = over(m.x, at.x); let y = over(m.y, at.y); var sum = vec4f(0.);
     for (var j = 0; j < 3; j++) { for (var i = 0; i < 3; i++) {
         sum += textureLoad(large, min(2 * at + vec2i(i, j), m - 1), 0) * x[i] * y[j];
@@ -43,7 +44,7 @@ fn over(m: i32, i: i32) -> vec3f {
 
 export class Renderer {
     constructor(card, geometry, flesh, letters) {
-        Object.assign(this, { card, geometry, flesh, letters, w: 0, h: 0, encoder: null });
+        Object.assign(this, { card, geometry, flesh, letters, w: 0, h: 0, sizes: [], encoder: null });
         const { device, blocks } = card;
         const align = device.limits.minUniformBufferOffsetAlignment, up = n => Math.ceil(n / align) * align;
         // Frame: as the eye sees it, then as each shadow and each glow does.
@@ -69,9 +70,12 @@ export class Renderer {
         // The afterglow, the shaft of light in the pump hall, and the low sun.
         this.glowtex = shade([GLOW, GLOW]); this.lowtex = shade([GLOW, GLOW / 2]);
         this.shadowview = this.shadowtex.createView();
-        this.laps = null;
-        if (card.timed) this.laps = { set: device.createQuerySet({ type: 'timestamp', count: 128 }), names: [], n: 0,
-            sum: device.createBuffer({ size: 1024, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), spare: [], last: null };
+        // When the card began and ended a step. Under BLOOM_PROFILE of every step
+        // (`every`), else only what `heard` needs, and that only once asked for.
+        this.laps = null; this.pacing = false;
+        if (card.clock) this.laps = { set: device.createQuerySet({ type: 'timestamp', count: 128 }), names: [], n: 0, every: card.timed, out: 0,
+            sum: device.createBuffer({ size: 1024, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), spare: [] };
+        this.pace = { card: 0, high: 0, turn: 0, ended: 0 };
     }
     drawAt(variant, layer, mesh) { return ((variant * LAYERS + layer) * MESHES + mesh) * this.drawStep; }
 
@@ -140,7 +144,7 @@ export class Renderer {
         for (let i = 0; i < Math.min(card.wide, this.all); i++) one();
         this.flesh.keys = keys.filter(key => turn(key) === 2);
         this.everything = this.until(keys); this.everything.catch(() => {});
-        await this.until(first);
+        await this.until(first); progress = null; // the title is there: from now on `hold` in main.js tells
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
     }
     // Those move to the head of the line.
@@ -175,7 +179,7 @@ export class Renderer {
         const what = { mineral: [this.stone, 'tiled'], noiseMap: [this.noise, 'tiled'], dither: [this.noise, 'tiled'], field: [this.field, 'tiled'],
             depthMap: [this.shadowtex, 'shade'], solarDepth: [this.shadowtex, 'shade'], glowMap: [this.glowtex, 'shade'], lowMap: [this.lowtex, 'shade'],
             hdr: [this.hdr, 'smooth'], depth: [this.depth, 'sharp'], lighting: [this.lighting, 'smooth'] };
-        this.what = what; this.groups = {};
+        this.what = what; this.groups = { enlarge: this.groups?.enlarge };
         const same = new Map();
         for (const [name, shape] of Object.entries(this.shapes)) {
             if (name === 'enlarge' || name.startsWith('flesh')) continue; // `present` makes its picture when it needs one
@@ -191,9 +195,31 @@ export class Renderer {
         // Four independent periodic fields for skin, formations, smoke and spray.
         this.field = pyramid(this.card, M.bytes(data, 64 ** 3 * 4).slice(), 64, 64, 64);
     }
+    // The sizes a frame may ask for from now on, the largest first. There is one
+    // set of pictures, as large as that, and a smaller one is drawn into a corner
+    // of it (`cornered` in web/build.py): so all the sizes cost what one does, and
+    // going from one to another is a matter of a few numbers. Natively each size
+    // has its own.
+    ready(sizes) {
+        const [[w, h]] = sizes, { device } = this.card;
+        this.sizes = sizes;
+        this.room_for(w, h);
+        // Where the picture is finished before it is enlarged.
+        const part = sizes.find(([a, b]) => a !== this.wide || b !== this.high);
+        if (part && this.part?.width === part[0] && this.part.height === part[1]) return;
+        this.part?.destroy(); this.part = this.partview = this.groups.enlarge = null;
+        if (!part) return;
+        this.part = device.createTexture({ size: part, format: this.card.format, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+        this.partview = this.part.createView(); this.groups.enlarge = this.group(this.shapes.enlarge, { picture: [this.part, 'smooth'] });
+    }
     resize(w, h) {
         if (w === this.w && h === this.h) return;
-        this.w = w; this.h = h;
+        if (!this.sizes.some(([a, b]) => a === w && b === h)) this.ready(this.card.corner ? [[this.wide, this.high], [w, h]] : [[w, h]]);
+        this.w = w; this.h = h; this.flesh.size(w, h);
+    }
+    room_for(w, h) {
+        if (this.hdr?.width === w && this.hdr.height === h) return;
+        this.w = this.h = 0;
         const { device } = this.card, target = (size, format, mipLevelCount = 1) =>
             device.createTexture({ size, format, mipLevelCount, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
         for (const t of [this.hdr, this.depth, this.lighting]) t?.destroy();
@@ -214,6 +240,7 @@ export class Renderer {
         const [at, type] = this.card.blocks.Frame.members[name], to = this.frameFloats, o = (slot * this.frameStep + at) / 4;
         if (type === 'mat3') { for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) to[o + c * 4 + r] = from[c * 3 + r]; }
         else if (type === 'int' || type === 'bool') this.frameInts[o] = from;
+        else if (type === 'ivec2') this.frameInts.set(from, o);
         else if (typeof from === 'number') to[o] = from;
         else for (let i = 0; i < (count ?? from.length); i++) to[o + i] = from[i];
     }
@@ -222,7 +249,7 @@ export class Renderer {
         const A = M.AT, set = (name, v, n) => this.put(0, name, v, n), basis = at => f.subarray(at, at + 9);
         set('time', f[A.time]); set('garden', f[A.garden]); set('front', f[A.front]); set('nursery', [f[A.sheltered], f[A.unfurl]]);
         set('lift', f[A.lift]); set('stirred', fi[A.stirred]); set('stirs', f.subarray(A.stirs, A.stirs + 192), 8 * fi[A.stirred]);
-        set('macroView', fi[A.title]); set('aspect', this.wide / this.high); set('focal', f[A.focal]);
+        set('macroView', fi[A.title]); set('drawn', [this.w, this.h]); set('reduced', Math.log2(this.h / this.high)); set('aspect', this.wide / this.high); set('focal', f[A.focal]);
         set('eye', f.subarray(A.camera + 9, A.camera + 12)); set('epicenter', f.subarray(A.center, A.center + 3));
         set('cam', basis(A.camera)); set('solar', basis(A.sun)); set('lightCenter', f.subarray(A.sun + 9, A.sun + 12));
         const windows = [], tiles = [], glow = [];
@@ -257,7 +284,14 @@ export class Renderer {
     }
     timed(d) {
         const L = this.laps;
-        if (L && L.n < 126) { d.timestampWrites = { querySet: L.set, beginningOfPassWriteIndex: L.n, endOfPassWriteIndex: L.n + 1 }; L.names.push(d.label); L.n += 2; }
+        if (L && !L.every) {
+            // Of the whole frame: its first step, the last before the page, the page.
+            const at = {};
+            if (this.measured && L.n === 0) { at.beginningOfPassWriteIndex = 0; L.n = 1; }
+            if (this.measured && d.label === (this.w === this.wide && this.h === this.high ? 'indirect' : 'part')) { at.endOfPassWriteIndex = 1; L.n = 2; }
+            if (this.measured && d.label === 'post') { at.endOfPassWriteIndex = 2; L.n = 3; }
+            if (Object.keys(at).length) d.timestampWrites = { querySet: L.set, ...at };
+        } else if (L && L.n < 126) { d.timestampWrites = { querySet: L.set, beginningOfPassWriteIndex: L.n, endOfPassWriteIndex: L.n + 1 }; L.names.push(d.label); L.n += 2; }
         return d;
     }
     // The same for steps that draw nothing.
@@ -278,6 +312,7 @@ export class Renderer {
         this.tally.batches++; this.tally.draws += count;
         return layer;
     }
+    seen(pass) { pass.setViewport(0, 0, this.w, this.h, 0, 1); return pass; }
     whole(pass, name, frame = 0) { this.use(pass, name, name); pass.setBindGroup(0, this.numbers, [frame * this.frameStep, 0]); pass.draw(3); }
 
     render(frameAt, clipsAt, ncrops, lampsAt, nlamps, runsAt, nruns, workAt, ncommands) {
@@ -289,6 +324,7 @@ export class Renderer {
         this.uniforms(f, fi, clips, M.floats(lampsAt, nlamps * 8), nlamps);
         this.encoder = device.createCommandEncoder();
         this.tally = { batches: 0, draws: 0 };
+        this.measured = (this.pacing || this.watched) && this.laps?.out < 8; // never more than that many unanswered
         const d = { batches: M.words(runsAt, nruns * M.DISPATCH), work: M.words(workAt, ncommands * M.COMMAND), length: nruns };
         const passOf = i => i < d.length ? d.batches[i * M.DISPATCH] : -1, slotOf = i => d.batches[i * M.DISPATCH + 1];
         let cursor = 0;
@@ -356,39 +392,37 @@ export class Renderer {
         pass.end();
         if (this.flesh.present()) {
             this.flesh.mend(this);
-            pass = this.pass('skin', color('load')); this.flesh.skin(this, pass); pass.end();
+            pass = this.seen(this.pass('skin', color('load'))); this.flesh.skin(this, pass); pass.end();
         }
-        pass = this.pass('sky', color('load'), under);
+        pass = this.seen(this.pass('sky', color('load'), under));
         this.whole(pass, 'sky'); pass.end();
         // Same picture, without the depth attachment sampled by the mist.
         if (passOf(cursor) === 5) {
-            pass = this.pass('steam', color('load'));
+            pass = this.seen(this.pass('steam', color('load')));
             for (; passOf(cursor) === 5; cursor++) { this.use(pass, 'steam', 'steam'); this.batch(pass, d, cursor, 0, 0); }
             pass.end();
         }
         this.smaller.forEach((group, i) => {
             const step = this.pass('smaller', { view: this.steps[i + 1], loadOp: 'clear', storeOp: 'store' });
-            step.setPipeline(this.pipes.smaller); step.setBindGroup(0, group); step.draw(3); step.end();
+            const w = Math.max(1, this.w >> i), h = Math.max(1, this.h >> i);
+            step.setViewport(0, 0, Math.max(1, w >> 1), Math.max(1, h >> 1), 0, 1);
+            step.setPipeline(this.pipes.smaller); step.setBindGroup(0, group); step.draw(3, 1, 0, w | h << 16); step.end();
         });
         pass = this.pass('indirect', { view: this.lightview, loadOp: 'clear', storeOp: 'store' });
+        pass.setViewport(0, 0, (this.w + 1) >> 1, (this.h + 1) >> 1, 0, 1);
         this.whole(pass, 'indirect'); pass.end();
     }
     // To the page: the last step, the letters over it, and off it goes.
     present(view) {
-        const onto = view => this.pass('post', { view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' });
+        const onto = (view, name = 'post') => this.pass(name, { view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' });
         let pass, step = 'post';
         if (this.w !== this.wide || this.h !== this.high) {
             // Less than the whole window was drawn: finish it apart, then enlarge it.
-            if (!this.groups.enlarge || this.part?.width !== this.w || this.part.height !== this.h) {
-                this.part?.destroy();
-                this.part = this.card.device.createTexture({ size: [this.w, this.h], format: this.card.format, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
-                this.groups.enlarge = this.group(this.shapes.enlarge, { picture: [this.part, 'smooth'] });
-            }
-            pass = onto(this.part.createView()); this.whole(pass, 'post'); pass.end(); step = 'enlarge';
+            pass = this.seen(onto(this.partview, 'part')); this.whole(pass, 'post'); pass.end(); step = 'enlarge';
         }
         pass = onto(view);
         this.whole(pass, step); this.letters.flush(pass, this.numbers, this.pipes.ui); pass.end();
-        const L = this.laps, asked = L && L.n;
+        const L = this.laps, asked = L && L.n, high = this.h;
         let back;
         if (asked) {
             back = L.spare.pop() ?? this.card.device.createBuffer({ size: 1024, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -398,13 +432,32 @@ export class Renderer {
         this.card.device.queue.submit([this.encoder.finish()]);
         this.encoder = null;
         if (!asked) return null;
-        const names = L.names; L.names = []; L.n = 0;
+        const names = L.names, n = L.n; L.names = []; L.n = 0; L.out++;
         // Milliseconds on the card: the whole frame, and step by step.
         return back.mapAsync(GPUMapMode.READ).then(() => {
             const t = new BigUint64Array(back.getMappedRange().slice(0)), laps = {};
-            back.unmap(); L.spare.push(back);
+            back.unmap(); L.spare.push(back); L.out--;
+            const pace = this.heard(...(L.every ? [t[0], t[n - 3], t[n - 1]] : t.slice(0, 3)), high);
+            if (!L.every) return { pace, high };
             names.forEach((n, i) => { laps[n] = (laps[n] ?? 0) + Number(t[i * 2 + 1] - t[i * 2]) * 1e-6; });
-            return { card: Number(t[names.length * 2 - 1] - t[0]) * 1e-6, laps };
+            return { card: Number(t[names.length * 2 - 1] - t[0]) * 1e-6, laps, pace, high };
         });
+    }
+    // For the rule in ui/hold.blood: how long the card was busy with one of our
+    // frames, by its own clock, a frame or two after it. As in native/host.c what
+    // touches the page never counts for more than one simple step can take, since
+    // the card may have to wait for the page first. And a card may note the
+    // beginning of a frame while it still works on the one before.
+    heard(from, last, to, high) {
+        const p = this.pace, ms = (a, b) => Number(b - a) * 1e-6, begun = from > p.ended ? from : BigInt(p.ended);
+        if (to > p.ended) p.ended = to;
+        if (last <= begun || to < last) return 0;
+        const drawn = ms(begun, last);
+        p.card = drawn + Math.min(ms(last, to), .15 * drawn); p.high = high; p.turn++;
+        // Two seconds and more at under thirty pictures a second (`weary`), by the card's own
+        // clock and at the size the rule has come down to: `watched` is told once.
+        this.weary = p.card > this.card.weary ? (this.weary ?? 0) + 1 : 0;
+        if (this.weary === 120) this.watched?.();
+        return p.card;
     }
 }

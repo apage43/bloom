@@ -52,7 +52,7 @@ FRAME = '''vec3 eye; float time; vec3 epicenter; float garden; vec3 lightCenter;
     vec2 nursery; float aspect; float focal; float lift; int stirred; int numLights; bool macroView;
     mat3 cam; mat3 solar; mat3 afterglow; mat3 skylight; mat3 lowsun;
     vec4 windowUV[4]; vec4 tileUV[4]; vec4 glowUV[4]; vec4 lights[48]; vec4 stirs[48];
-    vec3 impulse; float victory; bool indirectLight; bool zeroToOne'''
+    vec3 impulse; float victory; ivec2 drawn; float reduced; bool indirectLight; bool zeroToOne'''
 DRAW = '''int layer; int mesh; int cascade; bool laying; int base; int start; int total; int most; ivec2 grid; ivec2 screen;
     uint found; uint spare; uint lists; int room; int stage; int kind; int late; bool shade'''
 
@@ -135,13 +135,39 @@ def gathered(t, stage):
         t = re.sub(r'\b(?:imageSize\((?:where|tried)\)|textureSize\(where,0\))', 'screen', t)
     return t
 
+# The pictures one step hands the next are made once, as large as they ever get.
+# While less is drawn (ui/hold.blood) it lies in the corner where counting
+# starts, and so do its smaller copies. To the shaders it is all there is: they
+# ask for its size and for places in it by share of its width, and nothing past
+# its edge is ever read. When all of it is drawn nothing changes, to the bit.
+CORNERS = {'hdr': 'drawn', 'depth': 'drawn', 'lighting': '(drawn+1)/2', 'picture': 'drawn'}
+def cornered(t):
+    for name, size in CORNERS.items():
+        told = f'layout\\(binding=\\d+\\)\\s*uniform sampler2D {name};'
+        if not re.search(told, t) or not re.search(rf'texture(?:Size|Lod)\({name},', t): continue
+        t = re.sub(rf'\btextureSize\({name},', f'size_{name}(', t)
+        t = re.sub(rf'\btextureLod\({name},', f'seen_{name}(', t)
+        place = 'vec2 place_(vec2 p,ivec2 own,ivec2 all) { return clamp(p*vec2(own),vec2(.5),vec2(own)-.5)/vec2(all); }\n'
+        look = f'textureLod({name},place_(p,size_{name}(%s),textureSize({name},%s)),float(%s))'
+        rest = 'return ' + look % (0, 0, 0) + ';' if name != 'hdr' else (
+            'int top=findMSB(max(drawn.x,drawn.y)); l=clamp(l,0.,float(top)); int a=int(l); float part=l-float(a);\n'
+            f'    vec4 c={look % ("a", "a", "a")};\n    if (part>0.) c=mix(c,{look % ("a+1", "a+1", "a+1")},part);\n    return c;')
+        t = re.sub(told, lambda m: f'''{m[0]}
+{"uniform ivec2 drawn;" if "uniform ivec2 drawn;" not in t else ""}
+{place if "vec2 place_(" not in t else ""}ivec2 size_{name}(int l) {{ return max({size}>>l,ivec2(1)); }}
+vec4 seen_{name}(vec2 p,float l) {{
+    if ({size}==textureSize({name},0)) return textureLod({name},p,l);
+    {rest}
+}}''', t)
+    return t
+
 def vulkan(t, stage, varyings, uses):
     """Desktop GLSL to what glslang wants for SPIR-V. `varyings` gives every
     value handed from corner to pixel its place, by name; `uses` collects what
     the shader reads, for render.js to build matching layouts."""
     t = re.sub(r'//[^\n]*', '', t)
     paged = '#define flat\n' in t # flesh_page.glsl: nothing comes in from corners
-    t = gathered(t, stage).replace('writeonly buffer', 'buffer') # which WebGPU does not know
+    t = cornered(gathered(t, stage)).replace('writeonly buffer', 'buffer') # which WebGPU does not know
     names = set()
     def loose(m):
         for one in m[2].split(','):
@@ -311,6 +337,12 @@ def decoder():
         '-Wl,--no-entry', '-Wl,--allow-undefined', '-Wl,-z,stack-size=262144', '-o', f'{WORK}/decoder.wasm', f'{d}/decoder.c'], check=True)
 
 # ---- The page -------------------------------------------------------------
+def version():
+    """What a player's report says was played: the day and the number of the commit.
+    tools/release.sh gives it; what is built by hand says so."""
+    if os.environ.get('BLOOM_VERSION'): return os.environ['BLOOM_VERSION']
+    r = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
+    return 'not a release, near ' + (r.stdout.strip() or '?')
 def page():
     sys.path.insert(0, f'{ROOT}/tools')
     import pack
@@ -328,13 +360,22 @@ def page():
     # The scripts ask for each other by name, so their folder has the hash.
     src = {f: open(f'{ROOT}/web/src/{f}', 'rb').read() for f in sorted(os.listdir(f'{ROOT}/web/src'))}
     html = src.pop('index.html').decode()
+    for f, b in src.items(): subprocess.run(['node', '--input-type=module', '--check', '-'], input=b, check=True) # a page that can't be read says nothing
     folder = 'page.' + name(b''.join(f.encode() + b for f, b in src.items()))
     os.makedirs(f'{DIST}/{folder}')
     for f, b in src.items(): open(f'{DIST}/{folder}/{f}', 'wb').write(b)
     early = ''.join(f'<link rel="modulepreload" href="{folder}/{f}">\n' for f in src if f not in ('speaker.js', 'mixer.js', 'decode.js'))
     assert '<!--files-->' in html and '"main.js"' in html
+    html = html.replace('<!--version-->', version())
     html = html.replace('<!--files-->', early + f'<script type="application/json" id="files">{json.dumps(files)}</script>').replace('"main.js"', f'"{folder}/main.js"')
     open(f'{DIST}/index.html', 'w').write(html)
+    # In a folder, so that every server answers to the same address, `credits/`.
+    os.makedirs(f'{DIST}/credits')
+    text = open(f'{ROOT}/web/credits.html').read()
+    for mark, file in (('<!--letters-->', 'letters/LICENSES.txt'), ('<!--programs-->', 'web/LICENSES.txt')):
+        assert mark in text
+        text = text.replace(mark, __import__('html').escape(open(f'{ROOT}/{file}').read().replace('\x0c', '').strip(), quote=False))
+    open(f'{DIST}/credits/index.html', 'w').write(text)
     # What a visitor fetches. Servers pack .wasm, .js and .html on the way.
     sent = lambda path: len(subprocess.run(['brotli', '-q', '5', '-c', path], capture_output=True, check=True).stdout)
     small = {'game': sent(f'{DIST}/{files["bloom"]}'), 'decoder': sent(f'{DIST}/{files["decoder"]}'),
