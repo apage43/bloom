@@ -17,7 +17,7 @@ A short first-person shooter. One shotgun, one level, one way: upstream.
 
 ## Build it
 
-The game is written in [Blood](https://github.com/anomalyco/blood), with a small host in C and shaders in GLSL. The desktop version is for Linux. It needs Blood 0.0.21, a C compiler, OpenGL 4.3, SDL3, SDL3_ttf, Fontconfig, libepoxy and libsndfile.
+The game is written in [Blood](https://github.com/anomalyco/blood), with a small host in C and shaders in GLSL. The desktop version is for Linux. It needs Blood 0.0.24, a C compiler, OpenGL 4.3, SDL3, SDL3_ttf, Fontconfig, libepoxy and libsndfile.
 
 ```sh
 blood build --release -o bloom

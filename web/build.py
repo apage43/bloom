@@ -21,7 +21,7 @@ DIST = f'{ROOT}/web/dist'
 SITE = 'https://bloom.plausiblyreliable.com'
 NAGA = os.environ.get('NAGA') or f'{WORK}/cargo/bin/naga'
 SLIM = os.environ.get('SLIM', '-O')
-BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.21/blood')
+BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.24/blood')
 
 # ---- The game -------------------------------------------------------------
 def wasm():

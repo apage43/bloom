@@ -10,5 +10,5 @@ Package {
             libs: ["SDL3", "SDL3_ttf", "fontconfig", "epoxy", "sndfile", "m"]
         }
     }
-    toolchain: "0.0.21"
+    toolchain: "0.0.24"
 }
