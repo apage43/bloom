@@ -69,7 +69,8 @@ fn Game.answer(mut g: Game, e: Mob, spot: V3, critical: bool, gave: bool) {
         g.fx.landing(g.resting_place(e),e.size)
     } else if gave {
         g.cue(FX_STAGGER,spot,1.0)
-        g.fx.burst_seal(spot,spot.sub(g.player.eye()).unit())
+        // A cord that still holds must not look like one that has gone.
+        if e.kind != TRIP { g.fx.burst_seal(spot,spot.sub(g.player.eye()).unit()) }
         g.fx.spray(spot,3,0.6)
     } else {
         // The dam answers with its own weight in the caller; keep both here.

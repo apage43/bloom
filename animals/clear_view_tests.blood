@@ -78,6 +78,14 @@ test "a shot that tells on the cord thins it and lets it sag, one that doesn't l
     assert g.enemies[0].frayed == 1.0
     g.enemies[0].death = 0.9
     assert trip_pose(g.enemies[0]).parted > 0.99
+    // There is a gap in the first picture, and in a tenth of a second there is
+    // nothing left over the floor between the two bodies.
+    g.enemies[0].death = 0.0
+    let p = trip_pose(g.enemies[0])
+    assert p.end(1.0).sub(p.end(-1.0)).len() > 0.8
+    g.enemies[0].death = 0.158*FALL_RATE
+    p = trip_pose(g.enemies[0])
+    assert p.end(1.0).x > p.right.head.x+0.4 && p.end(-1.0).x < p.left.head.x-0.4
 }
 
 test "one that leaps down after the runner marks its landing half a second before it leaves the ground, and lands there" {

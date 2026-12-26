@@ -348,6 +348,8 @@ fn Game.breach(mut g: Game, actor: Mob, dt: f64) -> Mob {
         if g.drill.seen >= MOUTH_SEEN { g.drill.await = 0.0 }
         e.timer = g.drill.await.min(0.1)
     }
+    // Nor does it draw breath for a fan while its mouth is on the move.
+    if g.cast == BOTH && g.spill.active() && e.action%3 == VOLLEY && e.wind == 0.0 && e.lunge == 0.0 { e.timer = e.timer.max(0.05) }
     if g.drill.called && g.spell_time <= 0.0 && e.wind == 0.0 && e.lunge == 0.0 && !e.grip.live() {
         // Clots still in the air go by before it asks anybody to move.
         let wait = if g.bolts.is_empty() { 0.0 } else { CLEAR+0.4 }

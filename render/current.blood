@@ -9,7 +9,7 @@ namespace bloom
 // What a run of channel does at its two ends. A bend is the tangent of half
 // the turn, positive towards the run's own right hand; a run that joins
 // nothing gives out in rags.
-struct Knit { before: f64 = 0.0, after: f64 = 0.0, open_start: bool = true, open_end: bool = true, slam: bool = false, under: bool = false, sill: bool = false, bar: bool = false }
+struct Knit { before: f64 = 0.0, after: f64 = 0.0, open_start: bool = true, open_end: bool = true, slam: bool = false, under: bool = false, sill: bool = false, bar: bool = false, left: f64 = 0.0, right: f64 = 0.0, sunk: bool = false }
 fn Flume.flat_way(r: Flume) -> V3 { r.b.sub(r.a).flat().unit() }
 fn half_turn(a: Flume, b: Flume) -> f64 {
     let u = a.flat_way()
@@ -31,12 +31,26 @@ fn knit(runs: [Flume], i: u64) -> Knit {
     // It comes out from under the crane's own grating, which covers its end.
     k.bar = i == 23
     k.sill = i == 20 && runs.len().to_i64() == spillrun_count()
+    // These two overlap the run they feed: a hair lower, so the sheets never fight.
+    k.sunk = i == 11 || i == 24
     let next = next_run(runs,i)
     let last = last_run(runs,i)
     if next >= 0 {
         k.open_end = false
         // A side run that joins another at its elbow slips in under it.
         if last_run(runs,next.to_u64()) == i.to_i64() { k.after = half_turn(run,runs[next.to_u64()]) } else { k.under = true }
+        // Where the two come together there is one sheet of water: neither
+        // carries its near kerb out into the other.
+        for j in 0..runs.len() {
+            if j == i || runs[j].b.distance(run.b) > 0.3 { continue }
+            let u = run.flat_way()
+            let v = runs[j].flat_way()
+            let turn = v.x*u.z-v.z*u.x
+            let edge = FLUME_HALF+0.25
+            let wide = edge*(1.0+u.dot(v))/turn.abs().max(0.08)
+            // Which hand the other comes in on.
+            if turn > 0.0 { k.left = wide } else { k.right = wide }
+        }
     }
     if last >= 0 {
         let from = runs[last.to_u64()]
@@ -54,7 +68,7 @@ fn Knit.tint(k: Knit, speed: f64) -> i64 {
     (pace<<16)|(packed_turn(k.before,k.open_start)<<8)|packed_turn(k.after,k.open_end)
 }
 
-fn Knit.depth(k: Knit) -> f64 { if k.under { -0.043 } else { 0.0 } }
+fn Knit.depth(k: Knit) -> f64 { if k.under { -0.043 } else if k.sunk { -0.01 } else { 0.0 } }
 const FLUME_HALF: f64 = 2.32
 // A channel cut into the road: dressed stone copings standing over it, mitred
 // where one run turns into the next, and the dry bed the liquid runs on. The
@@ -70,7 +84,7 @@ fn flume_bed(run: Flume, k: Knit) needs { Draw } {
     for side in [-1.0f64,1.0] {
         let x = side*(FLUME_HALF+0.25)
         let z0 = -0.5*d+x*k.before-0.25*k.before.abs()
-        let z1 = 0.5*d-x*k.after+0.25*k.after.abs()
+        let z1 = 0.5*d-x*k.after+0.25*k.after.abs()-(if side < 0.0 { k.left } else { k.right }).max(0.0)
         block(x,0.055,0.5*(z0+z1),0.5,0.21,z1-z0,LIME_COPE,LIME)
     }
     // Where a run starts or stops on the road there is a stone across the end

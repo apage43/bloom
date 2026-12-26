@@ -20,8 +20,10 @@ fn road_tint(out: f64, lit: f64, kind: i64) -> i64 {
     (255.0*sat(out/30.0)).to_i64()*65536+(255.0*sat(lit)).to_i64()*256+kind
 }
 @derive(Copy)
-struct SafeRoad { from: V3, along: V3, off: V3, turn: f64, length: f64 }
-fn SafeRoad.at(r: SafeRoad, out: f64, side: f64, high: f64) -> V3 { r.from.add(r.along.mul(out)).add(r.off.mul(side)).up(high) }
+struct SafeRoad { from: V3, along: V3, off: V3, turn: f64, length: f64, rise: f64 = 0.0, bow: f64 = 0.0, stand: f64 = 0.0 }
+fn SafeRoad.at(r: SafeRoad, out: f64, side: f64, high: f64) -> V3 { r.from.add(r.along.mul(out)).add(r.off.mul(side)).up(high+r.climb(out)) }
+// It lies on the floor, or it hangs from the gate to the bridge.
+fn SafeRoad.climb(r: SafeRoad, out: f64) -> f64 { let u = sat(out/r.length); r.rise*u+4.0*r.bow*u*(1.0-u) }
 // Narrow where it comes out from under the gate, full width by a third of the way.
 fn SafeRoad.half(r: SafeRoad, out: f64) -> f64 { 0.56+0.50*beat_in(out,0.08*r.length,0.42*r.length) }
 
@@ -31,7 +33,7 @@ fn SafeRoad.leaf(r: SafeRoad, foot: V3, turn: f64, half: f64, long: f64, open: f
     if open <= 0.0 { return }
     let fall = beat_in(open,0.10,0.86)
     let wide = half*(0.16+0.84*beat_in(open,0.28,1.0))
-    let lean = 0.62*(1.0-fall)+0.055+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
+    let lean = 0.62*(1.0-fall)+0.055+r.stand*fall+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
     let tall = long*(0.4+0.6*beat_in(open,0.0,0.5))
     let c = foot.add(facing(turn).mul(tall*cos(lean))).up(tall*sin(lean))
     Draw.shape(FINE_LEAF,c.x,c.y,c.z,wide,tall,(0.085+0.5*(1.0-fall))*half/0.7,turn,lean-1.5707963,0.05*sin(5.3*seed),road_tint(out,1.0,0xff),GROWN)
@@ -68,10 +70,12 @@ fn SafeRoad.cord(r: SafeRoad, lip: V3, side: f64, reach: f64, lit: f64) needs { 
             let last = r.knot(k-1,side,f)
             let here = r.knot(k,side,f)
             let next = r.knot(k+1,side,f)
-            let thick = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*out/r.length)
-            let thin = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*(out+step)/r.length)
+            // Hung through the air it runs out to a point: nothing there to end on.
+            let full = (if strand == 0 { 0.118 } else { 0.066 })*1.15
+            let thick = full*(1.0-0.43*out/r.length)*(1.0-beat_in(r.stand*out/r.length,0.62*r.stand,1.03*r.stand))
+            let thin = full*(1.0-0.43*(out+step)/r.length)*(1.0-beat_in(r.stand*(out+step)/r.length,0.62*r.stand,1.03*r.stand))
             sinew(between(last,here,0.5),here,between(here,next,0.5),thick,thin,if strand == 0 { 9 } else { 6 },road_tint(out,lit,0x80),GROWN)
-            if strand == 0 && k%2 == 1 {
+            if strand == 0 && k%2 == 1 && r.rise == 0.0 {
                 // It has taken hold of the floor.
                 let toe = here.add(r.off.mul(side*(0.31+0.09*sin(3.0*out)))).add(r.along.mul(0.2*sin(7.0*out)))
                 sinew(here,between(here,toe,0.6).up(0.03),xyz(toe.x,r.from.y+0.02,toe.z),0.036,0.006,5,road_tint(out,0.6*lit,0x80),GROWN)
@@ -259,69 +263,95 @@ fn Mob.lit_lane(e: Mob, growth: f64) -> LitLane {
     LitLane { x:at.x-180.0,on:beat_in(if e.wind > 0.0 { e.wind } else { 1.0 },0.0,0.09) }
 }
 
-// ---- The front --------------------------------------------------------------
-// From up there the floor between the bridge and the mouth is out of sight, and
-// so is most of what comes along it. So the iron is seen where it gets to the
-// deck: in every lane it wells up over the far edge and stands there, higher as
-// the breath runs out, and it leaps as the clot in that lane goes over it. In
-// the one lane it will not come down there is none, and a flower on either side.
-// The first fan is learned on the threads alone and has no front.
-fn on_the_bridge(eye: V3, growth: f64) -> bool {
-    growth >= 0.98 && (eye.z+783.28).abs() < BACK+0.9 && (eye.x-180.0).abs() < 13.5 && eye.y > cradle(eye.x-180.0,growth).y+0.9
+// ---- Through the air ----------------------------------------------------------
+// Whoever stands on the bridge cannot see the floor between it and the mouth: the
+// near edge of the deck hides it. All they have before them is the air the clots
+// fly through. So from the second fan on the same two things are shown there, as
+// they are on the floor: in every lane that will be hit a thread of iron spits
+// from the gate to the deck, along the line its clot will take; and in the one
+// that will not, the grown road hangs from the gate to the deck instead.
+fn on_the_bridge(feet: V3, growth: f64) -> bool {
+    growth >= 0.98 && (feet.z+783.28).abs() < BACK+0.9 && (feet.x-180.0).abs() < 13.5 && feet.y > cradle(feet.x-180.0,growth).y-0.7
 }
-// How high it stands in lane i, in metres.
-fn Mob.front_high(e: Mob, i: i64) -> f64 {
-    if e.wind > 0.0 { return 0.12+0.46*beat_in(e.wind,0.15,1.0) }
-    // Seconds since the clot in this lane left the mouth.
-    let gone = (0.97-0.08*i.to_f64()-e.lunge)/1.58
-    0.58+0.62*beat_in(gone,-0.12,0.12)-1.15*beat_in(gone,0.34,0.6)
+// Out near its ends the lanes cross the deck aslant, and the marks lie beside it.
+// Whatever flies down a lane goes on, so the lane is followed on over the deck.
+fn across_the_deck(from: V3, mark: V3) -> V3 {
+    let line = mark.sub(from).flat()
+    from.add(line.mul((-783.28+BACK-from.z)/line.z.max(1.0)))
 }
-fn iron_front(from: V3, mark: V3, lane: i64, growth: f64, on: f64, high: f64, time: f64) needs { Draw } {
-    if mark.z < -786.0 || high <= 0.05 { return }
-    let lip = on_the_back(from,mark,-BACK-0.12,growth)
-    if (lip.x-180.0).abs() > 13.5 { return }
-    let along = mark.sub(from).flat().unit()
-    let off = floor_at(along.z,-along.x)
+// Where to be when it comes: in the lane, no further back or forward than now.
+fn Game.safe_place(g: Game, e: Mob) -> V3 {
+    let mark = e.rake_mark(e.rake_gap())
+    let growth = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
+    if !on_the_bridge(e.target,growth) { return mark }
+    let from = e.rake_mouth()
+    let line = mark.sub(from).flat()
+    let x = from.x+line.x*(e.target.z-from.z)/line.z.max(1.0)
+    xyz(x,cradle(x-180.0,growth).y,e.target.z)
+}
+// Spat, not poured: a thin string that never hangs still, torn into drops that
+// overtake each other. `run` is how far it has got, `heat` what is left of it.
+fn iron_thrown(mouth: V3, lip: V3, lane: i64, run: f64, heat: f64, wide: f64, time: f64) needs { Draw } {
+    if run <= 0.0 || heat <= 0.02 { return }
     let seed = 2.7*lane.to_f64()
-    let h = high*on
-    // A bank of crust it has pushed up in front of it, split and hot inside.
-    for j in -2i64..=2i64 {
-        let n = j.to_f64()
-        let q = lip.add(off.mul(0.27*n)).add(along.mul(0.06*sin(seed+3.0*n)))
-        let r = 0.17+0.03*sin(seed+5.0*n)
-        // Its foot goes down into the wood, which falls away towards the edge.
-        let gap = clamp(q.y-bridge_back(q.x-180.0,(q.z+783.28).max(-BACK),growth),0.0,0.9)
-        Draw.shape(DROP,q.x,q.y-0.03-0.5*gap,q.z,r,0.12+0.16*h+0.5*gap,r,seed+n,0.0,0.0,if j%2 == 0 { 0x54140e } else { 0x2a1414 },FLAGSTONE)
+    let off = right(towards(lip.sub(mouth)))
+    let n: i64 = 6
+    for i in 0..n {
+        let u = i.to_f64()/n.to_f64()
+        if u >= run { break }
+        let v = ((i+1).to_f64()/n.to_f64()).min(run)
+        let a = thrown_at(mouth,lip,off,seed,u,time)
+        let b = thrown_at(mouth,lip,off,seed,v,time)
+        let r = (0.012+0.020*u)*(0.7+0.5*wide)*(0.75+0.25*sin(7.0*u+seed-time*31.0))*(0.4+0.6*heat)
+        sinew(a,thrown_at(mouth,lip,off,seed,0.5*(u+v),time).mul(2.0).sub(between(a,b,0.5)),b,r,r*1.05,5,0xe8400c,GLOWING)
     }
-    // Many thin flames of uneven height, quick at the tips.
-    for j in 0..11i64 {
-        let n = j.to_f64()
-        let beat = 0.5+0.5*sin(time*(9.0+0.9*n)+seed*3.0+2.3*n)
-        let own = 0.55+0.45*sin(seed*1.7+4.1*n).abs()
-        let root = lip.add(off.mul(0.125*(n-5.0)+0.03*sin(seed+7.0*n))).up(-0.08)
-        let tall = h*own*(0.7+0.3*beat)*(1.0-0.05*(n-5.0).abs())
-        // Blown at the runner: they lean the way the fire is going.
-        let lick = off.mul(0.09*sin(time*13.0+1.9*n+seed))
-        let mid = root.up(0.5*tall).add(along.mul(0.05*tall)).sub(lick.mul(0.7))
-        let tip = root.up(tall).add(along.mul(0.30*tall)).add(lick)
-        sinew(root,mid,tip,0.036+0.034*h,0.004,6,if j%4 == 1 { 0xffa040 } else if j%2 == 0 { 0xf04a10 } else { 0xc83008 },GLOWING)
+    for i in 0..13i64 {
+        let n = i.to_f64()
+        let phase = time*(1.7+0.35*sin(4.1*n+seed))+0.618*n+seed
+        let u = phase-phase.floor()
+        if u > run { continue }
+        let q = thrown_at(mouth,lip,off,seed,u,time).add(off.mul(0.05*sin(5.0*n+seed))).up(0.05*sin(3.0*n)-0.10*u)
+        let way = thrown_at(mouth,lip,off,seed,u+0.03,time).sub(q).unit()
+        let r = (0.022+0.018*u)*(0.7+0.4*sin(6.1*n+seed))*(0.5+0.5*heat)
+        let tail = q.sub(way.mul(r*(5.0+3.0*sin(2.0*n))))
+        sinew(tail,between(tail,q,0.55),q,0.004,r,6,if i%3 == 0 { 0xffb050 } else { 0xff6a18 },GLOWING)
     }
-    light(lip.up(0.4),0xff4a10,3.4,1.5*h)
+    // Where it comes down it spits back up off the wood.
+    if run >= 0.99 {
+        for i in 0..5i64 {
+            let n = i.to_f64()
+            let phase = time*(3.1+0.4*n)+0.3*n+seed
+            let t = phase-phase.floor()
+            let q = lip.add(facing(2.4*n+seed+phase.floor()).mul(0.5*t)).up(1.5*t-1.7*t*t)
+            Draw.shape(DROP,q.x,q.y,q.z,0.032*(1.0-t),0.055*(1.0-t),0.032*(1.0-t),n,0.0,0.0,0xffa040,GLOWING)
+        }
+        light(lip.up(0.3),0xff4a10,2.6,0.8*heat)
+    }
 }
-fn way_through(from: V3, mark: V3, growth: f64, on: f64, time: f64) needs { Draw } {
-    if mark.z < -786.0 || on <= 0.0 { return }
-    let lip = on_the_back(from,mark,-BACK,growth)
-    if (lip.x-180.0).abs() > 13.5 { return }
-    let along = mark.sub(from).flat().unit()
-    let look = towards(along)+3.14159
-    let off = floor_at(along.z,-along.x)
-    for side in [-1.0f64,1.0] {
-        let sway = 0.03*sin(time*2.3+side)
-        let foot = lip.add(off.mul(0.80*side))
-        foot.y = foot.y.min(bridge_back(foot.x-180.0,(foot.z+783.28).max(-BACK),growth))-0.08
-        let head = lip.add(off.mul((1.02+sway)*side)).up(0.66*on)
-        sinew(foot,between(foot,head,0.55).add(off.mul(0.10*side)),head,0.055*on,0.02*on,7,road_tint(8.0,1.0,0x80),GROWN)
-        road_bell(head,look+side*0.34,-0.35+sway,0.36*on,8.0,0.3*side)
+fn thrown_at(mouth: V3, lip: V3, off: V3, seed: f64, u: f64, time: f64) -> V3 {
+    between(mouth,lip,u).up(1.5*u*(1.0-u)+0.05*sin(8.0*u+seed-time*19.0)*u).add(off.mul(0.05*sin(6.0*u+1.7*seed-time*15.0)*u))
+}
+fn grown_across(mouth: V3, end: V3, eye: V3, wind: f64, leave: f64) needs { Draw } {
+    let from = mouth.up(-0.7)
+    let line = end.sub(from)
+    let along = line.flat().unit()
+    let r = SafeRoad { from,along,off:floor_at(along.z,-along.x),turn:towards(along),length:line.flat().len(),rise:line.y,bow:0.3,stand:if line.y > 0.0 { 0.5 } else { 0.3 } }
+    let gone = 1.0-leave
+    // Whoever is in the lane has the answer. The leaves fold up out of their way,
+    // and the two cords are left, running from the gate to either side of them.
+    let to = eye.sub(from).flat()
+    let aside = beat_in(to.sub(along.mul(to.dot(along))).len(),0.9,2.6)
+    let reach = r.length*1.1*beat_in(wind,0.0,0.055)
+    for side in [-1.0f64,1.0] { r.cord(from.up(-0.4),side,reach,gone) }
+    let n: i64 = 15
+    for i in 0..n {
+        let u = i.to_f64()/(n-1).to_f64()
+        let out = r.length*(0.10+0.80*u)
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let open = beat_in(wind,0.012+0.13*u,0.09+0.13*u)*(1.0-beat_in(leave,0.6*u,0.4+0.6*u))*aside
+        // On the floor it passes close by, and stands against the mouth: smaller.
+        let size = (r.half(out)+0.12)/1.18*(if r.rise > 0.0 { 1.0 } else { 0.68 })
+        r.leaf(r.at(out,side*0.36*size,0.05),r.turn-side*0.62,0.76*size,1.22*size,open,out,i.to_f64())
+        if i%5 == 2 { light(r.at(out,0.0,0.8),0x7dffc0,4.0,1.5*open) }
     }
-    light(lip.up(0.7),0x7dffc0,3.6,1.3*on)
 }

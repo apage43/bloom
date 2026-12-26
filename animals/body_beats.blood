@@ -11,8 +11,9 @@ const BLOWS: f64 = 0.81     // the mouth opens
 const LOCKS: f64 = 0.52     // the haunches tension the cord before the sweep
 fn Game.body_beats(mut g: Game, was: Mob, e: Mob) {
     g.falls_in_water(was,e)
-    // Trip.end whips both stumps over the back in 170 ms. The knot is
-    // nearer the right haunch. Sound its shorter pull first, and take
+    // Trip.end whips both stumps over the back, the right one in 92 ms and
+    // the left in 158: the knot is nearer the right haunch. Sound each as it
+    // gets there, and take
     // both positions from the current pose, even during a thorn lift.
     if e.kind == TRIP && e.hp == 0 && was.fallen() < 0.16 {
         if crossed(was.fallen(),e.fallen(),0.092) { g.cue(FX_TWITCH,e.body_point(trip_pose(e).right.head),1.0) }
