@@ -2298,6 +2298,22 @@ void main() {
             vec4 bark=texture(mineral,uv*vec2(1.16,.14));
             height=(bark.r+bark.g*.42)*.071+.014*b.g;
             base*=.13+1.03*bark.r+.37*bark.g;
+            // No blue: the great roots over the dam's crest. Furrowed the way they
+            // grow, mossed on the back, and the sap in their veins gives light.
+            if (albedo.b==0. && (mesh==SWEEP || mesh==ARCH)) {
+                vec2 code=sqrt(albedo.rg);
+                float thick=max(radius,.12),s=P.x+.45*P.y,coil=atan(local.z,local.x)*.15915+.021*s*sign(code.r-.5)+code.r*7.;
+                vec4 broad=texture(mineral,vec2(coil*2.,s*.052)),grain=texture(mineral,vec2(coil*5.+.24*broad.a,s*.13+code.r)),nap=texture(mineral,vec2(coil*17.+.3*grain.r,s*.71));
+                float plate=smoothstep(.30,.66,.52*grain.r+.30*broad.a+.18*nap.r);
+                base=mix(vec3(.018,.011,.007),mix(vec3(.105,.066,.036),vec3(.23,.175,.115),nap.r),plate)*(.62+.7*broad.r);
+                float moss=smoothstep(.35,.95,n.y)*smoothstep(.40,.62,broad.g+.35*(nap.g-.5));
+                base=mix(base,vec3(.052,.085,.016)*(.45+1.2*nap.g),.8*moss);
+                float a_=abs(fract(coil*3.+.13*(broad.r-.5)+.07*sin(s*.8))-.5)*2.09*thick,b_=abs(fract(coil*2.+.17*s+.15*(grain.a-.5))-.5)*3.14*thick;
+                float w_=.006+.024*broad.a,vein=max(1.-smoothstep(w_*.4,w_+fwidth(a_),a_),.7*(1.-smoothstep(w_*.2,w_*.7+fwidth(b_),b_)));
+                float beat=.5+.5*cos(6.2832*(abs(P.x-180.)*.10+time*.42+.3*code.r)),run=beat*beat*beat*beat;
+                glow=vec3(.52,.74,.13)*vein*(.09+.80*run)*code.g;
+                height=.055*plate+.012*nap.r-.03*vein; shine=vec3(.03); power=36.; wrap=.12;
+            }
         } else if (IS(TORN_MUSCLE) || IS(BARE_FIBRE)) {
             vec3 pos=local*vec3(2.63,1.12,2.33);
             vec4 curd=volume(pos);

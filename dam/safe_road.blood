@@ -217,17 +217,45 @@ fn iron_over(from: V3, mark: V3, lane: i64, growth: f64, heat: f64, wide: f64) n
         web(a.sub(off),a.add(off),b.sub(off),b.add(off),0.0,lane*20*65536+(s+1)*256+(255.0*sat(heat)).to_i64(),MOLTEN)
     }
 }
+// A place in the lane where it crosses, on the wood itself: u out from its
+// middle, v from the far lip to the near one.
+fn on_the_wood(a: V3, b: V3, u: f64, v: f64, growth: f64, high: f64) -> V3 {
+    let q = between(a,b,v).add(floor_at(u,0.0))
+    xyz(q.x,bridge_back(q.x-180.0,q.z+783.28,growth)+high,q.z)
+}
 fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
     if growth < 0.98 || mark.z < -786.0 || on <= 0.0 { return }
     let a = on_the_back(from,mark,-BACK,growth)
     let b = on_the_back(from,mark,BACK,growth)
     if (a.x-180.0).abs() > 13.5 { return }
+    // Two cords go over every root and down into every furrow, half sunk in.
+    let steps: i64 = 8
     for side in [-1.0f64,1.0] {
-        let off = xyz(0.95*side,0.04,0.0)
-        sinew(a.add(off),between(a,b,0.5).add(off).add(xyz(0.12*side,0.05,0.0)),b.add(off),0.10*on,0.08*on,8,road_tint(8.0,on,0x80),GROWN)
+        for i in 0..steps {
+            let v = i.to_f64()/steps.to_f64()
+            let w = (i+1).to_f64()/steps.to_f64()
+            let u = 0.95*side
+            let p = on_the_wood(a,b,u,v,growth,0.03)
+            let q = on_the_wood(a,b,u,w,growth,0.03)
+            let m = on_the_wood(a,b,u+0.05*side*sin(9.0*v),0.5*(v+w),growth,0.03)
+            sinew(p,m.mul(2.0).sub(between(p,q,0.5)),q,0.085*on,0.08*on,8,road_tint(8.0+4.7*v,on,0x80),GROWN)
+        }
     }
-    for i in 0..3i64 {
-        let q = between(a,b,0.22+0.28*i.to_f64())
-        Draw.shape(FINE_LEAF,q.x,q.y+0.05,q.z,0.62*on,0.72*on,0.07,if i%2 == 0 { 0.5 } else { 2.6 },-1.5707963,0.0,road_tint(8.0,1.0,0xff),GROWN)
+    // Between them it is the wood that is lit: its own veins, along the grain.
+    for i in 0..7i64 {
+        let n = i.to_f64()
+        let v = 0.08+0.14*n
+        let s = if i%2 == 0 { -1.0 } else { 1.0 }
+        let p = on_the_wood(a,b,-0.92*s,v,growth,0.0)
+        let m = on_the_wood(a,b,-0.2*s,v+0.05*sin(2.3*n),growth,0.012)
+        let q = on_the_wood(a,b,0.86*s,v+0.07*cos(1.7*n),growth,-0.01)
+        sinew(p,m.mul(2.0).sub(between(p,q,0.5)),q,0.055*on,0.02*on,6,road_tint(8.0+4.7*v,on,0x80),GROWN)
+    }
+    for i in 0..4i64 {
+        let q = on_the_wood(a,b,if i%2 == 0 { 0.26 } else { -0.26 },0.14+0.24*i.to_f64(),growth,0.06)
+        let tilt = (cradle(q.x-179.5,growth).y-cradle(q.x-180.5,growth).y).atan2(1.0)
+        Draw.push(q.x,q.y,q.z,0.0,0.0,tilt,1.0)
+        Draw.shape(FINE_LEAF,0.0,0.0,0.0,0.40*on,0.62*on,0.07,if i%2 == 0 { 0.62 } else { -0.62 },-1.45,0.0,road_tint(8.0+1.2*i.to_f64(),1.0,0xff),GROWN)
+        Draw.pop()
     }
 }
