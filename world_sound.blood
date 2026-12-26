@@ -65,12 +65,12 @@ const FX_PLUNGE: i64 = 187
 const FX_FORD: i64 = 188
 const FX_LOCKER: i64 = 189
 const FX_PIPE_FLOP: i64 = 190
-fn world_id(id: i64) -> bool { (id >= FX_PLUCK && id <= FX_BRUSH) || (id >= FX_PUSH && id <= FX_THROAT) || id == FX_TOPPLE || (id >= FX_SCUFF && id <= FX_PIPE_FLOP) || (id >= FX_FIST_HOLD && id <= FX_ROOT_WASH) }
+fn world_id(id: i64) -> bool { (id >= FX_PLUCK && id <= FX_BRUSH) || (id >= FX_PUSH && id <= FX_THROAT) || id == FX_TOPPLE || (id >= FX_SCUFF && id <= FX_PIPE_FLOP) || (id >= FX_FIST_HOLD && id <= FX_TOUCHDOWN) }
 // Rungs hang under their own deck and the crank sits inside its casing.
 // Project their sound from the housing, as for the dam.
 fn never_muffled(id: i64) -> bool {
     // Short gestures made against the floor must clear their own slab.
-    if fraying(id) || id == FX_SECOND_RING || id == FX_ROOT_WASH { return true }
+    if id == FX_UNLATCH || fraying(id) || id == FX_SECOND_RING || id == FX_ROOT_WASH { return true }
     if id == FX_OUTLET || id == FX_SCRABBLE || id == FX_DROP || id == FX_HOLD || id == FX_LASH || id == FX_SNAP || id == FX_SPRING_BONE || id == FX_SPRING_IRON { return true }
     (id >= FX_RING && id <= FX_THROAT && id != FX_POPPY) || (id >= FX_WALL && id <= FX_STEAM) || (id >= FX_PADDLE && id <= FX_VALVE) || id == FX_LADDER
 }
@@ -141,6 +141,9 @@ fn world_route(id: u64) -> AudioRoute {
         192 | 193 | 194 => AudioRoute { level:1.07, reach:28.0, priority:5, variants:true },
         195 => AudioRoute { level:0.95, reach:64.0, priority:6, variants:true, attack_ms:455, voices:0.37 },
         196 => AudioRoute { level:0.78, reach:12.0, priority:4, variants:true },
+        197 => AudioRoute { level:0.98, reach:9.0, priority:5, variants:true, player:true },
+        198 => AudioRoute { level:1.12, reach:52.0, priority:5, variants:true },
+        199 => AudioRoute { level:0.87, reach:19.0, priority:4, variants:true },
         191 => AudioRoute { level:0.88, reach:37.0, priority:4 },
         _ => AudioRoute {}
     }
@@ -635,7 +638,11 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
         for ring in [g.wave,g.echo] {
             if ring <= 0.0 { continue }
             let out = eye.sub(g.wave_center).flat()
-            h.offer(g.wave_center.add(out.unit().mul(ring)).up(0.35),RING,if ring == g.wave { 460 } else { 461 },1.0-ring/93.0)
+            // The leading edge keeps its full punch. Once it runs past
+            // the player, pull back the spray behind it as the bars lift.
+            let behind = beat_in(ring-out.len(),1.9,7.5)
+            let trail = 1.0-behind*(if g.cast == 3 && g.drill.bitten != 1 { 0.79 } else { 0.42 })
+            h.offer(g.wave_center.add(out.unit().mul(ring)).up(0.35),RING,if ring == g.wave { 460 } else { 461 },(1.0-ring/93.0)*trail)
         }
     }
     h.top

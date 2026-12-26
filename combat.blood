@@ -256,7 +256,7 @@ fn Game.strike(mut g: Game, index: u64, amount: i64, at: V3, crit: bool, part: i
     let d = at.sub(p)
     if d.dot(d) > 88.36 { return }
     let points: i64 = if g.player.dash > 0.0 { 14 } else { 8 }
-    if g.player.health < 100 { g.cue(FX_GIFT,p,0.74) }
+    if g.player.health < 100 { g.cue(FX_HEAL,p,1.0) }
     g.player.health = std.num.min(100,g.player.health+points)
     g.feed_time = 0.68
 }

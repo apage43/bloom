@@ -193,17 +193,13 @@ def foley(reel, at, length, speed=1, ms=20):
     return unit(take('takes/foley-'+reel+'.wav', at, at+length*speed, speed), ms)
 
 def drop(v, g):
-    # Same frame as the loaded pose. Match each palm separately so
-    # the second one survives the next shot even on the quieter takes.
-    o = zero(.235)
-    for j, at in enumerate([0, [.112, .105, .119][v]]):
-        k = (v+j)%3
-        hand = zero(.092)
-        piece(hand, 0, 'field-palmstone', HANDS[k]-.004, .09, [.88,.94,.84][k], 1)
-        piece(hand, .002, 'field-pavers', FLAGS[v+3*j], .086, .78, -3, 60, 1700)
-        put(hand, foley('strike', BLOWS[v+j], .089, 1.36), 0, -6)
-        put(o, unit(hand, 32), at, j*.7)
-    return master(o, -10.1, peak=-6.1, ms=42, out=.035)
+    # The planted palm and fingers take the load together. Dry skin on a
+    # hard floor, distinct from the low blow that can follow at the ear.
+    o = zero(.142)
+    piece(o, 0, 'field-palmstone', HANDS[v]-.003, .122, [1.09,1.02,1.12][v], 1, 205, 8500)
+    piece(o, .005, 'field-pavers', FLAGS[v], .105, .92, -3, 320, 3900)
+    piece(o, .026, 'field-palmstone', HANDS[(v+1)%3], .092, 1.23, -6, 530)
+    return master(o, -9.6, peak=-4.7, ms=43, out=.049)
 
 def palm(v, g):
     # One hand of a heavy runner: pad, then a nail slipping on the paving.
@@ -344,18 +340,25 @@ def stagger(v, g):
     put(o, hit('A1-palm-stone-2', g, .19, .35, 0, .85*sp, 70, 5000, .07), .385, -1)
     return master(o, -10, ms=60)
 def kill(v, g):
-    # The crunch is the shot; it tears once, wet, and the pieces come down with
-    # the body at 0.21 s. TOUCHDOWN in reckoning.blood is the same 0.21. It is
-    # over by 0.5 s: what grows there next is dry, and has that moment to itself.
-    o = zero(.62); sp = [1, .94, 1.06][v]
-    a = take('takes/wall-tear.ogg', speed=sp); s = int(.545/sp*R); w = unit(a[s:], 60)
-    put(o, w[:int(.42*R)]*env(min(len(w), int(.42*R))/R, (0, 1), (.12, .85), (.42, 0)), 0, 4)
-    put(o, crack(g, .1, 240, 2600, .016), 0, 8); put(o, crack(g, .05, 700, 7000, .007), .002, 4)
-    put(o, unit(thump(150, 41, .2, .05, .045)), .0, 1)
-    b = a[:s]; put(o, unit(b, 60)[:int(.3*R)]*env(min(len(b), int(.3*R))/R, (0, 1), (.3, 0)), .07, -2)
-    put(o, unit(thump(88, 34, .4, .11, .03)), .21, 4); put(o, noise(.2, g, 60, 420)*env(.2, (0, 0), (.004, 1), (.2, 0))**1.5, .21, 1)
-    put(o, grains(.36, g, (150, 30), 500, 3200, .006, shape=env(.36, (0, 1), (.36, 0))), .21, -7)
-    return master(o, -9, ms=80, out=.08)
+    # The wet tear ends before touchdown. The contact has its own
+    # position and can be on a different material from the shot.
+    o = zero(.202); sp = [1, .94, 1.06][v]
+    a = take('takes/wall-tear.ogg', speed=sp)
+    start = int(.545/sp*R)
+    put(o, unit(a[start:], 60), 0, 3)
+    put(o, unit(a[:start], 60), .052, -3)
+    piece(o, 0, 'field-clod', [.162,2.158,4.044][v], .12, [.93,.87,.77][v], 1)
+    put(o, band(foley('strike', BLOWS[v], .181, .86), 45, 680), 0, -3)
+    return master(o, -10, peak=-3.1, ms=70, out=.064)
+
+def touchdown(v, g):
+    # The body goes over on its shoulder, then the arm scuffs the floor.
+    o = zero(.241)
+    put(o, foley('strike', BLOWS[v+2], .192, [.63,.55,.60][v]))
+    piece(o, .003, 'field-pavers', FLAGS[v+3], .203, .72, -2, 43, 780)
+    piece(o, .025, 'field-palmstone', HANDS[v], .212, .61, -5, 115, 2700)
+    return master(o, -12, peak=-4.1, ms=67, out=.079)
+
 def iron(v, g):
     o = zero(.42); a = crack(g, .05, 1500, 11000, .003)
     put(o, unit(take('takes/pellets-iron-1.ogg', speed=[1, .93, 1.07][v]), 30), 0, 1)
@@ -397,7 +400,34 @@ def strike(v, layer):
     piece(o, 0, 'field-palmstone', HANDS[v%3]-.003, .074, 1.25, -3, 390)
     if layer == 2: put(o, foley('cord', PULLS[v%6], .066, 1.34), 0, -6)
     return master(o, -9.3, peak=-5.9, ms=53, out=.05)
-def blunt(v, g): return strike(v, 0)
+def blunt(v, g):
+    # A close bag blow with the body of a second, heavier take underneath.
+    # Keep the contact in the midrange too, for small speakers.
+    o = zero(.154)
+    speed = [.82,.75,.84,.85,.79,.74][v]
+    put(o, band(foley('strike', BLOWS[v%5], .154, speed), 48, 2300))
+    put(o, unit(band(foley('strike', BLOWS[(v+2)%5], .15, .62), 43, 205), 46), .003, -2)
+    piece(o, 0, 'field-palmstone', HANDS[v%3], .084, .74, -6, 280, 2500)
+    return master(o, -9.4, peak=-5.8, ms=53, out=.055)
+
+def unlatch(v, g):
+    # The ordinary return takes 250 ms. One pawl, then the bars sliding
+    # off the gold. Reserve the double catch for a fully sprung wound.
+    o = zero(.25)
+    put(o, foley('pawl', PAWLS[v], .178, [1.12,1.04,1.09][v]))
+    piece(o, .012, 'field-pawl', [.897,4.474,4.841][v], .21, .71, -4, 180, 5000)
+    piece(o, .046, 'field-shunt', [.343,1.226,3.169][v], .192, .92, -7, 140, 3400)
+    return master(o, -11.7, peak=-4.2, ms=68, out=.048)
+
+def heal(v, g):
+    # A single unfolding leaf. The tip parts at contact, the blade opens
+    # behind the gun attack and the whole gesture fits between two heals.
+    o = zero(.157)
+    piece(o, 0, 'world-leaf'+str(v+1), [.018,.225,.147][v], .156,
+          [1.03,1.18,1.25][v], 0, 990, 12100, [(0,.23),(.041,1),(.103,.95),(.156,0)])
+    piece(o, .042, 'world-petal'+str(1+v%2), [.17,.28,.29][v], .109, 1.19, -4, 520, 9900)
+    return master(o, -12.4, peak=-5.0, ms=58, out=.035)
+
 def burn(v, g): return strike(v+1, 1)
 def whip(v, g): return strike(v+2, 2)
 
@@ -989,18 +1019,20 @@ FLAGS = [.179, 1.104, 1.663, 3.45, 3.85, 4.77]
 STEMS = [.249, .884, 1.68, 2.016, 3.32, 3.616]
 
 def thorn_tear(v, g):
-    o = zero(.151)
-    piece(o, .037, 'field-fibre', [.249, .886, .249][v], .054, 1.14, -4)
-    put(o, foley('oak', OAK[v], .046, .88), .099)
-    return master(o, -14, ms=37, out=.02)
+    # A dry flex in the stem while the tip travels, even on short casts
+    # where it reaches the ankle before a single slab can lift.
+    o = zero(.213)
+    put(o, foley('hemp', HEMP[v]-.042, .185, [.87,.82,.91][v]), .018)
+    piece(o, .026, 'field-fibre', [.249,.886,.247][v], .139, .79, -4, 500, 7600)
+    put(o, foley('oak', OAK[v], .056, .86), .095, -5)
+    return master(o, -11.8, peak=-4.5, ms=61, out=.04)
 
 def thorn_rip(v, g):
-    # The hollow crook travels into view through the lifting stones.
-    o = zero(.092)
-    put(o, foley('oak', OAK[v+2], .066, .71))
-    put(o, foley('hemp', HEMP[v], .079, 1.0), .006, -3)
-    piece(o, 0, 'field-pavers', FLAGS[v], .088, .76, -5)
-    return master(o, -13, ms=49, out=.034)
+    # The stones rock once under the moving stem.
+    o = zero(.081)
+    put(o, foley('oak', OAK[v+2], .066, .69))
+    piece(o, 0, 'field-pavers', FLAGS[v], .08, .76, -4)
+    return master(o, -14, ms=49, out=.032)
 
 def thorn_splint(v, g):
     # Each bite stretches and catches. No pitch sequence. The time
@@ -1126,7 +1158,7 @@ def ford(v, g):
     piece(o, .014, 'puddle', MUD[v%4], .52, [.66, .72, .86, .77, .98, .82][v], -3, 145)
     return master(o, -12.9, ms=64, out=.235)
 
-VARIANTS = dict(fray=3, fray_taut=3, fray_last=3, second_ring=3, root_wash=3,
+VARIANTS = dict(touchdown=3, unlatch=3, heal=3, fray=3, fray_taut=3, fray_last=3, second_ring=3, root_wash=3,
     spring_bone=3, spring_iron=3, passing=3, bearing=3, valve=3, plunge=3, ford=6, span_tear=1, locker=3, pipe_flop=3, bucket_spill=1,
     dam_fall=1, wrist=3, shoulder_tear=1, bars=1, floor_split=3, hammer=3, wet_slap=3,
     head_jet=1, root_ride=1, main_burst=3, legs=3, left_fall=1, right_fall=1, lake_left=1, lake_right=1, lake_drop=1,

@@ -877,3 +877,76 @@ test "water against the grown bridge is neither a slap nor a hit" {
     assert cues(g,FX_ROOT_WASH) == 1 && cues(g,FX_WET_SLAP) == 0 && cues(g,FX_BURN) == 0
     assert g.sounds[0].p.y < 1.0 && !contact(FX_ROOT_WASH.to_u64())
 }
+
+test "the furnace clicks once on an ordinary return and twice only on a prize" {
+    let g = in_act(3,floor_at(0.0,12.0))
+    let e = g.enemies[0]
+    g.sounds.clear()
+    g.drill.shut = 1.0
+    for i in 0..22 { g.work_lid(mut e,0.01) }
+    assert e.lid == 1.0 && cues(g,FX_UNLATCH) == 0
+    g.drill.shut = 0.0
+    g.work_lid(mut e,0.01)
+    assert e.lid < 1.0 && cues(g,FX_UNLATCH) == 1
+    for i in 0..30 { g.work_lid(mut e,0.01) }
+    assert e.lid == 0.0 && cues(g,FX_UNLATCH) == 1 && cues(g,FX_SPRING_IRON) == 0
+    g.drill.open = 1.0
+    g.work_lid(mut e,0.01)
+    assert cues(g,FX_UNLATCH) == 1 && cues(g,FX_SPRING_IRON) == 1
+}
+
+test "every small recovery gets a leaf even within the bed rustle interval" {
+    let g = thorn_yard(0,4.0)
+    g.player.health = 92
+    g.sounds.clear()
+    g.strike(0,200,g.enemies[0].chest(),false,0)
+    assert g.player.health == 100 && cues(g,FX_HEAL) == 1
+    g.lab_put(0,0.0,5.0,99.0)
+    g.strike(1,200,g.enemies[1].chest(),false,0)
+    assert cues(g,FX_HEAL) == 1 && cues(g,FX_GIFT) == 0
+    let m = Mixer {}
+    let leaf = Trigger { id:FX_HEAL.to_u64(), gain:1.0 }
+    let take = Take { frames:7500, channels:1 }
+    m.start(leaf,take,0)
+    m.voices[0].pos = RATE/10
+    m.start(leaf,take,0)
+    assert m.count == 2 && m.voices[1].pos == 0
+}
+
+test "a body falls at its new position and one held up on thorns has no floor contact" {
+    let g = thorn_yard(0,3.0)
+    let a = g.enemies[0]
+    a.hp = 0
+    a.death = (TOUCHDOWN-0.01)*FALL_RATE
+    let b = a
+    b.p.x = a.p.x+1.6
+    b.death = (TOUCHDOWN+0.001)*FALL_RATE
+    g.sounds.clear()
+    g.body_beats(a,b)
+    g.body_beats(b,b)
+    assert cues(g,FX_TOUCHDOWN) == 1 && g.sounds[0].p.distance(b.chest().flat().up(b.p.y)) < 0.01
+    b.snare.hung = true
+    g.body_beats(a,b)
+    assert cues(g,FX_TOUCHDOWN) == 1
+}
+
+test "the hand plant clears a lingering report and the grip stops travelling fibres" {
+    let m = Mixer { effects:1.0, ready:true, ear:Ear { mode:PLAY,volume:1.0 } }
+    let data: [f32;9600] = [0.1;9600]
+    let out: [f32;256] = [0.0;256]
+    let take = Take { frames:9600, channels:1 }
+    m.start(Trigger { id:GUN,gain:1.0 },take,0)
+    m.voices[0].pos = RATE/8
+    m.render(data,mut out)
+    let old = m.voices[0].level.l
+    m.start(Trigger { id:FX_DROP.to_u64(),gain:1.0 },take,0)
+    m.render(data,mut out)
+    assert old > 0.0 && m.voices[0].level.l < old*0.16
+    m.start(Trigger { id:FX_TEAR.to_u64(),gain:1.0 },take,0)
+    m.bank[FX_HOLD.to_u64()].count = 1
+    m.bank[FX_HOLD.to_u64()].takes[0] = take
+    let ear = m.ear
+    m.accept(ear,[Trigger { id:FX_HOLD.to_u64(),gain:1.0 }])
+    m.render(data,mut out)
+    assert there(m,FX_HOLD) && !there(m,FX_TEAR)
+}

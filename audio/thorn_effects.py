@@ -15,7 +15,7 @@ thorns.blood and thorns_hand.blood hold the same moments for the picture.
 """
 import sys
 import numpy as np
-from effects import HEMP, OAK, foley, piece, STEMS, thorn_tear, thorn_rip, thorn_splint, root_under_grille
+from effects import OAK, foley, piece, STEMS, thorn_tear, thorn_rip, thorn_splint, root_under_grille
 from effects import R, zero, put, unit, env, noise, crack, grains, slip, thump, take, band, master, save, drive
 
 def cut(name, at, end, speed=1.0, ms=20):
@@ -58,21 +58,21 @@ def thorn_grille(v, g):
     root_under_grille(o, v)
     return master(o, -11.2, ms=68, out=.07)
 def thorn_hold(v, g):
-    # Three equal intervals from the closing loop to the floor breaking.
-    # Each pulley stroke leaves the wood at rest before the next one.
-    beat = .36/3
-    o = zero(3*beat-.045)
-    for j in range(3):
-        length = [.065,.074,.075][j]
-        a = zero(length)
-        put(a, foley('oak', OAK[(v+j*2)%7], length, [.72,.58,.51][j], 14), 0, [1,-4,-2][j])
-        if j:
-            put(a, foley('hemp', HEMP[v+3*(j-1)], length, .93, 20))
-            piece(a, .005, 'world-cinch1', [.46,.16,.32][v], length-.005, .76, -6)
+    # Wood catches the ankle. The two pulls put the same strand under
+    # tension, ending in bare hemp with a clear 45 ms before the break.
+    # Keep the quiet gap inside the cue so the gun tail stays down.
+    o = zero(.36)
+    put(o, foley('oak', OAK[v], .065, .74, 17))
+    put(o, cut('cracks', .336, .387, [.84,.92,.79][v], 12), 0, -4)
+    for j, at in enumerate([.120,.240]):
+        a = zero(.075)
+        put(a, foley('hemp', [1.732,2.55,3.197,4.525,6.067,7.438][v+3*j], .075, [.76,.82,.71][v], 25))
+        if j == 0:
+            put(a, foley('oak', OAK[v+3], .058, .64, 16), 0, -4)
         else:
-            put(a, cut('cracks', .336, .387, [.84,.92,.79][v], 12), 0, -4)
-        put(o, unit(fade(a, (0,1), (length-.019,1), (length,0)), 27), j*beat, [-1,-1,1][j])
-    return master(o, -9.5, peak=-3.6, ms=45, out=.01)
+            piece(a, .002, 'world-cinch1', [.46,.16,.32][v], .071, .69, -2, 320, 7000)
+        put(o, unit(fade(a, (0,1), (.053,1), (.075,0)), 32), at, [-1,1][j])
+    return master(o, -9.6, peak=-3.8, ms=45, out=.01)
 
 def thorn_burst(v, g):
     # 0 the floor breaks: low, short and dry. It is over its own attack by
