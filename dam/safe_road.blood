@@ -228,28 +228,18 @@ fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
     let a = on_the_back(from,mark,-BACK,growth)
     let b = on_the_back(from,mark,BACK,growth)
     if (a.x-180.0).abs() > 13.5 { return }
-    // Two cords go over every root and down into every furrow, half sunk in.
-    let steps: i64 = 8
-    for side in [-1.0f64,1.0] {
-        for i in 0..steps {
-            let v = i.to_f64()/steps.to_f64()
-            let w = (i+1).to_f64()/steps.to_f64()
-            let u = 0.95*side
-            let p = on_the_wood(a,b,u,v,growth,-0.02)
-            let q = on_the_wood(a,b,u,w,growth,-0.02)
-            let m = on_the_wood(a,b,u+0.05*side*sin(9.0*v),0.5*(v+w),growth,-0.02)
-            sinew(p,m.mul(2.0).sub(between(p,q,0.5)),q,0.085*on,0.08*on,8,road_tint(8.0+4.7*v,on,0x80),GROWN)
-        }
-    }
-    // Between them it is the wood that is lit: its own veins, along the grain.
-    for i in 0..7i64 {
+    // The light is in the wood (LitLane). Along both sides of it small leaves
+    // have come out of the furrows, and a few broad ones lie open between.
+    for i in 0..12i64 {
         let n = i.to_f64()
-        let v = 0.08+0.14*n
-        let s = if i%2 == 0 { -1.0 } else { 1.0 }
-        let p = on_the_wood(a,b,-0.92*s,v,growth,0.0)
-        let m = on_the_wood(a,b,-0.2*s,v+0.05*sin(2.3*n),growth,0.012)
-        let q = on_the_wood(a,b,0.86*s,v+0.07*cos(1.7*n),growth,-0.01)
-        sinew(p,m.mul(2.0).sub(between(p,q,0.5)),q,0.055*on,0.02*on,6,road_tint(8.0+4.7*v,on,0x80),GROWN)
+        let side = if i%2 == 0 { -1.0 } else { 1.0 }
+        let q = on_the_wood(a,b,side*(0.98+0.05*sin(3.1*n)),0.04+0.083*n,growth,-0.03)
+        for k in 0..2i64 {
+            let turn = side*(1.1+0.5*sin(2.3*n))+1.7*k.to_f64()
+            let size = (0.22-0.05*k.to_f64()+0.04*sin(4.1*n))*on
+            let c = q.add(facing(turn).mul(0.62*size)).up(0.72*size)
+            Draw.shape(FINE_LEAF,c.x,c.y,c.z,0.38*size,size,0.10*size,turn,-0.72,0.0,road_tint(8.0+0.4*n,1.0,0xff),GROWN)
+        }
     }
     for i in 0..4i64 {
         let q = on_the_wood(a,b,if i%2 == 0 { 0.26 } else { -0.26 },0.14+0.24*i.to_f64(),growth,0.06)
@@ -258,6 +248,15 @@ fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
         Draw.shape(FINE_LEAF,0.0,0.0,0.0,0.40*on,0.62*on,0.07,if i%2 == 0 { 0.62 } else { -0.62 },-1.45,0.0,road_tint(8.0+1.2*i.to_f64(),1.0,0xff),GROWN)
         Draw.pop()
     }
+}
+// Which stretch of the bridge's own wood is lit, by the same clock as the road.
+fn Mob.lit_lane(e: Mob, growth: f64) -> LitLane {
+    if growth < 0.98 || e.cast != BOTH || e.action%3 != VOLLEY || (e.wind <= 0.0 && e.lunge <= 0.0) { return LitLane {} }
+    let mark = e.rake_mark(e.rake_gap())
+    if mark.z < -786.0 { return LitLane {} }
+    let at = on_the_back(e.rake_mouth(),mark,0.0,growth)
+    if (at.x-180.0).abs() > 13.5 { return LitLane {} }
+    LitLane { x:at.x-180.0,on:beat_in(if e.wind > 0.0 { e.wind } else { 1.0 },0.0,0.09) }
 }
 
 // ---- The front --------------------------------------------------------------

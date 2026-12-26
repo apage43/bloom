@@ -2292,18 +2292,39 @@ void main() {
             // No blue: the great roots over the dam's crest. Furrowed the way they
             // grow, mossed on the back, and the sap in their veins gives light.
             if (albedo.b==0. && (mesh==SWEEP || mesh==ARCH)) {
-                vec2 code=sqrt(albedo.rg);
-                float thick=max(radius,.12),s=P.x+.45*P.y,coil=atan(local.z,local.x)*.15915+.021*s*sign(code.r-.5)+code.r*7.;
-                vec4 broad=texture(mineral,vec2(coil*2.,s*.052)),grain=texture(mineral,vec2(coil*8.+.30*broad.a,s*.24+code.r)),nap=grain.barg;
-                float plate=smoothstep(.30,.66,.52*grain.r+.30*broad.a+.18*nap.r);
-                base=mix(vec3(.018,.011,.007),mix(vec3(.105,.066,.036),vec3(.23,.175,.115),nap.r),plate)*(.62+.7*broad.r);
-                float moss=smoothstep(.35,.95,n.y)*smoothstep(.40,.62,broad.g+.35*(nap.g-.5));
-                base=mix(base,vec3(.052,.085,.016)*(.45+1.2*nap.g),.8*moss);
-                float a_=abs(fract(coil*3.+.13*(broad.r-.5)+.07*sin(s*.8))-.5)*2.09*thick,b_=abs(fract(coil*2.+.17*s+.15*(grain.a-.5))-.5)*3.14*thick;
-                float w_=.006+.024*broad.a,vein=max(1.-smoothstep(w_*.4,w_+fwidth(a_),a_),.7*(1.-smoothstep(w_*.2,w_*.7+fwidth(b_),b_)));
-                float beat=.5+.5*cos(6.2832*(abs(P.x-180.)*.10+time*.42+.3*code.r)),run=beat*beat*beat*beat;
-                glow=vec3(.52,.74,.13)*vein*(.09+.80*run)*code.g;
-                height=.055*plate+.012*nap.r-.03*vein; shine=vec3(.03); power=36.; wrap=.12;
+                // Red and green are packed (root_tint, LitLane.tint).
+                vec2 code=floor(sqrt(albedo.rg)*255.+.5);
+                float id=floor(code.r/16.),low=code.r-16.*id,lane_=step(128.,code.g),grow=mix(code.g/127.,1.,lane_);
+                bool over=id<9.5;
+                // Round it by where its skin faces, along it in metres: so the
+                // grain runs on from one piece into the next.
+                float round_=(over?atan(N.z,N.y):atan(N.x,N.z))*.15915+id*.37,s=over?P.x+.3*P.z:P.y*1.1+.3*P.x;
+                float folds=id<2.5?5.:over?3.:6.,coil=round_+.045*s*(mod(id,2.)<.5?1.:-1.);
+                vec4 broad=texture(mineral,vec2(coil*2.,s*.11+id*.31)),grain=texture(mineral,vec2(coil*folds+.22*broad.a,s*.46+id*.17)),nap=texture(mineral,vec2(coil*folds*2.,s*1.3)+.1*grain.rg);
+                // It is roped with muscle, and the skin over that is cracked in plates.
+                float rope=.5+.5*cos(6.2832*(coil*folds+.22*(broad.g-.5)+.10*sin(1.3*s+id)));
+                float crack=smoothstep(.36,.52,.62*grain.r+.26*nap.a+.20*rope);
+                base=mix(vec3(.020,.012,.008),mix(vec3(.125,.074,.040),vec3(.30,.215,.135),.55*nap.r+.45*rope*grain.g),crack)*(.60+.65*broad.r);
+                float moss=smoothstep(.55,.97,n.y)*smoothstep(.50,.72,broad.g+.35*(nap.g-.5))*(1.-.6*rope);
+                base=mix(base,vec3(.052,.085,.016)*(.45+1.2*nap.g),.75*moss);
+                // It is dark where one goes under another.
+                if (over) base*=mix(1.,smoothstep(1.05,.10,4.65*grow*clamp((15.12-abs(P.x-180.))/11.72,0.,1.)-P.y),.85);
+                // The sap: a vein down the bottom of every fold, and twigs off it.
+                float line_=abs(fract(coil*folds+.5+.16*(broad.r-.5)+.05*sin(2.1*s))-.5)*6.2832*radius/folds;
+                float twig=abs(fract(coil*folds*2.+.55*s+.30*(grain.a-.5))-.5)*3.1416*radius/folds;
+                float wide_=.010+.022*broad.a,vein=max(1.-smoothstep(wide_*.4,wide_+fwidth(line_),line_),.7*(1.-smoothstep(wide_*.2,wide_*.7+fwidth(twig),twig)));
+                float beat=.5+.5*cos(6.2832*(abs(P.x-180.)*.10+time*.42+.21*id)),run=beat*beat*beat*beat;
+                glow=vec3(.52,.74,.13)*vein*(.05+.55*run)*grow;
+                if (lane_>.5) {
+                    // Here the fire will not come: the same veins, all of them open.
+                    float cross_=(2.*(code.g-128.)+floor(low/8.)-127.5)*.10667;
+                    float u=abs(P.x-180.-cross_*(1.+(P.z+783.28)*.0962)),on_=mod(low,8.)/7.*(1.-smoothstep(.95,1.03,u+.16*(crack-.7)*nap.g));
+                    float go=.5+.5*cos(6.2832*(P.z*.29-time*1.55)),flow_=go*go*go*go,side_=smoothstep(.70,.94,u);
+                    float sap=max(vein,.30*(1.-crack));
+                    vec3 cool=vec3(.085,1.,.62);
+                    glow=mix(glow,cool*(sap*(.75+2.2*flow_+1.1*side_)+(.03+.09*side_)*(.4+1.2*nap.r))+vec3(.2,.5,.4)*vein*flow_,on_);
+                }
+                height=.05*rope+.045*crack+.012*nap.r-.02*vein; shine=vec3(.035); power=30.; wrap=.12;
             } else {
                 vec4 bark=texture(mineral,uv*vec2(1.16,.14));
                 height=(bark.r+bark.g*.42)*.071+.014*b.g;

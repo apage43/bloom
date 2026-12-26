@@ -6,23 +6,28 @@ namespace bloom
 const SILL: f64 = 0.08
 const NORTH_BANK: f64 = 9.4
 fn shoulder(k: f64) -> f64 { 0.055*(-k-1.4).max(0.0)*(-k-1.4).max(0.0) }
-// The bridge is ten roots grown over the crest: five as thick as a runner, and
-// five thin ones in the furrows between them. They wander, lean on each other
-// and part again at the feet.
+// The bridge is a plait of three great roots, each thicker than a runner, that
+// carry it over the crest: they cross over and under each other all the way
+// and part at the feet. Two lesser ones run along its edges, and five thin
+// ones fill the furrows.
 const ROOTS: i64 = 10
+const PLAITED: i64 = 3
 fn root_thick(i: i64, s: f64) -> f64 {
     let n = i.to_f64()
-    let r = match i { 0 => 0.60, 1 => 0.86, 2 => 0.66, 3 => 0.94, 4 => 0.62, _ => 0.27+0.05*sin(2.6*n) }
-    r*(1.0+0.09*sin(0.83*s+2.1*n))*(1.0+0.22*sat((s.abs()-8.0)/6.0))
+    let r = match i { 0 => 0.98, 1 => 0.86, 2 => 1.04, 3 => 0.60, 4 => 0.62, _ => 0.31+0.06*sin(2.6*n) }
+    r*(1.0+0.08*sin(0.83*s+2.1*n))*(1.0+0.22*sat((s.abs()-8.0)/6.0))
 }
 // The middle of it. Its back is what is walked on.
 fn woodway(i: i64, s: f64, growth: f64) -> V3 {
     let n = i.to_f64()
-    let thin = i > 4
-    let z = if thin { -1.98+1.02*(n-5.0)+0.30*sin(0.61*s+2.2*n) } else { -2.24+1.13*n+0.27*sin(0.37*s+1.9*n) }
+    // One turn of the plait is 13.6 m, no two of them alike.
+    let turn = 0.462*s+2.0944*n+0.25*sin(0.31*s+2.0*n)
+    let z = if i < PLAITED { 1.42*sin(turn)+0.10*sin(0.7*s+n) }
+        else if i < 5 { 4.15*(n-3.5)+0.22*sin(0.5*s+1.9*n) }
+        else { -1.90+0.95*(n-5.0)+0.30*sin(0.61*s+2.2*n) }
     let part = 1.0+0.05*(s.abs()-10.0).max(0.0)
     let p = cradle(s,growth)
-    let back = if thin { -0.13+0.13*sin(0.9*s+1.7*n) } else { 0.025+0.03*sin(0.7*s+n) }
+    let back = if i < PLAITED { 0.055-0.20*(1.0-sin(2.0*turn)) } else if i < 5 { -0.02+0.05*sin(0.8*s+n) } else { -0.09+0.09*sin(0.9*s+1.7*n) }
     let dive = 0.16*(s.abs()-14.2).max(0.0)
     p.add(xyz(0.0,back-shoulder(z/0.731)-dive-root_thick(i,s),z*part))
 }
@@ -39,30 +44,40 @@ fn bridge_back(s: f64, z: f64, growth: f64) -> f64 {
     }
     top-bend
 }
-// Old root (lit.frag, bark without blue): red tells one from another, green is
-// how much light runs in its veins.
-fn root_tint(i: i64, lit: f64) -> i64 { (37*(i+1)%251)*65536+(255.0*sat(lit)).to_i64()*256 }
+// Old root (lit.frag, bark without blue). Red's upper half tells one from
+// another: 0 to 9 lie along the bridge, 10 to 15 stand under it. Green is how
+// much light runs in its veins, up to 127.
+fn root_tint(i: i64, lit: f64) -> i64 { (i%16*16+8)*65536+(127.0*sat(lit)).to_i64()*256 }
+// Where the furnace leaves a lane open the wood itself says so: its own veins
+// light up there. Green over 127 and red's lower half then hold where the lane
+// crosses the middle of the bridge (8 bits over 27.2 m) and how lit it is (3).
+@derive(Copy)
+struct LitLane { x: f64 = 0.0, on: f64 = 0.0 }
+fn LitLane.tint(l: LitLane, i: i64, lit: f64) -> i64 {
+    if l.on <= 0.0 { return root_tint(i,lit) }
+    let at = (255.0*sat(0.5+l.x/27.2)+0.5).to_i64()
+    (i%16*16+at%2*8+(7.0*sat(l.on)+0.5).to_i64())*65536+(128+at/2)*256
+}
 
 fn flower_walk(g: Game, time: f64) needs { Draw } {
     let growth = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
     if growth <= 0.0 || g.player.p.distance(hand_seat()) > 126.0 { return }
+    let lane = g.enemies[0].lit_lane(growth)
     let reach = [-17.2f64,-14.4,-11.4,-8.6,-5.9,-3.4,-1.2,1.2,3.4,5.9,8.6,11.4,14.4,17.2]
     for i in 0..ROOTS {
         let thin = i > 4
         for n in 1..13u64 {
-            // The thin ones lie in the furrows: pieces twice as long will do.
-            if thin && n%2 == 0 { continue }
-            let share = if thin { 1.0 } else { 0.5 }
+            let lit = growth*(if thin { 0.5 } else { 1.0 })
             let s = reach[n]
             let p = woodway(i,s,growth)
             let r = root_thick(i,s)
             // From half way to the one before to half way to the next, so that
             // it bends over the crest and no joint opens there.
-            let a = between(p,woodway(i,reach[n-1],growth),share)
-            let b = between(p,woodway(i,reach[n+1],growth),share)
-            sinew(a,p,b,mix(r,root_thick(i,reach[n-1]),share),mix(r,root_thick(i,reach[n+1]),share),if thin { 5 } else { 9 },root_tint(i,growth*(if thin { 0.5 } else { 1.0 })),BARK)
+            let a = between(p,woodway(i,reach[n-1],growth),0.5)
+            let b = between(p,woodway(i,reach[n+1],growth),0.5)
+            sinew(a,p,b,mix(r,root_thick(i,reach[n-1]),0.5),mix(r,root_thick(i,reach[n+1]),0.5),if thin { 5 } else { 9 },lane.tint(i,lit),BARK)
             // Here and there a shoot stands up out of the furrow.
-            if thin && (n.to_i64()+i)%4 == 1 && growth > 0.48 && !(p.z < -784.0 && s.abs() < NORTH_BANK) {
+            if thin && (n.to_i64()+i)%4 == 1 && n%2 == 1 && growth > 0.48 && !(p.z < -784.0 && s.abs() < NORTH_BANK) {
                 let a = s+4.8*i.to_f64()+0.19*sin(time*2.12+s)
                 let h = 0.23*growth
                 let start = p.up(r-0.04)
@@ -87,11 +102,11 @@ fn flower_walk(g: Game, time: f64) needs { Draw } {
             let top = q.up(-0.34-0.86*radius).add(floor_at(if great { -0.22*1.44*n } else { 0.0 },if great { 0.0 } else { -0.30*side }))
             let base = floor_at(q.x+(if great { 0.09*1.44*n } else { 0.5*sin(a) }),z+side*(if great { 0.62+0.7*high } else { -0.45 }))
             let branch = between(base,top,0.55).add(xyz(0.4*cos(a),0.1,side*(if great { 0.50 } else { 0.05 })))
-            sinew(top,branch,base.up(-0.5),radius*0.86,radius*1.05,if great { 9 } else { 6 },root_tint(i+20,if great { growth } else { 0.35*growth }),BARK)
+            sinew(top,branch,base.up(-0.5),radius*0.86,radius*1.05,if great { 9 } else { 6 },root_tint(10+(i+9)%5,if great { growth } else { 0.35*growth }),BARK)
             if great && high > 0.1 {
                 for w in [-1.0f64,1.0] {
                     let toe = base.add(xyz(1.5*w+0.3*sin(a),0.05,side*(0.75+0.2*cos(a*w))))
-                    sinew(between(base,branch,0.45),toe.up(0.12),toe.add(xyz(1.1*w,-0.12,0.45*side)),0.5*radius,0.16,7,root_tint(i+31,0.7*growth),BARK)
+                    sinew(between(base,branch,0.45),toe.up(0.12),toe.add(xyz(1.1*w,-0.12,0.45*side)),0.5*radius,0.16,7,root_tint(13+(i+9)%3,0.7*growth),BARK)
                 }
             }
             // Keep the northern crown clear. A pale corolla at eye height
@@ -108,7 +123,7 @@ fn flower_walk(g: Game, time: f64) needs { Draw } {
         let wrapped = hand_seat().add(xyz(side*4.26,1.42,0.92))
         let pick = cradle(5.7+3.3*side,growth).add(xyz(0.0,-0.42,-2.41))
         let apex = between(wrapped,pick,0.47).add(xyz(side*2.6,0.55,-0.16))
-        sinew(wrapped,apex,pick,0.61*growth,0.228*growth,8,root_tint(7,growth),BARK)
+        sinew(wrapped,apex,pick,0.61*growth,0.228*growth,8,root_tint(12,growth),BARK)
     }
 }
 
