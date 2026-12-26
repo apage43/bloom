@@ -77,5 +77,6 @@ The number in a version is the commit it was built from, before the history was 
 | `2026-12-26-47a69de` | 26 December 2026 | All of `main`: the reworked fights, the new scenery, the shorter lower road and the vine on the furnace's safe road. The first that lies on `main`. |
 | `2026-12-26-df0c219` | 26 December 2026 | Holds the mouse every time: it asks Chrome for it less often and in the plainest way, and a click after Esc while the game prepares means playing on. |
 | `2026-12-26-b6056ed` | 26 December 2026 | Never plays without the mouse in hand, also where Chrome on Linux only believes that it holds it. Two entrance pipes stand in walls. |
+| `2026-12-26-e08ffc5` | 26 December 2026 | The pump bridge carries its lamps and its vent ring up and down with it; thirteen ladders stand square on the edges they hang from. |
 
 The first release needed no sign-in: `wrangler` was signed in on this computer already. Looking the name up before it exists makes this computer remember for a while that it does not; `resolvectl flush-caches` helps.
