@@ -104,10 +104,12 @@ fn weir_overflow(side: f64, i: i64) needs { Draw } {
     let road = weir_road(z)
     Draw.push(-85.0,road,z,0.0,slope.atan2(1.0),0.0,1.0)
     let long = if side < 0.0 { 10.6-1.3*(i%3).to_f64() } else { 3.1+0.7*(i%2).to_f64() }
-    let mid = side*(7.55-0.5*long)
+    // On the east side it goes in under the iron along the kerb.
+    let edge = if side < 0.0 { 7.55 } else { 6.5 }
+    let mid = side*(edge-0.5*long)
     block(mid,0.012,0.0,long,0.02,0.17,0x120d0c,LIME)
     for k in 0..6i64 {
-        let u = side*(7.4-long*(k.to_f64()+0.3+0.2*sin(3.7*k.to_f64()+i.to_f64()))/6.0)
+        let u = side*(edge-0.15-long*(k.to_f64()+0.3+0.2*sin(3.7*k.to_f64()+i.to_f64()))/6.0)
         block(u,0.02,0.10*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.13,0x1d1614,LIME)
     }
     Draw.pop()

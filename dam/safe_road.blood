@@ -290,7 +290,9 @@ fn iron_front(from: V3, mark: V3, lane: i64, growth: f64, on: f64, high: f64, ti
         let n = j.to_f64()
         let q = lip.add(off.mul(0.27*n)).add(along.mul(0.06*sin(seed+3.0*n)))
         let r = 0.17+0.03*sin(seed+5.0*n)
-        Draw.shape(DROP,q.x,q.y-0.03,q.z,r,0.12+0.16*h,r,seed+n,0.0,0.0,if j%2 == 0 { 0x54140e } else { 0x2a1414 },FLAGSTONE)
+        // Its foot goes down into the wood, which falls away towards the edge.
+        let gap = clamp(q.y-bridge_back(q.x-180.0,(q.z+783.28).max(-BACK),growth),0.0,0.9)
+        Draw.shape(DROP,q.x,q.y-0.03-0.5*gap,q.z,r,0.12+0.16*h+0.5*gap,r,seed+n,0.0,0.0,if j%2 == 0 { 0x54140e } else { 0x2a1414 },FLAGSTONE)
     }
     // Many thin flames of uneven height, quick at the tips.
     for j in 0..11i64 {
@@ -316,7 +318,8 @@ fn way_through(from: V3, mark: V3, growth: f64, on: f64, time: f64) needs { Draw
     let off = floor_at(along.z,-along.x)
     for side in [-1.0f64,1.0] {
         let sway = 0.03*sin(time*2.3+side)
-        let foot = lip.add(off.mul(0.80*side)).up(-0.05)
+        let foot = lip.add(off.mul(0.80*side))
+        foot.y = foot.y.min(bridge_back(foot.x-180.0,(foot.z+783.28).max(-BACK),growth))-0.08
         let head = lip.add(off.mul((1.02+sway)*side)).up(0.66*on)
         sinew(foot,between(foot,head,0.55).add(off.mul(0.10*side)),head,0.055*on,0.02*on,7,road_tint(8.0,1.0,0x80),GROWN)
         road_bell(head,look+side*0.34,-0.35+sway,0.36*on,8.0,0.3*side)
