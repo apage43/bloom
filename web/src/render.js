@@ -2,7 +2,7 @@
 // there, first row at the bottom (see `convert` in web/build.py), so the
 // shaders' own sums hold; only `post`, which draws to the page, is upright.
 import * as M from './memory.js';
-import { shapeOf, moduleFor, pyramid, Store } from './card.js';
+import { shapeOf, moduleFor, ownNumber, nextNumber, pyramid, Store } from './card.js';
 import { MESHES, LAYERS, VERTICES, moves } from './geometry.js';
 import { OVER } from './ui.js';
 
@@ -15,9 +15,10 @@ const HELPERS = `
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(0) var kept: texture_depth_2d;
 struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) corner: u32 }
+override own: u32;
 @vertex fn whole(@builtin(vertex_index) i: u32, @builtin(instance_index) corner: u32) -> Out {
     let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-    return Out(vec4f(p * 2. - 1., 1., 1.), vec2f(p.x, 1. - p.y), corner);
+    return Out(vec4f(p * 2. - 1., 1., select(1., 0., i == own)), vec2f(p.x, 1. - p.y), corner);
 }
 // Half the size, every pixel counting for what it covers. Where a side is odd
 // that is three pixels, not two: the glow and the exposure meter read the
@@ -76,18 +77,19 @@ export class Renderer {
     drawAt(variant, layer, mesh) { return ((variant * LAYERS + layer) * MESHES + mesh) * this.drawStep; }
 
     // ---- Programs ---------------------------------------------------------
-    // All handed over at once; the browser works on as many as it can.
+    // First every shader is read, then all are handed over to be built, and the
+    // browser works on as many as it can. In that order: taking in more while
+    // others are being built is what NVIDIA's driver on Linux falls over most.
     async prepare(progress) {
         const { card } = this, { device } = card, jobs = [];
-        let done = 0;
         this.shapes = {}; this.pipes = {};
         const make = (key, name, more) => {
             const p = card.programs[name], shape = this.shapes[name] ??= shapeOf(card, name);
-            const d = { label: key, layout: shape.layout, ...more, vertex: { module: moduleFor(card, p.vert.code), buffers: more.buffers ?? [] } };
+            const d = { label: key, layout: shape.layout, ...more, vertex: { module: moduleFor(card, p.vert.code), buffers: more.buffers ?? [], constants: ownNumber(card, p.vert.code) } };
             delete d.buffers;
             if (p.frag) d.fragment = { module: moduleFor(card, p.frag.code), targets: more.targets ?? [] };
             delete d.targets;
-            jobs.push(device.createRenderPipelineAsync(d).then(q => { this.pipes[key] = q; progress?.(++done, jobs.length); }));
+            jobs.push([key, d]);
         };
         const mesh = { buffers: VERTICES };
         const cast = { ...mesh, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.25 } };
@@ -102,13 +104,16 @@ export class Renderer {
         make('post', 'post', { targets: [{ format: card.format }] });
         const module = device.createShaderModule({ label: 'helpers', code: HELPERS });
         const helper = (key, entry, depthStencil, targets) => {
-            const d = { label: key, layout: 'auto', vertex: { module, entryPoint: 'whole' }, depthStencil };
+            const d = { label: key, layout: 'auto', vertex: { module, entryPoint: 'whole', constants: { own: nextNumber() } }, depthStencil };
             if (entry) d.fragment = { module, entryPoint: entry, targets };
-            jobs.push(device.createRenderPipelineAsync(d).then(q => { this.pipes[key] = q; }));
+            jobs.push([key, d]);
         };
         const over = { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' };
         helper('wipe', null, over); helper('again', 'again', over, []); helper('smaller', 'smaller', undefined, [{ format: HDR }]);
-        await Promise.all([...jobs, this.letters.prepare((shape, what) => this.group(shape, what))]);
+        jobs.push(['ui', this.letters.wanted((shape, what) => this.group(shape, what))]);
+        await Promise.all([...card.modules.values(), module].map(m => m.getCompilationInfo()));
+        let done = 0;
+        await Promise.all(jobs.map(async ([key, d]) => { this.pipes[key] = await device.createRenderPipelineAsync(d); progress?.(++done, jobs.length); }));
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
     }
     group(shape, what) {
@@ -318,7 +323,7 @@ export class Renderer {
     // To the page: the last step, the letters over it, and off it goes.
     present(view) {
         const pass = this.pass('post', { view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' });
-        this.whole(pass, 'post'); this.letters.flush(pass, this.numbers); pass.end();
+        this.whole(pass, 'post'); this.letters.flush(pass, this.numbers, this.pipes.ui); pass.end();
         const L = this.laps, asked = L && L.n;
         let back;
         if (asked) {

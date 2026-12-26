@@ -26,19 +26,20 @@ export class Letters {
         });
         this.atlas = pyramid(card, new Uint8Array(pen.getImageData(0, 0, ATLAS, ATLAS).data.buffer), ATLAS, ATLAS);
     }
-    async prepare(group) {
+    // What to build, for the renderer to hand over with the rest.
+    wanted(group) {
         const { card } = this, shape = shapeOf(card, 'ui'), four = (shaderLocation, offset) => ({ shaderLocation, offset, format: 'float32x4' });
         this.group = group(shape, { atlas: [this.atlas, 'smooth'] });
-        this.pipeline = await card.device.createRenderPipelineAsync({ label: 'ui', layout: shape.layout,
+        return { label: 'ui', layout: shape.layout,
             vertex: { module: moduleFor(card, card.programs.ui.vert.code), buffers: [{ arrayStride: VERTEX,
                 attributes: [four(0, 0), four(1, 16), { shaderLocation: 2, offset: 32, format: 'float32x2' }] }] },
-            fragment: { module: moduleFor(card, card.programs.ui.frag.code), targets: [{ format: card.format, blend: OVER }] } });
+            fragment: { module: moduleFor(card, card.programs.ui.frag.code), targets: [{ format: card.format, blend: OVER }] } };
     }
     glyphs(table) { M.floats(table, this.table.length).set(this.table); }
     batch(vertices, length) { this.count = length; if (length) this.vertices.write(M.raw(), vertices, length * VERTEX, 2); }
-    flush(pass, numbers) {
+    flush(pass, numbers, pipe) {
         if (!this.count) return;
-        pass.setPipeline(this.pipeline); pass.setBindGroup(0, numbers, [0, 0]); pass.setBindGroup(1, this.group);
+        pass.setPipeline(pipe); pass.setBindGroup(0, numbers, [0, 0]); pass.setBindGroup(1, this.group);
         pass.setVertexBuffer(0, this.vertices.buffer); pass.draw(this.count); this.count = 0;
     }
 }

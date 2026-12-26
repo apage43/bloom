@@ -21,6 +21,11 @@ export function moduleFor(card, name) {
     if (!card.modules.has(name)) card.modules.set(name, card.device.createShaderModule({ label: name, code: card.code[name] }));
     return card.modules.get(name);
 }
+// No two pipelines may be built from the very same vertex stage: see `apart`
+// in web/build.py. A vertex number no mesh reaches tells them from each other.
+let given = 0;
+export const nextNumber = () => 0xffff0000 + given++;
+export const ownNumber = (card, name) => card.code[name].includes('override own:') ? { own: nextNumber() } : {};
 // What a program reads, as WebGPU wants it told. Pictures sit in group 1 and
 // buffers in group 2, under the numbers they have in the GLSL.
 const UNFILTERED = new Set(['depth']); // 32-bit depth, read as it is

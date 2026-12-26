@@ -142,8 +142,21 @@ def convert(name, stage, text, page):
     if SLIM: subprocess.run(['spirv-opt', *SLIM.split(), f + '.spv', '-o', f + '.spv'], check=True)
     r = subprocess.run([NAGA, f + '.spv', f + '.wgsl', '--compact'] + (['--keep-coordinate-space'] if page else []), capture_output=True, text=True)
     if r.returncode: return None, 'naga: ' + r.stderr.strip()[:900]
+    text = open(f + '.wgsl').read()
     # Our shaders ask for slopes inside branches, as OpenGL allows.
-    return ('diagnostic(off,derivative_uniformity);\n' if stage == 'frag' else '') + open(f + '.wgsl').read(), ''
+    if stage == 'frag': text = 'diagnostic(off,derivative_uniformity);\n' + text
+    if stage == 'vert' and 'gl_VertexIndex: u32' in text: text = apart(text)
+    return text, ''
+
+def apart(text):
+    """Twenty programs share one vertex stage. Built side by side from the same
+    words, NVIDIA's driver (620.85, Linux) now and then mixes them up: it falls
+    over, or hands the card nonsense, which takes the page down in one start of
+    six. So each carries a number of its own, `own`, in a place that counts to
+    the compiler and never comes true: no mesh has that many corners."""
+    at = text.rindex('    main_1();\n') + len('    main_1();\n')
+    place = re.search(r'(\w+)\.gl_Position', text[at:])[1]
+    return f'override own: u32 = 0u;\n{text[:at]}    if (gl_VertexIndex == own) {{ {place}.gl_Position.w = 0.; }}\n{text[at:]}'
 
 def shaders():
     shutil.rmtree(f'{WORK}/shaders', ignore_errors=True)

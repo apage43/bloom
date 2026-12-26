@@ -75,6 +75,7 @@ class Host {
         }
         const card = this.renderer.present(texture.createView());
         const sent = performance.now(), beat = this.beat;
+        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped) { ready = true; delete sessionStorage.again; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
         if (this.timing) {
             const { sampled, built } = this, tally = this.renderer.tally;
@@ -164,14 +165,14 @@ async function start() {
     M.hold(game.exports.memory);
     took.all = performance.now() - t0;
     say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
-    ready = true; delete sessionStorage.again;
     if (options.only === 'prepare') return end();
     note.hidden = true; document.getElementById('stand-ins').hidden = !!options.BLOOM_REPLAY;
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
 }
-// A graphics driver can fall over while it builds a shader (NVIDIA's did, on
-// larger ones than these). What it finished is kept, so once is worth a retry.
+// A graphics driver can fall over while it builds a shader or first uses one
+// (NVIDIA's did, see `apart` in web/build.py). What it finished is kept, so
+// until the first picture has been drawn one more try is worth it.
 let ready = false;
 options.fail = why => {
     if (ready || sessionStorage.again) return end(why);
