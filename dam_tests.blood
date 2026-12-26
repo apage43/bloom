@@ -305,7 +305,7 @@ test "a hand sent out in the middle of an opening leaves it its full length" {
     g.enemies[0] = e
     assert (wide_for(mut g)-PRIZE).abs() < 0.03
 }
-test "the open gate teaches one ring and one gap first; the ring has a beat to itself, and the warning after it all its length" {
+test "the open gate teaches one fan, then one ring and one gap; the ring has a beat to itself, and the warning after it all its length" {
     let g = in_act(3,xyz(0.0,0.0,14.0))
     let rings: i64 = 0
     let rakes: i64 = 0
@@ -321,9 +321,9 @@ test "the open gate teaches one ring and one gap first; the ring has a beat to i
         let n = cues(g,FX_RING)
         if n > 0 { rings = rings+n; last = g.clock }
         if w.action%3 == VOLLEY && e.wind == 0.0 && w.wind > 0.0 {
-            if rakes == 0 { assert rings == 1 }
+            if rakes < 2 { assert rings == rakes }
             assert g.clock-last > 0.5
-            paired = paired || rings-rakes > 1
+            paired = paired || rings-rakes > 0
             rakes = rakes+1
             from = g.clock
         }

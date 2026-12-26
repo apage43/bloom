@@ -1,0 +1,192 @@
+namespace bloom
+
+fn how_much(g: Game, i: u64) -> f64 { g.enemies[i].covers(g.player.eye(),g.player.yaw,g.player.pitch) }
+
+test "a living animal that stops across the view goes on past the shoulder, on its feet, and never jumps there" {
+    for kind in [0i64,1] {
+        for across in [-0.3f64,0.0,0.35] {
+            let g = bare_arena()
+            g.enemies.push(stood(g,kind,across,2.1,0.4))
+            g.enemies[0].timer = 9.0
+            g.enemies[0].yaw = towards_mob(g.player.yaw)
+            assert how_much(g,0) > 0.3
+            let gone: f64 = 9.0
+            let walked = g.enemies[0].travel
+            for i in 0..70i64 {
+                let was = g.enemies[0].p
+                g.think(0.01)
+                assert g.enemies[0].p.distance(was) < 0.11
+                if how_much(g,0) <= 0.2 { gone = gone.min(0.01*i.to_f64()) }
+            }
+            assert gone < 0.6
+            assert g.enemies[0].travel > walked+0.8
+            assert g.player.health == 100
+        }
+    }
+}
+test "killed at arm's length it goes down to the side its middle was on, and a kill further off goes straight back" {
+    for hand in [-1.0f64,1.0] {
+        let g = bare_arena()
+        let side = right(g.player.yaw)
+        g.enemies.push(stood(g,0,0.3*hand,2.2,0.4))
+        g.enemies.push(stood(g,0,0.3*hand,9.0,2.1))
+        let near = g.enemies[0].p
+        let far = g.enemies[1].p
+        g.wound(1,400,g.enemies[1].chest(),false,0)
+        g.wound(0,400,g.enemies[0].chest(),false,0)
+        for i in 0..40 {
+            let was = g.enemies[0].p
+            g.think(0.01)
+            assert g.enemies[0].p.distance(was) < 0.16
+        }
+        assert g.enemies[0].p.sub(near).dot(side)*hand > 0.5
+        assert g.enemies[1].p.sub(far).dot(side).abs() < 0.3
+        // It rolls over that way as well.
+        let over = g.enemies[0].topple().z
+        assert over*g.enemies[0].knock.dot(right(g.enemies[0].yaw)) < 0.0
+    }
+}
+test "struck from above, it gives at the legs and reels out from under" {
+    let g = bare_arena()
+    g.enemies.push(stood(g,0,0.0,1.0,0.4))
+    g.enemies[0].hp = 600
+    let start = g.enemies[0].p
+    g.player.p = g.player.p.up(9.0)
+    g.player.grounded = false
+    g.wound(0,30,g.enemies[0].p.up(1.5),false,0)
+    assert g.enemies[0].stagger > 0.2
+    let gap = start.sub(g.player.p).flat().len()
+    for i in 0..40 { g.player.grounded = false; g.think(0.01) }
+    assert g.enemies[0].p.sub(g.player.p).flat().len() > gap+0.7
+}
+
+fn above_the_pool() -> Game {
+    let g = at_scour(xyz(-19.0,15.0,-735.0))
+    g.enemies.clear()
+    g.opened = g.opened|TRAY_SPLIT
+    g.scour.cut = 3.2
+    g.scour.part = 1.0
+    g.land.part_tray(1.0)
+    for id in 0..12u64 { g.bouts.sent[id] = 99 }
+    g.player.yaw = 3.14159
+    g.player.grounded = false
+    g
+}
+test "the water under the drop is clear when the runner lands, and one of them crosses it just after" {
+    for at in [-0.2f64,0.2] {
+        let g = above_the_pool()
+        g.summon(0,floor_at(-19.0+at,-736.0),0.0)
+        g.enemies[0].size = 2.08
+        g.enemies[0].hp = 343
+        g.enemies[0].max_hp = 343
+        // Somebody up there first: it has a second or so to hear them coming.
+        for i in 0..90 { g.player.p = xyz(-19.0,21.0,-740.5); g.player.vel = V3 {}; g.think(0.01) }
+        g.player.p = xyz(-19.0,18.0,-735.0)
+        g.player.grounded = false
+        let down: i64 = -1
+        let off: f64 = 0.0
+        let hand: f64 = 0.0
+        let swapped = false
+        for i in 0..420i64 {
+            let was = g.enemies[0].p
+            simulate(mut g,Input { elapsed:0.01 })
+            assert g.enemies[0].p.distance(was) < 0.35
+            let d = g.enemies[0].p.sub(g.player.p).flat()
+            let side = d.dot(right(g.player.yaw))
+            if down < 0 && g.player.grounded && g.player.p.y < 1.0 {
+                down = i
+                assert d.len() > 5.0
+                hand = side
+            }
+            if down >= 0 && i < down+170 && side*hand < -1.0 && g.enemies[0].connected == false { swapped = true }
+            if down >= 0 && i < down+60 { assert g.enemies[0].covers(g.player.eye(),g.player.yaw,g.player.pitch) < 0.3 }
+        }
+        assert down > 0
+        assert swapped
+    }
+}
+
+test "nothing of the last act starts behind the flower: the mouth is looked at, then the threads and the air, then the fire" {
+    for sees in [true,false] {
+        let g = at_the_breach(3)
+        g.drill.act = 2
+        g.spell_time = 2.35
+        let e = g.enemies[0]
+        e.timer = 0.0
+        e.action = 1
+        let to = towards(e.organ().sub(g.player.eye()))
+        g.player.yaw = if sees { to } else { to+2.4 }
+        g.player.pitch = 0.0
+        let began: f64 = -1.0
+        let air: f64 = -1.0
+        let fire: f64 = -1.0
+        for i in 0..800i64 {
+            let t = 0.01*i.to_f64()
+            g.sounds.clear()
+            g.bolts.clear()
+            g.spell_time = decay(g.spell_time,0.01)
+            e = g.breach(e,0.01)
+            if began < 0.0 && e.wind > 0.0 { began = t; assert e.action%3 == VOLLEY }
+            if air < 0.0 && cues(g,FX_RAKE) > 0 { air = t }
+            if fire < 0.0 && !g.bolts.is_empty() { fire = t; break }
+        }
+        assert began >= 2.35+(if sees { 0.4 } else { 1.4 })
+        assert began < 2.35+1.7
+        // The air goes with the first of the threads, a good second before the slag.
+        assert air > began && air < began+0.15
+        assert fire > air+0.9
+    }
+}
+test "the threads are thin until there is fire in them" {
+    let g = at_the_breach(3)
+    let e = g.enemies[0]
+    e.wind = 0.4
+    assert iron_width(e) < 0.25
+    e.wind = 0.0
+    e.lunge = 0.9
+    assert iron_width(e) == 1.0
+}
+
+fn in_the_gallery() -> Game {
+    let g = bare_arena()
+    g.opened = 254&~128
+    g.player.p = xyz(-88.0,55.0,-751.0)
+    g.player.yaw = -1.5708
+    g
+}
+test "upstairs two of the runners come out across the way on, and no opening is used twice running" {
+    let g = in_the_gallery()
+    for i in [4i64,7] {
+        let k = g.pick_door(LOADED_CORNER,i,arrival(LOADED_CORNER,i).kind)
+        assert k >= 0 && across_the_way(bout_door(LOADED_CORNER,k))
+    }
+    for i in 0..arena(LOADED_CORNER).count {
+        let kind = arrival(LOADED_CORNER,i).kind
+        let k = g.pick_door(LOADED_CORNER,i,kind)
+        assert k >= 0
+        g.bouts.used = [k,-1]
+        let other = g.pick_door(LOADED_CORNER,i,kind)
+        assert other != k
+        g.bouts.used = [-1,-1]
+    }
+}
+test "whoever comes behind the linked pair waits until the runner has taken it on, and not for ever" {
+    let g = in_the_gallery()
+    assert !g.holds_for_pair(LOADED_CORNER,3)
+    g.enemies.push(Mob { kind:2,p:g.player.p.add(floor_at(12.0,-9.0)),hp:123,max_hp:123,size:1.0,phase:0.4,timer:1.0,bout:LOADED_CORNER })
+    assert g.holds_for_pair(LOADED_CORNER,4)
+    // Only behind the pair, and only in that fight.
+    assert !g.holds_for_pair(LOADED_CORNER,5) && !g.holds_for_pair(SUMP,4)
+    for i in 0..100 { g.meets_pair(0.01) }
+    assert g.holds_for_pair(LOADED_CORNER,4)
+    let shot = g
+    shot.enemies[0].hp = 90
+    for i in 0..30 { shot.meets_pair(0.01) }
+    assert shot.holds_for_pair(LOADED_CORNER,4)
+    for i in 0..30 { shot.meets_pair(0.01) }
+    assert !shot.holds_for_pair(LOADED_CORNER,4)
+    let late = in_the_gallery()
+    late.enemies.push(Mob { kind:2,p:late.player.p.add(floor_at(12.0,-9.0)),hp:123,max_hp:123,size:1.0,phase:0.4,timer:1.0,bout:LOADED_CORNER })
+    for i in 0..720 { late.meets_pair(0.01) }
+    assert !late.holds_for_pair(LOADED_CORNER,4)
+}

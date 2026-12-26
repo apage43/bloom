@@ -1,0 +1,88 @@
+namespace bloom
+
+// Down the shaft into the winding house pool. Whoever is on the floor hears
+// the runner come off the tray and leaves a round of open water under the
+// drop. The runner goes in there, and the first thing to be seen is one of
+// them going across in front, the whole width of the view, before it turns.
+@derive(Copy)
+struct Plunge { falling: bool = false, since: f64 = 0.0, crossed: bool = false }
+const OPEN_WATER: f64 = 8.7
+const CROSSES_IN: f64 = 1.5       // seconds after the splash; after that nobody poses
+fn Game.over_pool(g: Game) -> bool {
+    let p = g.player.p
+    button(g.opened,TRAY_SPLIT) && in_winding_house(p) && p.y > 2.2 && p.y < 34.0 && p.z < -700.0
+}
+fn drop_spot(p: V3) -> V3 { floor_at(clamp(p.x,-25.5,-12.5),clamp(p.z,-737.0,-723.0)) }
+// Those already down there wait beside the drop and watch it.
+fn Game.stands_off(g: Game, e: Mob) -> bool {
+    g.over_pool() && e.p.y < 1.6 && in_winding_house(e.p) && e.kind != HINGE && e.kind != 3 &&
+        e.wind <= 0.0 && e.lunge <= 0.0 && e.leap == 0.0
+}
+fn Game.leaves_water(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    if e.stagger > 0.0 { e.stride = decay(e.stride,dt*6.0); return e }
+    let spot = drop_spot(g.player.p)
+    let d = e.p.sub(spot).flat()
+    let hand: f64 = if d.x < 0.0 || (d.x == 0.0 && e.temper.lane < 0.0) { -1.0 } else { 1.0 }
+    let post = spot.add(floor_at(hand*7.0,5.5))
+    let go = post.sub(e.p).flat()
+    let need = OPEN_WATER-d.len()
+    let bound = if need > 0.1 { go } else { spot.sub(e.p) }
+    e.yaw = e.yaw+clamp(angle_off(bound.x.atan2(bound.z),e.yaw),-3.4*dt,3.4*dt)
+    if need <= 0.0 || go.len() < 0.3 { e.stride = decay(e.stride,dt*6.0); return e }
+    g.stride(e,go.unit().mul((if g.player.grounded { 3.9 } else { 7.2 })*sat(need+0.25)*dt),dt)
+}
+fn Game.watch_drop(mut g: Game, dt: f64) {
+    if g.over_pool() {
+        let was = g.plunge.falling
+        g.plunge = Plunge { falling:was || (!g.player.grounded && g.player.p.y < 19.4) }
+        return
+    }
+    if !g.plunge.falling { return }
+    if g.player.p.y >= 2.2 || g.player.health <= 0 || g.plunge.since > CROSSES_IN { g.plunge = Plunge {}; return }
+    if g.plunge.since == 0.0 && !g.player.grounded { return }
+    g.plunge.since = g.plunge.since+dt
+    if g.plunge.crossed || g.plunge.since < 0.1 { return }
+    let k = g.first_across()
+    if k < 0 { return }
+    let i = k.to_u64()
+    let p = g.player.p
+    let look = facing(g.player.yaw)
+    let side = right(g.player.yaw)
+    let hand: f64 = if g.enemies[i].p.sub(p).dot(side) < 0.0 { -1.0 } else { 1.0 }
+    g.enemies[i].pass = p.add(look.mul(5.4+1.8*g.enemies[i].size)).add(side.mul(-7.6*hand))
+    g.enemies[i].passing = 2.6
+    g.plunge.crossed = true
+}
+// The heavy one if it is still up, else whoever is nearest and well in view.
+fn Game.first_across(g: Game) -> i64 {
+    let best: i64 = -1
+    let score: f64 = 0.0
+    let p = g.player.p
+    let look = facing(g.player.yaw)
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.hp <= 0 || e.kind > 1 || e.birth > 0.0 || e.sling > 0.0 || e.snare.bent() || e.wind > 0.0 || e.lunge > 0.0 || (e.p.y-p.y).abs() > 1.6 { continue }
+        let d = e.p.sub(p).flat()
+        let far = d.len()
+        let ahead = d.dot(look)
+        if far > 21.0 || far < 4.0 || ahead < 0.12*far { continue }
+        let mark = 2.0-far*0.08+(if e.bout < 0 { 1.0 } else { 0.0 })+d.dot(right(g.player.yaw)).abs()*0.05
+        if best < 0 || mark > score { best = i.to_i64(); score = mark }
+    }
+    best
+}
+// Flat out from one side to the other. A shot that staggers it ends it.
+fn Game.crosses(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    let d = e.pass.sub(e.p).flat()
+    e.passing = decay(e.passing,dt)
+    if d.len() < 1.0 || e.stagger > 0.0 { e.passing = 0.0; e.timer = e.timer.max(0.35); return e }
+    let dir = d.unit()
+    e.yaw = e.yaw+clamp(angle_off(dir.x.atan2(dir.z),e.yaw),-7.0*dt,7.0*dt)
+    let old = e.p
+    let facing_it = 0.35+0.65*sat(e.front().dot(dir))
+    e = g.stride(e,dir.mul(9.2*facing_it*dt),dt)
+    if e.p.distance(old) < 1.2*dt { e.passing = decay(e.passing,4.0*dt) }
+    e
+}

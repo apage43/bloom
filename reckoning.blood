@@ -28,7 +28,9 @@ fn Mob.topple(e: Mob) -> V3 {
     let k = e.knock.unit()
     let push = sat(e.knock.len()*0.4)
     let back = e.front().dot(k)*push
-    let side = if e.scar.side < 0.0 { 1.0 } else { -1.0 }
+    // Pushed out of the way it goes over the side it was pushed to.
+    let across = -k.dot(right(e.yaw))
+    let side = if e.faced != 0.0 && across.abs() > 0.3 { across.signum() } else if e.scar.side < 0.0 { 1.0 } else { -1.0 }
     let wide = if e.kind == 2 { 0.06 } else { 0.23 }
     xyz(clamp(0.17*back,-0.17,0.17)*t,0.0,side*wide*t*(0.75+0.25*sin(e.phase*3.7)))
 }

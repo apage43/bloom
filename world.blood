@@ -72,6 +72,9 @@ struct Mob {
     water_until: f64 = 0.0, spit: bool = false, toss: f64 = 0.0, flight: f64 = 0.0, sown: bool = false,
     // Jumping after the player: below zero is the crouch. How long it has been stuck.
     leap: f64 = 0.0, thwart: f64 = 0.0,
+    // Seconds across the middle of the view at arm's length, signed by the side it
+    // leaves by (arms_length); and where it is crossing to, for how long (splash).
+    faced: f64 = 0.0, pass: V3 = V3 {}, passing: f64 = 0.0,
     // The pair: how much of the cord has been shot through, 0 to 1.
     frayed: f64 = 0.0,
     // The dam: the ring it has just sent has a second one behind it.
@@ -129,7 +132,7 @@ struct Game {
     feed_time: f64 = 0.0,
     wave_hit: bool = false, echo: f64 = 0.0, echo_hit: bool = false, fracture: f64 = 0.0, hammer: f64 = 0.0,
     circuit: i64 = 0, under: bool = false, rattle: f64 = 0.0, charge: f64 = 0.0,
-    scour: Scour = Scour {}, flood: f64 = 0.0,
+    scour: Scour = Scour {}, plunge: Plunge = Plunge {}, flood: f64 = 0.0,
     last_brace: i64 = 0, chute: i64 = 0,
     next: i64 = 1, branch: i64 = 0, lower: bool = false, engaged: bool = false,
     rooms: Rooms = Rooms {}, bouts: Bouts = Bouts {}, fight: Fight = Fight {}, intake: i64 = 0, feeds: [RootFeed;5] = [RootFeed {};5],

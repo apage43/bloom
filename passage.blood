@@ -396,7 +396,9 @@ fn Game.progress(mut g: Game, dt: f64) {
         // of ports are on this floor too. Don't point back at the high walk.
         // Once a mark has moved on it stays there, or somebody on the line
         // between two would have it jump to and fro.
-        let west = if shown == 20 && last.x < -200.0 { -112.0 } else { -126.0 }
+        // The way out from behind the pier at -126, -84 goes back east as far as
+        // the pier is long before it turns.
+        let west = if shown == 20 && last.x < -200.0 { -98.0 } else { -126.0 }
         g.marker = if p.x > (if shown == 20 && last.x < -100.0 { -36.0 } else { -45.0 }) { xyz(-51.0,1.2,-86.3) }
             else if p.x <= west { xyz(-211.0,1.2,-89.6) }
             else if shown == 20 && last.x < -100.0 && last.x > -200.0 { last }

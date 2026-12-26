@@ -173,7 +173,9 @@ fn grown_road(lip: V3, from: V3, mark: V3, stand: f64, wind: f64, leave: f64, ti
 // Iron run out over the stone: a stream that finds its own way down the lane,
 // skinned over where it slows, in a bed it has burnt black. `run` is how far
 // it has come from the mouth, `heat` how much is left once the clot is past.
-fn iron_run(from: V3, mark: V3, lane: i64, run: f64, heat: f64) needs { Draw } {
+// As a warning it is a thread; it is only as wide as the fire once there is fire.
+fn iron_width(e: Mob) -> f64 { if e.wind > 0.0 { mix(0.2,0.34,beat_in(e.wind,0.5,1.0)) } else { mix(0.34,1.0,beat_in(1.0-e.lunge,0.0,0.05)) } }
+fn iron_run(from: V3, mark: V3, lane: i64, run: f64, heat: f64, wide: f64) needs { Draw } {
     let line = mark.sub(from)
     let along = line.flat().unit()
     let off = floor_at(along.z,-along.x)
@@ -184,8 +186,8 @@ fn iron_run(from: V3, mark: V3, lane: i64, run: f64, heat: f64) needs { Draw } {
         let b = start+(end-start)*(s+1).to_f64()/POURS.to_f64()
         if a > start+(end-start)*run { break }
         b = b.min(start+(end-start)*run)
-        let wa = 0.34+0.42*a
-        let wb = 0.34+0.42*b
+        let wa = (0.34+0.42*a)*wide
+        let wb = (0.34+0.42*b)*wide
         let p = between(from,mark,a).up(0.128)
         let q = between(from,mark,b).up(0.128)
         web(p.sub(off.mul(wa)),p.add(off.mul(wa)),q.sub(off.mul(wb)),q.add(off.mul(wb)),0.0,lane*20*65536+s*256+(255.0*sat(heat)).to_i64(),MOLTEN)
@@ -204,14 +206,14 @@ fn on_the_back(from: V3, mark: V3, z: f64, growth: f64) -> V3 {
     let p = cradle(x-180.0,growth)
     xyz(x,p.y+0.13,-783.28+z)
 }
-fn iron_over(from: V3, mark: V3, lane: i64, growth: f64, heat: f64) needs { Draw } {
+fn iron_over(from: V3, mark: V3, lane: i64, growth: f64, heat: f64, wide: f64) needs { Draw } {
     if growth < 0.98 || mark.z < -786.0 { return }
     for s in 0..4i64 {
         let a = on_the_back(from,mark,-BACK+0.5*BACK*s.to_f64(),growth)
         let b = on_the_back(from,mark,-BACK+0.5*BACK*(s+1).to_f64(),growth)
         if (a.x-180.0).abs() > 13.5 { return }
         // It stands up over the ribs of the leaf, and is as wide as on the floor.
-        let w = 0.52
+        let w = 0.52*wide
         let lift = cradle(a.x-180.0+w,growth).y-cradle(a.x-180.0-w,growth).y
         let off = xyz(w,0.5*lift,0.0)
         web(a.sub(off),a.add(off),b.sub(off),b.add(off),0.0,lane*20*65536+(s+1)*256+(255.0*sat(heat)).to_i64(),MOLTEN)

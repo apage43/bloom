@@ -601,7 +601,11 @@ fn Game.pierced(mut g: Game, mut t: Thicket, i: u64, amount: i64, from: V3) {
     let climbing = (e.kind == HINGE && e.cling.fall < 1.0) || e.entering()
     let slung = e.toss != 0.0 || e.sling > 0.0
     let left = e.hp-amount
-    let hang = !climbing && !slung && left <= THORN_ROLL
+    // Coming down on it from above, the runner would land against what hung
+    // there. The wood throws that one clear instead.
+    let below = !g.player.grounded && g.player.p.y-e.p.y > 2.0 && g.player.p.y-e.p.y < 18.0 && e.p.sub(g.player.p).flat().len() < 2.5+1.1*e.size
+    if below { let gap = e.p.sub(g.player.p).flat(); out = if gap.len() < 0.4 { facing(g.player.yaw) } else { gap.unit() } }
+    let hang = !climbing && !slung && left <= THORN_ROLL && !below
     if hang && !e.snare.hung {
         // Never hoist a carcass over the player's own head: the wood shoves it
         // back to where all of it can be seen, along clear floor.
@@ -920,6 +924,15 @@ fn Game.tend(mut g: Game, dt: f64) {
         if !e.snare.bent() && e.snare.hold <= 0.0 { continue }
         if e.snare.hold > 0.0 && e.kind != HINGE && !e.entering() { g.enemies[i].hobble() }
         if (e.toss != 0.0 && e.snare.hold <= 0.0) || e.sling > 0.0 { g.enemies[i].snare = Snare {}; continue }
+        // At arm's length across the view it comes off the wood, over to one side.
+        if e.snare.hung && e.snare.hang > 0.0 && e.hp <= 0 && e.snare.age > 0.3 && e.covers(g.player.eye(),g.player.yaw,g.player.pitch) > 0.4 {
+            e.snare.hang = 0.0
+            let hand = e.near_side(g.player.eye(),g.player.yaw)
+            e.faced = hand
+            e.knock = right(g.player.yaw).mul(hand*8.0/e.size.sqrt())
+            g.enemies[i].faced = e.faced
+            g.enemies[i].knock = e.knock
+        }
         let s = e.snare.step(e,dt)
         if e.snare.air && !s.air {
             g.cue(6,e.p,0.5)
