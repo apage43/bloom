@@ -5,6 +5,8 @@
 // a keyboard, which is what the game reads.)
 //
 //   node web/tools/held.mjs OUTDIR        DIST=folder to try another build
+//   node web/tools/held.mjs OUTDIR hasty  a hand in a hurry: Esc and a click while
+//                                         the game prepares, W held while it resumes
 //
 // Leaves with 1 if any line says WRONG. The photographs show the arrow too.
 import { spawnSync } from 'node:child_process'; import { open } from './page.mjs'; import { mouse } from './mouse.mjs';
@@ -26,6 +28,28 @@ const say = async (what, held, arrow, word = false) => {
     const good = is.held === held && is.arrow === arrow && is.word === word; if (!good) wrong++;
     console.log(good ? 'right' : 'WRONG', what + ':', is.held ? 'held' : 'free', is.arrow ? 'with the arrow' : 'no arrow', is.word ? 'and a word about it' : '', `[${is.asked}]`); shot(what.replace(/\W+/g, '-'));
 };
+if (process.argv[3] === 'hasty') {
+    // Every request is counted: Chrome turns away a page that makes more than ten in two seconds.
+    await ask(`{ const C = HTMLCanvasElement.prototype, was = C.requestPointerLock; window.asks = []; window.noes = [];
+        C.requestPointerLock = function (...a) { asks.push(performance.now()); const p = was.apply(this, a); p?.catch(e => noes.push(e.name + ': ' + e.message)); return p; }; 1 }`);
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    await pictures(60); await to(-324, 146); await click(); await until(() => ask(`!document.getElementById('note').hidden && !!document.pointerLockElement`));
+    here('wtype', '-k', 'Escape'); await until(() => ask('!document.pointerLockElement')); await click(); await until(() => ask('!!document.pointerLockElement'));
+    if (await ask(`document.getElementById('note').hidden`)) throw new Error('the game was ready too soon to try this');
+    await say('Esc and a click while it prepares', true, false); await played(); await pictures(60); await say('and it plays on', true, false);
+    const w = { code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87 };
+    for (const ms of [0, 300, 700, 1100, 1400]) {
+        await ask('asks.length = noes.length = 0; 1');
+        here('wtype', '-k', 'Escape'); await until(() => ask(`document.querySelector('canvas').style.cursor !== 'none'`)); await pictures(6); await wait(ms); await to(-611, -188); await click();
+        for (let i = 0; i < 75; i++) { await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...w, autoRepeat: i > 0 }); await wait(33); }
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', ...w });
+        const { asks, noes } = await ask('({ asks, noes })'), most = Math.max(0, ...asks.map(a => asks.filter(b => b >= a && b < a + 2000).length)), many = noes.some(x => /Too many/.test(x));
+        if (many || most > 6) wrong++;
+        console.log(many || most > 6 ? 'WRONG' : 'right', `asked ${asks.length} times, at most ${most} in two seconds; refused: ${[...new Set(noes)].join('; ') || 'never'}`);
+        await say(`Resume ${ms} ms after Esc with W held`, true, false);
+    }
+    m.close(); await stop(); console.log(wrong ? `${wrong} WRONG` : 'all right'); process.exit(wrong ? 1 : 0);
+}
 await pictures(60); await say('title', false, true);
 await to(-324, 146); await click(); await until(() => ask(`!document.getElementById('note').hidden && !!document.pointerLockElement`)); await say('Play clicked, still preparing', true, false);
 here('wtype', '-k', 'Escape'); await until(() => ask('!document.pointerLockElement')); await played(); await pictures(20); await say('Esc while it prepared pauses', false, true);

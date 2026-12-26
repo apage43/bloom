@@ -27,7 +27,7 @@ function arrow(scale) {
 export class Input {
     constructor(canvas) {
         this.arrow = canvas.style.cursor = `image-set(${arrow(1)} 1x, ${arrow(2)} 2x) 2 2, default`;
-        this.canvas = canvas; this.leaving = false; this.plain = false; this.free = document.getElementById('free'); this.down = new Set(); this.wanted = false; this.captured = false; this.asking = false;
+        this.canvas = canvas; this.leaving = false; this.next = 0; this.free = document.getElementById('free'); this.down = new Set(); this.wanted = false; this.captured = false; this.asking = false;
         this.hand = { x: -9999, y: -9999, wheel: 0, held: 0, edges: 0, moved: 0 };
         this.reset();
         const on = (what, name, f) => what.addEventListener(name, f, { passive: false });
@@ -72,6 +72,8 @@ export class Input {
             // Esc lets the mouse go and never reaches the page. It means pause.
             if (had && !this.captured && this.wanted) { if (ours) this.lock(); else this.bits |= LOST; }
             if (this.captured && !this.wanted) this.let();
+            // Esc while the game stood still, then a click: play on, no pause any more.
+            if (this.captured && this.wanted) this.bits &= ~LOST;
         });
     }
     left() { if (this.wanted) this.bits |= LOST; this.down.clear(); this.fire = false; this.hand.held = 0; }
@@ -92,26 +94,24 @@ export class Input {
         clearTimeout(this.word); this.free.hidden = true;
         if (this.wanted && !this.captured) this.word = setTimeout(() => { this.free.hidden = false; }, 700);
     }
-    // Movement as the mouse sends it, without the desktop's own speed-up, where the
-    // browser can. It gives the mouse only for a key or a click, and Esc is not one,
-    // though it resumes the game; and for a second or so after Esc it refuses even
-    // those. So it is asked again while the last key or click still counts, and at
-    // every new one. Some browsers never answer, some answer nothing: what counts is
-    // whether the mouse is held.
+    // A browser gives the mouse only for a key or a click, and Esc is not one, though
+    // it resumes the game; and for a second or so after Esc Chrome refuses even those.
+    // So it is asked again while the last key or click still counts, and at every new
+    // one, but never more often than every 0.4 s: Chrome turns away a page that asks
+    // more than ten times in two seconds. Some browsers never answer, some answer
+    // nothing: what counts is whether the mouse is held.
+    // It is asked for in the plainest way. Movement without the desktop's own speed-up
+    // (unadjustedMovement) is refused on Linux, so it could not be tried here, and a
+    // way that nobody has tried is no way to give somebody the mouse.
     async lock() {
         if (this.captured || this.asking) return;
-        this.asking = true;
-        const ask = async how => {
-            const answer = this.canvas.requestPointerLock(how);
-            await Promise.race([answer, new Promise(r => setTimeout(r, 1000))]);
-        };
-        try {
-            if (!this.plain) try { await ask({ unadjustedMovement: true }); } catch (why) { if (why.name !== 'NotSupportedError') throw why; this.plain = true; }
-            if (this.plain) await ask();
-        } catch { /* again below, or at the next key or click */ }
-        this.asking = false;
         clearTimeout(this.again);
-        if (navigator.userActivation?.isActive ?? true) this.again = setTimeout(() => { if (this.wanted) this.lock(); }, 300);
+        const now = performance.now(), soon = ms => { this.again = setTimeout(() => { if (this.wanted) this.lock(); }, ms); };
+        if (now < this.next) return soon(this.next - now);
+        this.next = now + 400; this.asking = true;
+        try { await Promise.race([this.canvas.requestPointerLock(), new Promise(r => setTimeout(r, 1000))]); } catch { /* again below, or at the next key or click */ }
+        this.asking = false;
+        if (!this.captured && navigator.userActivation?.isActive) soon(Math.max(0, this.next - performance.now()));
     }
     // The mouse let go is not forgotten: it pauses the game as soon as it goes on.
     reset() { this.bits &= LOST; this.dx = 0; this.dy = 0; this.fire = false; this.down.clear(); }
