@@ -19,7 +19,23 @@ struct Out { @builtin(position) at: vec4f, @location(0) uv: vec2f, @location(1) 
     let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
     return Out(vec4f(p * 2. - 1., 1., 1.), vec2f(p.x, 1. - p.y), corner);
 }
-@fragment fn smaller(v: Out) -> @location(0) vec4f { return textureSampleLevel(large, smooth_, v.uv, 0.); }
+// Half the size, every pixel counting for what it covers. Where a side is odd
+// that is three pixels, not two: the glow and the exposure meter read the
+// smallest of these, and OpenGL's come out the same.
+fn over(m: i32, i: i32) -> vec3f {
+    if (m < 2) { return vec3f(1., 0., 0.); }
+    if (m % 2 == 0) { return vec3f(.5, .5, 0.); }
+    let n = m / 2; return vec3f(f32(n - i), f32(n), f32(i + 1)) / f32(m);
+}
+@fragment fn smaller(v: Out) -> @location(0) vec4f {
+    let m = vec2i(textureDimensions(large)); let at = vec2i(v.at.xy);
+    if (all(m % 2 == vec2i(0))) { return textureSampleLevel(large, smooth_, v.uv, 0.); }
+    let x = over(m.x, at.x); let y = over(m.y, at.y); var sum = vec4f(0.);
+    for (var j = 0; j < 3; j++) { for (var i = 0; i < 3; i++) {
+        sum += textureLoad(large, min(2 * at + vec2i(i, j), m - 1), 0) * x[i] * y[j];
+    } }
+    return sum;
+}
 @fragment fn again(v: Out) -> @builtin(frag_depth) f32 {
     return textureLoad(kept, vec2i(v.at.xy) - vec2i(i32(v.corner & 0xffffu), i32(v.corner >> 16u)), 0);
 }`;
