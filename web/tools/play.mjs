@@ -17,6 +17,7 @@
 // click; with BLOOM_PROFILE=1 the log then counts its gaps. --soft draws on the processor
 // instead. --keep leaves the profile, to time a second visit. --slow serves the
 // files no faster than that many megabits a second, packed as a real server would.
+// --screen 1280x720 makes the desktop smaller, to need less of the card's memory.
 // --blank opens an empty page first: see page.mjs.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { spawn as start, spawnSync } from 'node:child_process';
@@ -26,6 +27,7 @@ const args = process.argv.slice(2), out = path.resolve(args.shift());
 const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
 const soft = flag('--soft'), blank = flag('--blank'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 1800 : +args.splice(t, 2)[1];
 const u = args.indexOf('--slow'), slow = u < 0 ? 0 : +args.splice(u, 2)[1] * 125000; let free = 0;
+const r = args.indexOf('--screen'), screen = r < 0 ? '3440x1440' : args.splice(r, 2)[1];
 const dist = process.env.DIST ? path.resolve(process.env.DIST) + '/' : fileURLToPath(new URL('../dist/', import.meta.url));
 fs.mkdirSync(out, { recursive: true }); fs.rmSync(out + '/sound.pcm', { force: true });
 const log = fs.createWriteStream(out + '/log.txt'), profile = out + '/profile';
@@ -140,7 +142,7 @@ context.objects = [ { factory = adapter args = { factory.name = support.null-aud
     if (args.includes('sound=at-once')) flags.push('--autoplay-policy=no-user-gesture-required');
     if (soft) flags.push('--headless=new', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader');
     else {
-        fs.writeFileSync(room + '/config', 'output HEADLESS-1 resolution 3440x1440@60Hz position 0 0\ndefault_border none\nxwayland disable\n');
+        fs.writeFileSync(room + '/config', `output HEADLESS-1 resolution ${screen}@60Hz position 0 0\ndefault_border none\nxwayland disable\n`);
         Object.assign(env, { WLR_BACKENDS: 'headless', WLR_LIBINPUT_NO_DEVICES: '1' });
         sway = spawn('sway', ['--unsupported-gpu', '-c', room + '/config'], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/sway.log', 'w')] });
         sway.on('exit', () => stop(1, 'no desktop, see sway.log'));

@@ -22,7 +22,7 @@ if (report) setInterval(flushLog, 1000); // so that a page that hangs has still 
 async function end(why) {
     if (stopped) return;
     stopped = true;
-    if (why) { say('FAILED ' + why); note.textContent = why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = false; }
+    if (why) { say('FAILED ' + why); note.textContent = /OUT_OF_\w*MEMORY|out of memory/i.test(why) ? 'The graphics card has no memory left for the game.\nClose other programs that use it, then reload the page.' : why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = false; }
     if (report) { flushLog(); await Promise.all(posts); post(why ? 'failed' : 'done', why ?? ''); }
 }
 window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));

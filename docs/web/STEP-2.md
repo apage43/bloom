@@ -1,6 +1,6 @@
 # The browser version, step 2: the animals, their wounds, and the dam's own animal
 
-26 December 2026, branch `web`. Nothing has been uploaded anywhere.
+26 December 2026, branch `web`, with `main` merged in. Nothing has been uploaded anywhere.
 
 **The browser now draws the whole game, with nothing left out.** Nobody has played it yet: every check below was made by programs, in headless Chrome 159 on this Linux machine with an RTX 2080 SUPER.
 
@@ -63,7 +63,7 @@ One start each, 3440x1440, by a player who presses Play at once:
 | **1, as it is now** | **60** | **0** | plus 20 of 20 in an earlier order |
 
 - I found no single shader to blame: the very same ones, built one after another, never failed. Nearly all of 17 crash dumps end in the same three places of the driver's compiler (`libnvidia-eglcore`, 620.85.02). In other cases the card itself refused damaged shader code (kernel message Xid 13).
-- Of the 60, six were stopped by my time limit of 85 s when other work slowed the machine; their animals were ready, the last shaders were not.
+- Six of those 60 ended at my time limit while other work slowed the machine. Their animals were ready and the card was still there, but how the last shaders would have gone is not known. The tool no longer sets such a limit.
 - The page still starts over by itself if the card is lost before all shaders are built.
 - The dumps took room in `/var/lib/systemd/coredump`: about 18 of them are mine. The system trims that folder by itself. The counting tool no longer leaves any.
 
@@ -82,11 +82,33 @@ One start each, 3440x1440, by a player who presses Play at once:
 
 On the animals and in their wounds I can see no difference, even eight times over.
 
+**After merging `main`** I compared 114 pictures again: both routes, the fall through the wound, the dam on both routes, eight wounded shoulders. The worst are as above: mean 0.76, 0.46% of the pixels.
+
+**The work is the same too.** Eight wounded shoulders at 3440x1440, all 1380 pictures added up:
+
+| | Native | Browser |
+|---|---|---|
+| Skin squares searched | 55,450,102 | 55,450,104 |
+| Not solved at the first try | 252,365 | 252,373 |
+| Something behind them looked at | 1,481,267 | 1,481,313 |
+
+## A slow computer
+
+Nothing in the page goes by the clock. I tried it with the processor made ten times slower (Chrome's own inspector) and took the graphics card away while the shaders were being built:
+
+- The page started over by itself, held the game twice until the shaders were there, and played on to the end.
+- The game told the same story line for line as at full speed: same places, same kills, same petals.
+- No sound was dropped.
+
+The slowing reaches the page itself, not Chrome's other processes. `node web/tools/slow.mjs OUTDIR 10` does it again.
+
+My tools now wait for the thing itself. A run that hits the guard against hangs leaves with 124 and counts as "not known", never as a failure.
+
 ## Native is unchanged
 
 - Five shaders have small `#ifdef WEB` parts. `flesh_solve.comp` also has one early return written as an `if`, for both.
 - 70 pictures of both routes, old shaders against new: 67 the same byte for byte. In the other three, 3 to 5 pixels differ by 1 or 2 steps of 255. Native does that against itself too: three more runs with the old shaders differed in one or two pictures each.
-- `blood check`, all 433 tests and the six audit runs pass.
+- After the merge, `blood check`, all 444 tests and the six audit runs pass.
 
 **Something I found in native and did not touch:** `make_room(98304)` in `native/flesh.c` is said to be twice what any fight has asked for. The dam needs up to 179,404. So native makes these buffers anew in the middle of that fight, which may be a hitch. 262,144 would do; the browser starts with that.
 

@@ -8,7 +8,7 @@
 // It goes by pictures drawn, never by the clock, so a slow computer shows the same.
 import fs from 'node:fs'; import { open } from './page.mjs';
 const [dir, slower = '1'] = process.argv.slice(2);
-const { call, ask, until, pictures, stop } = await open(dir, [], +slower), out = dir;
+const { call, ask, until, pictures, stop } = await open(dir, ['--screen', '1280x800'], +slower), out = dir;
 const shown = () => until(async () => await ask(`document.getElementById('note')?.hidden && document.querySelector('canvas').width > 300`));
 const KEYS = { KeyW: ['w', 87], KeyM: ['m', 77], Enter: ['Enter', 13], Escape: ['Escape', 27], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowUp: ['ArrowUp', 38], Space: [' ', 32] };
 const key = (type, code) => call('Input.dispatchKeyEvent', { type, code, key: KEYS[code][0], windowsVirtualKeyCode: KEYS[code][1] });
@@ -16,7 +16,7 @@ const tap = async code => { await key('rawKeyDown', code); await pictures(4); aw
 const mouse = (type, x, y, button = 'none') => call('Input.dispatchMouseEvent', { type, x, y, button, buttons: button === 'left' ? 1 : 0, clickCount: button === 'none' ? 0 : 1 });
 let n = 0;
 const shot = async what => {
-    const r = await call('Page.captureScreenshot', { format: 'png' }), name = `${String(++n).padStart(2, '0')}-${what}.png`;
+    const r = await call('Page.captureScreenshot', { format: 'png' }); if (!r.data) throw new Error(what + ': ' + JSON.stringify(r)); const name = `${String(++n).padStart(2, '0')}-${what}.png`;
     fs.writeFileSync(`${out}/${name}`, Buffer.from(r.data, 'base64'));
     console.log(name, await ask(`(c => c.width + 'x' + c.height + ' in ' + innerWidth + 'x' + innerHeight + (document.pointerLockElement ? ', mouse held' : ', mouse free'))(document.querySelector('canvas'))`));
 };
