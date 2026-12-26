@@ -62,10 +62,15 @@ Read on 26 December 2026.
 - **Not certain from their pages:** whether packing on the way also covers files served this way. `site.mjs` says it. Without it a first visit fetches 27 MB instead of 24 and the game still works.
 - A download that breaks off starts again from the beginning: this service [doesn't send parts of files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). The page copes with that.
 
+## Mending what is published, without the rest of `main`
+
+`git worktree add ../bloom-repair -b repair-WHAT web-VERSION`, bring over the commits that are wanted (`git cherry-pick`), lay the last release beside (`mkdir releases; cp -al ../bloom/releases/VERSION releases/`) and go on as above from `bash tools/release.sh`. Then move the new folder to `releases/` of the main worktree, tag, and see that `main` has the same commits. `node web/tools/held.mjs OUTDIR` with `DIST=` the new `site` tries the mouse.
+
 ## Published so far
 
 | Version | When | What |
 |---|---|---|
 | `2026-12-26-655c359` | 26 December 2026 | The first. Commit 7a6628d as the owner had played it, with the credits page cut down to licence notices. The tag `web-2026-12-26-655c359` holds it; it is beside `main`, not on it. |
+| `2026-12-26-0558d24` | 26 December 2026 | The same game, byte for byte, in a page that holds the mouse whenever one plays, with a picture for links to it. A repair beside `main`; the tag `web-2026-12-26-0558d24` holds it. |
 
 The first release needed no sign-in: `wrangler` was signed in on this computer already. Looking the name up before it exists makes this computer remember for a while that it does not; `resolvectl flush-caches` helps.
