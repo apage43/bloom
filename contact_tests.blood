@@ -229,24 +229,6 @@ test "the broken arch can charge the first thorn cast; unopened, missed and harv
     assert g.sap == 0
 }
 
-test "neither end of the new shear key circumvents the wheel; the raised gate clears both approaches" {
-    for low in [true,false] {
-        let g = new_game()
-        g.opened = 6
-        g.player = Player { p:xyz(-34.0,if low { 0.0 } else { 16.0 },-417.0) }
-        sight(mut g,headrace_contact(low))
-        assert g.live_lock() == 3 && g.valves == 0
-        g.opened = 14
-        let q = xyz(15.5,1.6,-470.0)
-        let forward = floor_at(0.0,-1.0)
-        assert g.wall(q,forward,13.0) < 6.0
-        sight(mut g,headrace_contact(low))
-        assert g.live_lock() == 5
-        for i in 0..80 { g.progress(0.01) }
-        assert g.wall(q,forward,13.0) > 12.9
-    }
-}
-
 test "the crown pin shares the three lines, crushes the two animals behind it and releases the apron" {
     let g = new_game()
     // The gate looks down its own road.

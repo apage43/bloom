@@ -160,7 +160,7 @@ fn restored_water(seed: u64) needs { Draw } {
     }
 }
 fn pressure_plate(id: i64, slot: i64, p: V3, time: f64, live: bool, spent: bool, age: f64) needs { Draw } {
-    let yaw = if id == 2 { 1.570796 } else if id == 8 { -1.570796 } else if (id == 3 && slot == 1) || (id == 4 && p.y < 5.0) { 3.14159 } else { 0.0 }
+    let yaw = if id == 2 { 1.570796 } else if id == 8 { -1.570796 } else if id == 3 && slot == 1 { 3.14159 } else { 0.0 }
     Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
     Draw.rod(0.0,0.0,-0.97,0.0,0.0,0.21,0.89,1.12,0x39292a,1)
     // Bright metal means it can be shot. Shut, it is as dull as its housing.
@@ -290,11 +290,11 @@ fn gates(g: Game, time: f64) needs { Draw } {
     }
     let live = g.live_lock()
     for id in 1..=8i64 {
-        if id == 5 || id == 6 || id == 8 { continue }
+        if id > 3 && id != 7 { continue }
         let open = button(g.opened,1i64<<id)
         // Released controls lodge against the lintel. The clutches
-        // and brake remain bolted to their machinery.
-        let lift = if id == 3 || id == 4 { 0.0 } else { g.gate_travel(id) }
+        // remain bolted to their machinery.
+        let lift = if id == 3 { 0.0 } else { g.gate_travel(id) }
         let n = valve_count(id)
         for k in 0..(if double_sided(id) { n*2 } else { n }) {
             let slot = k%n

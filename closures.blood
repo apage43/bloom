@@ -83,7 +83,7 @@ fn Land.closures(mut land: Land) {
     // West: past the bell, and the road that came back round behind it.
     land.bulkhead(-305.2,-109.0,-57.0,42.0)
     land.bulkhead(-303.0,-340.0,-121.0,41.0)
-    // East: the wheel, the brake and the press beyond the wheelhouse yard.
+    // East: the wheel and the brake beyond the wheelhouse yard.
     // It runs on over the spoil bank to the river. The bank can be climbed.
     land.bulkhead(-108.9,-466.0,-139.0,24.0)
     for i in 0..4i64 {

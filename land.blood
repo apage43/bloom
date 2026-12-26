@@ -20,7 +20,7 @@ fn Slab.grade(s: Slab, f: f64, u: f64) -> V3 {
 }
 struct Cell { ids: Vec<u64> }
 struct Land {
-    slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0, filter_leaf: u64 = 0,
+    slabs: Vec<Slab>, cells: Vec<Cell>, hinge: u64 = 0,
     press_index: u64 = 0, cradle_slot: u64 = 0,
     decks_end: u64 = 0, trees: Vec<TreeSite>, bed: Nursery = Nursery {}, reeds: Vec<Reed>,
     stirred: Vec<Stir>
@@ -206,7 +206,6 @@ fn make_land() -> Land {
     land.intake()
     land.ratchet()
     land.outworks()
-    land.filter_bed()
     land.basin()
     land.scour()
     land.comb()

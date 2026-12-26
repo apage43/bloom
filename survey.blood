@@ -30,10 +30,8 @@ fn Game.put_state(mut g: Game, state: i64) {
     g.door_lift = t
     g.seal = t
     g.collapse = t
-    g.wash = Wash { stroke:t }
     g.scour = if state == 0 { Scour {} } else { Scour { cut:if state == 3 { 1.8 } else { 3.15 },part:t } }
     g.land.set_bridge(t)
-    g.land.set_wash(t)
     g.land.part_tray(t)
     g.stage = if state == 2 { 6 } else { 0 }
     g.victory = if state == 2 { 60.0 } else { 0.0 }

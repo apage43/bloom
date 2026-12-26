@@ -14,7 +14,7 @@ fn ray_organ(eye: V3, dir: V3, e: Mob, center: V3, radii: V3) -> f64 {
     ((-b-disc.sqrt())/a).max(0.0)
 }
 @derive(Copy)
-struct Impact { index: u64, d: f64, critical: bool = false, part: i64 = 0, plate: i64 = -1, pawl: bool = false }
+struct Impact { index: u64, d: f64, critical: bool = false, part: i64 = 0, plate: i64 = -1 }
 fn trace(g: Game, eye: V3, dir: V3) -> Impact {
     trace_span(g,eye,dir,94.0,g.enemies.len())
 }
@@ -53,15 +53,11 @@ fn trace_span(g: Game, eye: V3, dir: V3, range: f64, skip: u64) -> Impact {
             let touch = t-disc.sqrt()
             if touch < hit.d { hit = Impact { index:g.enemies.len(),d:touch,plate:slot } }
         }
-        if id == 4 || id == 8 {
+        if id == 8 {
             let limit = hit.d.min(55.0)
-            let t = if id == 4 { headrace_ray(eye,dir,limit) } else { guyline_hit(eye,dir,limit) }
-            if t < limit { hit = Impact { index:g.enemies.len(),d:t,plate:if id == 4 { qty } else { 0 } } }
+            let t = guyline_hit(eye,dir,limit)
+            if t < limit { hit = Impact { index:g.enemies.len(),d:t,plate:0 } }
         }
-    }
-    if id == 5 {
-        let t = g.bar_impact(eye,dir,hit.d)
-        if t < hit.d { return Impact { index:g.enemies.len(),d:t,pawl:true } }
     }
     hit
 }
@@ -281,8 +277,6 @@ fn Game.shoot(mut g: Game) {
     let phase = rand01(mut g.random)*6.28318
     let lock = g.live_lock()
     let broken: i64 = -1
-    let pawl = false
-    let tooth = V3 {}
     let direct = false
     for pellet in 0..9i64 {
         let a = phase+pellet.to_f64()*2.39996
@@ -300,8 +294,6 @@ fn Game.shoot(mut g: Game) {
             if k == count { hits[k] = Cluster { index:h.index,at:impact,part:h.part }; count = count+1 }
             if h.critical && !hits[k].critical { hits[k].critical = true; hits[k].at = impact }
             hits[k].damage = hits[k].damage+damage
-        } else if h.pawl {
-            if !pawl { tooth = impact; pawl = true }
         } else if h.plate >= 0 && broken == -1 {
             broken = h.plate
             if lock == 6 { g.tear = gasket_tear(impact) }
@@ -331,7 +323,6 @@ fn Game.shoot(mut g: Game) {
     }
     if g.engaged && g.player.hitmark == 1.0 { g.blocked = 0.0 }
     if broken != -1 { g.relieve(lock,broken) }
-    if pawl { g.shift_rack(tooth) }
 }
 fn Player.interrupt_load(mut p: Player) {
     p.feed = false

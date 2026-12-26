@@ -226,7 +226,7 @@ fn Effects.tear(mut fx: Effects, land: Land, i: u64, v: V3, eye: V3, lost: f64) 
     if near { fx.crumbs(p,v,if whole { 3 } else { 1 }) }
     fx.shed(p.up(0.25*s+0.05),v,if m.kind == 3 { 6 } else if whole { 2 } else { 1 },0.9)
 }
-// The knife comes down on it. The stain stays, the flower is spat out sideways.
+// A machine comes down on it. The stain stays, the flower is spat out sideways.
 fn Effects.crush(mut fx: Effects, i: u64, over: Slab) {
     fx.touch(i)
     let m = fx.ground[i]
@@ -365,7 +365,7 @@ fn Effects.recheck(mut fx: Effects, land: Land, s: Stir, eye: V3, quiet: bool) {
                 }
                 let here = wound_surface(land,p)
                 if m.afloat {
-                    // The knife goes into the water too, and takes the raft down.
+                    // The machine goes into the water too, and takes the raft down.
                     if here.roof > 0.09 { last = i+1; continue }
                     fx.unlink(b,root,last,m.prev)
                     if root && !quiet { fx.crush(i,now) }

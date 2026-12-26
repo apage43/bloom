@@ -1,7 +1,7 @@
 namespace bloom
 
 // The clutch lets the wheel's own discharge go south. One cut through the
-// scarp replaces the walk round the wheel, the brake and the filter press.
+// scarp replaces the walk round the wheel, the brake and the salt yard.
 // The high lip and the yard each keep a lane; both end at the same salt.
 fn cleft_lip() -> V3 { xyz(-180.4,16.0,-433.7) }
 fn cleft_crest() -> V3 { xyz(-180.4,16.0,-457.0) }

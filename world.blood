@@ -129,7 +129,6 @@ struct Game {
     feed_time: f64 = 0.0,
     wave_hit: bool = false, echo: f64 = 0.0, echo_hit: bool = false, fracture: f64 = 0.0, hammer: f64 = 0.0,
     circuit: i64 = 0, under: bool = false, rattle: f64 = 0.0, charge: f64 = 0.0,
-    wash: Wash = Wash {},
     scour: Scour = Scour {}, flood: f64 = 0.0,
     last_brace: i64 = 0, chute: i64 = 0,
     next: i64 = 1, branch: i64 = 0, lower: bool = false, engaged: bool = false,

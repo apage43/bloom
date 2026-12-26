@@ -116,23 +116,3 @@ fn Land.overfall(mut land: Land) {
         }
     }
 }
-fn on_outfall(p: V3) -> bool { p.x > 101.0 && p.x < 164.88 && p.z > -440.98 && p.z < -433.82 && p.y > 2.36 }
-fn spill_exit() -> V3 { high_gauge(169.3,-437.92) }
-
-fn Game.read_race(mut g: Game, p: V3) {
-    if on_outfall(p) { g.hint = 39; return }
-    if p.z < -454.0 {
-        g.marker = if p.x < 100.7 { xyz(98.6,1.24,-463.07) } else { brake_stop(1,true).up(1.1) }
-        g.hint = 40
-        return
-    }
-    if g.land.takeoff(p) {
-        if p.x > 92.7 && p.x < 101.73 && p.z > -443.72 && p.z < -432.01 {
-            g.hint = 38
-            g.marker = race_lip().up(0.61)
-        } else if p.x < 101.43 { g.hint = 41 }
-    } else if g.player.grounded && p.x < 95.5 {
-        if g.land.reeds.is_empty() { g.hint = 37 }
-        else if p.x > 78.0 { g.hint = 42 }
-    }
-}

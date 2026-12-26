@@ -556,7 +556,6 @@ fn Game.fly(mut g: Game, dt: f64) {
         let travel = g.wall(b.p,dir,d)
         if travel < d-0.0001 {
             if b.spit && g.stage == 0 { g.ring_bell(b.p.add(dir.mul(travel))) }
-            if b.wave && !b.sheet { g.knock_rack(b.p.add(dir.mul(travel))) }
             g.fx.sparks(b.p,if b.wave { 3 } else { 12 },0xf5ae71)
             continue
         }

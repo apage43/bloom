@@ -156,19 +156,8 @@ fn Game.at_wheel(mut g: Game, dt: f64) {
     let opened = button(g.opened,8)
     if p.y < 2.0 && (p.z < -370.0 || (p.x < -129.0 && p.z < -349.0)) { g.under = true }
     if p.y > 9.3 { g.under = false }
-    if opened && p.x < -75.0 { g.open_cleft(); return }
-    if opened {
-        g.rattle = 0.0
-        if p.y < 2.0 || p.distance(wheel_stop(6)) < 6.3 {
-            g.arrive(if p.x < -55.0 { 18 } else { 19 })
-            return
-        }
-        // Breaking the east clutch leaves us on the other end of the long
-        // walk. The headrace is already running on that side of the wheel.
-        if p.x < -40.0 { g.circuit = 4 }
-        else if p.z < -379.0 && p.x < -28.0 { g.circuit = 5 }
-        else { g.circuit = 6 }
-    } else if g.under || p.x < -182.5 || p.z < -379.0 { g.circuit = 2 }
+    if opened { g.open_cleft(); return }
+    if g.under || p.x < -182.5 || p.z < -379.0 { g.circuit = 2 }
     let point = g.bypass_goal()
     g.marker = point.up(1.1)
     g.hint = 10

@@ -359,8 +359,6 @@ fn reach_game(k: i64) -> Game {
     g.land.set_bridge(g.seal)
     if button(opened,TRAY_SPLIT) { g.scour = Scour { cut:3.15,part:1.0 } }
     g.land.part_tray(g.scour.part)
-    if button(opened,512) { g.wash = Wash { stroke:1.0,pinned:next >= 24 } }
-    g.land.set_wash(g.wash.stroke)
     if k == 10 { g.stage = 6; g.next = 0 }
     g
 }

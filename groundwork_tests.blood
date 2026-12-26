@@ -110,43 +110,6 @@ test "a tray caught half way through its fall comes back open with its growth on
     assert standing(g.fx,-0.1,6.0) == count && g.sound_ground()
 }
 
-test "the folding shields keep their growth lying flat and lose it standing up; the knife leaves a stain" {
-    let g = new_game()
-    g.player.p = xyz(20.0,0.0,-538.0)
-    g.land.set_wash(1.0)
-    g.beat(0.01)
-    let deck = xyz(7.0,5.5,-542.0)
-    sow(mut g,deck,4.0,3.0,3)
-    let up = standing(g.fx,5.3,5.7)
-    sow(mut g,floor_at(7.0,-531.5),2.6,3.0,3)
-    assert up > 30 && g.sound_ground()
-    for i in 1..=100 {
-        g.land.set_wash(1.0-i.to_f64()/100.0)
-        g.beat(0.01)
-        assert g.sound_ground()
-    }
-    for i in 0..300 { g.beat(0.01) }
-    assert g.sound_ground() && g.fx.sods.is_empty()
-    // Under the blade: no plant, but a stain that was one.
-    let stains: i64 = 0
-    for m in g.fx.ground {
-        if m.gone || (m.p.x-7.0).abs() > 0.5 || (m.p.z+531.5).abs() > 4.3 || m.p.y > 0.1 { continue }
-        assert m.kind < 2 || m.room < 0.032
-        if m.kind == 0 && m.color == 0x73091a { stains = stains+1 }
-    }
-    assert stains > 0 || wound_afloat(floor_at(7.0,-531.5))
-    let left: i64 = 0
-    for m in g.fx.ground { if !m.gone && m.kind >= 2 && m.p.y > 5.6 && m.p.y < 10.4 && (m.p.x-7.0).abs() < 4.7 && (m.p.z+542.0).abs() < 3.9 { left = left+1 } }
-    assert left == 0
-    // And back: what grew on the folded shields is laid flat with them.
-    for m in 0..14i64 { g.fx.mark(rocker(1.0,0.0).p.add(floor_at(0.0,0.4*m.to_f64()-2.6)),0.3,0x9d050f,0) }
-    g.beat(0.01)
-    for i in 1..=100 { g.land.set_wash(i.to_f64()/100.0); g.beat(0.01); assert g.sound_ground() }
-    let flat: i64 = 0
-    for m in g.fx.ground { if !m.gone && m.kind == 0 && (m.p.y+m.lift-5.5).abs() < 0.03 && m.pitch.abs() < 0.01 { flat = flat+1 } }
-    assert flat >= 14
-}
-
 test "the pump bridge brings its growth down with it, and takes it back on a retry" {
     let g = new_game()
     g.player.p = xyz(-236.0,4.0,-752.0)
@@ -293,7 +256,6 @@ test "a hundred thousand petals cost nothing while every floor is still" {
     assert g.fx.undo.is_empty() && g.fx.restless.is_empty() && g.land.stirred.is_empty() && g.fx.sods.is_empty()
     g.land.set_bridge(0.0)
     g.land.part_tray(0.0)
-    g.land.set_wash(0.0)
     assert g.land.stirred.is_empty()
 }
 
