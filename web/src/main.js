@@ -218,6 +218,7 @@ async function start() {
     // A replay waits for all of it, unless it is asked to go as a player would (eager=1).
     if (options.BLOOM_REPLAY && !options.eager || options.only === 'prepare') await whole;
     if (options.only === 'prepare') return end();
+    if (options.only === 'built') whole.then(() => stopped || end());
     note.hidden = true;
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();

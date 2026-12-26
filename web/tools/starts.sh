@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts the browser version many times, each a first visit by a player who does
-# not wait: ten seconds of the game while shaders are still being built. Counts
-# how often the graphics driver fell over on the way.
+# not wait: the game runs while shaders are still being built, until the last one
+# is there. Counts how often the graphics driver fell over on the way.
 #
 #   bash web/tools/starts.sh OUTDIR HOW_MANY AT_ONCE [NAME=VALUE ...]
 #
@@ -13,7 +13,7 @@ play=$(dirname "$(realpath "$0")")/play.mjs
 mkdir -p "$out"
 one() {
     d=$1/$2; shift 2
-    timeout 95 nice node "$PLAY" "$d" --time 85 BLOOM_REPLAY=live BLOOM_NOSAVE=1 BLOOM_SIZE=1280x720 BLOOM_RANGE=0:10 eager=1 "$@" > "$d.txt" 2>&1
+    timeout 95 nice node "$PLAY" "$d" --time 85 BLOOM_REPLAY=live BLOOM_NOSAVE=1 BLOOM_SIZE=1280x720 BLOOM_RANGE=0:60 eager=1 only=built "$@" > "$d.txt" 2>&1
     again=$(grep -c '^starting over' "$d/log.txt")
     echo "$(tail -1 "$d.txt" | cut -c1-60) | again $again | $(grep '^first picture' "$d/log.txt" | tail -1) | $(grep '^animals' "$d/log.txt" | tail -1) | $(grep '^everything' "$d/log.txt" | tail -1) | $(grep -m1 '^starting over' "$d/log.txt" | cut -c1-120)"
     rm -rf "$d" "$d.txt"
