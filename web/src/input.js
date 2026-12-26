@@ -6,8 +6,27 @@ const HELD = { KeyW: 2, KeyS: 4, KeyA: 8, KeyD: 16, Tab: 4194304, ArrowUp: 2, Ar
 const PAGES = { ArrowUp: 16, KeyW: 16, ArrowDown: 32, KeyS: 32, ArrowLeft: 64, KeyA: 64, ArrowRight: 128, KeyD: 128 };
 const LOST = 16384; // the window is no longer ours: the game pauses
 
+// native/menu.c, draw_arrow: an arrowhead in the title's warm white with a dark
+// edge. Distances to its outline are in 32nds of its square.
+function arrow(scale) {
+    const px = [3, 3, 9.6, 21.5], py = [2.5, 28, 21.2, 20.6], n = 32 * scale, image = new ImageData(n, n), one = x => Math.min(1, Math.max(0, x));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const ax = (x + .5) / scale, ay = (y + .5) / scale; let d = 1e9, inside = false;
+        for (let i = 0, j = 3; i < 4; j = i++) {
+            const ex = px[j] - px[i], ey = py[j] - py[i], wx = ax - px[i], wy = ay - py[i], t = one((wx * ex + wy * ey) / (ex * ex + ey * ey));
+            d = Math.min(d, Math.hypot(wx - ex * t, wy - ey * t));
+            if ((py[i] > ay) !== (py[j] > ay) && ax < (px[j] - px[i]) * (ay - py[i]) / (py[j] - py[i]) + px[i]) inside = !inside;
+        }
+        if (inside) d = -d;
+        const face = one(.5 - (d + .6) * scale), edge = one(.5 - (d - 1.3) * scale);
+        image.data.set([20 + face * 235, 10 + face * 235, 14 + face * 212, edge * 255], (y * n + x) * 4);
+    }
+    const sheet = document.createElement('canvas'); sheet.width = sheet.height = n; sheet.getContext('2d').putImageData(image, 0, 0);
+    return `url(${sheet.toDataURL()})`;
+}
 export class Input {
     constructor(canvas) {
+        canvas.style.cursor = `image-set(${arrow(1)} 1x, ${arrow(2)} 2x) 2 2, default`;
         this.canvas = canvas; this.down = new Set(); this.wanted = false; this.captured = false; this.asking = false;
         this.hand = { x: -9999, y: -9999, wheel: 0, held: 0, edges: 0, moved: 0 };
         this.reset();

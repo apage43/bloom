@@ -69,7 +69,7 @@ class Host {
         [h.held, h.edges, h.moved].forEach((x, i) => v.setBigInt64(at + 72 + i * 8, BigInt(x), true));
     }
     async present(snap) {
-        const { device } = this.card, [w, h] = [this.renderer.w, this.renderer.h];
+        const { device } = this.card, [w, h] = [this.renderer.wide, this.renderer.high];
         let texture; this.shown = true;
         if (this.replay && (!this.timing || options.BLOOM_UNCAPPED)) {
             // Nobody is watching: draw to a picture of our own, not to the page.
@@ -81,7 +81,7 @@ class Host {
         }
         const card = this.renderer.present(texture.createView());
         const sent = performance.now(), beat = this.beat;
-        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped) { ready = true; delete sessionStorage.again; } });
+        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
         if (this.timing) {
             const { sampled, built } = this, tally = this.renderer.tally;
@@ -117,9 +117,13 @@ class Host {
         const { renderer, geometry, flesh, letters, input, sound } = this;
         return {
             bl_web_options: (at, n) => {
-                const text = new TextEncoder().encode(Object.entries({ BLOOM_NOSAVE: '1', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
+                const text = new TextEncoder().encode(Object.entries({ BLOOM_SETTINGS: '/kept/settings.txt', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
                 M.bytes(at, n).set(text.subarray(0, n)); return BigInt(Math.min(n, text.length));
             },
+            // The settings are native's own text, kept by the browser. A page that may
+            // not keep anything still plays.
+            bl_web_kept: (at, n) => { let text; try { text = localStorage[KEPT]; } catch {} const b = new TextEncoder().encode(this.kept = text ?? ''); M.bytes(at, n).set(b.subarray(0, n)); return BigInt(Math.min(n, b.length)); },
+            bl_web_keep: (at, n) => { const text = new TextDecoder().decode(M.bytes(at, n)); if (text !== this.kept) { this.kept = text; try { localStorage[KEPT] = text; } catch {} } },
             bl_open: mode => { this.mode = Number(mode); this.then = performance.now(); },
             bl_poll: new WebAssembly.Suspending(at => this.poll(at)),
             bl_present: new WebAssembly.Suspending(snap => this.present(Number(snap))),
@@ -131,7 +135,7 @@ class Host {
             bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
             bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
             bl_flesh: (...all) => flesh.upload(...all),
-            bl_render: (...all) => { this.built = performance.now(); renderer.render(...all); },
+            bl_render: (...all) => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); },
             bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),
             bl_audio_open: (mode, audible) => sound.open(mode, audible), bl_audio_decode: new WebAssembly.Suspending((at, n) => sound.decode(at, n)),
             bl_audio_start: (...all) => sound.start(...all), bl_audio_listen: at => sound.listen(at), bl_audio_play: at => sound.play(at),
@@ -139,6 +143,7 @@ class Host {
         };
     }
 }
+const KEPT = 'bloom-high-water/settings.txt';
 // The little of an operating system the game's own library asks for. It has no
 // files here: whatever it tries to open is not there.
 function system() {
@@ -200,8 +205,10 @@ async function start() {
 let ready = false;
 options.fail = why => {
     if (ready || sessionStorage.again >= 3) return end(why);
-    sessionStorage.again = +(sessionStorage.again ?? 0) + 1; say('starting over: ' + why); flushLog();
+    sessionStorage.again = +(sessionStorage.again ?? 0) + 1; options.restart(why);
+};
+options.restart = why => {
+    say('starting over: ' + why); flushLog(); stopped = true;
     Promise.all(posts).then(() => location.reload());
-    stopped = true;
 };
 start().catch(e => stopped || (e.name === 'OperationError' ? options.fail : end)(String(e.stack ?? e)));

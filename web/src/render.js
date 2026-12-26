@@ -101,7 +101,7 @@ export class Renderer {
         make('sky', 'sky', { targets: [{ format: HDR }], depthStencil: { format: DEPTH, depthWriteEnabled: false, depthCompare: 'greater-equal' } });
         make('steam', 'steam', { ...mesh, targets: [{ format: HDR, blend: OVER }] });
         make('indirect', 'indirect', { targets: [{ format: HDR }] });
-        make('post', 'post', { targets: [{ format: card.format }] });
+        make('post', 'post', { targets: [{ format: card.format }] }); make('enlarge', 'enlarge', { targets: [{ format: card.format }] });
         const module = device.createShaderModule({ label: 'helpers', code: HELPERS });
         const helper = (key, entry, depthStencil, targets) => {
             const d = { label: key, layout: 'auto', vertex: { module, entryPoint: 'whole', constants: { own: nextNumber() } }, depthStencil };
@@ -130,6 +130,7 @@ export class Renderer {
         this.groups = {};
         const same = new Map();
         for (const [name, shape] of Object.entries(this.shapes)) {
+            if (name === 'enlarge') continue; // `present` makes its picture when it needs one
             const key = shape.pictures.join(), known = same.get(shape.layouts[1])?.[key];
             this.groups[name] = known ?? this.group(shape, what);
             if (!known) same.set(shape.layouts[1], { ...same.get(shape.layouts[1]), [key]: this.groups[name] });
@@ -173,7 +174,7 @@ export class Renderer {
         const A = M.AT, set = (name, v, n) => this.put(0, name, v, n), basis = at => f.subarray(at, at + 9);
         set('time', f[A.time]); set('garden', f[A.garden]); set('front', f[A.front]); set('nursery', [f[A.sheltered], f[A.unfurl]]);
         set('lift', f[A.lift]); set('stirred', fi[A.stirred]); set('stirs', f.subarray(A.stirs, A.stirs + 192), 8 * fi[A.stirred]);
-        set('macroView', fi[A.title]); set('aspect', this.w / this.h); set('focal', f[A.focal]);
+        set('macroView', fi[A.title]); set('aspect', this.wide / this.high); set('focal', f[A.focal]);
         set('eye', f.subarray(A.camera + 9, A.camera + 12)); set('epicenter', f.subarray(A.center, A.center + 3));
         set('cam', basis(A.camera)); set('solar', basis(A.sun)); set('lightCenter', f.subarray(A.sun + 9, A.sun + 12));
         const windows = [], tiles = [], glow = [];
@@ -322,8 +323,19 @@ export class Renderer {
     }
     // To the page: the last step, the letters over it, and off it goes.
     present(view) {
-        const pass = this.pass('post', { view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' });
-        this.whole(pass, 'post'); this.letters.flush(pass, this.numbers, this.pipes.ui); pass.end();
+        const onto = view => this.pass('post', { view, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' });
+        let pass, step = 'post';
+        if (this.w !== this.wide || this.h !== this.high) {
+            // Less than the whole window was drawn: finish it apart, then enlarge it.
+            if (!this.groups.enlarge || this.part?.width !== this.w || this.part.height !== this.h) {
+                this.part?.destroy();
+                this.part = this.card.device.createTexture({ size: [this.w, this.h], format: this.card.format, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+                this.groups.enlarge = this.group(this.shapes.enlarge, { picture: [this.part, 'smooth'] });
+            }
+            pass = onto(this.part.createView()); this.whole(pass, 'post'); pass.end(); step = 'enlarge';
+        }
+        pass = onto(view);
+        this.whole(pass, step); this.letters.flush(pass, this.numbers, this.pipes.ui); pass.end();
         const L = this.laps, asked = L && L.n;
         let back;
         if (asked) {

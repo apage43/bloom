@@ -8,9 +8,10 @@ export async function openCard(options, shaders) {
         adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
         if (!adapter && i > 1) await new Promise(r => setTimeout(r, 700));
     }
-    // Chrome gives a page that has brought the driver down no card for a while,
-    // until the person at the keyboard asks for the page again.
-    if (!adapter && sessionStorage.again) { delete sessionStorage.again; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
+    // Chrome may give a page that has brought the driver down no card for a while.
+    // One new start by itself often gets one; after that it is up to the person.
+    if (!adapter && sessionStorage.again && !sessionStorage.refused) { sessionStorage.refused = 1; options.restart('no card after a lost one'); await new Promise(() => {}); }
+    if (!adapter && sessionStorage.again) { delete sessionStorage.again; delete sessionStorage.refused; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
     if (!adapter) throw new Error('WebGPU found no graphics card it can use.');
     const features = ['timestamp-query'].filter(f => adapter.features.has(f));
     const device = await adapter.requestDevice({ requiredFeatures: features });

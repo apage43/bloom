@@ -7,6 +7,10 @@ extern service Page {
     fn options(mut text: [u8]) -> i64 = "bl_web_options"
     // A place in the game's memory where the page may lay what it asks about.
     fn lend(mut room: [u8]) = "bl_web_room"
+    // The settings, as the text native keeps in a file: what the browser has
+    // from the last visit, and what the game has now.
+    fn kept(mut text: [u8]) -> i64 = "bl_web_kept"
+    fn keep(text: [u8]) = "bl_web_keep"
 }
 // A browser has no environment. The page's address stands in for it, so
 // every BLOOM_... switch means the same in both versions.
@@ -22,12 +26,35 @@ fn page_options() -> std.sys.EnvMap needs { Page } {
     }
     map
 }
+// There is no disk either. The game reads and writes its settings in memory.
+// Once a frame, as it hands over the sound, the page is shown what stands there.
+const KEPT: str = "/kept/settings.txt"
+fn show_settings() needs { Page, std.sys.Fs } {
+    let text = try { std.sys.Fs.read(KEPT)? } catch { std.sys.IoError { .. } => Vec.new<u8>() }
+    if text.len() != 0 { Page.keep(text) }
+}
+layer Sound.Kept: Sound needs { Sound, Page, std.sys.Fs } {
+    fn open(mode: i64) { Sound.open(mode) }
+    fn listen(ear: Ear) { Sound.listen(ear) }
+    fn play(id: i64, x: f64, y: f64, z: f64, gain: f64) { Sound.play(id,x,y,z,gain) }
+    fn mix(dt: f64) { Sound.mix(dt); show_settings() }
+    fn close() { Sound.close() }
+}
+fn lay_out_settings() needs { Page, std.sys.Fs } {
+    let bytes = Vec.filled<u8>(4096,0)
+    bytes.truncate(Page.kept(mut bytes).to_u64())
+    try {
+        std.sys.Fs.make_dir_all("/kept")?
+        if bytes.len() != 0 { std.sys.Fs.write(KEPT,bytes)? }
+    } catch { std.sys.IoError { .. } => {} }
+}
 pub fn main() -> u8 needs { std.sys.Stdio } {
     provide { Page } {
         let map = page_options()
         let room = Vec.filled<u8>(64*std.mem.size_of<Trigger>(),0)
         Page.lend(mut room)
-        provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, std.sys.SystemFs } {
+        provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, Sound.Kept, std.sys.MemFs } {
+            lay_out_settings()
             let .Some(opts) = launch_options() else { return 1 }
             if opts.playback == 8 { chart() }
             else if opts.playback == 7 { tour(opts) }

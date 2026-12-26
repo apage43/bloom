@@ -132,14 +132,17 @@ PROGRAMS.update({
     'shadow': (['mesh.vert'], ['depth.frag'], {}), 'solid': (['mesh.vert'], [], {}),
     'sky': (['screen.vert'], ['sky.frag'], {}), 'indirect': (['screen.vert'], ['indirect.frag'], {}),
     'steam': (['mesh.vert'], ['steam.frag'], {}),
-    # These two draw to the page itself, whose first row is the top one.
-    'post': (['screen.vert'], ['post.frag'], dict(page=True)), 'ui': (['ui.vert'], ['ui.frag'], dict(page=True)),
+    # These draw to the page itself, whose first row is the top one.
+    'post': (['screen.vert'], ['post.frag'], dict(page=True)), 'enlarge': (['screen.vert'], ['enlarge.frag'], dict(page=True)), 'ui': (['ui.vert'], ['ui.frag'], dict(page=True)),
 })
 
 def convert(name, stage, text, page):
     """GLSL -> SPIR-V -> WGSL. naga turns the picture over (`position.y=-y`),
     so that a picture lies in memory as OpenGL lays it, first row at the bottom,
     and every sum in the shaders about places in a picture still holds."""
+    # Kept from build to build, under a name made of all that goes into it.
+    kept = f'{WORK}/made/{hashlib.sha256(repr((stage, page, SLIM, NAGA, text, convert.__code__.co_code, apart.__code__.co_code, apart.__code__.co_consts, convert.__code__.co_consts)).encode()).hexdigest()[:24]}'
+    if os.path.exists(kept): return open(kept).read(), ''
     f = f'{WORK}/shaders/{name}.{stage}'
     open(f, 'w').write(text)
     r = subprocess.run(['glslangValidator', '-V', '--target-env', 'vulkan1.1', '-S', stage, f, '-o', f + '.spv'], capture_output=True, text=True)
@@ -154,6 +157,7 @@ def convert(name, stage, text, page):
     # Our shaders ask for slopes inside branches, as OpenGL allows.
     if stage == 'frag': text = 'diagnostic(off,derivative_uniformity);\n' + text
     if stage == 'vert' and 'gl_VertexIndex: u32' in text: text = apart(text)
+    open(kept, 'w').write(text)
     return text, ''
 
 def apart(text):
@@ -176,7 +180,7 @@ def trimmed(text, frag):
 
 def shaders():
     shutil.rmtree(f'{WORK}/shaders', ignore_errors=True)
-    os.makedirs(f'{WORK}/shaders')
+    os.makedirs(f'{WORK}/shaders'); os.makedirs(f'{WORK}/made', exist_ok=True)
     manifest, code, wanted = {}, {}, {}
     for name, (vert, frag, opt) in PROGRAMS.items():
         varyings, manifest[name] = {}, {}
