@@ -15,7 +15,7 @@ fn Game.apron(mut g: Game, dt: f64) {
         }
     }
     g.charge = decay(g.charge,dt)
-    if g.spill.active() { g.discharging(dt) }
+    if g.spill.active() { g.discharging(dt) } else if g.cast == BOTH { g.vent(g.boss_hp+1) }
     // Catching the hand can break a brace and call its defenders. Resolve
     // it before the actor pass compacts the previous frame's survivors.
     if g.enemies[0].grip.live() {

@@ -101,9 +101,8 @@ fn Game.furnace(mut g: Game, e: Mob, before: f64) {
         if i == e.rake_gap() || before < at || e.lunge >= at { continue }
         let mark = e.rake_mark(i)
         g.bolts.push(Bolt { p:mouth,vel:mark.up(0.92).sub(mouth).unit().mul(23.0),size:0.4,start:mouth,slag:true })
-        // front_high passes the middle of its leap as this clot leaves.
         let bridge = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
-        if !g.drill.first && on_the_bridge(g.player.eye(),bridge) && mark.z >= -786.0 {
+        if !g.drill.first && on_the_bridge(e.target,bridge) {
             let lip = on_the_back(mouth,mark,-BACK-0.12,bridge)
             if (lip.x-180.0).abs() <= 13.5 { g.cue(FX_FLARE,lip,1.0) }
         }
@@ -216,7 +215,8 @@ fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64, first: bool) needs { Dr
         stem(q,next,r,0.0,if i%3 == 0 { 0xff7a30 } else { 0xe03208 },GLOWING)
     }
     let gap = e.rake_gap()
-    let front = !first && on_the_bridge(eye,bridge)
+    let later = !first
+    let deck = later && on_the_bridge(e.target,bridge)
     for i in 0..11i64 {
         // The hole opens first of all; the scorching then runs across past it.
         let first = if i == gap { 0.0 } else { 0.03+0.05*i.to_f64() }
@@ -229,13 +229,16 @@ fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64, first: bool) needs { Dr
         let stand = e.rake_mark(i)
         let mark = xyz(stand.x,plug().y,stand.z)
         let from = xyz(mouth.x,mark.y,mouth.z)
+        if deck { mark = across_the_deck(from,mark) }
+        // Where it comes down, for whoever has their eyes on the mouth.
+        let lands = if deck { on_the_back(mouth,mark,-BACK,bridge) } else { mark.up(0.1) }
         // The way through is grown, the rest is iron (safe_road).
         if i == gap { grown_over(from,mark,bridge,on)
-            if front { way_through(from,mark,bridge,on,time) }
+            if later { grown_across(mouth,lands,eye,wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) }) }
             grown_road(e.organ().add(xyz(0.0,-1.72,0.9)),from,mark,if stand.y < eye.y-0.9 { stand.y } else { mark.y },wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) },time); continue }
         iron_run(from,mark,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on },iron_width(e))
         iron_over(from,mark,i,bridge,on,iron_width(e))
-        if front { iron_front(from,mark,i,bridge,on,e.front_high(i),time) }
+        if later && (!deck || (lands.x-180.0).abs() <= 13.5) { iron_thrown(mouth,lands,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on },iron_width(e),time) }
     }
 }
 

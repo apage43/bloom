@@ -229,21 +229,40 @@ test "upstairs the fist and the cord are kept apart, and whatever spits is not" 
     g.enemies[0].wind = 0.0
     assert g.opening(g.enemies[1])
 }
-test "after the first fan the fire stands up over the far edge in every lane but one, and leaps as its clot goes by" {
+test "in a later fan the way through can be reached, stays where it was shown, and no clot crosses it" {
     let g = at_the_breach(3)
     let e = g.enemies[0]
-    e.wind = 0.1
-    let low = e.front_high(4)
-    e.wind = 0.95
-    assert low < 0.2 && e.front_high(4) > 0.5
-    e.wind = 0.0
-    // In turn, the way the clots go.
-    for i in 0..10i64 {
-        e.lunge = 0.97-0.08*i.to_f64()-0.24
-        assert e.front_high(i) > 1.1
-        assert e.front_high(i) > e.front_high(10) || i > 7
+    e.action = VOLLEY
+    e.wind = 0.5
+    g.raise_cradle(1.0)
+    let growth = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
+    for x in [174.0f64,180.0,186.0] {
+        e.target = xyz(x,cradle(x-180.0,growth).y,-783.0)
+        assert on_the_bridge(e.target,growth)
+        let safe = g.safe_place(e)
+        assert safe.z == e.target.z && on_the_bridge(safe,growth)
+        // Every lane that is shot down passes well to one side of it.
+        let from = e.rake_mouth()
+        for i in 0..11i64 {
+            let line = e.rake_mark(i).sub(from).flat().unit()
+            let to = safe.sub(from).flat()
+            let off = to.sub(line.mul(to.dot(line))).len()
+            if i == e.rake_gap() { assert off < 0.01 } else { assert off > 1.5 }
+        }
     }
-    assert on_the_bridge(xyz(182.0,6.3,-783.0),1.0) && !on_the_bridge(xyz(182.0,1.7,-775.0),1.0)
+    e.target = xyz(182.0,0.0,-775.0)
+    assert !on_the_bridge(e.target,growth) && g.safe_place(e).distance(e.rake_mark(e.rake_gap())) == 0.0
+    // Shot through while the fan is drawn, the mouth holds on until it is over.
+    g.enemies[0] = e
+    g.boss_hp = 700
+    g.spill = Spill {}
+    assert g.fanning()
+    g.vent(730)
+    assert !g.spill.active()
+    g.enemies[0].wind = 0.0
+    g.bolts.clear()
+    g.vent(730)
+    assert g.spill.active()
     // Not in the first: that one is learned on the threads.
     let g = at_the_breach(3)
     g.drill.act = 2

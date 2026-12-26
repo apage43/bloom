@@ -100,7 +100,7 @@ fn Novice.face_dam(mut n: Novice, g: Game, mut steer: V3, mut bits: i64) {
             if e.wind > 0.7+n.dam.off && gust { bits = bits | KEY_DASH }
         }
     } else if act == 2 {
-        let to = if g.cast == BOTH { e.rake_mark(e.rake_gap()) } else { n.dam.goal }
+        let to = if g.cast == BOTH { g.safe_place(e) } else { n.dam.goal }
         let v = to.sub(p.p).flat()
         steer = if v.len() > 0.2 { v } else { V3 {} }
     }

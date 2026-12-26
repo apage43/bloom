@@ -31,7 +31,18 @@ fn Spill.penetrates(s: Spill, toe: V3, tip: V3, padding: f64) -> bool {
     let r = 0.92+0.68*u+padding
     offset.dot(offset) <= r*r
 }
+// A fan of fire is drawn, or its clots are still on the way. Every lane of it runs
+// from the mouth, so if that tore loose now the way through would go with it, out
+// from under whoever had already got there. It waits, and tears when they are by.
+fn Game.fanning(g: Game) -> bool {
+    if g.cast != BOTH || g.enemies.is_empty() { return false }
+    let e = g.enemies[0]
+    if e.kind == DAM && e.action%3 == VOLLEY && (e.wind > 0.0 || e.lunge > 0.0) { return true }
+    for b in g.bolts { if b.slag { return true } }
+    false
+}
 fn Game.vent(mut g: Game, hp: i64) {
+    if g.fanning() { return }
     let k: i64 = if g.boss_hp <= 342 { 2 } else if g.boss_hp <= 721 { 1 } else { 0 }
     if g.boss_hp == 0 || k <= g.spill.step || hp <= g.boss_hp { return }
     let mouth = g.enemies[0].organ()

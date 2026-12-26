@@ -249,6 +249,7 @@ fn Game.cord_gives(mut g: Game, e: Mob, spot: V3) {
     let gone = e.hp == 0
     g.fx.spray(spot,if gone { 46 } else { 14 },if gone { 1.5 } else { 0.8 })
     // Both ways at once is for the end. Until then some strands go, on one side.
+    if gone { g.fx.burst_seal(e.body_point(p.knot),e.body_point(p.knot).sub(g.player.eye()).unit()) }
     if gone { for side in [-1.0f64,1.0] { g.fx.jet(spot,spot.add(way.mul(side*2.0)).up(0.35),1.7) } }
     else { g.fx.jet(spot,spot.add(way.mul((if spot.sub(left).dot(way) < 0.5*right.sub(left).dot(way) { -1.2 } else { 1.2 }))).up(-0.8),0.8) }
 }

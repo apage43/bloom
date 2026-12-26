@@ -90,6 +90,11 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
                 if e.p.distance(p.p) < 6.2 { f.walk = false }
             }
         }
+        // The first fan is lived through; from the second on it goes where the green goes.
+        if e.kind == DAM && last && !g.drill.first && e.action%3 == VOLLEY && (e.wind > 0.3 || e.lunge > 0.0) {
+            f.goal = g.safe_place(e)
+            f.walk = f.goal.distance(p.p) > 0.3
+        }
         // Out of the way of the clots, into the gap between two of them.
         if e.kind == DAM && !last && !button(g.braces,kind) && e.action%3 == VOLLEY && (e.wind > 0.3 || e.lunge > 0.0) {
             f.goal = e.target.add(floor_at(if p.p.x < e.target.x { -2.1 } else { 2.1 },0.0))
