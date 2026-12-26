@@ -22,7 +22,6 @@ async function end(why) {
     if (why) { say('FAILED ' + why); note.textContent = why; note.hidden = false; }
     if (report) { flushLog(); await Promise.all(posts); post(why ? 'failed' : 'done', why ?? ''); }
 }
-options.fail = end;
 window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));
 window.addEventListener('unhandledrejection', e => end(String(e.reason?.stack ?? e.reason)));
 
@@ -165,8 +164,19 @@ async function start() {
     M.hold(game.exports.memory);
     took.all = performance.now() - t0;
     say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
+    ready = true; delete sessionStorage.again;
+    if (options.only === 'prepare') return end();
     note.hidden = true; document.getElementById('stand-ins').hidden = !!options.BLOOM_REPLAY;
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
 }
-start().catch(e => end(String(e.stack ?? e)));
+// A graphics driver can fall over while it builds a shader (NVIDIA's did, on
+// larger ones than these). What it finished is kept, so once is worth a retry.
+let ready = false;
+options.fail = why => {
+    if (ready || sessionStorage.again) return end(why);
+    sessionStorage.again = '1'; say('starting over: ' + why); flushLog();
+    Promise.all(posts).then(() => location.reload());
+    stopped = true;
+};
+start().catch(e => stopped || end(String(e.stack ?? e)));

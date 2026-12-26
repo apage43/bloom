@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = f'{ROOT}/.blood/web'
 DIST = f'{ROOT}/web/dist'
 NAGA = os.environ.get('NAGA') or f'{WORK}/cargo/bin/naga'
+SLIM = os.environ.get('SLIM', '-O')
 BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.21/blood')
 
 # ---- The game -------------------------------------------------------------
@@ -135,6 +136,10 @@ def convert(name, stage, text, page):
     open(f, 'w').write(text)
     r = subprocess.run(['glslangValidator', '-V', '--target-env', 'vulkan1.1', '-S', stage, f, '-o', f + '.spv'], capture_output=True, text=True)
     if r.returncode: return None, 'glslang: ' + '\n'.join([l for l in r.stdout.split('\n') if 'ERROR' in l][:4])
+    # Every copy of the room shader carries all the others' materials until a
+    # compiler sees they are never asked for. Seen here, there is a third as
+    # much to fetch and to compile.
+    if SLIM: subprocess.run(['spirv-opt', *SLIM.split(), f + '.spv', '-o', f + '.spv'], check=True)
     r = subprocess.run([NAGA, f + '.spv', f + '.wgsl', '--compact'] + (['--keep-coordinate-space'] if page else []), capture_output=True, text=True)
     if r.returncode: return None, 'naga: ' + r.stderr.strip()[:900]
     # Our shaders ask for slopes inside branches, as OpenGL allows.

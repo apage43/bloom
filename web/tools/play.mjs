@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2), out = path.resolve(args.shift());
 const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
 const soft = flag('--soft'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 100 : +args.splice(t, 2)[1];
-const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+const dist = process.env.DIST ? path.resolve(process.env.DIST) + '/' : fileURLToPath(new URL('../dist/', import.meta.url));
 fs.mkdirSync(out, { recursive: true });
 const log = fs.createWriteStream(out + '/log.txt'), profile = out + '/profile';
 const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
@@ -41,7 +41,7 @@ const server = http.createServer((q, r) => {
         const parts = []; q.on('data', d => parts.push(d));
         q.on('end', () => {
             const body = Buffer.concat(parts), p = url.searchParams; r.end();
-            if (url.pathname === '/log') { log.write(body); process.stdout.write(body.toString().split('\n').filter(l => /^(BLOOM|FAILED|ready|WebGPU|cloth)/.test(l)).map(l => l + '\n').join('')); }
+            if (url.pathname === '/log') { log.write(body); process.stdout.write(body.toString().split('\n').filter(l => /^(BLOOM|FAILED|ready|starting over|WebGPU|cloth)/.test(l)).map(l => l + '\n').join('')); }
             if (url.pathname === '/photo') {
                 const [w, h, row] = ['w', 'h', 'row'].map(k => +p.get(k)), rgba = Buffer.alloc(w * h * 4), turn = p.get('format').startsWith('bgra');
                 for (let y = 0; y < h; y++) body.copy(rgba, y * w * 4, y * row, y * row + w * 4);
@@ -61,7 +61,10 @@ const server = http.createServer((q, r) => {
 let room;
 server.listen(0, '127.0.0.1', async () => {
     const at = `http://127.0.0.1:${server.address().port}`, address = `${at}/?` + new URLSearchParams([...args.map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]), ['report', at]]);
-    const env = { ...process.env }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
+    // The driver's own store of built shaders starts empty with the profile, so a
+    // first visit here is a first visit, and nobody else's store fills up.
+    fs.mkdirSync(profile + '/driver', { recursive: true });
+    const env = { ...process.env, __GL_SHADER_DISK_CACHE_PATH: profile + '/driver' }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
     const flags = [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows'];
     if (soft) flags.push('--headless=new', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader');
