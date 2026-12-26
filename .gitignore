@@ -16,3 +16,4 @@
 /concepts/**/*.dat
 *.mp4
 /web/dist/
+__pycache__/
