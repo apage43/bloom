@@ -1,11 +1,8 @@
 namespace bloom
 
-// A hatch boarded onto a gate would be left standing in the road when the
-// gate goes up. Every boarded hole needs a wall that stays where it is.
-fn unbacked(o: Opening, name: str) -> str {
-    if o.mount != PANEL { return "" }
-    let g = new_game()
-    let p = o.foot().add(o.d.mul(0.75)).up(1.35)
+// Is there a wall at this spot that stays where it is? One hung on a gate
+// would be left standing in the road when the gate goes up.
+fn walled(g: Game, p: V3) -> bool {
     for id in g.land.cells[area_slot(p)].ids {
         let s = g.land.slabs[id]
         let v = p.sub(s.p)
@@ -13,14 +10,28 @@ fn unbacked(o: Opening, name: str) -> str {
         let w = v.dot(s.side)
         if s.gate != 0 || u.abs() > s.run || w.abs() > s.half { continue }
         let top = s.height(u,w)
-        if top > p.y && top-s.depth < p.y { return "" }
+        if top > p.y && top-s.depth < p.y { return true }
     }
-    "\n$name ${o.p.x} ${o.p.y} ${o.p.z}"
+    false
 }
-test "no hatch is boarded onto a gate" {
+// Boards need a wall behind them. A pipe needs one all round its flange, or it
+// is a ring standing in the open.
+fn unbacked(g: Game, o: Opening, name: str) -> str {
+    let side = floor_at(-o.d.z,o.d.x)
+    let bare = ""
+    if o.mount == PANEL && !walled(g,o.foot().add(o.d.mul(0.75)).up(1.35)) { bare = " behind" }
+    if o.mount == OUTFALL {
+        for x in [-1.3f64,0.0,1.3] { for y in [0.3f64,1.5,2.7] {
+            if !walled(g,o.foot().add(o.d.mul(0.4)).add(side.mul(x)).up(y)) { bare = "$bare ($x,$y)" }
+        } }
+    }
+    if bare == "" { "" } else { "\n$name ${o.p.x} ${o.p.y} ${o.p.z}:$bare" }
+}
+test "every hatch and pipe comes out of a wall that stays" {
+    let g = new_game()
     let out = ""
-    for id in 0..=BOUTS { for k in 0..arena(id).doors { out = "$out${unbacked(bout_opening(id,k),"bout $id door $k")}" } }
-    for i in 0..STRAYS { out = "$out${unbacked(stray_opening(i),"stray $i")}" }
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { out = "$out${unbacked(g,bout_opening(id,k),"bout $id door $k")}" } }
+    for i in 0..STRAYS { out = "$out${unbacked(g,stray_opening(i),"stray $i")}" }
     assert out == ""
 }
 // The new solids stand behind the fitting: the ground it opens on is clear.
