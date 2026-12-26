@@ -50,7 +50,8 @@ fn intake_drop(source: V3, target: V3, slot: f64, age: f64, travel: f64) needs {
 
 fn root_flower(base: V3, slot: f64, open: f64, time: f64) needs { Draw } {
     // The outer leaves clasp a nodding, unlit bud, then peel down into a fan.
-    let lean = 0.19*cos(slot*2.74)+0.034*sin(time*1.55+slot)
+    // Shut, it hangs square in its socket.
+    let lean = 0.19*cos(slot*2.74)*open+0.026*sin(time*1.55+slot)
     Draw.push(base.x,base.y,base.z,0.0,0.0,lean,1.0)
     let angle = -0.21+2.38*open
     let side = 0.44-0.17*open+0.91*sin(angle)
@@ -61,7 +62,11 @@ fn root_flower(base: V3, slot: f64, open: f64, time: f64) needs { Draw } {
     }
     for s in [-1.0f64,1.0] {
         Draw.shape(LEAF,s*side,height,0.84-0.54*open,0.47,1.16,0.21,s*0.21,0.08,-s*angle,
-            if s > 0.0 { 0xb5c567 } else { 0x8caa4b },FOLIAGE)
+            if s > 0.0 { 0x8fa04c } else { 0x71893c },FOLIAGE)
+    }
+    if husk > 0.0 {
+        // The red of the poppy shows where they part.
+        for s in [-1.0f64,1.0] { Draw.shape(PEBBLE,0.13*s,-0.98,0.50+0.05*s,0.24*husk,0.40*husk,0.26*husk,0.4*s,0.1,0.3*s,0xc81a16,PETAL) }
     }
     if open > 0.0 {
         // Turn the very same poppy that grows from a kill out towards the room.
@@ -98,6 +103,30 @@ fn latch(base: V3, rise: f64, open: f64) needs { Draw } {
     // The staple and its keeper stay on the gate.
     for side in [-1.0f64,1.0] { block(base.x+side*0.56,8.15+rise,z-0.1,0.42,1.25,0.7,IRON_DARK,DULL_IRON) }
     block(base.x,8.15+rise,z+0.26,1.6,0.5,0.18,IRON_TONE,DULL_IRON)
+}
+// The gate stands on five teeth, one behind each bolt, cast like the weight it
+// belongs to, and each holds its flower in an iron socket: a bell over the
+// calyx that the bolt goes down into, and a cage round the bud. The flower
+// opens out of the front of it. All of it goes up with the gate.
+fn gate_tooth(b: V3, rise: f64) needs { Draw } {
+    let cast = 0xb38a70
+    let z = b.z-0.60
+    block(b.x,4.05+rise,z,1.5,5.9,0.56,cast,LIME)
+    Draw.shape(WEDGE,b.x,0.62+rise,z,1.08,1.0,0.52,0.0,0.0,3.14159265,cast,LIME)
+    for s in [-1.0f64,1.0] { block(b.x+0.80*s,4.05+rise,z+0.03,0.16,5.9,0.62,IRON_DARK,DULL_IRON) }
+    for y in [1.25f64,6.0] { block(b.x,y+rise,z+0.06,1.84,0.34,0.62,IRON_DARK,DULL_IRON) }
+    let c = b.add(xyz(0.0,0.0,0.37))
+    // The bell, and the bracket that carries it.
+    Draw.rod(c.x,c.y+0.44,c.z,c.x,c.y+1.46,c.z,1.04,0.70,0xa86a42,DULL_IRON)
+    Draw.rod(c.x,c.y+0.30,c.z,c.x,c.y+0.50,c.z,1.12,1.12,0xc08050,DULL_IRON)
+    block(c.x,c.y+0.95,0.5*(c.z+z),0.66,0.44,c.z-z,IRON_TONE,DULL_IRON)
+    // The cage: two straps down its sides to a shoe on the tooth.
+    for s in [-1.0f64,1.0] {
+        let hip = c.add(xyz(1.14*s,-0.42,-0.02))
+        sinew(c.add(xyz(1.02*s,0.36,0.0)),hip,c.add(xyz(0.62*s,-1.30,-0.24)),0.11,0.11,7,0xa86a42,DULL_IRON)
+        Draw.rod(c.x+0.62*s,c.y-1.28,c.z-0.22,c.x+0.34*s,c.y-1.46,z+0.2,0.11,0.11,0xa86a42,DULL_IRON)
+    }
+    block(c.x,c.y-1.46,z+0.34,1.2,0.36,0.30,0xa86a42,DULL_IRON)
 }
 // One old root across the whole gate, as thick as a man, held at both ends in
 // iron shoes that slide in the guides, and strapped where each bolt goes in.
@@ -151,6 +180,7 @@ fn intake_growth(g: Game, time: f64) needs { Draw } {
             let flush = open*sat(1.0-(age-travel)*0.68)
             if flush > 0.0 { light(base.add(xyz(0.0,0.4,2.27)),0xff995b,5.4,5.1*flush) }
         }
+        gate_tooth(base,rise)
         latch(base,rise,open)
         root_flower(base,slot,open,time)
     }
