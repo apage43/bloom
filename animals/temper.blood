@@ -78,7 +78,7 @@ fn Mob.limp(e: Mob) -> f64 {
 fn Game.kick_off(mut g: Game, e: Mob) {
     let at = e.p.sub(e.front().mul(0.62*e.size)).up(0.13)
     g.fx.sparks(at,11,0x8f7a70)
-    g.cue(18,at,0.62)
+    g.cue(FX_STONE,at,0.62)
     g.cue(FX_PALM,at,1.0)
 }
 // A ground wave has to be heard by someone looking the other way. Repeat a

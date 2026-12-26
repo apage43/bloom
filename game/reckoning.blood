@@ -73,8 +73,8 @@ fn Game.answer(mut g: Game, e: Mob, spot: V3, critical: bool, gave: bool) {
         g.fx.spray(spot,3,0.6)
     } else {
         // The dam answers with its own weight in the caller; keep both here.
-        g.cue(2,spot,1.0)
-        if critical || e.kind == DAM { g.cue(3,spot,if e.kind == DAM { 1.0 } else { 0.7 }) }
+        g.cue(FX_MEAT,spot,1.0)
+        if critical || e.kind == DAM { g.cue(FX_BONE,spot,if e.kind == DAM { 1.0 } else { 0.7 }) }
         g.fx.spray(spot,if e.kind == DAM { 15 } else { 3 },0.74)
     }
 }
@@ -164,5 +164,5 @@ fn Game.ricochet(mut g: Game, at: V3, ray: V3) {
         let v = facing(back+(g.fx.rand()-0.5)*1.7).mul(1.0+4.4*g.fx.rand()).up(0.5+3.4*g.fx.rand())
         g.fx.flying.push(Fleck { p:at,v,size:0.015+0.03*g.fx.rand(),spin:back,kind:CRUMB,color:if i%3 == 0 { 0xb7a596 } else { 0x7d6d66 } })
     }
-    g.cue(18,at,0.8)
+    g.cue(FX_STONE,at,0.8)
 }

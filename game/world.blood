@@ -196,7 +196,7 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.grace = p.grace.max(0.2)
         let dash_dir = if wish.dot(wish) < 0.1 { forward } else { wish }
         p.vel = dash_dir.mul(29.0).up(p.vel.y.max(0.0))
-        g.cue(7,p.eye(),0.8)
+        g.cue(FX_DASH,p.eye(),0.8)
     }
     if p.jet > 0.0 {
         p.vel.y = p.vel.y-22.0*dt

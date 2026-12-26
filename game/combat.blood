@@ -97,7 +97,7 @@ fn Game.daylight(mut g: Game) {
     // Seen from the far side of the pool now, not from under it.
     g.shake = 1.1
     g.flash = 0.24
-    g.cue(16,g.center.up(3.0),1.6)
+    g.cue(FX_SUNBURST,g.center.up(3.0),1.6)
     for i in 0..10i64 {
         let j = i.to_f64()
         let pos = g.center.add(facing(j*2.39996).mul(3.5+j*1.55))
@@ -123,7 +123,7 @@ fn Game.brace(mut g: Game, part: i64, damage: i64, distance: f64) -> bool {
                 let p = heel_tooth(kind)
                 if close { g.gather(3) }
                 g.fx.spray(p,79,1.47)
-                g.cue(12,p,1.32)
+                g.cue(FX_SEAL,p,1.32)
             }
             g.release(kind)
         }
@@ -176,7 +176,7 @@ fn Game.wound(mut g: Game, index: u64, amount: i64, spot: V3, critical: bool, pa
             g.blocked = 1.02
             g.rebound = spot
             g.fx.sparks(spot,15,0xffad38)
-            g.cue(18,spot,0.98)
+            g.cue(FX_STONE,spot,0.98)
             return
         }
         if part > 0 && part <= DAM_THROAT { g.flinches(e.hp-g.boss_hp) }
@@ -280,7 +280,7 @@ fn Game.shoot(mut g: Game) {
     g.player.kick = 1.0
     g.player.cooldown = 0.265
     g.shake = g.shake.max(0.29)
-    g.cue(0,eye,1.0)
+    g.cue(FX_GUN,eye,1.0)
     if g.player.ammo == 0 { g.cue(FX_LAST,eye,0.9) }
     // Nine pellets bound the number of hit clusters independently of the roster.
     let hits: [Cluster;9] = [Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {},Cluster {}]
@@ -374,7 +374,7 @@ fn Game.trigger(mut g: Game, bits: i64, dt: f64) {
     if p.reload == 0.0 && p.abort == 0.0 && p.kick == 0.0 && (p.feed || (p.ammo == 0 && p.cooldown == 0.0)) {
         p.feed = false
         p.reload = 1.15
-        g.cue(1,p.eye(),1.0)
+        g.cue(FX_RACK,p.eye(),1.0)
     }
     g.player = p
 }

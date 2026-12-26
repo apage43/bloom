@@ -76,7 +76,7 @@ fn Game.guyline_shear(mut g: Game) {
     if top <= 16.04 {
         let q = f.at(126.85,16.08,-656.0)
         if g.wake(124,q,64.0,14.0) {
-            g.cue(6,q,1.33)
+            g.cue(FX_SKID,q,1.33)
             g.shake = g.shake.max(0.75*sat(1.0-q.distance(g.player.p)/66.0))
             for side in [-1.0f64,1.0] { g.fx.sparks(q.add(f.x.mul(-1.03)).add(f.z.mul(side*4.97)),29,0xffaf45) }
         }

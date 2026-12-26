@@ -33,7 +33,7 @@ fn Game.come_down(mut g: Game, mut e: Mob, dt: f64) {
         e.grade = contact_grade(g.land,e)
         c.lift = 0.0
         if e.hp > 0 { e.stagger = e.stagger.max(0.16) }
-        g.cue(6,e.p,0.73)
+        g.cue(FX_SKID,e.p,0.73)
         g.fx.sparks(e.p.up(0.11),7,0xcda588)
     }
     e.cling = c
@@ -55,7 +55,7 @@ fn Game.close_hand(mut g: Game, actor: Mob, dt: f64) -> Mob {
         e = g.stride(e,step,dt)
     }
     let at = e.business_end()
-    if prev > 0.59 && e.lunge <= 0.59 { g.cue(6,at,0.96) }
+    if prev > 0.59 && e.lunge <= 0.59 { g.cue(FX_SKID,at,0.96) }
     if !e.connected && t > 0.08 && t < 0.71 {
         let player = g.player.p
         let path = at.sub(old)
@@ -70,7 +70,7 @@ fn Game.close_hand(mut g: Game, actor: Mob, dt: f64) -> Mob {
                 g.shake = g.shake.max(0.47)
                 g.fx.jet(palm,body,e.size)
                 g.gather(2)
-                g.cue(3,palm,1.03)
+                g.cue(FX_BONE,palm,1.03)
             }
         }
     }
@@ -113,7 +113,7 @@ fn Game.creep(mut g: Game, mut e: Mob, dt: f64) {
     let rate_max = 4.83*e.temper.pace
     let speed = clamp((aim-s)*4.31,-rate_max,rate_max)
     c.pace = before+clamp(speed-before,-rate*23.1,rate*23.1)
-    if before.abs() <= 1.23 && c.pace.abs() > 1.23 { g.cue(4,e.p,0.91) }
+    if before.abs() <= 1.23 && c.pace.abs() > 1.23 { g.cue(FX_STEP,e.p,0.91) }
     let next = clamp(s+c.pace*dt,-c.half,c.half)
     let press = sat(1.0-g.player.p.distance(e.p)/14.0)
     let lift = 0.39+1.03*(1.0-press)+0.144*sin(e.phase+e.anim*2.13)+0.21*e.temper.lane

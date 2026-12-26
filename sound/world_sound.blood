@@ -5,149 +5,66 @@ namespace bloom
 // what that would make. Everything here only listens. It reads the state the
 // game is in before and after a tick, and never writes any that a rule reads.
 // audio/world_effects.py makes the files with the same moments in them.
-const FX_STEP: i64 = 4
-const FX_STEP_IRON: i64 = 5
-const FX_PLUCK: i64 = 107        // stem, husk, and the seeds go into the gun
-const FX_STEP_PLATE: i64 = 108
-const FX_FILM: i64 = 109         // a sole through a finger of blood
-const FX_ANKLE: i64 = 110
-const FX_BRUSH: i64 = 111        // shins through leaves, on top of any floor
-const FX_PUSH: i64 = 128
-const FX_PUSH_IRON: i64 = 129
-const FX_LAND: i64 = 130
-const FX_LAND_IRON: i64 = 131
-const FX_LAND_WET: i64 = 132
-const FX_DRIP: i64 = 133         // a soaked sole on dry ground
-const FX_DING: i64 = 134         // an iron target, its spindle, its detent
-const FX_SLAB: i64 = 135         // the pump's slab tips; stops at 1.36 s
-const FX_SLAB_STOP: i64 = 136
-const FX_HOIST: i64 = 137       // a bare gate on its chain; FX_GATE has vines
-const FX_CLUTCH: i64 = 138       // the overshot wheel let go, by its own picture
-const FX_GROWTH_SMALL: i64 = 139
-const FX_DRAIN: i64 = 140
-const FX_GUST: i64 = 141
-const FX_FRONT: i64 = 142        // the head of the flood meeting something
-const FX_RING: i64 = 143         // the dam lets a ring go; the ring is a Current
-const FX_SPIKE: i64 = 144        // stakes through the floor round a hammer blow
-const FX_RAKE: i64 = 145
-const FX_POPPY: i64 = 146
-const FX_THROAT: i64 = 147       // a mouth filling, 1.0 s, then held
-const FX_TOPPLE: i64 = 157
-const FX_SCUFF: i64 = 160        // a sole turning on the floor under it
-const FX_FLEX: i64 = 161         // one panel of a span takes the weight
-const FX_WALL: i64 = 162         // the basin's far wall answers a blow
-const FX_WASH: i64 = 163         // and the water comes back off it
-const FX_SPINES: i64 = 164       // plates grinding open before a salvo
-const FX_STEAM: i64 = 165        // slag going out in the pool
-const FX_SEAT: i64 = 166         // the block home over shells it still had
-const FX_PADDLE: i64 = 167       // the salt wheel, a long way off
+const FX_STEP: i64 = sound_id("step")
+const FX_STEP_IRON: i64 = sound_id("grate")
+const FX_PLUCK: i64 = sound_id("pluck")           // stem, husk, and the seeds go into the gun
+const FX_STEP_PLATE: i64 = sound_id("plate")
+const FX_FILM: i64 = sound_id("film")             // a sole through a finger of blood
+const FX_ANKLE: i64 = sound_id("ankle")
+const FX_BRUSH: i64 = sound_id("brush")           // shins through leaves, on top of any floor
+const FX_PUSH: i64 = sound_id("push")
+const FX_PUSH_IRON: i64 = sound_id("push-iron")
+const FX_LAND: i64 = sound_id("land")
+const FX_LAND_IRON: i64 = sound_id("land-iron")
+const FX_LAND_WET: i64 = sound_id("land-wet")
+const FX_DRIP: i64 = sound_id("drip")             // a soaked sole on dry ground
+const FX_DING: i64 = sound_id("ding")             // an iron target, its spindle, its detent
+const FX_SLAB: i64 = sound_id("slab-run")         // the pump's slab tips; stops at 1.36 s
+const FX_SLAB_STOP: i64 = sound_id("slab-stop")
+const FX_HOIST: i64 = sound_id("grille")          // a bare gate on its chain; FX_GATE has vines
+const FX_CLUTCH: i64 = sound_id("clutch")         // the overshot wheel let go, by its own picture
+const FX_GROWTH_SMALL: i64 = sound_id("growth-small")
+const FX_DRAIN: i64 = sound_id("drain")
+const FX_GUST: i64 = sound_id("gust")
+const FX_FRONT: i64 = sound_id("front")           // the head of the flood meeting something
+const FX_RING: i64 = sound_id("ring")             // the dam lets a ring go; the ring is a Current
+const FX_SPIKE: i64 = sound_id("spike")           // stakes through the floor round a hammer blow
+const FX_RAKE: i64 = sound_id("rake")
+const FX_POPPY: i64 = sound_id("poppy")
+const FX_THROAT: i64 = sound_id("throat")         // a mouth filling, 1.0 s, then held
+const FX_TOPPLE: i64 = sound_id("topple")
+const FX_SCUFF: i64 = sound_id("scuff")           // a sole turning on the floor under it
+const FX_FLEX: i64 = sound_id("flex")             // one panel of a span takes the weight
+const FX_WALL: i64 = sound_id("wall-back")        // the basin's far wall answers a blow
+const FX_WASH: i64 = sound_id("wash")             // and the water comes back off it
+const FX_SPINES: i64 = sound_id("spines")         // plates grinding open before a salvo
+const FX_STEAM: i64 = sound_id("steam")           // slag going out in the pool
+const FX_SEAT: i64 = sound_id("breech-soft")      // the block home over shells it still had
+const FX_PADDLE: i64 = sound_id("paddle")         // the salt wheel, a long way off
 // The wall, from its first break to the last sheet of water. Built by audio/effects.py.
-const FX_WRIST: i64 = 168
-const FX_SHOULDER_TEAR: i64 = 169
-const FX_BARS: i64 = 170
-const FX_FLOOR_SPLIT: i64 = 171
-const FX_HAMMER: i64 = 172
-const FX_WET_SLAP: i64 = 173
-const FX_HEAD_JET: i64 = 174
-const FX_ROOT_RIDE: i64 = 175
-const FX_MAIN_BURST: i64 = 176
-const FX_LEGS: i64 = 177
-const FX_LEFT_FALL: i64 = 178
-const FX_RIGHT_FALL: i64 = 179
-const FX_LAKE_LEFT: i64 = 180
-const FX_LAKE_RIGHT: i64 = 181
-const FX_LAKE_DROP: i64 = 182
-const FX_SPAN_TEAR: i64 = 183
-const FX_BUCKET_SPILL: i64 = 184
-const FX_BEARING: i64 = 185
-const FX_VALVE: i64 = 186
-const FX_PLUNGE: i64 = 187
-const FX_FORD: i64 = 188
-const FX_LOCKER: i64 = 189
-const FX_PIPE_FLOP: i64 = 190
-fn world_id(id: i64) -> bool { (id >= FX_PLUCK && id <= FX_BRUSH) || (id >= FX_PUSH && id <= FX_THROAT) || id == FX_TOPPLE || (id >= FX_SCUFF && id <= FX_PIPE_FLOP) || (id >= FX_FIST_HOLD && id <= FX_TOUCHDOWN) }
-// Rungs hang under their own deck and the crank sits inside its casing.
-// Project their sound from the housing, as for the dam.
-fn never_muffled(id: i64) -> bool {
-    // Short gestures made against the floor must clear their own slab.
-    if id == FX_UNLATCH || fraying(id) || id == FX_SECOND_RING || id == FX_ROOT_WASH { return true }
-    if id == FX_OUTLET || id == FX_SCRABBLE || id == FX_DROP || id == FX_HOLD || id == FX_LASH || id == FX_SNAP || id == FX_SPRING_BONE || id == FX_SPRING_IRON { return true }
-    (id >= FX_RING && id <= FX_THROAT && id != FX_POPPY) || (id >= FX_WALL && id <= FX_STEAM) || (id >= FX_PADDLE && id <= FX_VALVE) || id == FX_LADDER
-}
-fn world_route(id: u64) -> AudioRoute {
-    match id {
-        107 => AudioRoute { level:0.62, reach:9.0, priority:3, variants:true, player:true },
-        108 => AudioRoute { level:0.46, reach:9.0, priority:1, variants:true, player:true },
-        109 => AudioRoute { level:0.44, reach:8.0, priority:1, variants:true, player:true },
-        110 => AudioRoute { level:0.50, reach:10.0, priority:1, variants:true, player:true },
-        111 => AudioRoute { level:0.40, reach:7.0, priority:1, variants:true, player:true },
-        128 => AudioRoute { level:0.42, reach:8.0, priority:1, variants:true, player:true },
-        129 => AudioRoute { level:0.46, reach:9.0, priority:1, variants:true, player:true },
-        130 => AudioRoute { level:0.80, reach:12.0, priority:3, variants:true, player:true },
-        131 => AudioRoute { level:0.80, reach:14.0, priority:3, variants:true, player:true },
-        132 => AudioRoute { level:0.80, reach:14.0, priority:3, variants:true, player:true },
-        133 => AudioRoute { level:0.36, reach:6.0, priority:1, variants:true, player:true },
-        134 => AudioRoute { level:0.62, reach:24.0, priority:4, variants:true },
-        135 => AudioRoute { level:0.84, reach:34.0, priority:4, attack_ms:1300, beds:0.26 },
-        136 => AudioRoute { level:0.94, reach:44.0, priority:4, attack_ms:340, beds:0.32 },
-        137 => AudioRoute { level:0.86, reach:36.0, priority:4, attack_ms:1000, beds:0.30 },
-        138 => AudioRoute { level:0.94, reach:56.0, priority:4, attack_ms:1200, beds:0.34 },
-        139 => AudioRoute { level:0.60, reach:16.0, priority:3, variants:true },
-        140 => AudioRoute { level:0.72, reach:26.0, priority:3 },
-        141 => AudioRoute { level:0.46, reach:9.0, priority:2, variants:true, player:true },
-        142 => AudioRoute { level:0.78, reach:24.0, priority:4, variants:true, attack_ms:300, beds:0.18 },
-        143 => AudioRoute { level:0.94, reach:70.0, priority:5, variants:true, attack_ms:420, beds:0.34, voices:0.20 },
-        144 => AudioRoute { level:0.86, reach:30.0, priority:5, variants:true, attack_ms:700, beds:0.28 },
-        145 => AudioRoute { level:0.95, reach:56.0, variants:true, priority:6, attack_ms:620, beds:0.40, voices:0.36, score:0.14 },
-        146 => AudioRoute { level:0.62, reach:30.0, priority:3 },
-        147 => AudioRoute { level:0.86, reach:70.0, priority:6, variants:true, attack_ms:900, beds:0.42, voices:0.42, score:0.18 },
-        // Read by the water, never cued.
-        148 => AudioRoute { level:1.0 }, 149 => AudioRoute { level:1.0 }, 150 => AudioRoute { level:1.0 },
-        151 => AudioRoute { level:1.0 }, 152 => AudioRoute { level:1.0 }, 153 => AudioRoute { level:1.0 },
-        154 => AudioRoute { level:1.0 }, 155 => AudioRoute { level:1.0 }, 156 => AudioRoute { level:1.0 },
-        157 => AudioRoute { level:0.40, reach:12.0, priority:2, variants:true },
-        158 => AudioRoute { level:1.0 }, 159 => AudioRoute { level:1.0 },
-        160 => AudioRoute { level:0.40, reach:8.0, priority:1, variants:true, player:true },
-        161 => AudioRoute { level:0.44, reach:9.0, priority:1, variants:true, player:true },
-        162 => AudioRoute { level:0.78, reach:60.0, priority:3, variants:true },
-        163 => AudioRoute { level:0.62, reach:60.0, priority:3 },
-        164 => AudioRoute { level:0.86, reach:70.0, priority:6, variants:true, attack_ms:900, beds:0.34, voices:0.36, score:0.18 },
-        165 => AudioRoute { level:0.62, reach:22.0, priority:3, variants:true },
-        166 => AudioRoute { level:0.91, reach:8.0, priority:5, variants:true, player:true, attack_ms:120, beds:0.18 },
-        167 => AudioRoute { level:0.70, reach:64.0, priority:1, variants:true },
-        168 => AudioRoute { level:1.02, reach:68.0, priority:5, variants:true, attack_ms:360, beds:0.34, voices:0.21 },
-        169 => AudioRoute { level:1.10, reach:96.0, priority:5 },
-        170 => AudioRoute { level:1.06, reach:74.0, priority:5, attack_ms:230, beds:0.38, voices:0.23 },
-        171 => AudioRoute { level:1.06, reach:55.0, priority:6, variants:true, attack_ms:1420, beds:0.58, voices:0.68, score:0.30 },
-        172 => AudioRoute { level:1.05, reach:46.0, priority:6, variants:true, attack_ms:285, beds:0.45, voices:0.31, score:0.31 },
-        173 => AudioRoute { level:0.86, reach:78.0, priority:5, variants:true },
-        174 => AudioRoute { level:0.94, reach:62.0, priority:5 },
-        175 => AudioRoute { level:0.88, reach:8.0, priority:5, player:true },
-        176 => AudioRoute { level:0.87, reach:100.0, priority:5, variants:true },
-        177 => AudioRoute { level:0.93, reach:100.0, priority:5, variants:true },
-        178 => AudioRoute { level:1.12, reach:115.0, priority:6, attack_ms:210, beds:0.45, voices:0.24 },
-        179 => AudioRoute { level:1.22, reach:140.0, priority:6, attack_ms:300, beds:0.52, voices:0.36 },
-        180 => AudioRoute { level:0.88, reach:118.0, priority:5 },
-        181 => AudioRoute { level:0.88, reach:118.0, priority:5 },
-        182 => AudioRoute { level:1.02, reach:105.0, priority:5, attack_ms:360, beds:0.24 },
-        183 => AudioRoute { level:0.93, reach:44.0, priority:5, attack_ms:350, beds:0.31 },
-        184 => AudioRoute { level:0.72, reach:32.0, priority:3 },
-        185 => AudioRoute { level:0.69, reach:39.0, priority:4, variants:true },
-        186 => AudioRoute { level:0.46, reach:34.0, priority:3, variants:true },
-        187 => AudioRoute { level:0.96, reach:24.0, priority:5, variants:true, player:true, attack_ms:240, beds:0.36 },
-        188 => AudioRoute { level:0.71, reach:16.0, priority:3, variants:true },
-        189 => AudioRoute { level:0.83, reach:26.0, priority:4, variants:true, attack_ms:190, beds:0.25 },
-        190 => AudioRoute { level:0.89, reach:25.0, priority:5, variants:true, attack_ms:190, beds:0.28 },
-        192 | 193 | 194 => AudioRoute { level:1.07, reach:28.0, priority:5, variants:true },
-        195 => AudioRoute { level:0.95, reach:64.0, priority:6, variants:true, attack_ms:455, voices:0.37 },
-        196 => AudioRoute { level:0.78, reach:12.0, priority:4, variants:true },
-        197 => AudioRoute { level:0.98, reach:9.0, priority:5, variants:true, player:true },
-        198 => AudioRoute { level:1.12, reach:52.0, priority:5, variants:true },
-        199 => AudioRoute { level:0.87, reach:19.0, priority:4, variants:true },
-        191 => AudioRoute { level:0.88, reach:37.0, priority:4 },
-        _ => AudioRoute {}
-    }
-}
+const FX_WRIST: i64 = sound_id("wrist")
+const FX_SHOULDER_TEAR: i64 = sound_id("shoulder-tear")
+const FX_BARS: i64 = sound_id("bars")
+const FX_FLOOR_SPLIT: i64 = sound_id("floor-split")
+const FX_HAMMER: i64 = sound_id("hammer")
+const FX_WET_SLAP: i64 = sound_id("wet-slap")
+const FX_HEAD_JET: i64 = sound_id("head-jet")
+const FX_ROOT_RIDE: i64 = sound_id("root-ride")
+const FX_MAIN_BURST: i64 = sound_id("main-burst")
+const FX_LEGS: i64 = sound_id("legs")
+const FX_LEFT_FALL: i64 = sound_id("left-fall")
+const FX_RIGHT_FALL: i64 = sound_id("right-fall")
+const FX_LAKE_LEFT: i64 = sound_id("lake-left")
+const FX_LAKE_RIGHT: i64 = sound_id("lake-right")
+const FX_LAKE_DROP: i64 = sound_id("lake-drop")
+const FX_SPAN_TEAR: i64 = sound_id("span-tear")
+const FX_BUCKET_SPILL: i64 = sound_id("bucket-spill")
+const FX_BEARING: i64 = sound_id("bearing")
+const FX_VALVE: i64 = sound_id("valve")
+const FX_PLUNGE: i64 = sound_id("plunge")
+const FX_FORD: i64 = sound_id("ford")
+const FX_LOCKER: i64 = sound_id("locker")
+const FX_PIPE_FLOP: i64 = sound_id("pipe-flop")
 
 // ---- under the boots -----------------------------------------------------
 @derive(Copy)

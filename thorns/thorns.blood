@@ -30,17 +30,17 @@ const THORN_FLESH: f64 = 0.034 // stone first, then what was standing on it
 const THORN_NEXT: f64 = 0.052  // the neighbours are run through this much later
 const THORN_SPARE: f64 = 0.04  // the grip outlasts the burst by this, to be sure of it
 
-const FX_TEAR: i64 = 96
-const FX_RIP: i64 = 97
-const FX_HOLD: i64 = 98
-const FX_BURST: i64 = 99
-const FX_PIERCE: i64 = 100
-const FX_BRIAR: i64 = 101
-const FX_SETTLE: i64 = 102
-const FX_GRILLE: i64 = 103   // the same root under a grate: loose iron, no stone
-const FX_SPLINT: i64 = 104   // one thin split: the far run, and the outer ring
-const FX_LODGE: i64 = 105    // flesh too far off to hear the wet of it
-const FX_LEAF: i64 = 106     // one flower head letting go of its folds
+const FX_TEAR: i64 = sound_id("thorn-tear")
+const FX_RIP: i64 = sound_id("thorn-rip")
+const FX_HOLD: i64 = sound_id("thorn-hold")
+const FX_BURST: i64 = sound_id("thorn-burst")
+const FX_PIERCE: i64 = sound_id("thorn-pierce")
+const FX_BRIAR: i64 = sound_id("thorn-roll")
+const FX_SETTLE: i64 = sound_id("thorn-settle")
+const FX_GRILLE: i64 = sound_id("thorn-grille")   // the same root under a grate: loose iron, no stone
+const FX_SPLINT: i64 = sound_id("thorn-splint")   // one thin split: the far run, and the outer ring
+const FX_LODGE: i64 = sound_id("thorn-lodge")     // flesh too far off to hear the wet of it
+const FX_LEAF: i64 = sound_id("thorn-leaf")       // one flower head letting go of its folds
 
 @derive(Copy)
 struct Footing {
@@ -935,7 +935,7 @@ fn Game.tend(mut g: Game, dt: f64) {
         }
         let s = e.snare.step(e,dt)
         if e.snare.air && !s.air {
-            g.cue(6,e.p,0.5)
+            g.cue(FX_SKID,e.p,0.5)
             g.enemies[i].stance.brake = 1.0
         }
         g.enemies[i].snare = s

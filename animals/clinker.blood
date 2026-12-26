@@ -43,7 +43,7 @@ fn Game.cough(mut g: Game, e: Mob) {
         let r = if k == 0 { 0.303 } else { 0.181 }
         g.bolts.push(Bolt { p:mouth,vel:v,size:r,start:mouth,spit:true,life:1.63+t })
     }
-    g.cue(11,mouth,0.69)
+    g.cue(FX_CLANG,mouth,0.69)
     g.fx.sparks(mouth,12,0xffce8a)
 }
 fn warning_breath(e: Mob) needs { Draw } {

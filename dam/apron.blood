@@ -9,7 +9,7 @@ fn Game.apron(mut g: Game, dt: f64) {
             let t = 0.16+i.to_f64()*0.21
             if g.timer >= t && g.timer-dt < t {
                 let jaw = plug().add(xyz(11.2*i.to_f64()-22.4,18.0+i.to_f64()*1.8,12.6))
-                g.cue(8,jaw,1.23)
+                g.cue(FX_CLACK,jaw,1.23)
                 g.shake = 0.34
             }
         }
@@ -34,7 +34,7 @@ fn Game.counter_hammer(mut g: Game, e: Mob) {
     g.enemies[0].connected = true
     g.wound(0,440,bearing.up(0.26).add(floor_at(0.0,1.84)),true,side)
     g.fx.spray(g.player.p.up(0.41),38,1.08)
-    g.cue(6,g.player.p,1.29)
+    g.cue(FX_SKID,g.player.p,1.29)
     g.blocked = 0.0
 }
 fn Game.release(mut g: Game, kind: i64) {

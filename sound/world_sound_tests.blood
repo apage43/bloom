@@ -94,26 +94,26 @@ test "six soles never repeat within three paces" {
     let last: u64 = 99
     let old: u64 = 99
     for i in 0..400i64 {
-        let t = bank.choose(mut seed,Trigger { id:4,gain:1.0 }).offset
+        let t = bank.choose(mut seed,Trigger { id:FX_STEP.to_u64(),gain:1.0 }).offset
         assert t != last && t != old
         old = last
         last = t
     }
 }
-test "every cue the world makes can be heard" {
-    for id in [FX_PLUCK,FX_STEP_PLATE,FX_FILM,FX_ANKLE,FX_BRUSH,FX_PUSH,FX_PUSH_IRON,FX_LAND,FX_LAND_IRON,FX_LAND_WET,FX_DRIP,FX_DING,FX_SLAB,
-        FX_SLAB_STOP,FX_HOIST,FX_CLUTCH,FX_GROWTH_SMALL,FX_DRAIN,FX_GUST,FX_FRONT,FX_RING,FX_SPIKE,FX_RAKE,FX_POPPY,FX_THROAT,FX_TOPPLE,
-        FX_SCUFF,FX_FLEX,FX_WALL,FX_WASH,FX_SPINES,FX_STEAM,FX_SEAT,FX_PADDLE,
-        FX_WRIST,FX_SHOULDER_TEAR,FX_BARS,FX_FLOOR_SPLIT,FX_HAMMER,FX_WET_SLAP,FX_HEAD_JET,
-        FX_ROOT_RIDE,FX_MAIN_BURST,FX_LEGS,FX_LEFT_FALL,FX_RIGHT_FALL,FX_LAKE_LEFT,FX_LAKE_RIGHT,
-        FX_LAKE_DROP,FX_SPAN_TEAR,FX_BUCKET_SPILL,FX_BEARING,FX_VALVE,FX_PLUNGE,FX_FORD,FX_LOCKER,FX_PIPE_FLOP,FX_SHUT_BONE,FX_SHUT_IRON,FX_STOP_BONE,FX_STOP_IRON,FX_SPRING_BONE,FX_SPRING_IRON,FX_FIST_CATCH,FX_FIST_HOLD,FX_FIST_FREE,
-        FX_FRAY,FX_FRAY_TAUT,FX_FRAY_LAST,FX_SECOND_RING,FX_ROOT_WASH,FX_HEAL,FX_UNLATCH,FX_TOUCHDOWN] {
-        assert effect_id(id) && audio_route(id.to_u64()).level > 0.0
-        assert id.to_u64() < EFFECTS
+test "every sound has its row, and what can be cued can be heard" {
+    assert SOUNDS.len() == EFFECTS && Mixer {}.bank.len() == EFFECTS
+    assert EFFECTS <= 256 // native/sound.c keeps a bit for each
+    for i in 0..EFFECTS {
+        let row = SOUNDS[i]
+        assert row.takes >= 1 && row.takes <= PER
+        assert sound_id(row.file) == i.to_i64() // no name stands twice
+        assert effect_id(i.to_i64()) == (row.plays == .Once)
+        if row.plays == .Once { assert row.route.level > 0.0 && row.route.reach > 0.0 && row.route.priority > 0 }
     }
-    // The running water is read by its own voices and is never a one-shot.
-    for id in 148..157i64 { assert !effect_id(id) }
-    assert !effect_id(158) && !effect_id(159)
+    assert !effect_id(-1) && !effect_id(EFFECTS.to_i64())
+    // The beds and the running water have voices of their own and are never a one-shot.
+    for id in [WORKS,MEADOW,WIND,JET_STONE,PINNED,SPRAY,FLOW_JET,FLOW_JET_LOW,FLOW_FALL,FLOW_FALL_LOW,FLOW_BROOK,FLOW_BROOK_LOW,
+        FLOW_BASIN,FLOW_FRONT,FLOW_BURN,FLOW_BURN_LOW] { assert !effect_id(id.to_i64()) }
 }
 test "a gate answers from where it hangs" {
     let g = new_game()
@@ -147,7 +147,7 @@ test "a ring that rolls over is heard where it is" {
 test "flowing water keeps its place in the loop and lets go quietly" {
     let data = [0.5f32;300000]
     let m = Mixer { effects:1.0 }
-    for id in [148u64,149,150,151,152,153,154,155,156] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:299000,channels:1 } }
+    for id in [FLOW_JET,FLOW_JET_LOW,FLOW_FALL,FLOW_FALL_LOW,FLOW_BROOK,FLOW_BROOK_LOW,FLOW_BASIN,FLOW_FRONT,SPRAY] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:299000,channels:1 } }
     let ear = Ear { cosine:1.0, mode:PLAY, volume:1.0 }
     ear.flows[0] = Current { z:-4.0,gain:1.0,kind:JET,key:300 }
     let out = [0.0f32;256]

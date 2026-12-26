@@ -24,7 +24,7 @@ fn Game.take_hand(mut g: Game, mut e: Mob, part: i64) {
     e.wind = 0.0
     e.lunge = 0.0
     e.timer = 1.06*e.temper.recovery
-    g.cue(6,p,0.87)
+    g.cue(FX_SKID,p,0.87)
 }
 fn Game.tumble(mut g: Game, dt: f64) {
     let kept: u64 = 0
@@ -48,7 +48,7 @@ fn Game.tumble(mut g: Game, dt: f64) {
                     f.v = f.v.mul(0.411)
                     f.v.y = (-f.v.y*0.729).min(3.31)
                     f.skip = true
-                    g.cue(6,f.p,0.52)
+                    g.cue(FX_SKID,f.p,0.52)
                     g.fx.mark(f.p.up(-0.153),0.386,0x9d050f,STAIN)
                 } else {
                     f.rest = 0.001

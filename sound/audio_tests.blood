@@ -478,16 +478,16 @@ test "gunfire dips the rooms but not the music; an attack warning dips the music
     let r = rig(ALL)
     let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
-    for id in [GUN,8] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
+    for id in [FX_GUN.to_u64(),FX_CLACK.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
     m.accept(ear,[])
     let out: [f32;256] = [0.0;256]
     for shot in 0..20 {
-        m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+        m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }])
         for i in 0..50 { m.render(r.data,mut out); assert m.score.duck == 1.0 }
         if shot == 0 { assert m.duck < 0.95 }
     }
-    m.accept(ear,[Trigger { gain:1.23, id:8, z:-5.0 }])
+    m.accept(ear,[Trigger { gain:1.23, id:FX_CLACK.to_u64(), z:-5.0 }])
     let low: f32 = 1.0
     for i in 0..75 { m.render(r.data,mut out); low = low.min(m.score.duck) }
     assert low < 0.75 && low > 0.60
@@ -545,11 +545,11 @@ test "the wound springing wide gets a moment's room, is cut short when it shuts,
     let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
     for id in [FX_SPRING_BONE,FX_SHUT_BONE,FX_FIST_HOLD,FX_FIST_FREE] { m.bank[id.to_u64()].count = 1; m.bank[id.to_u64()].takes[0] = Take { frames:48000, channels:1 } }
-    m.bank[GUN].count = 1
-    m.bank[GUN].takes[0] = Take { frames:48000, channels:1 }
+    m.bank[FX_GUN.to_u64()].count = 1
+    m.bank[FX_GUN.to_u64()].takes[0] = Take { frames:48000, channels:1 }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
     let out: [f32;256] = [0.0;256]
-    m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+    m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }])
     for i in 0..10 { m.render(r.data,mut out) }
     let loud = m.voices[0].level.l
     m.accept(ear,[Trigger { gain:1.0, id:FX_SPRING_BONE.to_u64(), z:-20.0 }])
@@ -581,15 +581,15 @@ test "a warning that begins on the tick of a shot is let through it, and a shot 
         let r = rig(ALL)
         let m = Mixer { music:1.0, effects:1.0 }
         m.score = r.d
-        for id in [GUN,FX_THROAT.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:48000, channels:1 } }
+        for id in [FX_GUN.to_u64(),FX_THROAT.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:48000, channels:1 } }
         let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
         let out: [f32;256] = [0.0;256]
         let call = Trigger { gain:1.0, id:FX_THROAT.to_u64(), z:-20.0 }
         if k == 2 { m.accept(ear,[call])
              for i in 0..113 { m.render(r.data,mut out) } }
-        if k == 1 { m.accept(ear,[Trigger { gain:1.0, id:GUN },call]) } else { m.accept(ear,[Trigger { gain:1.0, id:GUN }]) }
+        if k == 1 { m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() },call]) } else { m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }]) }
         for i in 0..19 { m.render(r.data,mut out) }
-        for i in 0..m.count { if m.voices[i].source.id == GUN && !m.voices[i].echo { level[k] = m.voices[i].level.l } }
+        for i in 0..m.count { if m.voices[i].source.id == FX_GUN.to_u64() && !m.voices[i].echo { level[k] = m.voices[i].level.l } }
     }
     assert level[1] > 0.0 && level[1] < level[0]*0.6 && level[2] > level[1]*1.4
 }
@@ -935,7 +935,7 @@ test "the hand plant clears a lingering report and the grip stops travelling fib
     let data: [f32;9600] = [0.1;9600]
     let out: [f32;256] = [0.0;256]
     let take = Take { frames:9600, channels:1 }
-    m.start(Trigger { id:GUN,gain:1.0 },take,0)
+    m.start(Trigger { id:FX_GUN.to_u64(),gain:1.0 },take,0)
     m.voices[0].pos = RATE/8
     m.render(data,mut out)
     let old = m.voices[0].level.l

@@ -151,7 +151,7 @@ fn Game.sweep(mut g: Game, actor: Mob, dt: f64) -> Mob {
     if e.p.sub(old).dot(forward) < step.dot(forward)*0.42 { e.lunge = 0.0 }
     if e.lunge <= 0.0 {
         g.fx.sparks(e.p.up(0.21),16,0xeac391)
-        g.cue(6,e.p,1.0)
+        g.cue(FX_SKID,e.p,1.0)
         e.action = e.action+1
         e.timer = (if trip { 1.55 } else { 1.02 })*e.temper.recovery
     }
@@ -267,7 +267,7 @@ fn Game.hunt(mut g: Game, actor: Mob, dt: f64) -> Mob {
             e.yaw = bearing
             e.turn = 0.0
             e.grade = contact_grade(g.land,e)
-            if e.kind != SHOULDER { g.cue(FX_RUSH+e.kind,e.p,1.0) }
+            if e.kind != SHOULDER { g.cue(warning_of(e.kind),e.p,1.0) }
             return e
         } else {
             e.timer = 0.31
@@ -303,7 +303,7 @@ fn Game.salvo(mut g: Game, e: Mob) {
             g.bolts.push(Bolt { p:mouth, vel:dir.mul(19.0), size:0.36, start:mouth })
         }
     }
-    g.cue(9,g.center,1.28)
+    g.cue(FX_HISS,g.center,1.28)
 }
 fn Game.breach(mut g: Game, actor: Mob, dt: f64) -> Mob {
     let e = actor

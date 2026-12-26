@@ -50,7 +50,7 @@ fn Game.give_way(mut g: Game, dt: f64) {
     }
     // It takes two cracks, with time to see what is happening and none to
     // get anywhere.
-    if g.crust < 0.3 && g.crust+dt >= 0.3 { g.cue(18,p,1.2); g.fx.sparks(p.up(0.1),26,0xe8c9ae) }
+    if g.crust < 0.3 && g.crust+dt >= 0.3 { g.cue(FX_STONE,p,1.2); g.fx.sparks(p.up(0.1),26,0xe8c9ae) }
     g.crust = g.crust+dt
     g.player.vel = g.player.vel.mul((-dt*9.0).exp())
     if g.crust < CRUST { return }

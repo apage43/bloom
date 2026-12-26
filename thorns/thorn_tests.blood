@@ -462,7 +462,7 @@ test "a shot fired across the burst keeps its crack and gives up its weight" {
         let heard: [f32;2] = [0.0;2]
         for k in 0..2u64 {
             let part: f32 = if k == 0 { 0.0 } else { 0.92 }
-            let v = Voice { source:Trigger { gain:1.0,id:GUN },take:Take { frames:9600,channels:1 },route:audio_route(GUN),local:true }
+            let v = Voice { source:Trigger { gain:1.0,id:FX_GUN.to_u64() },take:Take { frames:9600,channels:1 },route:audio_route(FX_GUN.to_u64()),local:true }
             let out: [f32;512] = [0.0;512]
             for block in 0..12 {
                 for x in mut out { x = 0.0 }

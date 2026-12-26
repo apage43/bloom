@@ -117,13 +117,13 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
             g.raise_cradle(q.root())
             if old-q.caught < 0.32 && q.age-q.caught >= 0.32 {
                 let joint = between(q.palm(),q.radius_end(q.palm()),0.46)
-                g.cue(12,joint,0.54)
+                g.cue(FX_SEAL,joint,0.54)
                 g.fx.spray(joint,186,2.11)
                 g.fx.jet(q.radius_end(q.palm()),q.palm(),2.42)
             }
             if old-q.caught < 0.86 && q.age-q.caught >= 0.86 {
                 let c = hand_seat()
-                g.cue(11,c,1.56)
+                g.cue(FX_CLANG,c,1.56)
                 g.shake = 0.91
                 g.fx.spray(c.up(3.4),157,2.19)
                 for side in [-1.0f64,1.0] { g.fx.plant(cradle(5.6*side,1.0),2.41) }
@@ -136,13 +136,13 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
         let v = q.palm().sub(g.player.eye())
         // The ordinary ones are always heard; in the back they are only warned of.
         if q.loose || v.dot(direction(g.player.yaw,g.player.pitch)) > 0.62*v.len() {
-            g.cue(8,q.palm(),1.72)
-            g.cue(18,brace_organ(3-q.kind),1.35)
+            g.cue(FX_CLACK,q.palm(),1.72)
+            g.cue(FX_STONE,brace_organ(3-q.kind),1.35)
         }
     }
     if old < 2.48 && q.age >= 2.48 {
         let at = q.palm().flat()
-        g.cue(11,at,1.54)
+        g.cue(FX_CLANG,at,1.54)
         g.fx.sparks(at,94,0xffb875)
         g.shake = 0.87
     }
@@ -166,7 +166,7 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
             e.grip.struck = true
             e.grip.recoil = 0.54
             g.struck(q.palm(),32,FX_BLUNT)
-            g.cue(6,p.p,1.22)
+            g.cue(FX_SKID,p.p,1.22)
             g.shake = 0.92
         }
     }

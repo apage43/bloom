@@ -31,7 +31,7 @@ fn Bed.mix(mut b: Bed, bank: [AudioBank], id: u64, ear: Ear, gain: f32, side: f3
     let dl = (target.l-b.level.l)/n.to_f32()
     let dr = (target.r-b.level.r)/n.to_f32()
     let s = bank[id].takes[0]
-    let overlap = std.num.min(s.frames/4,if id >= PRESS { 2*RATE } else { RATE })
+    let overlap = std.num.min(s.frames/4,if SOUNDS[id].plays == .Music { 2*RATE } else { RATE })
     let join = s.frames-overlap
     for i in 0..n.to_u64() {
         let a = s.read(data,b.pos)
