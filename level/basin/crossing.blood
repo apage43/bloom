@@ -142,7 +142,7 @@ fn crossing_iron() needs { Draw } {
     block(head.x,head.y+0.55,head.z,11.9,0.2,1.35,LIME_COPE,LIME)
     corner_drain()
     // One under the flume in the cut, over the low lane: it rakes the wall too.
-    for z in [-468.5f64,-482.5] {
+    for z in [-468.5f64,-482.5,-494.5] {
         let p = xyz(-176.6,mix(16.0,0.0,(-457.0-z)/66.0)-2.35,z)
         soffit_lamp(p)
         light(p.up(-0.25),0xffb066,17.0,2.7)
@@ -215,13 +215,13 @@ fn trestle_rockers(s: Slab) needs { Draw } {
 fn pressure_main() needs { Draw } {
     let x = -166.85
     let y = 4.35
-    stem(xyz(x,y,-459.8),xyz(x,y,-484.4),0.3,0.3,0x5a3527,DULL_IRON)
-    for z in [-459.8f64,-484.4] {
+    stem(xyz(x,y,-459.8),xyz(x,y,-503.4),0.3,0.3,0x5a3527,DULL_IRON)
+    for z in [-459.8f64,-503.4] {
         orb(x,y,z,0.31,0.31,0.31,0x5a3527,DULL_IRON)
         stem(xyz(x,y,z),xyz(x+1.6,y,z),0.3,0.3,0x5a3527,DULL_IRON)
         stem(xyz(x+0.48,y,z),xyz(x+0.62,y,z),0.52,0.52,IRON_DARK,DULL_IRON)
     }
-    for k in 0..6i64 {
+    for k in 0..11i64 {
         let z = -462.6-3.8*k.to_f64()
         stem(xyz(x,y,z-0.1),xyz(x,y,z+0.1),0.42,0.42,IRON_DARK,DULL_IRON)
         block(x+0.35,y-0.42,z+1.5,1.1,0.16,0.3,IRON_DARK,DULL_IRON)
