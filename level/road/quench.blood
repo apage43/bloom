@@ -21,8 +21,8 @@ fn Game.ring_bell(mut g: Game, p: V3) {
     if g.pour > 0.0 || !hot_bell(p) { return }
     g.pour = POUR_TIME
     g.fx.sparks(p,57,0xffc16a)
-    g.cue(11,p,1.34)
-    g.cue(19,p,0.82)
+    g.cue(FX_CLANG,p,1.34)
+    g.cue(FX_HEAVY_DRAG,p,0.82)
     g.shake = g.shake.max(0.39)
 }
 fn in_draught(p: V3, radius: f64) -> bool {
@@ -43,7 +43,7 @@ fn Game.follow_draught(g: Game, actor: Mob, dt: f64) -> Mob {
     e.drag = mix(e.drag,clamp(-err,-1.0,1.0),sat(6.2*dt))
     e.timer = e.timer.max(0.25+0.15*e.temper.heft)
     if d < 0.98 { e.stride = decay(e.stride,dt*6.0); return e }
-    let speed = (if e.kind == 1 { 7.82 } else { 11.67 })*e.temper.pace
+    let speed = (if e.kind == BELLOWS { 7.82 } else { 11.67 })*e.temper.pace
     let toward = offset.mul(1.0/d)
     let step = between(e.front(),toward,0.78).mul(dt*speed*sat(0.73*d)*sat(1.69-0.55*err.abs()))
     g.stride(e,step,dt)
@@ -51,7 +51,7 @@ fn Game.follow_draught(g: Game, actor: Mob, dt: f64) -> Mob {
 fn Game.quench(mut g: Game) {
     let pit = catch_pit()
     let origin = pit.up(5.95)
-    g.cue(12,pit,1.26)
+    g.cue(FX_SEAL,pit,1.26)
     let reach = sat(1.0-pit.distance(g.player.p)/57.0)
     g.shake = g.shake.max(1.23*reach)
     g.flash = g.flash.max(0.21*reach)
@@ -88,7 +88,7 @@ fn Game.anneal(mut g: Game, dt: f64) {
     let last = g.pour
     g.pour = decay(g.pour,dt)
     if last > POUR_TIME-BREAK_TIME && g.pour <= POUR_TIME-BREAK_TIME {
-        g.cue(10,catch_pit().up(9.63),0.96)
+        g.cue(FX_CABLE,catch_pit().up(9.63),0.96)
         g.fx.sparks(catch_pit().up(10.38),29,0xff9627)
     }
     if last > POUR_TIME-STRIKE_TIME && g.pour <= POUR_TIME-STRIKE_TIME { g.quench() }
@@ -103,7 +103,7 @@ fn Game.anneal(mut g: Game, dt: f64) {
         let k = i.to_f64()
         let p = xyz(-150.58+0.72*cos(k*0.71),36.0,-46.3-1.73*k)
         p.y = floor_level(g.land,p)
-        g.fx.imprint(p,0.52+0.19*cos(k*3.19),0xd32414,2,-0.22*sin(k*0.617))
+        g.fx.imprint(p,0.52+0.19*cos(k*3.19),0xd32414,SHOOT,-0.22*sin(k*0.617))
         g.fx.spray(p.up(0.35),6,0.46)
         i = i+1
     }
@@ -129,7 +129,7 @@ fn draw_quench(time: f64, eye: V3) needs { Draw } {
             let heat = sat(3.23*bearing-u*0.72+0.19*sin(k*1.71))
             if heat > 0.0 && q.x > -150.43 {
                 let r = (0.026+0.057*heat)*peel
-                stem(last,q,r*0.77,r,if i%4 == 1 { 0xf54a0f } else { 0xe9913e },5)
+                stem(last,q,r*0.77,r,if i%4 == 1 { 0xf54a0f } else { 0xe9913e },GLOWING)
             }
             last = q
         }
@@ -141,7 +141,7 @@ fn draw_quench(time: f64, eye: V3) needs { Draw } {
             let q = p.add(facing(a).mul(6.94*(1.0-v))).up(v*v*11.9)
             let tail = q.add(facing(a-0.51).mul(0.49*heat_streak(v))).up(-0.48*v)
             let r = (0.017+0.026*v)*peel*sat(time*4.26)
-            stem(tail,q,r*0.19,r,if i%3 != 0 { 0xf98522 } else { 0xffdd6e },5)
+            stem(tail,q,r*0.19,r,if i%3 != 0 { 0xf98522 } else { 0xffdd6e },GLOWING)
         }
         let down = beat_in(time,BREAK_TIME,STRIKE_TIME)
         let tip = p.up(14.23*(1.0-down*down))
@@ -162,7 +162,7 @@ fn draw_quench(time: f64, eye: V3) needs { Draw } {
                 let a = arch_point(high,mid,q,begin)
                 let b = arch_point(high,mid,q,end)
                 let m = between(between(high,mid,begin),between(mid,q,begin),end)
-                sinew(a,m,b,r*(1.42-1.33*begin),r*(0.78+0.36*down),6,0xf66c21,36)
+                sinew(a,m,b,r*(1.42-1.33*begin),r*(0.78+0.36*down),6,0xf66c21,FALLING_SLAG)
                 for j in 0..6i64 {
                     let f = j.to_f64()
                     let phase = 0.6531*k+0.1741*f+(1.41+0.15*sin(k))*time
@@ -173,7 +173,7 @@ fn draw_quench(time: f64, eye: V3) needs { Draw } {
                     let head = arch_point(high,mid,q,u).add(axis.mul(rise*(0.71+0.51*cos(k*f))))
                     let bead = (0.018+0.042*heat_streak(u))*peel*room
                     let wake = head.up(0.15+0.68*u*u).sub(axis.mul(0.053*u))
-                    stem(head,wake,bead,bead*0.082,if j%3 == 0 { 0xffd152 } else { 0xf44912 },5)
+                    stem(head,wake,bead,bead*0.082,if j%3 == 0 { 0xffd152 } else { 0xf44912 },GLOWING)
                 }
             }
             light(tip.up(1.52),0xff6e1b,14.3,14.86*peel)
@@ -196,11 +196,11 @@ fn draw_quench(time: f64, eye: V3) needs { Draw } {
             let col: i64 = if i%5 == 0 { 0xffeac4 } else { 0xe53622 }
             let fire = lift*(1.0-beat_in(out,0.34,0.67))
             if fire > 0.005 {
-                ridge(base,between(base,q,0.56).up(0.064*peak),q,fire*0.031,fire*0.48,0xf14316,36)
+                ridge(base,between(base,q,0.56).up(0.064*peak),q,fire*0.031,fire*0.48,0xf14316,FALLING_SLAG)
             }
             let silk = lift*beat_in(out,0.08,0.39)
             if silk > 0.005 {
-                Draw.shape(11,q.x,q.y,q.z,1.33*silk,1.97*silk,0.45*silk,a+out,1.39-2.52*peak,a+7.43*out,col,7)
+                Draw.shape(FINE_LEAF,q.x,q.y,q.z,1.33*silk,1.97*silk,0.45*silk,a+out,1.39-2.52*peak,a+7.43*out,col,PETAL)
             }
         }
     }

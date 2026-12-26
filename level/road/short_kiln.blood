@@ -19,15 +19,15 @@ fn sluice_cast(u: f64, v: f64, side: f64) needs { Draw } {
     let b = sluice_at(u,side*3.11)
     let c = sluice_at(v,side*1.63)
     let d = sluice_at(v,side*3.11)
-    web(a,b,c,d,0.0,0x27242a,1)
+    web(a,b,c,d,0.0,0x27242a,IRON)
     let lip = between(a,b,0.17).up(0.013)
     let end = between(c,d,0.17).up(0.013)
     current_strip(lip,between(a,b,0.81).up(0.013),end,between(c,d,0.81).up(0.013),u,8.7,0.0)
-    stem(a,c,0.063,0.063,0xe09e43,2)
-    stem(b,d,0.084,0.084,0x945233,1)
+    stem(a,c,0.063,0.063,0xe09e43,BRASS)
+    stem(b,d,0.084,0.084,0x945233,IRON)
     let dog = between(a,c,0.27)
-    stem(a,between(b,d,0.27),0.055,0.055,0x3a2825,1)
-    stem(dog,dog.up(0.085),0.115,0.093,0xdf9d4d,2)
+    stem(a,between(b,d,0.27),0.055,0.055,0x3a2825,IRON)
+    stem(dog,dog.up(0.085),0.115,0.093,0xdf9d4d,BRASS)
 }
 fn kiln_sluice() needs { Draw } {
     sluice_basin()
@@ -43,29 +43,29 @@ fn kiln_sluice() needs { Draw } {
         // Splayed cheeks on the two jambs. The blade rides up the guides
         // with the grille, leaving the bright enamel rebate exposed.
         Draw.push(-268.0+side*8.13,26.0,-106.29,0.0,0.0,0.0,1.0)
-        block(0.0,5.86,0.0,4.19,11.65,0.21,0x382c29,1)
-        block(0.0,5.91,0.14,3.41,10.91,0.14,0x9e4526,11)
-        block(0.0,5.1,0.22,2.92,2.57,0.13,0x19151b,1)
+        block(0.0,5.86,0.0,4.19,11.65,0.21,0x382c29,IRON)
+        block(0.0,5.91,0.14,3.41,10.91,0.14,0x9e4526,ENAMEL)
+        block(0.0,5.1,0.22,2.92,2.57,0.13,0x19151b,IRON)
         for rail in [-1.0f64,1.0] {
             let x = 1.74*rail
-            block(x,5.86,0.21,0.32,11.48,0.43,0x82502d,1)
-            block(x,5.86,0.44,0.12,11.42,0.08,0xe2a555,2)
-            for j in 0..7 { Draw.rod(x,0.88+1.65*j.to_f64(),0.44,x,0.88+1.65*j.to_f64(),0.56,0.14,0.1,0x47352f,1) }
+            block(x,5.86,0.21,0.32,11.48,0.43,0x82502d,IRON)
+            block(x,5.86,0.44,0.12,11.42,0.08,0xe2a555,BRASS)
+            for j in 0..7 { Draw.rod(x,0.88+1.65*j.to_f64(),0.44,x,0.88+1.65*j.to_f64(),0.56,0.14,0.1,0x47352f,IRON) }
         }
         for h in [0.74f64,2.13,7.49,8.88,10.27] {
-            ashBeam(-1.56*side,h,1.56*side,h+1.01,0.27,0.38,0.13,0xd89743,2)
+            ashBeam(-1.56*side,h,1.56*side,h+1.01,0.27,0.38,0.13,0xd89743,BRASS)
         }
-        block(0.0,3.84,0.29,3.43,0.38,0.86,0x5a3932,1)
-        block(0.0,3.99,0.64,3.29,0.12,0.22,0xe6a34b,2)
+        block(0.0,3.84,0.29,3.43,0.38,0.86,0x5a3932,IRON)
+        block(0.0,3.99,0.64,3.29,0.12,0.22,0xe6a34b,BRASS)
         Draw.pop()
     }
     let q = kiln_chute()
     Draw.push(q.x,q.y,q.z,1.570796327,0.0,0.0,1.0)
-    block(0.0,0.0,0.0,4.72,4.16,0.23,0x18151c,1)
+    block(0.0,0.0,0.0,4.72,4.16,0.23,0x18151c,IRON)
     for sign in [-1.0f64,1.0] {
-        block(sign*2.28,0.0,0.11,0.42,4.37,0.46,0x834129,1)
-        block(0.0,sign*1.96,0.12,4.76,0.37,0.58,0xad6937,2)
-        ashBeam(2.06*sign,0.81,1.21*sign,1.82,0.2,0.44,0.35,0x96512c,1)
+        block(sign*2.28,0.0,0.11,0.42,4.37,0.46,0x834129,IRON)
+        block(0.0,sign*1.96,0.12,4.76,0.37,0.58,0xad6937,BRASS)
+        ashBeam(2.06*sign,0.81,1.21*sign,1.82,0.2,0.44,0.35,0x96512c,IRON)
     }
     Draw.pop()
 }
@@ -92,8 +92,8 @@ fn sluice_basin() needs { Draw } {
 fn sluice_pour(side: f64, lift: f64, time: f64, living: bool) needs { Draw } {
     let x = -268.0+8.13*side
     Draw.kit(true)
-    block(x,31.25+lift*3.05,-105.91,3.12,2.56,0.19,0x473638,1)
-    block(x,30.1+lift*3.05,-105.8,3.19,0.26,0.21,0xc37d34,2)
+    block(x,31.25+lift*3.05,-105.91,3.12,2.56,0.19,0x473638,IRON)
+    block(x,30.1+lift*3.05,-105.8,3.19,0.26,0.21,0xc37d34,BRASS)
     // The mouth it comes out of: pale stone round a black throat, and a
     // spout that carries it clear of the wall.
     for jamb in [-1.0f64,1.0] { block(x+1.62*jamb,30.62,-105.60,0.46,2.4,0.62,LIME_COPE,LIME) }
@@ -106,7 +106,7 @@ fn sluice_pour(side: f64, lift: f64, time: f64, living: bool) needs { Draw } {
     current_strip(xyz(x-1.86,26.115,-105.5),xyz(x-1.86,26.115,-102.62),xyz(x+1.86,26.115,-105.5),xyz(x+1.86,26.115,-102.62),if side > 0.0 { 8.0 } else { 0.0 },0.4*flow*-side,0.0)
     current_strip(xyz(x-1.8*side,26.112,-104.5),xyz(x-1.8*side,26.112,-102.62),xyz(-268.0+2.9*side,26.09,-104.5),xyz(-268.0+2.9*side,26.09,-102.62),3.0,flow,0.0)
     if lift < 0.02 { return }
-    block(x,30.32,-105.99,2.82,1.2,0.1,0x0b0809,1)
+    block(x,30.32,-105.99,2.82,1.2,0.1,0x0b0809,IRON)
     // It bends over the lip, falls clear, and comes apart towards the foot.
     let half = 1.38*lift.sqrt()
     let p = xyz(x,29.80,-105.5)
@@ -122,7 +122,7 @@ fn sluice_pour(side: f64, lift: f64, time: f64, living: bool) needs { Draw } {
         w = r
     }
     let color: i64 = if living { 0xc4e2e2 } else { 0xa5161a }
-    let mat: i64 = if living { 7 } else { 17 }
+    let mat: i64 = if living { PETAL } else { POOLED_BLOOD }
     // Gouts thrown off its two edges. They leave it at different heights and
     // stretch as they gather speed.
     for i in 0..12i64 {
@@ -149,10 +149,10 @@ fn sluice_pour(side: f64, lift: f64, time: f64, living: bool) needs { Draw } {
 }
 fn sluice_motion(g: Game, time: f64) needs { Draw } {
     if g.player.p.distance(xyz(-268.0,26.0,-106.2)) > 122.0 { return }
-    let lift = g.gate_travel(2)/7.448
-    let color: i64 = if g.stage == 6 { 0x7adfe4 } else { 0xff7a42 }
+    let lift = g.gate_travel(PLATES_LOCK)/7.448
+    let color: i64 = if g.stage == RESTORED { 0x7adfe4 } else { 0xff7a42 }
     for side in [-1.0f64,1.0] {
-        sluice_pour(side,lift,time,g.stage == 6)
+        sluice_pour(side,lift,time,g.stage == RESTORED)
         if lift > 0.02 { light(xyz(-268.0+side*8.0,28.4,-101.6),color,6.5,3.3*lift) }
     }
 }

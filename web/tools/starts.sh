@@ -6,16 +6,18 @@
 #   bash web/tools/starts.sh OUTDIR HOW_MANY AT_ONCE [NAME=VALUE ...]
 #
 # One line a start: how long it took, how often the page started over, and how
-# many complaints of the driver the kernel wrote down for it.
+# many complaints of the driver the kernel wrote down for it. How long it takes
+# counts for nothing: a start that is still going after an hour is `not known`.
 out=$1 n=$2 wide=$3; shift 3
 ulimit -c 0 # a crash of the driver leaves 50 MB each time otherwise
 play=$(dirname "$(realpath "$0")")/play.mjs
 mkdir -p "$out"
 one() {
     d=$1/$2; shift 2
-    timeout 95 nice node "$PLAY" "$d" --time 85 BLOOM_REPLAY=live BLOOM_NOSAVE=1 BLOOM_SIZE=1280x720 BLOOM_RANGE=0:60 eager=1 only=built "$@" > "$d.txt" 2>&1
+    nice node "$PLAY" "$d" --time 3600 BLOOM_REPLAY=live BLOOM_NOSAVE=1 BLOOM_SIZE=1280x720 BLOOM_RANGE=0:60 eager=1 only=built "$@" > "$d.txt" 2>&1
+    left=$? # 124: the guard against hangs ended it, so nothing is known
     again=$(grep -c '^starting over' "$d/log.txt")
-    echo "$(tail -1 "$d.txt" | cut -c1-60) | again $again | $(grep '^first picture' "$d/log.txt" | tail -1) | $(grep '^animals' "$d/log.txt" | tail -1) | $(grep '^everything' "$d/log.txt" | tail -1) | $(grep -m1 '^starting over' "$d/log.txt" | cut -c1-120)"
+    echo "$left $(tail -1 "$d.txt" | cut -c1-60) | again $again | $(grep '^first picture' "$d/log.txt" | tail -1) | $(grep '^animals' "$d/log.txt" | tail -1) | $(grep '^everything' "$d/log.txt" | tail -1) | $(grep -m1 '^starting over' "$d/log.txt" | cut -c1-120)"
     rm -rf "$d" "$d.txt"
 }
 export -f one; export PLAY=$play
@@ -29,6 +31,6 @@ med = lambda k: [int(m[1]) for r in rows if (m := re.search(k, r)) and 'again 0'
 told = {k: med(k + r' after (\d+) ms') for k in ('first picture', 'animals ready', 'everything ready')}
 log = subprocess.run(['journalctl', '-k', '--since', sys.argv[2], '--no-pager'], capture_output=True, text=True).stdout
 pids = {m for m in re.findall(r'Xid.*pid=(\d+), name=chrome', log)}
-print(f'{len(rows)} starts: {sum(a > 0 for a in again)} started over ({sum(again)} times), {sum(not r.startswith("done") for r in rows)} never got there; driver complained about {len(pids)} browsers')
+print(f'{len(rows)} starts: {sum(a > 0 for a in again)} started over ({sum(again)} times), {sum(not r.startswith(("0 ", "124 ")) for r in rows)} never got there, {sum(r.startswith("124 ") for r in rows)} not known; driver complained about {len(pids)} browsers')
 print('without a fault, middle value: ' + ', '.join(f'{k} {st.median(v):.0f} ms' for k, v in told.items() if v))
 P

@@ -17,7 +17,7 @@ fn mesh_bank() -> Vec<Counts> needs { Gpu } {
         m.tessellate(id,true)
         let both = m.indices.len()
         // A sheet with no belly is all in its corners: see plain_sheet.
-        if id == WEB { m.web_grid(1,1) }
+        if id == PATCH { m.web_grid(1,1) }
         Gpu.mesh(id,m.points,m.indices)
         table.push(Counts { near:near.to_u32(),far:(both-near).to_u32(),plain:(m.indices.len()-both).to_u32() })
     }
@@ -25,22 +25,21 @@ fn mesh_bank() -> Vec<Counts> needs { Gpu } {
 }
 fn Surface.tessellate(mut m: Surface, id: u64, coarse: bool) {
     match id {
-        0 | 6 | 14 => m.box_mesh(coarse || id == 14),
-        3 | 11 => m.blade_mesh(id == 11,coarse),
-        4 => m.grass_mesh(coarse),
-        7 => m.rod_mesh(coarse),
-        9 => m.sprig_mesh(coarse),
-        10 => m.sward_mesh(coarse),
-        12 => m.tube_mesh(if coarse { 5 } else { 8 },if coarse { 3 } else { 6 }),
-        13 => m.tube_mesh(if coarse { 6 } else { 12 },if coarse { 6 } else { 14 }),
+        BOX | WEDGE | RIBBON => m.box_mesh(coarse || id == RIBBON),
+        LEAF | FINE_LEAF => m.blade_mesh(id == FINE_LEAF,coarse),
+        TUFT => m.grass_mesh(coarse),
+        ROD => m.rod_mesh(coarse),
+        SPRIG => m.sprig_mesh(coarse),
+        SWARD => m.sward_mesh(coarse),
+        SWEEP => m.tube_mesh(if coarse { 5 } else { 8 },if coarse { 3 } else { 6 }),
+        ARCH => m.tube_mesh(if coarse { 6 } else { 12 },if coarse { 6 } else { 14 }),
         // A rod as thick as a man is round, not eight-sided.
-        23 => m.tube_mesh(if coarse { 14 } else { 28 },1),
-        19 => m.cut_mesh(coarse),
-        20 => m.scoop_mesh(coarse),
-        21 => m.web_mesh(coarse),
-        22 => m.frond_mesh(coarse),
+        DRUM => m.tube_mesh(if coarse { 14 } else { 28 },1),
+        CUT_BLOCK => m.cut_mesh(coarse),
+        PATCH => m.web_mesh(coarse),
+        FROND => m.frond_mesh(coarse),
         25 | 26 | 27 | 28 | 29 | 30 | 31 => m.dam_mesh(id,coarse),
-        _ => m.shell_mesh(if id == 24 { 1 } else { id },coarse)
+        _ => m.shell_mesh(if id == MIST { 1 } else { id },coarse)
     }
 }
 fn V3.cross(a: V3, b: V3) -> V3 { xyz(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x) }

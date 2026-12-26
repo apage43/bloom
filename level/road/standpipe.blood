@@ -25,26 +25,26 @@ fn plaza_iron() needs { Draw } {
     // A stone foot, a riveted jacket, a cap. The three faces something comes
     // out of are boarded; the rest is plain.
     Draw.rod(0.0,-0.2,0.0,0.0,0.62,0.0,2.7,2.62,BASALT_COPE,BASALT)
-    Draw.rod(0.0,0.62,0.0,0.0,5.2,0.0,2.24,2.18,0x4a3a34,IRON)
-    Draw.rod(0.0,5.2,0.0,0.0,5.6,0.0,2.62,2.62,BLACK_IRON,IRON)
-    Draw.rod(0.0,5.6,0.0,0.0,6.4,0.0,2.3,1.5,RUST_IRON,IRON)
-    for y in [1.5f64,2.9,4.3] { Draw.rod(0.0,y,0.0,0.0,y+0.3,0.0,2.42,2.42,BLACK_IRON,IRON) }
+    Draw.rod(0.0,0.62,0.0,0.0,5.2,0.0,2.24,2.18,0x4a3a34,DULL_IRON)
+    Draw.rod(0.0,5.2,0.0,0.0,5.6,0.0,2.62,2.62,BLACK_IRON,DULL_IRON)
+    Draw.rod(0.0,5.6,0.0,0.0,6.4,0.0,2.3,1.5,RUST_IRON,DULL_IRON)
+    for y in [1.5f64,2.9,4.3] { Draw.rod(0.0,y,0.0,0.0,y+0.3,0.0,2.42,2.42,BLACK_IRON,DULL_IRON) }
     for j in 0..14i64 {
         let d = facing(j.to_f64()*0.448799)
-        Draw.rod(d.x*2.44,5.05,d.z*2.44,d.x*2.44,5.78,d.z*2.44,0.12,0.12,WORN_IRON,IRON)
+        Draw.rod(d.x*2.44,5.05,d.z*2.44,d.x*2.44,5.78,d.z*2.44,0.12,0.12,WORN_IRON,DULL_IRON)
         let face = false
         for k in [2i64,3,8] { if bout_opening(PLAZA,k).foot().sub(p).flat().unit().dot(d) > 0.8 { face = true } }
-        if !face && !beside_gate(d) { Draw.rod(d.x*2.34,0.7,d.z*2.34,d.x*2.34,5.1,d.z*2.34,0.17,0.15,WORN_IRON,IRON) }
+        if !face && !beside_gate(d) { Draw.rod(d.x*2.34,0.7,d.z*2.34,d.x*2.34,5.1,d.z*2.34,0.17,0.15,WORN_IRON,DULL_IRON) }
     }
     // The broken riser, a landmark from the gate and from the ramp.
     pump_riser()
-    for side in [-1.0f64,1.0] { ashBeam(side*2.2,5.4,side*0.7,9.3,0.0,0.3,0.42,WORN_IRON,IRON) }
+    for side in [-1.0f64,1.0] { ashBeam(side*2.2,5.4,side*0.7,9.3,0.0,0.3,0.42,WORN_IRON,DULL_IRON) }
     Draw.pop()
     // Sluice blocks: dressed stone, shod top and bottom in iron.
     for q in slipped_blocks() {
         Draw.push(q.x,q.y+2.75,q.z,0.0,0.0,0.0,1.0)
         basalt_block(4.4,4.0,3.2)
-        for side in [-1.0f64,1.0] { block(side*1.5,-2.0,0.0,0.4,4.04,3.26,BLACK_IRON,IRON) }
+        for side in [-1.0f64,1.0] { block(side*1.5,-2.0,0.0,0.4,4.04,3.26,BLACK_IRON,DULL_IRON) }
         Draw.pop()
     }
 }

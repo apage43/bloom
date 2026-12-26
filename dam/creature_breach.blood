@@ -54,9 +54,9 @@ fn breach_pose(e: Mob) -> Breach {
     let effort = e.effort()
     let stroke = effort.hold(0.034,0.763,0.51)
     let breath = (0.617*breath_cycle(e.anim*0.209)-0.267)*beat_in(e.rise,0.05,0.64)*(1.0-beat_in(e.death*FAILING,0.0,0.5))
-    let hammer = if e.action%3 == 0 { stroke } else { 0.0 }
-    let crush = if e.action%3 == 1 { stroke } else { 0.0 }
-    let spread = if e.action%3 == 2 { stroke } else { 0.0 }
+    let hammer = if e.action%3 == HAMMER { stroke } else { 0.0 }
+    let crush = if e.action%3 == RING_OUT { stroke } else { 0.0 }
+    let spread = if e.action%3 == VOLLEY { stroke } else { 0.0 }
     // The apron entry drives e.rise once. First take the weight in the
     // wrists; then lift sixteen metres, overshoot and settle. The last
     // fold stretches below the moving sternum but its target stays put.
@@ -101,7 +101,7 @@ fn dam_step(e: Mob, whole: Breach, i: i64) -> DamStep {
     let size = dam_pad_size(row)
     let root = xyz(home.x-s*2.04,21.76+p.rise+s*p.bank+2.64*size,home.z-7.13)
     let target = clear_of_crates(e.target.sub(e.p))
-    let active = row == 1 && e.action%3 == 0 && (target.x < 0.0) == (s < 0.0)
+    let active = row == 1 && e.action%3 == HAMMER && (target.x < 0.0) == (s < 0.0)
     // Lift, reach, commit in the last fifth of the tell. The hand reaches
     // the chosen patch of ground on the simulation's damage frame, then
     // drags there before the return. The inner braces never move with it.
@@ -203,7 +203,7 @@ fn dam_leg(a: DamStep) -> [Tissue; 5] {
     let s = a.side
     let k = a.size
     let back = k < 0.9
-    let brace = mass(xyz(17.0*s,2.8,13.0),xyz(2.6,2.06,1.98),0.223*s,0x9c6254,25)
+    let brace = mass(xyz(17.0*s,2.8,13.0),xyz(2.6,2.06,1.98),0.223*s,0x9c6254,DAM_HIDE)
     let r = if back { 3.3*k } else { 4.25*k }
     let tip = if back { 2.75*k } else { 3.12*k }
     let palm = xyz(if a.brace != 0 { 4.05 } else { mix(4.5,3.9,a.fist) },mix(3.15,3.3,a.fist),mix(if a.brace != 0 { 3.3 } else { 3.2 },3.7,a.fist)).mul(k)
@@ -217,17 +217,17 @@ fn dam_leg(a: DamStep) -> [Tissue; 5] {
     if a.grip { palm.z = palm.z.min((28.35-a.hand.z).max(2.6)) }
     let shy = if a.grip { (a.hand.z+palm.z-28.35).max(0.0) } else { 0.0 }
     [bundle(a.root,between(a.root,a.crook,0.39).add(xyz(-1.26*s,1.23,3.166)),a.crook,
-        6.0*k,r,0x53383e,25),
-     mass(a.crook,(if back { xyz(3.4,4.3,3.6) } else { xyz(4.35,5.1,4.5) }).mul(k),0.12*s,0x57333b,25),
+        6.0*k,r,0x53383e,DAM_HIDE),
+     mass(a.crook,(if back { xyz(3.4,4.3,3.6) } else { xyz(4.35,5.1,4.5) }).mul(k),0.12*s,0x57333b,DAM_HIDE),
      bundle(a.crook,between(a.crook,a.wrist,0.541).add(xyz(-0.932*s,0.728,-0.422)),a.wrist,
-        r,mix(tip,2.5*k,a.work),0x634145,25),
-     mass(a.hand.add(xyz(0.0,0.0,-shy)),palm,-0.011*s,0x624044,25),
+        r,mix(tip,2.5*k,a.work),0x634145,DAM_HIDE),
+     mass(a.hand.add(xyz(0.0,0.0,-shy)),palm,-0.011*s,0x624044,DAM_HIDE),
      if a.brace != 0 { vital(brace,a.brace) } else if a.grip {
         // The quick, where the nail has been torn up off the thumb.
-        let nail = mass(grip_nail(a.hand,s),xyz(2.21,1.91,2.03),0.31*s,0x88382f,16)
-        if a.bare { vital(nail,4) } else { nail }
+        let nail = mass(grip_nail(a.hand,s),xyz(2.21,1.91,2.03),0.31*s,0x88382f,MEMBRANE)
+        if a.bare { vital(nail,DAM_FIST) } else { nail }
      } else {
-        mass(a.hand.add(xyz(0.2*s,mix(-0.95,0.3,a.fist),mix(0.3,0.6,a.fist)).mul(k)),xyz(3.9,mix(2.1,3.0,a.fist),mix(2.8,3.3,a.fist)).mul(k),0.0,0x604044,25)
+        mass(a.hand.add(xyz(0.2*s,mix(-0.95,0.3,a.fist),mix(0.3,0.6,a.fist)).mul(k)),xyz(3.9,mix(2.1,3.0,a.fist),mix(2.8,3.3,a.fist)).mul(k),0.0,0x604044,DAM_HIDE)
      }]
 }
 
@@ -271,16 +271,16 @@ fn dam_binding(h: Hide, a: DamStep, p: Breach) needs { Draw } {
         let carried = 9*(1000-remaining)-1000*rank
         if wide > 0.3 && !opened {
             // Let go in the middle while it is sprung, and hauled right back.
-            sinew(foot,foot.add(xyz(0.0,-0.12,0.24)),foot.add(xyz(0.1*n,-0.36,0.30)),0.08,0.035,6,0xc9b08a,3)
-            sinew(head,head.add(xyz(0.0,0.12,0.24)),head.add(xyz(0.1*n,0.36,0.30)),0.08,0.035,6,0xc9b08a,3)
+            sinew(foot,foot.add(xyz(0.0,-0.12,0.24)),foot.add(xyz(0.1*n,-0.36,0.30)),0.08,0.035,6,0xc9b08a,PALE_BONE)
+            sinew(head,head.add(xyz(0.0,0.12,0.24)),head.add(xyz(0.1*n,0.36,0.30)),0.08,0.035,6,0xc9b08a,PALE_BONE)
         } else if carried <= 0 || (rank == 8 && !opened) {
             // Drawn tight over both lips: straight, and hard against them.
             let over = wrist_skin(x,0.0,0.0).z.max(0.5*(foot.z+head.z))+0.05
-            ridge(foot,xyz(x,WRIST_CUT,over),head,0.085,0.085,if j%3 == 0 { 0xc9b08a } else { 0xe2cfa9 },3)
+            ridge(foot,xyz(x,WRIST_CUT,over),head,0.085,0.085,if j%3 == 0 { 0xc9b08a } else { 0xe2cfa9 },PALE_BONE)
         } else {
             let curl = 0.16*sin(5.2*n)
-            sinew(foot,foot.add(xyz(0.0,0.3,0.32)),foot.add(xyz(curl,0.08,0.5)),0.08,0.035,6,0xc9b08a,3)
-            sinew(head,head.add(xyz(0.0,-0.3,0.32)),head.add(xyz(-curl,-0.42,0.46)),0.08,0.035,6,0xc9b08a,3)
+            sinew(foot,foot.add(xyz(0.0,0.3,0.32)),foot.add(xyz(curl,0.08,0.5)),0.08,0.035,6,0xc9b08a,PALE_BONE)
+            sinew(head,head.add(xyz(0.0,-0.3,0.32)),head.add(xyz(-curl,-0.42,0.46)),0.08,0.035,6,0xc9b08a,PALE_BONE)
         }
     }
     if !opened && shut < 0.9 { hot_core(xyz(0.0,WRIST_CUT-0.08,2.05),xyz(0.2*s,0.0,0.0),0.84,xyz(2.05,1.24,0.95),0.10,1.35,wide,0.0,h.time,1.0+s) }
@@ -291,8 +291,8 @@ fn dam_binding(h: Hide, a: DamStep, p: Breach) needs { Draw } {
             let a = 2.4*j.to_f64()
             let n = xyz(1.82*cos(a),1.193*sin(a),1.633)
             let tip = n.add(xyz(0.52*cos(a)+0.46*s,0.62*sin(a)-0.74,0.31).mul(grow))
-            sinew(n,n.up(0.224*grow),tip,0.111*grow,0.033*grow,6,0x567233,6)
-            Draw.shape(3,tip.x,tip.y,tip.z,0.17*grow,0.45*grow,0.1*grow,a,0.773,a,0x55752f,6)
+            sinew(n,n.up(0.224*grow),tip,0.111*grow,0.033*grow,6,0x567233,FOLIAGE)
+            Draw.shape(LEAF,tip.x,tip.y,tip.z,0.17*grow,0.45*grow,0.1*grow,a,0.773,a,0x55752f,FOLIAGE)
             if j == 0 || j == 3 {
                 Draw.push(tip.x,tip.y,tip.z,0.47*s,0.67,a,2.36*grow)
                 pop_head(h.t,h.lod)
@@ -331,7 +331,7 @@ fn wrist_teeth(shut: f64, wide: f64, lost: f64) needs { Draw } {
             let waist = at.add(way.mul(0.68*reach)).add(bow)
             let tip = at.add(way.mul(reach)).add(xyz(0.09*sin(5.0*seed),0.0,0.0))
             // Brown and swollen where it leaves the gum, dirty bone at the end.
-            sinew(at.sub(way.mul(0.34)),at.sub(way.mul(0.08)),at.add(way.mul(0.12)),0.8*r,1.22*r,7,0x5e2a24,16)
+            sinew(at.sub(way.mul(0.34)),at.sub(way.mul(0.08)),at.add(way.mul(0.12)),0.8*r,1.22*r,7,0x5e2a24,MEMBRANE)
             sinew(at.sub(way.mul(0.05)),between(at,neck,0.5).add(bow.mul(0.2)),neck,1.04*r,0.95*r,7,0x7a5f41,HORN_PLATE)
             sinew(neck,between(neck,waist,0.5).add(bow.mul(0.1)),waist,0.95*r,0.72*r,7,0xb59d74,HORN_PLATE)
             sinew(waist,between(waist,tip,0.5),tip,0.72*r,(if TOOTH_LONG[k] < 0.8 { 0.55 } else { 0.24 })*r,7,0xe0cda4,HORN_PLATE)
@@ -379,22 +379,22 @@ fn bind_knot(a: DamStep, fore: Tissue, heel: V3, strain: f64, seed: f64, u: f64,
 // The pointed blade and two turned-back ears share a recessed midrib.
 fn bind_leaf(yaw: f64, pitch: f64, roll: f64, size: f64, tone: i64, lod: i64) needs { Draw } {
     Draw.push(0.0,0.0,0.0,yaw,pitch,roll,size)
-    Draw.shape(3,0.0,0.53,-0.006,0.348,0.573,0.227,0.0,0.0,0.0,tone,6)
+    Draw.shape(LEAF,0.0,0.53,-0.006,0.348,0.573,0.227,0.0,0.0,0.0,tone,FOLIAGE)
     if lod > 0 {
-        Draw.shape(3,-0.207,0.116,0.023,0.154,0.314,0.164,-0.39,0.12,-0.47,tone,6)
-        Draw.shape(3,0.219,0.166,0.01,0.172,0.347,0.117,0.56,-0.13,0.593,tone,6)
+        Draw.shape(LEAF,-0.207,0.116,0.023,0.154,0.314,0.164,-0.39,0.12,-0.47,tone,FOLIAGE)
+        Draw.shape(LEAF,0.219,0.166,0.01,0.172,0.347,0.117,0.56,-0.13,0.593,tone,FOLIAGE)
     }
     if lod >= 2 {
-        Draw.sweep(0.0,-0.104,0.031,0.0,0.524,-0.146,0.0,1.092,0.011,0.022,0.004,6,0xb4c774,6)
+        Draw.sweep(0.0,-0.104,0.031,0.0,0.524,-0.146,0.0,1.092,0.011,0.022,0.004,6,0xb4c774,FOLIAGE)
     }
     Draw.pop()
 }
 fn bind_bud(p: V3, yaw: f64, size: f64, bend: f64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,yaw,0.46+0.23*bend,-0.44+0.21*bend,size)
-    Draw.shape(8,0.0,0.271,0.0,0.137,0.327,0.119,0.0,0.22,0.0,0x809545,6)
-    Draw.shape(8,0.013,0.495,0.051,0.116,0.312,0.107,0.0,0.24,-0.113,0xeeadcc,7)
-    Draw.sweep(-0.071,0.183,0.051,0.196,0.401,0.112,0.03,0.784,0.114,0.046,0.009,5,0xffebda,7)
-    Draw.shape(3,-0.073,0.203,0.079,0.076,0.287,0.092,0.31,0.63,0.32,0x9baa4c,6)
+    Draw.shape(DROP,0.0,0.271,0.0,0.137,0.327,0.119,0.0,0.22,0.0,0x809545,FOLIAGE)
+    Draw.shape(DROP,0.013,0.495,0.051,0.116,0.312,0.107,0.0,0.24,-0.113,0xeeadcc,PETAL)
+    Draw.sweep(-0.071,0.183,0.051,0.196,0.401,0.112,0.03,0.784,0.114,0.046,0.009,5,0xffebda,PETAL)
+    Draw.shape(LEAF,-0.073,0.203,0.079,0.076,0.287,0.092,0.31,0.63,0.32,0x9baa4c,FOLIAGE)
     Draw.pop()
 }
 fn bind_spray(node: BindKnot, size: f64, phase: f64, nod: f64, flower: bool, lod: i64) needs { Draw } {
@@ -403,7 +403,7 @@ fn bind_spray(node: BindKnot, size: f64, phase: f64, nod: f64, flower: bool, lod
     Draw.push(node.p.x,node.p.y,node.p.z,yaw,0.0,0.0,size)
     let branch = xyz(0.21*flip,0.32+nod,0.591)
     let fork = xyz(-0.146*flip,0.48+nod,0.974)
-    ridge(V3 {},branch,fork,0.071,0.033,0x75863a,6)
+    ridge(V3 {},branch,fork,0.071,0.033,0x75863a,FOLIAGE)
     Draw.push(branch.x,branch.y,branch.z,0.0,0.0,0.0,1.0)
     bind_leaf(0.33*flip,0.584+nod,-flip*(1.83+0.31*sin(phase)),1.19+0.18*cos(phase),0x6e953f,lod)
     bind_leaf(-0.52*flip,0.82+nod,flip*(1.07+0.21*cos(phase)),0.92,0x98af48,lod)
@@ -418,12 +418,12 @@ fn bind_spray(node: BindKnot, size: f64, phase: f64, nod: f64, flower: bool, lod
     }
     if lod >= 2 {
         let stalk = branch.add(xyz(0.49*flip,0.294+nod,0.27))
-        sinew(branch,branch.up(0.36),stalk,0.032,0.018,5,0x8c9d49,6)
+        sinew(branch,branch.up(0.36),stalk,0.032,0.018,5,0x8c9d49,FOLIAGE)
         if flower { bind_bud(stalk,-0.71*flip,0.83,cos(phase)+nod) }
         else {
             let hook = stalk.add(xyz(0.47*flip,-0.41,0.117))
-            sinew(stalk,stalk.add(xyz(0.62*flip,0.18,0.19)),hook,0.026,0.014,6,0xabbb63,6)
-            sinew(hook,hook.add(xyz(-0.33*flip,-0.194,0.0)),hook.up(0.14),0.014,0.003,6,0xc6cc76,6)
+            sinew(stalk,stalk.add(xyz(0.62*flip,0.18,0.19)),hook,0.026,0.014,6,0xabbb63,FOLIAGE)
+            sinew(hook,hook.add(xyz(-0.33*flip,-0.194,0.0)),hook.up(0.14),0.014,0.003,6,0xc6cc76,FOLIAGE)
         }
     }
     Draw.pop()
@@ -443,10 +443,10 @@ fn pin_wrist(a: DamStep, h: Hide) needs { Draw } {
         let spread = s*(0.63+0.41*k)
         let foot = heel.add(xyz(spread,-0.257,run-0.43*k).mul(seat))
         let knot = heel.add(xyz(0.32*spread,0.16+0.106*cos(k),0.54*run-0.32*k).mul(seat))
-        ridge(heel,knot,foot,(0.139-0.016*k)*seat,0.023*seat,if j%2 == 0 { 0x644627 } else { 0x79803e },6)
+        ridge(heel,knot,foot,(0.139-0.016*k)*seat,0.023*seat,if j%2 == 0 { 0x644627 } else { 0x79803e },FOLIAGE)
         if h.lod == 3 {
             let prong = foot.add(xyz(0.29*s,0.022,0.83).mul(seat))
-            ridge(knot,between(knot,prong,0.38).up(0.039),prong,0.037*seat,0.006*seat,0xb39858,6)
+            ridge(knot,between(knot,prong,0.38).up(0.039),prong,0.037*seat,0.006*seat,0xb39858,FOLIAGE)
         }
     }
     // As a hammer pulls away the free end recoils towards the fixed root;
@@ -466,19 +466,19 @@ fn pin_wrist(a: DamStep, h: Hide) needs { Draw } {
         let m = bind_knot(a,fore,heel,strain,seed,(u+end)*0.5,length)
         let q = bind_knot(a,fore,heel,strain,seed,end,length)
         let tint = if u < 0.17 { 0x64652f } else if u < 0.67 { 0x567532 } else { 0x86a33e }
-        ridge(last.p,m.p,q.p,last.r,q.r,tint,6)
+        ridge(last.p,m.p,q.p,last.r,q.r,tint,FOLIAGE)
         if h.lod > 0 {
-            ridge(last.tow,m.tow,q.tow,0.561*last.r,0.561*q.r,if u < 0.42 { 0x897035 } else { 0x98ad4b },6)
+            ridge(last.tow,m.tow,q.tow,0.561*last.r,0.561*q.r,if u < 0.42 { 0x897035 } else { 0x98ad4b },FOLIAGE)
         }
         if h.lod >= 2 {
-            ridge(last.rib,m.rib,q.rib,0.19*last.r,0.19*q.r,0xb3bc68,6)
+            ridge(last.rib,m.rib,q.rib,0.19*last.r,0.19*q.r,0xb3bc68,FOLIAGE)
         }
         if h.lod == 3 && u < 0.67 {
             let tip = m.p.add(m.n.mul(m.r*1.14))
             let snag = between(q.p,m.p,0.73).add(m.n.mul(0.046))
-            sinew(tip,tip.add(m.n.mul(0.142)),snag,0.014*seat,0.004*seat,5,0xb5b567,6)
+            sinew(tip,tip.add(m.n.mul(0.142)),snag,0.014*seat,0.004*seat,5,0xb5b567,FOLIAGE)
             let hair = between(last.rib,m.rib,0.65)
-            sinew(hair,hair.up(0.13),tip.up(0.057),0.012*seat,0.003*seat,5,0xd2cc8c,6)
+            sinew(hair,hair.up(0.13),tip.up(0.057),0.012*seat,0.003*seat,5,0xd2cc8c,FOLIAGE)
         }
         last = q
     }
@@ -518,8 +518,8 @@ fn dam_hand(e: Mob, p: Breach, h: Hide, i: i64) needs { Draw } {
             let phase = e.anim*1.9+0.236*k
             let t = phase-phase.floor()
             let r = (0.064+0.048*sin(2.74*k))*beat_in(a.raised,0.23,2.37)*4.0*t*(1.0-t)
-            Draw.shape(2,a.hand.x+3.49*sin(5.14*k),a.hand.y-2.61-0.84*a.raised*t*t,
-                a.hand.z+2.64*cos(3.16*k),r,r*1.76,r*1.24,k,t*6.0,k,0xeddccb,20)
+            Draw.shape(BOULDER,a.hand.x+3.49*sin(5.14*k),a.hand.y-2.61-0.84*a.raised*t*t,
+                a.hand.z+2.64*cos(3.16*k),r,r*1.76,r*1.24,k,t*6.0,k,0xeddccb,SALT_CRUST)
         }
     }
 }

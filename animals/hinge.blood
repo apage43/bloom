@@ -2,7 +2,6 @@ namespace bloom
 
 // Three hands hold the wall, the fourth fishes. The same wrists take the
 // animal's weight on the ground after a supporting hand is shot away.
-const HINGE: i64 = 4
 @derive(Copy)
 struct Cling {
     perch: V3 = V3 {}, half: f64 = 0.0, pace: f64 = 0.0,

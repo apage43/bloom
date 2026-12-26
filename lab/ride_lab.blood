@@ -1,0 +1,30 @@
+namespace bloom
+
+// BLOOM_SCENE=kill:<x>,<z>[:words] fires the last shot from there (metres from
+// the foot of the dam), three seconds in. Words: left or right for where the
+// head has been thrown, bridge for the vines up over the fallen hand, jump,
+// dash, look for a hand on the mouse all the way, down for a look at the mat.
+fn Game.ride_lab(mut g: Game, name: str) {
+    let what = look_part(name,2)
+    let at = look_part(name,1)
+    g.boss_hp = 1
+    if what.contains("bridge") { g.land.set_cradle(1.0) }
+    g.player.p = plug().add(floor_at(look_number(at,0),look_number(at,1)))
+    g.player.p.y = floor_level(g.land,g.player.p.up(5.0))
+}
+fn Game.ride_input(mut g: Game, name: str, n: i64) -> Input {
+    let what = look_part(name,2)
+    let input = Input { elapsed:1.0/60.0 }
+    if g.stage == AT_DAM && !g.enemies.is_empty() {
+        g.enemies[0].timer = 9.0
+        if what.contains("bridge") { g.enemies[0].grip = Grip { kind:LEFT_WRIST,age:9.0,caught:3.0 } }
+        if what.contains("left") { g.enemies[0].gape = xyz(-5.96,-0.73,3.04) }
+        if what.contains("right") { g.enemies[0].gape = xyz(6.34,1.13,2.36) }
+        g.lab_aim(g.enemies[0].organ(),0.12)
+        if what.contains("jump") && n == 158 { input.bits = KEY_JUMP }
+        if what.contains("dash") && n >= 172 { input.bits = 128+16 }
+        if n >= 180 && n%4 == 0 { input.bits = input.bits | KEY_FIRE }
+    } else if what.contains("look") { input.mx = if n%120 < 60 { 14.0 } else { -14.0 } }
+    else if what.contains("down") && n < 212 { input.my = 18.0 }
+    input
+}

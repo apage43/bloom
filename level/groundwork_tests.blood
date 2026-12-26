@@ -6,8 +6,8 @@ fn sow(mut g: Game, at: V3, dx: f64, dz: f64, n: i64) {
         for j in -n..=n {
             let p = at.add(floor_at(dx*i.to_f64()/n.to_f64(),dz*j.to_f64()/n.to_f64()))
             p.y = wound_surface(g.land,p.up(0.3)).y
-            if (i+j)%2 == 0 { g.fx.plant(p,1.2) } else { g.fx.mark(p,0.31,0x9d050f,0) }
-            for k in 0..4 { g.fx.mark(p.add(floor_at(0.07*k.to_f64(),0.05)),0.06,0xff2116,1) }
+            if (i+j)%2 == 0 { g.fx.plant(p,1.2) } else { g.fx.mark(p,0.31,0x9d050f,STAIN) }
+            for k in 0..4 { g.fx.mark(p.add(floor_at(0.07*k.to_f64(),0.05)),0.06,0xff2116,FALLEN_PETAL) }
         }
     }
     g.fx.tick(0.01,g.land)
@@ -18,7 +18,7 @@ fn Game.beat(mut g: Game, dt: f64) {
 }
 fn standing(fx: Effects, low: f64, high: f64) -> i64 {
     let n: i64 = 0
-    for m in fx.ground { if !m.gone && m.kind >= 2 && m.room > 0.032 && m.p.y+m.lift >= low && m.p.y+m.lift <= high { n = n+1 } }
+    for m in fx.ground { if !m.gone && m.kind >= SHOOT && m.room > 0.032 && m.p.y+m.lift >= low && m.p.y+m.lift <= high { n = n+1 } }
     n
 }
 // Every mark that can be seen lies on the surface it says it lies on, and
@@ -39,7 +39,7 @@ fn Game.sound_ground(g: Game) -> bool {
             let head = if root { b.roots } else { b.loose }
             while head != 0 {
                 let m = g.fx.ground[head-1]
-                if m.gone || (m.kind >= 2) != root { return false }
+                if m.gone || (m.kind >= SHOOT) != root { return false }
                 if b.rider != 0 && m.slab != b.rider { return false }
                 hung = hung+1
                 head = m.prev
@@ -68,7 +68,7 @@ test "growth on the press tray rides the leaves to the lip, falls, and roots on 
     // Nothing is left in the air, and a good part of it is alive down there.
     assert standing(g.fx,20.0,21.1) == 0
     let below: i64 = 0
-    for m in g.fx.ground { if !m.gone && m.kind == 3 && m.fell > 0.0 { below = below+1; assert m.p.y < 6.0 } }
+    for m in g.fx.ground { if !m.gone && m.kind == HERO_FLOWER && m.fell > 0.0 { below = below+1; assert m.p.y < 6.0 } }
     assert below > 25
 }
 
@@ -130,7 +130,7 @@ test "the pump bridge brings its growth down with it, and takes it back on a ret
         for i in 1..=80 { g.land.set_bridge(0.2+0.01*i.to_f64()); g.beat(0.01); assert g.sound_ground() }
         for i in 0..100 { g.beat(0.01) }
         let rode: i64 = 0
-        for m in g.fx.ground { if m.kind == 3 && !m.gone && m.slab == g.land.hinge+1 && (m.p.y-4.0).abs() < 0.02 { rode = rode+1 } }
+        for m in g.fx.ground { if m.kind == HERO_FLOWER && !m.gone && m.slab == g.land.hinge+1 && (m.p.y-4.0).abs() < 0.02 { rode = rode+1 } }
         assert rode == 12 && g.sound_ground()
         g.retry()
         assert standing(g.fx,-1.0,40.0) == count && g.sound_ground()
@@ -180,16 +180,16 @@ test "taking out one slab drops everything on it, and nothing on its neighbour" 
     let g = new_game()
     let id = g.land.slabs.len()
     let at = xyz(300.0,90.0,-100.0)
-    g.land.add(slab(at.x,at.y,at.z,6.0,0.5,6.0,0x695147,1))
-    g.land.add(slab(at.x+6.0,at.y,at.z,6.0,0.5,6.0,0x695147,1))
-    g.land.add(slab(at.x+3.0,at.y-9.0,at.z,20.0,0.5,14.0,0x695147,14))
+    g.land.add(slab(at.x,at.y,at.z,6.0,0.5,6.0,0x695147,IRON))
+    g.land.add(slab(at.x+6.0,at.y,at.z,6.0,0.5,6.0,0x695147,IRON))
+    g.land.add(slab(at.x+3.0,at.y-9.0,at.z,20.0,0.5,14.0,0x695147,FLAGSTONE))
     g.player.p = at.up(1.0)
     sow(mut g,at,2.6,2.6,4)
     sow(mut g,at.add(floor_at(6.0,0.0)),2.6,2.6,4)
     let half = standing(g.fx,89.9,90.1)/2
     // An animal, a dead one, a shell in its flower, a hand and a cane.
-    g.summon(0,at,0.0)
-    g.summon(2,at.add(floor_at(1.5,1.5)),0.0)
+    g.summon(SHOULDER,at,0.0)
+    g.summon(TRIP,at.add(floor_at(1.5,1.5)),0.0)
     g.wound(1,g.enemies[1].hp,g.enemies[1].chest(),false,0)
     g.enemies[1].death = 0.5
     let grown = g.fx.ground.len()
@@ -223,11 +223,11 @@ test "leaves stop at a round tank, and a wall coming up throws the flowers at it
     let at = xyz(0.0,48.0,2.0)
     g.player.p = at.add(floor_at(8.0,0.0))
     let y = wound_surface(g.land,at.up(0.3)).y
-    let drum = Slab { p:xyz(at.x-3.0,y+4.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.5,run:1.5,rise:0.0,depth:4.2,mat:0,color:0,station:-6 }
+    let drum = Slab { p:xyz(at.x-3.0,y+4.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.5,run:1.5,rise:0.0,depth:4.2,mat:DARK_STONE,color:0,station:-6 }
     g.land.add_moving(drum)
     assert (wound_surface(g.land,xyz(at.x-1.2,y+0.1,at.z)).edge-0.3).abs() < 0.001
     assert (wound_surface(g.land,xyz(at.x-3.0+1.2,y+0.1,at.z+1.2)).edge-0.19706).abs() < 0.001
-    let wall = Slab { p:xyz(at.x+3.0,y-1.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.0,run:3.0,rise:0.0,depth:3.0,mat:0,color:0,station:55 }
+    let wall = Slab { p:xyz(at.x+3.0,y-1.0,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:1.0,run:3.0,rise:0.0,depth:3.0,mat:DARK_STONE,color:0,station:55 }
     let id = g.land.slabs.len()
     g.land.add_moving(wall)
     g.beat(0.01)
@@ -241,14 +241,14 @@ test "leaves stop at a round tank, and a wall coming up throws the flowers at it
     for i in 0..300 { g.beat(0.01) }
     assert g.sound_ground()
     for m in g.fx.ground {
-        if m.gone || m.kind < 2 || m.room < 0.032 { continue }
+        if m.gone || m.kind < SHOOT || m.room < 0.032 { continue }
         for k in 0..8i64 { assert !g.land.solid_at(m.p.up(m.lift+0.14).add(facing(0.785398*k.to_f64()).mul(m.width()*0.8))) }
     }
 }
 
 test "a hundred thousand petals cost nothing while every floor is still" {
     let g = new_game()
-    for i in 0..4000 { g.fx.mark(tray().add(floor_at(6.0*sin(i.to_f64()),6.0*cos(1.7*i.to_f64()))),0.05,0xff2116,1) }
+    for i in 0..4000 { g.fx.mark(tray().add(floor_at(6.0*sin(i.to_f64()),6.0*cos(1.7*i.to_f64()))),0.05,0xff2116,FALLEN_PETAL) }
     g.fx.tick(0.01,g.land)
     g.fx.checkpoint()
     for i in 0..50 { g.beat(0.01) }

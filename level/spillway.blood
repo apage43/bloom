@@ -3,26 +3,26 @@ namespace bloom
 fn paving(s: Slab) needs { Draw } {
     if !s.visible { return }
     // The river comes in over the old intake's back wall now.
-    if in_pans(s.p) || (s.mat == 29 && s.p.z < -246.0 && s.p.z > -252.0 && s.p.x.abs() < 40.0 && s.p.y < 19.0) { return }
+    if in_pans(s.p) || (s.mat == CLIFF && s.p.z < -246.0 && s.p.z > -252.0 && s.p.x.abs() < 40.0 && s.p.y < 19.0) { return }
     if s.hip { apron_fold(s); return }
     let here = in_works(s.p)
     let high = in_upland(s.p)
     if s.station == -2 { if here || in_yard(s.p) { built_cut(s) } else if high { upland_cut(s) } else { exposed_cut(s) }; return }
     if s.station == -3 { if here { settling_tank(s) } else if high { pitch_tank(s) } else { still_art(s) }; return }
-    if high && s.station < 0 && s.mat == 1 && s.rise == 0.0 { pig_stack(s); return }
+    if high && s.station < 0 && s.mat == IRON && s.rise == 0.0 { pig_stack(s); return }
     if pool_block(s) { works_cover(s); return }
-    if here && s.station < 0 && s.rise == 0.0 && (s.mat == 1 || s.mat == 22) && s.half < 5.0 && s.run < 5.0 && s.depth < 6.0 { works_cover(s); return }
+    if here && s.station < 0 && s.rise == 0.0 && (s.mat == IRON || s.mat == CAST_CONCRETE) && s.half < 5.0 && s.run < 5.0 && s.depth < 6.0 { works_cover(s); return }
     let stretch = (1.0+s.rise*s.rise).sqrt()
     Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),(-s.rise).atan2(1.0),0.0,1.0)
     let w = s.half*2.0
     let d = s.run*2.0*stretch
     let t = s.depth/stretch
     if s.station == 55 && on_banks(s.p) { block(0.0,-0.5*t,0.0,w,t,d,LIME_PIER,LIME) }
-    else if on_crest(s.p) && (s.mat == 14 || s.mat == 23) { block(0.0,-0.5*t,0.0,w,t,d,LIME_PIER,LIME) }
-    else if here && (s.mat == 14 || s.mat == 23) { works_deck(w,t,d,s.mat == 23) }
-    else if here && (s.mat == 22 || s.mat == 26) { lime_block(w,t,d,(t-s.p.y).max(0.0)) }
-    else if high && s.rise == 0.0 && (s.mat == 22 || s.mat == 26) { basalt_block(w,t,d) }
-    else { block(0.0,-0.5*t,0.0,w,t,d,if here && (s.mat == 1 || s.mat == 2 || s.mat == 11) { IRON_TONE } else { s.color },lime_at(here,s.mat)) }
+    else if on_crest(s.p) && (s.mat == FLAGSTONE || s.mat == TREAD_PLATE) { block(0.0,-0.5*t,0.0,w,t,d,LIME_PIER,LIME) }
+    else if here && (s.mat == FLAGSTONE || s.mat == TREAD_PLATE) { works_deck(w,t,d,s.mat == TREAD_PLATE) }
+    else if here && (s.mat == CAST_CONCRETE || s.mat == TIDE_CONCRETE) { lime_block(w,t,d,(t-s.p.y).max(0.0)) }
+    else if high && s.rise == 0.0 && (s.mat == CAST_CONCRETE || s.mat == TIDE_CONCRETE) { basalt_block(w,t,d) }
+    else { block(0.0,-0.5*t,0.0,w,t,d,if here && (s.mat == IRON || s.mat == BRASS || s.mat == ENAMEL) { IRON_TONE } else { s.color },lime_at(here,s.mat)) }
     if !here && !high && s.station > 0 && s.station != 80 && d > 4.8 {
         // White dashes once marked the stable edge over a rising reservoir.
         let n = 1+(d/4.7).to_i64()
@@ -30,8 +30,8 @@ fn paving(s: Slab) needs { Draw } {
             for k in 0..n {
                 let z = d*((k.to_f64()+0.5)/n.to_f64()-0.5)
                 let x = side*(s.half-0.61)
-                block(x,0.013,z,0.125,0.024,2.08,if k%4 == 0 { 0xed9c43 } else { 0xc6ad8a },if s.station >= 27 { 1 } else { 22 })
-                if k%4 == 0 { block(x,0.022,z,0.07,0.021,0.83,0xffad35,5) }
+                block(x,0.013,z,0.125,0.024,2.08,if k%4 == 0 { 0xed9c43 } else { 0xc6ad8a },if s.station >= 27 { IRON } else { CAST_CONCRETE })
+                if k%4 == 0 { block(x,0.022,z,0.07,0.021,0.83,0xffad35,GLOWING) }
             }
         }
     }
@@ -41,7 +41,7 @@ fn floodway(land: Land, seed: u64) needs { Draw } {
     let rng = seed
     // Modest tiles stay in the same spatial index as buildings and vegetation.
     for i in -7i64..=7i64 {
-        for j in -11i64..=2i64 { block(i.to_f64()*80.0,-1.25,j.to_f64()*80.0,80.0,2.5,80.0,0xcbbbaf,20) }
+        for j in -11i64..=2i64 { block(i.to_f64()*80.0,-1.25,j.to_f64()*80.0,80.0,2.5,80.0,0xcbbbaf,SALT_CRUST) }
     }
     for s in land.slabs { paving(s) }
     race_bed()
@@ -55,7 +55,7 @@ fn floodway(land: Land, seed: u64) needs { Draw } {
         let width = bank_width(z+1.5)
         let end_slope = channel_slope(z+1.5)
         let dx = next-x
-        Draw.ribbon(x,z,w*2.0,width*2.0,dx,1.5,slope,end_slope,0.036,0x930513,21)
+        Draw.ribbon(x,z,w*2.0,width*2.0,dx,1.5,slope,end_slope,0.036,0x930513,RIVER)
         // Between the pump hall and the dam's foot the pans are still broken.
         let open_pan = z < -688.0 && x > -62.0 && x < 98.0
         if z < -119.0 && !open_pan {
@@ -70,15 +70,15 @@ fn floodway(land: Land, seed: u64) needs { Draw } {
         for side in [-1.0f64,1.0] {
             let bank = x+side*(w+0.45*(rand01(mut rng)-0.5))
             let r = 0.31+0.48*rand01(mut rng)
-            Draw.shape(2,bank,0.017,z,r,0.015,2.24+dx.abs()*0.7,yaw,0.0,0.0,0x6f040d,21)
+            Draw.shape(BOULDER,bank,0.017,z,r,0.015,2.24+dx.abs()*0.7,yaw,0.0,0.0,0x6f040d,RIVER)
             let bar = 0.35+rand01(mut rng)*0.85
             let roll = side*0.13*sin(z)
-            Draw.shape(2,bank+side*bar,-0.21,z,bar,0.28+0.19*r,1.89*bar,yaw,0.036,roll,0xd1bead,20)
+            Draw.shape(BOULDER,bank+side*bar,-0.21,z,bar,0.28+0.19*r,1.89*bar,yaw,0.036,roll,0xd1bead,SALT_CRUST)
             for k in 0..3 {
                 let s = 0.04+0.27*rand01(mut rng)
                 let px = bank+side*(bar+5.31*rand01(mut rng))
                 let pz = z+2.07*rand01(mut rng)
-                Draw.shape(5,px,0.004,pz,1.45*s,0.33*s,s,yaw+r,0.07,roll,if k == 1 { 0x766059 } else { 0xe2c9b3 },20)
+                Draw.shape(PEBBLE,px,0.004,pz,1.45*s,0.33*s,s,yaw+r,0.07,roll,if k == 1 { 0x766059 } else { 0xe2c9b3 },SALT_CRUST)
             }
         }
         x = next
@@ -92,19 +92,19 @@ fn floodway(land: Land, seed: u64) needs { Draw } {
         Draw.push(s.p.x,s.p.y-s.depth,s.p.z,s.door_yaw(),0.0,0.0,1.0)
         for side in [-1.0f64,1.0] {
             let x = (w+0.23)*side
-            block(x,4.67,0.0,1.16,10.2,1.9,0x56433c,22)
-            block(x,4.67,1.01,0.65,10.2,0.28,0x403331,1)
+            block(x,4.67,0.0,1.16,10.2,1.9,0x56433c,CAST_CONCRETE)
+            block(x,4.67,1.01,0.65,10.2,0.28,0x403331,IRON)
             if in_works(s.p) {
                 continue
             }
-            for k in 0..6 { block(x,k.to_f64()*1.61+0.31,1.2,0.79,0.14,0.28,0xba7943,2) }
+            for k in 0..6 { block(x,k.to_f64()*1.61+0.31,1.2,0.79,0.14,0.28,0xba7943,BRASS) }
             if s.gate == 5 {
-                block(x,12.31,0.0,0.91,5.61,1.34,0x392f2c,1)
-                block(x,12.31,0.71,0.38,5.61,0.17,0x91643c,2)
+                block(x,12.31,0.0,0.91,5.61,1.34,0x392f2c,IRON)
+                block(x,12.31,0.71,0.38,5.61,0.17,0x91643c,BRASS)
             }
         }
-        block(0.0,8.84,0.0,w*2.0+2.6,1.69,2.46,0x5a423a,22)
-        block(0.0,8.26,1.23,w*2.0+1.2,0.34,0.32,0x7f5843,1)
+        block(0.0,8.84,0.0,w*2.0+2.6,1.69,2.46,0x5a423a,CAST_CONCRETE)
+        block(0.0,8.26,1.23,w*2.0+1.2,0.34,0.32,0x7f5843,IRON)
         Draw.pop()
     }
     wheel_body(land)
@@ -140,8 +140,8 @@ fn track_arrow(land: Land, p: V3, dir: V3) needs { Draw } {
     if (here.y-p.y).abs() > 0.45 { return }
     Draw.push(p.x,here.y+0.013,p.z,towards(dir),here.slope.dot(dir).atan(),0.0,1.0)
     for side in [-1.0f64,1.0] {
-        Draw.shape(0,side*0.32,0.0,0.0,0.22,0.023,1.31,side*0.56,0.0,0.0,0x8fd8b4,2)
-        Draw.shape(0,side*0.32,0.012,0.0,0.052,0.011,1.2,side*0.56,0.0,0.0,0x39e0a4,5)
+        Draw.shape(BOX,side*0.32,0.0,0.0,0.22,0.023,1.31,side*0.56,0.0,0.0,0x8fd8b4,BRASS)
+        Draw.shape(BOX,side*0.32,0.012,0.0,0.052,0.011,1.2,side*0.56,0.0,0.0,0x39e0a4,GLOWING)
     }
     Draw.pop()
 }
@@ -153,26 +153,26 @@ fn restored_water(seed: u64) needs { Draw } {
         let h = SILL_Y-0.4+rand01(mut rng)*0.5
         let front = -826.4+rand01(mut rng)*1.9
         let tilt = rand01(mut rng)*0.13
-        Draw.shape(0,x,h*0.5-0.9,front,2.29,h+2.1,2.35,0.023,tilt,0.0,0x8ac6c8,24)
+        Draw.shape(BOX,x,h*0.5-0.9,front,2.29,h+2.1,2.35,0.023,tilt,0.0,0x8ac6c8,FALLING_WATER)
         let d = 2.32+rand01(mut rng)*1.81
-        Draw.shape(2,x,1.76,front+3.51,d,d*1.51,5.8,0.0,0.0,0.0,0xd0faf2,27)
-        Draw.shape(2,x+0.54,0.99,front+7.1,d*1.63,d*0.56,4.59,0.0,0.0,0.0,0xb1d5e4,27)
-        Draw.shape(2,x,0.02,front+3.8,2.64,0.12,6.27,0.0,0.0,0.0,0x9ad6d3,21)
+        Draw.shape(BOULDER,x,1.76,front+3.51,d,d*1.51,5.8,0.0,0.0,0.0,0xd0faf2,WATER_MIST)
+        Draw.shape(BOULDER,x+0.54,0.99,front+7.1,d*1.63,d*0.56,4.59,0.0,0.0,0.0,0xb1d5e4,WATER_MIST)
+        Draw.shape(BOULDER,x,0.02,front+3.8,2.64,0.12,6.27,0.0,0.0,0.0,0x9ad6d3,RIVER)
     }
 }
 fn pressure_plate(id: i64, slot: i64, p: V3, time: f64, live: bool, spent: bool, age: f64) needs { Draw } {
-    let yaw = if id == 2 { 1.570796 } else if id == 8 { -1.570796 } else if id == 3 && slot == 1 { 3.14159 } else { 0.0 }
+    let yaw = if id == PLATES_LOCK { 1.570796 } else if id == CRANE_LINE { -1.570796 } else if id == CLUTCH && slot == 1 { 3.14159 } else { 0.0 }
     Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
-    Draw.rod(0.0,0.0,-0.97,0.0,0.0,0.21,0.89,1.12,0x39292a,1)
+    Draw.rod(0.0,0.0,-0.97,0.0,0.0,0.21,0.89,1.12,0x39292a,IRON)
     // Bright metal means it can be shot. Shut, it is as dull as its housing.
     let bright = live || spent
-    Draw.rod(0.0,0.0,0.2,0.0,0.0,0.38,1.12,1.02,if bright { 0xa46838 } else { 0x4a3830 },if bright { 2 } else { 1 })
-    Draw.rod(0.0,0.0,0.37,0.0,0.0,0.41,0.95,0.91,0x201619,1)
+    Draw.rod(0.0,0.0,0.2,0.0,0.0,0.38,1.12,1.02,if bright { 0xa46838 } else { 0x4a3830 },if bright { BRASS } else { IRON })
+    Draw.rod(0.0,0.0,0.37,0.0,0.0,0.41,0.95,0.91,0x201619,IRON)
     if !live && !spent {
         // Cold iron shutters, no exposed pin.
         for side in [-1.0f64,1.0] {
-            block(side*0.33,0.0,0.46,0.61,1.27,0.16,0x443738,1)
-            block(side*0.51,0.0,0.56,0.13,1.21,0.07,0x715344,1)
+            block(side*0.33,0.0,0.46,0.61,1.27,0.16,0x443738,IRON)
+            block(side*0.51,0.0,0.56,0.13,1.21,0.07,0x715344,IRON)
         }
         Draw.pop()
         return
@@ -191,28 +191,28 @@ fn pressure_plate(id: i64, slot: i64, p: V3, time: f64, live: bool, spent: bool,
         let x = 0.755*cos(a)
         let y = 0.755*sin(a)
         let tilt = a+swing
-        Draw.shape(0,x-0.21*cos(tilt),y-0.21*sin(tilt),0.516-0.059*pull,
-            0.55,0.215,0.128,0.0,0.0,tilt,0xc48038,2)
-        Draw.rod(x,y,0.39,x,y,0.602,0.078,0.059,0x392426,1)
+        Draw.shape(BOX,x-0.21*cos(tilt),y-0.21*sin(tilt),0.516-0.059*pull,
+            0.55,0.215,0.128,0.0,0.0,tilt,0xc48038,BRASS)
+        Draw.rod(x,y,0.39,x,y,0.602,0.078,0.059,0x392426,IRON)
     }
     if pull < 1.0 {
         let z = 0.61-0.34*pull
         let r = 0.54-0.265*bite
-        ashRing(0.0,0.0,z,r,0.085,0.077,14,if spent { 0x895333 } else { 0xff921e },if spent { 2 } else { 5 })
-        Draw.rod(0.0,0.0,z-0.24,0.0,0.0,z+0.027,0.207,0.165,0xd5802a,2)
+        ashRing(0.0,0.0,z,r,0.085,0.077,14,if spent { 0x895333 } else { 0xff921e },if spent { BRASS } else { GLOWING })
+        Draw.rod(0.0,0.0,z-0.24,0.0,0.0,z+0.027,0.207,0.165,0xd5802a,BRASS)
         if !spent {
-            ashRing(0.0,0.0,0.48,0.934,0.118,0.098,20,0xffb839,5)
+            ashRing(0.0,0.0,0.48,0.934,0.118,0.098,20,0xffb839,GLOWING)
             let pin = 0.129+0.027*bite
-            orb(0.0,0.0,z+0.038,pin,pin,0.046,0xffefae,5)
+            orb(0.0,0.0,z+0.038,pin,pin,0.046,0xffefae,GLOWING)
             light(xyz(0.0,0.0,1.03),0xffa02d,3.48,1.21+0.87*bite)
         }
     }
     if spent && age > 0.105 {
         Draw.push(0.0,-0.3,0.423,0.0,0.0,0.0,beat_in(age,0.105,0.27))
-        Draw.rod(0.0,0.0,0.0,0.03,0.44,0.15,0.064,0.032,0x608c29,6)
-        Draw.shape(3,-0.25,0.38,0.13,0.18,0.38,0.14,0.0,0.16,0.81,0x76b131,6)
-        Draw.shape(3,0.13,0.63,0.17,0.19,0.47,0.14,0.0,0.18,-0.26,0xb1da4b,6)
-        Draw.shape(3,0.3,0.24,0.19,0.16,0.36,0.12,0.0,0.29,-1.12,0x90c335,6)
+        Draw.rod(0.0,0.0,0.0,0.03,0.44,0.15,0.064,0.032,0x608c29,FOLIAGE)
+        Draw.shape(LEAF,-0.25,0.38,0.13,0.18,0.38,0.14,0.0,0.16,0.81,0x76b131,FOLIAGE)
+        Draw.shape(LEAF,0.13,0.63,0.17,0.19,0.47,0.14,0.0,0.18,-0.26,0xb1da4b,FOLIAGE)
+        Draw.shape(LEAF,0.3,0.24,0.19,0.16,0.36,0.12,0.0,0.29,-1.12,0x90c335,FOLIAGE)
         Draw.pop()
     }
     Draw.pop()
@@ -226,26 +226,26 @@ fn seal_art(g: Game, time: f64) needs { Draw } {
     let torque = (1.0-rising)*0.045*sin(t)
     let p = root.up(top+torque)
     Draw.kit(true)
-    stem(root.up(-2.2),root.up(48.0),2.05,2.26,0x44373b,1)
-    stem(p,p.up(26.0),2.41,2.32,0x302326,16)
+    stem(root.up(-2.2),root.up(48.0),2.05,2.26,0x44373b,IRON)
+    stem(p,p.up(26.0),2.41,2.32,0x302326,MEMBRANE)
     for j in 0..9i64 {
         let a = j.to_f64()*0.6981
         let q = p.add(facing(a).mul(2.11))
         let v = p.up(19.0).add(facing(a+0.74).mul(2.0))
-        Draw.sweep(q.x,q.y,q.z,q.x+sin(a),q.y+7.4,q.z+cos(a),v.x,v.y,v.z,0.39,0.81,8,0x602625,4)
+        Draw.sweep(q.x,q.y,q.z,q.x+sin(a),q.y+7.4,q.z+cos(a),v.x,v.y,v.z,0.39,0.81,8,0x602625,SINEW)
     }
     for h in [1.59f64,2.15,4.67,9.1,14.11,18.68] {
-        stem(p.up(h),p.up(h+0.42),2.89,2.91,0x765345,1)
-        stem(p.up(h+0.42),p.up(h+0.55),2.72,2.72,0xb67b44,2)
+        stem(p.up(h),p.up(h+0.42),2.89,2.91,0x765345,IRON)
+        stem(p.up(h+0.42),p.up(h+0.55),2.72,2.72,0xb67b44,BRASS)
     }
     Draw.kit(false)
     gasket_flesh(g,p,time)
     if g.seal > 0.0 {
         let q = p.add(g.tear)
-        Draw.shape(1,q.x,q.y,q.z,0.53,0.26,0.49,0.22,0.26,0.3,0xbf0014,17)
+        Draw.shape(BALL,q.x,q.y,q.z,0.53,0.26,0.49,0.22,0.26,0.3,0xbf0014,POOLED_BLOOD)
         let growth = sat(g.seal*5.4)
         let flower = q.add(g.tear.flat().unit().mul(1.35*growth)).up(0.62*growth)
-        stem(q,flower,0.093,0.056,0x749825,6)
+        stem(q,flower,0.093,0.056,0x749825,FOLIAGE)
         Draw.push(flower.x,flower.y,flower.z,0.42,-0.06,0.25,0.59*growth)
         poppy(time,growth)
         Draw.pop()
@@ -267,35 +267,35 @@ fn gates(g: Game, time: f64) needs { Draw } {
         // The pool's gate is one plated leaf. The others are open grilles.
         let leaf = here && s.gate == 5
         let n = if leaf { 10i64 } else { (w*2.55).to_i64() }
-        if leaf { block(0.0,4.38,-0.05,2.0*w,8.5,0.14,IRON_DARK,IRON) }
+        if leaf { block(0.0,4.38,-0.05,2.0*w,8.5,0.14,IRON_DARK,DULL_IRON) }
         for i in -n..=n {
             let x = i.to_f64()*w/n.to_f64()
             let brass = i%5 == 0
             if here {
-                block(x,(top+0.12)*0.5,0.0,if leaf { 0.3 } else { 0.15 },top-0.12,if leaf { 0.36 } else { 0.2 },if high { if brass { IRON_TONE } else { BLACK_IRON } } else if brass { IRON_WORN } else { IRON_TONE },IRON)
+                block(x,(top+0.12)*0.5,0.0,if leaf { 0.3 } else { 0.15 },top-0.12,if leaf { 0.36 } else { 0.2 },if high { if brass { IRON_TONE } else { BLACK_IRON } } else if brass { IRON_WORN } else { IRON_TONE },DULL_IRON)
                 continue
             }
-            block(x,(top+0.685)*0.5,0.0,0.142,top-0.685,0.29,if brass { 0x9e6942 } else { 0x312725 },if brass { 2 } else { 1 })
-            Draw.rod(x,0.76,0.0,x,0.12,0.0,0.18,0.0,0x8f5731,2)
+            block(x,(top+0.685)*0.5,0.0,0.142,top-0.685,0.29,if brass { 0x9e6942 } else { 0x312725 },if brass { BRASS } else { IRON })
+            Draw.rod(x,0.76,0.0,x,0.12,0.0,0.18,0.0,0x8f5731,BRASS)
         }
         for y in [0.94f64,2.16,5.67,7.6] {
-            if y <= top { block(0.0,y,0.0,2.0*w,if here { 0.42 } else { 0.31 },if here { 0.5 } else { 0.6 },if here { IRON_DARK } else { 0x432f2b },if here { IRON } else { 1 }) }
+            if y <= top { block(0.0,y,0.0,2.0*w,if here { 0.42 } else { 0.31 },if here { 0.5 } else { 0.6 },if here { IRON_DARK } else { 0x432f2b },if here { DULL_IRON } else { IRON }) }
         }
         if high {
             // One bar across, let into both jambs. The pins hang on it.
             let bar = if s.gate == 1 { 2.05 } else { 2.4 }
-            block(0.0,bar,0.0,2.0*w+0.3,0.78,0.62,BLACK_IRON,IRON)
-            for side in [-1.0f64,1.0] { block(side*(w-0.45),bar,0.0,1.0,1.15,0.74,RUST_IRON,IRON) }
+            block(0.0,bar,0.0,2.0*w+0.3,0.78,0.62,BLACK_IRON,DULL_IRON)
+            for side in [-1.0f64,1.0] { block(side*(w-0.45),bar,0.0,1.0,1.15,0.74,RUST_IRON,DULL_IRON) }
         }
         Draw.pop()
     }
     let live = g.live_lock()
     for id in 1..=8i64 {
-        if id > 3 && id != 7 { continue }
+        if id > CLUTCH && id != SHUTTERS { continue }
         let open = button(g.opened,1i64<<id)
         // Released controls lodge against the lintel. The clutches
         // remain bolted to their machinery.
-        let lift = if id == 3 { 0.0 } else { g.gate_travel(id) }
+        let lift = if id == CLUTCH { 0.0 } else { g.gate_travel(id) }
         let n = valve_count(id)
         for k in 0..(if double_sided(id) { n*2 } else { n }) {
             let slot = k%n
@@ -305,7 +305,7 @@ fn gates(g: Game, time: f64) needs { Draw } {
                 let stop = base+8.97-p.y
                 let roller = beat_in(lift,stop-2.71,stop)
                 p.y = p.y+lift.min(stop)
-                if id == 2 { p.x = p.x+0.91*roller }
+                if id == PLATES_LOCK { p.x = p.x+0.91*roller }
                 else { p.z = p.z+0.91*roller }
             }
             if p.distance(eye) > 157.0 { continue }

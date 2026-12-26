@@ -5,7 +5,7 @@ fn pack_at(count: i64, distance: f64) -> Game {
     g.enemies.clear()
     for i in 0..count {
         let a = i.to_f64()*0.7
-        g.summon(0,g.player.p.add(floor_at(sin(a)*distance,-cos(a)*distance)),0.0)
+        g.summon(SHOULDER,g.player.p.add(floor_at(sin(a)*distance,-cos(a)*distance)),0.0)
     }
     g
 }
@@ -42,7 +42,7 @@ test "a pack is a fight, and a three second gap doesn't end it" {
     g.enemies.clear()
     g.watch(2.9)
     assert g.fight.why != 0
-    g.summon(0,g.player.p.add(floor_at(0.0,-20.0)),0.0)
+    g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-20.0)),0.0)
     g.watch(1.0)
     g.enemies.clear()
     g.watch(2.5)
@@ -58,7 +58,7 @@ test "a staged fight opens with its first animal and holds while more are owed" 
     g.enemies.clear()
     g.watch(3.0)
     assert g.fight.why == 0
-    g.summon(0,g.player.p.add(floor_at(0.0,-18.0)),0.0)
+    g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-18.0)),0.0)
     g.enemies[0].bout = FORECOURT
     g.bouts.sent[FORECOURT.to_u64()] = 1
     g.watch(0.1)
@@ -91,7 +91,7 @@ test "running past a pack ends the fight, and the dam is always one" {
     g.player.p = g.player.p.add(floor_at(0.0,300.0))
     g.watch(6.0)
     assert g.fight.why == 0 && g.fight.ended == LEFT
-    g.stage = 5
+    g.stage = AT_DAM
     g.engaged = true
     g.watch(60.0)
     assert g.fight.why == DAM_FIGHT

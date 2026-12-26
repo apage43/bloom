@@ -7,16 +7,16 @@ fn guard_rail(x: f64, y: f64, end: f64, top: f64, z: f64, paint: i64, heavy: boo
     let n = 1+((end-x)/3.87).to_i64()
     let r: f64 = if heavy { 0.079 } else { 0.051 }
     for h in [0.53f64,1.04] {
-        Draw.rod(x,y+h,z,end,top+h,z,r,r,paint,1)
+        Draw.rod(x,y+h,z,end,top+h,z,r,r,paint,IRON)
     }
     for j in 0..=n {
         let t = j.to_f64()/n.to_f64()
         let u = mix(x,end,t)
         let v = mix(y,top,t)
-        Draw.rod(u,v-0.16,z,u,v+1.13,z,r*1.29,r*1.14,paint,1)
-        block(u,v+0.027,z,0.31,0.119,0.31,0x443832,1)
+        Draw.rod(u,v-0.16,z,u,v+1.13,z,r*1.29,r*1.14,paint,IRON)
+        block(u,v+0.027,z,0.31,0.119,0.31,0x443832,IRON)
         if heavy || j == 0 || j == n {
-            Draw.rod(u,v+0.91,z,u,v+1.11,z,r*1.64,r*1.69,0x50352a,1)
+            Draw.rod(u,v+0.91,z,u,v+1.11,z,r*1.64,r*1.69,0x50352a,IRON)
         }
     }
 }
@@ -51,7 +51,7 @@ fn wing_drain(s: Slab, side: f64) -> f64 {
 fn Land.bar_pair(mut land: Land, base: V3, axis: V3, run: f64, grade: f64, r: f64) {
     for h in [0.53f64,1.04] {
         land.add(Slab { p:base.up(h+r),axis,side:floor_at(axis.z,-axis.x),half:r,run,rise:grade,
-            depth:2.0*r,mat:1,color:0,visible:false,station:-4 })
+            depth:2.0*r,mat:IRON,color:0,visible:false,station:-4 })
     }
 }
 fn Land.rails(mut land: Land) {
@@ -92,10 +92,10 @@ fn deck_iron(s: Slab) needs { Draw } {
         let z = side*lip
         let v = if early { -0.73 } else { -0.37 }
         // The exposed section reads as a fascia, lower flange and rolled top.
-        ashBeam(-l,-l*grade+v,l,l*grade+v,z,0.45,0.39,if early { 0x534844 } else { 0x3a3736 },if early { 22 } else { 1 })
-        ashBeam(-l,-l*grade-0.118,l,l*grade-0.118,z,0.29,0.32,if early { 0x786a5d } else { 0x876242 },1)
+        ashBeam(-l,-l*grade+v,l,l*grade+v,z,0.45,0.39,if early { 0x534844 } else { 0x3a3736 },if early { CAST_CONCRETE } else { IRON })
+        ashBeam(-l,-l*grade-0.118,l,l*grade-0.118,z,0.29,0.32,if early { 0x786a5d } else { 0x876242 },IRON)
         if !early {
-            ashBeam(-l,-l*grade+0.024,l,l*grade+0.024,z*0.965,0.032,0.12,0xc4944c,1)
+            ashBeam(-l,-l*grade+0.024,l,l*grade+0.024,z*0.965,0.032,0.12,0xc4944c,IRON)
         }
         // Leave the turns, the gasket and the active side of each break open.
         let b = rail_run(s,side)
@@ -109,18 +109,18 @@ fn deck_iron(s: Slab) needs { Draw } {
         if (i == 11 || i == 48) && side < 0.0 {
             let dir: f64 = if s.p.sub(waypoint(i)).dot(s.axis) < waypoint(i+1).distance(waypoint(i))*0.5 { 1.0 } else { -1.0 }
             let k = dir*(l-0.48)
-            Draw.rod(k,0.69,z,k+dir*1.14,-0.74,z-0.31,0.072,0.052,paint,1)
-            Draw.rod(k,-0.19,z+0.14,k+dir*0.81,-1.58,z+0.09,0.049,0.046,0x624637,1)
+            Draw.rod(k,0.69,z,k+dir*1.14,-0.74,z-0.31,0.072,0.052,paint,IRON)
+            Draw.rod(k,-0.19,z+0.14,k+dir*0.81,-1.58,z+0.09,0.049,0.046,0x624637,IRON)
         }
     }
     if pump {
         // A pair of pressure feeds hung below the grating, with flange collars.
         for side in [-1.0f64,1.0] {
             let z = side*(lip-0.74)
-            Draw.rod(-l,-l*grade-1.12,z,l,l*grade-1.12,z,0.31,0.31,0x444443,1)
+            Draw.rod(-l,-l*grade-1.12,z,l,l*grade-1.12,z,0.31,0.31,0x444443,IRON)
             for j in 0..4 {
                 let u = l*(j.to_f64()*0.53-0.8)
-                block(u,u*grade-0.86,z,0.16,1.16,0.86,0x5e5447,1)
+                block(u,u*grade-0.86,z,0.16,1.16,0.86,0x5e5447,IRON)
             }
         }
     }
@@ -131,14 +131,14 @@ fn abutment_width(top: f64) -> f64 { (top*0.116+1.5).min(5.6) }
 
 fn old_abutment(x: f64, top: f64, d: f64) needs { Draw } {
     let width = abutment_width(top)
-    block(x,top*0.5-1.22,0.0,width,top+0.89,d-0.06,0x645756,22)
-    block(x,0.44,0.0,width+1.26,1.65,d+1.46,0x51484a,22)
+    block(x,top*0.5-1.22,0.0,width,top+0.89,d-0.06,0x645756,CAST_CONCRETE)
+    block(x,0.44,0.0,width+1.26,1.65,d+1.46,0x51484a,CAST_CONCRETE)
     for side in [-1.0f64,1.0] {
-        Draw.shape(6,x,top*0.42,side*d*0.49,width*0.83,top*0.89,1.46,0.0,0.0,0.0,0x73675f,22)
+        Draw.shape(WEDGE,x,top*0.42,side*d*0.49,width*0.83,top*0.89,1.46,0.0,0.0,0.0,0x73675f,CAST_CONCRETE)
     }
     for h in [top*0.48,top-2.9] {
-        block(x,h,0.0,width+0.71,0.5,d+1.08,0x463e3d,22)
-        block(x,h+0.29,0.0,width+0.53,0.16,d+1.32,0x938474,10)
+        block(x,h,0.0,width+0.71,0.5,d+1.08,0x463e3d,CAST_CONCRETE)
+        block(x,h+0.29,0.0,width+0.53,0.16,d+1.32,0x938474,BLOCKWORK)
     }
 }
 
@@ -197,7 +197,7 @@ fn old_arcade(mut seed: u64, row: Arcade) needs { Draw } {
         let top = bay.top
         if top > 4.0 && !row.failed { old_abutment(x,top-grade.abs()*2.82,d) }
         if bay.lintel > 0.0 {
-            block(x+bay.lintel*0.5,top-1.56,0.0,bay.lintel,1.4,d,0x584f4d,22)
+            block(x+bay.lintel*0.5,top-1.56,0.0,bay.lintel,1.4,d,0x584f4d,CAST_CONCRETE)
             if !row.failed { continue }
         }
         if bay.low < 4.0 {
@@ -206,7 +206,7 @@ fn old_arcade(mut seed: u64, row: Arcade) needs { Draw } {
             for j in 0..n {
                 let dx = (j.to_f64()+0.5)*span/n.to_f64()
                 let h = top+dx*grade-0.91-grade.abs()*span*0.5/n.to_f64()
-                if h > 0.0 { block(x+dx,h*0.5-0.32,0.0,span/n.to_f64(),h+0.46,d,0x59514f,22) }
+                if h > 0.0 { block(x+dx,h*0.5-0.32,0.0,span/n.to_f64(),h+0.46,d,0x59514f,CAST_CONCRETE) }
             }
             continue
         }
@@ -220,13 +220,13 @@ fn old_arcade(mut seed: u64, row: Arcade) needs { Draw } {
             let k = spring+sin(angle)*rise
             if row.has_stone(j) {
                 let key = if j == 6 || j == 7 { 0x918173 } else { ashStone(mut seed) }
-                ashBeam(u,h,v,k,0.0,1.87,d,key,22)
+                ashBeam(u,h,v,k,0.0,1.87,d,key,CAST_CONCRETE)
                 let mid = (u+v)*0.5
                 let crown = (h+k)*0.5
                 let soffit = a.y+mid*grade-0.83-(v-u)*grade.abs()*0.5
-                block(mid,(soffit+crown)*0.5,0.0,v-u+0.06,soffit-crown,d-0.76,0x584f4d,22)
+                block(mid,(soffit+crown)*0.5,0.0,v-u+0.06,soffit-crown,d-0.76,0x584f4d,CAST_CONCRETE)
                 for side in [-1.0f64,1.0] {
-                    ashBeam(u,h-0.42,v,k-0.42,side*d*0.5,0.37,0.36,0x716659,22)
+                    ashBeam(u,h-0.42,v,k-0.42,side*d*0.5,0.37,0.36,0x716659,CAST_CONCRETE)
                 }
             }
             u = v
@@ -253,22 +253,22 @@ fn rim_outcrop(i: i64) -> V3 {
 fn rim_ledge(mut seed: u64) needs { Draw } {
     // Match the old court's pavement at +48. Faces plunge all the way to
     // the salt instead of ending in the former four-metre undercroft.
-    block(0.0,20.6,2.0,30.0,53.0,29.0,0x524846,22)
+    block(0.0,20.6,2.0,30.0,53.0,29.0,0x524846,CAST_CONCRETE)
     for i in 0..50i64 {
         let q = rim_outcrop(i)
         if i < 18 {
             let lean: f64 = if i < 9 { -0.3 } else { 0.3 }
-            Draw.shape(2,q.x,q.y*0.19,q.z,8.61,q.y*0.83,7.86,0.18,0.2,lean,ashStone(mut seed),15)
+            Draw.shape(BOULDER,q.x,q.y*0.19,q.z,8.61,q.y*0.83,7.86,0.18,0.2,lean,ashStone(mut seed),ROCK)
         } else {
-            Draw.shape(2,q.x,q.y*0.27,q.z,14.0,q.y*0.76,20.9,0.4,0.1,-0.08,ashStone(mut seed),15)
+            Draw.shape(BOULDER,q.x,q.y*0.27,q.z,14.0,q.y*0.76,20.9,0.4,0.1,-0.08,ashStone(mut seed),ROCK)
         }
     }
     // The old round arch is the last dark foreground against the open bowl.
     Draw.push(0.0,48.0,-29.0,0.0,0.0,0.0,1.0)
     for side in [-1.0f64,1.0] {
         let x = side*6.63
-        block(x,-21.3,0.0,2.9,52.6,5.74,0x443c3b,22)
-        for h in [0.29f64,4.02,4.59] { block(x,h,0.0,3.18,0.37,6.19,0x63564e,22) }
+        block(x,-21.3,0.0,2.9,52.6,5.74,0x443c3b,CAST_CONCRETE)
+        for h in [0.29f64,4.02,4.59] { block(x,h,0.0,3.18,0.37,6.19,0x63564e,CAST_CONCRETE) }
         let u = x
         let y: f64 = 4.8
         for j in 1..=10 {
@@ -276,8 +276,8 @@ fn rim_ledge(mut seed: u64) needs { Draw } {
             let v = x*cos(a)
             let h = 4.8+6.5*sin(a)
             if side < 0.0 || j <= 5 || j >= 9 {
-                ashBeam(u,y,v,h,0.0,2.4,5.8,ashStone(mut seed),22)
-                ashBeam(u,y-0.69,v,h-0.69,2.93,0.47,0.42,0x544439,22)
+                ashBeam(u,y,v,h,0.0,2.4,5.8,ashStone(mut seed),CAST_CONCRETE)
+                ashBeam(u,y-0.69,v,h-0.69,2.93,0.47,0.42,0x544439,CAST_CONCRETE)
             }
             u = v
             y = h
@@ -298,7 +298,7 @@ fn rim_ledge(mut seed: u64) needs { Draw } {
                         let a = (from+on*at)*0.15707963
                         let b = (from+on*(end-0.03))*0.15707963
                         let r = 6.56+(if outer { 0.62 } else { -0.62 })-slip
-                        ashBeam(r*cos(a),4.8+r*sin(a),r*cos(b),4.8+r*sin(b)-0.35*slip,z,1.18,1.84,if (n+(at*3.0).to_i64())%3 == 0 { 0x8b7567 } else { 0x6d5950 },22)
+                        ashBeam(r*cos(a),4.8+r*sin(a),r*cos(b),4.8+r*sin(b)-0.35*slip,z,1.18,1.84,if (n+(at*3.0).to_i64())%3 == 0 { 0x8b7567 } else { 0x6d5950 },CAST_CONCRETE)
                         at = end
                     }
                 }
@@ -306,11 +306,11 @@ fn rim_ledge(mut seed: u64) needs { Draw } {
                     let k = n.to_f64()
                     let a = (from+on*(0.12+0.16*sin(k*2.3).abs()))*0.15707963
                     let r = 6.56+0.62*sin(k*2.1)
-                    Draw.shape(2,r*cos(a),4.8+r*sin(a),1.1*(k-2.0),0.62,0.5,0.66,k*1.3,0.4*sin(k),0.3,0x4a3d38,15)
+                    Draw.shape(BOULDER,r*cos(a),4.8+r*sin(a),1.1*(k-2.0),0.62,0.5,0.66,k*1.3,0.4*sin(k),0.3,0x4a3d38,ROCK)
                 }
             }
         }
-        Draw.rod(side*5.87,4.93,2.62,side*5.87,-0.83,2.62,0.26,0.29,0x664230,1)
+        Draw.rod(side*5.87,4.93,2.62,side*5.87,-0.83,2.62,0.26,0.29,0x664230,IRON)
     }
     Draw.pop()
 }
@@ -330,8 +330,8 @@ fn aqueduct(land: Land, mut seed: u64) needs { Draw } {
             old_arcade(mut seed,ramp_arcade(s))
         } else if short_abutment(s) {
             Draw.push(s.p.x,0.0,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
-            block(0.0,s.p.y-1.84,0.0,s.run*2.0,1.95,s.half*1.62,0x645448,22)
-            block(0.0,s.p.y-2.92,0.0,s.run*2.0,0.32,s.half*1.73,0x413532,22)
+            block(0.0,s.p.y-1.84,0.0,s.run*2.0,1.95,s.half*1.62,0x645448,CAST_CONCRETE)
+            block(0.0,s.p.y-2.92,0.0,s.run*2.0,0.32,s.half*1.73,0x413532,CAST_CONCRETE)
             if s.run > 2.6 { old_abutment(0.0,s.p.y-1.5,s.half*1.48) }
             Draw.pop()
         }
@@ -342,8 +342,8 @@ fn aqueduct(land: Land, mut seed: u64) needs { Draw } {
     for i in 0..9 {
         let x = (rand01(mut seed)-0.5)*3.32
         let z = (rand01(mut seed)-0.5)*7.0
-        Draw.shape(2,x,8.95,z,1.2,1.2+rand01(mut seed),1.74,0.43,0.16,0.23,ashStone(mut seed),15)
+        Draw.shape(BOULDER,x,8.95,z,1.2,1.2+rand01(mut seed),1.74,0.43,0.16,0.23,ashStone(mut seed),ROCK)
     }
-    ashBeam(0.0,5.64,-3.4,8.1,0.0,1.8,7.86,0x574849,22)
+    ashBeam(0.0,5.64,-3.4,8.1,0.0,1.8,7.86,0x574849,CAST_CONCRETE)
     Draw.pop()
 }

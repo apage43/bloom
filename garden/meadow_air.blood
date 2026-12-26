@@ -7,15 +7,15 @@ fn meadow_swift(phase: f64, flap: f64) needs { Draw } {
     let wrist = -0.19+0.95*flap*sin(phase-0.89)
     let reach = 0.39*cos(lift)
     let rise = 0.39*sin(lift)
-    Draw.shape(5,0.0,0.0,0.0,0.096,0.083,0.27,0.0,0.0,0.0,0x24242a,12)
-    Draw.shape(5,0.0,0.016,0.21,0.075,0.064,0.102,0.0,0.0,0.0,0x202027,12)
+    Draw.shape(PEBBLE,0.0,0.0,0.0,0.096,0.083,0.27,0.0,0.0,0.0,0x24242a,BARK)
+    Draw.shape(PEBBLE,0.0,0.016,0.21,0.075,0.064,0.102,0.0,0.0,0.0,0x202027,BARK)
     for side in [-1.0f64,1.0f64] {
         let yaw = side*(2.02+0.24*flap)
-        Draw.shape(3,side*reach*0.5,rise*0.5,0.037,0.157,0.247,0.036,side*1.571,1.571-lift,0.0,0x282931,12)
+        Draw.shape(LEAF,side*reach*0.5,rise*0.5,0.037,0.157,0.247,0.036,side*1.571,1.571-lift,0.0,0x282931,BARK)
         let dx = 0.221*sin(yaw)*cos(wrist)
         let dz = 0.221*cos(yaw)*cos(wrist)
-        Draw.shape(3,side*reach+dx,rise+0.221*sin(wrist),0.037+dz,0.106,0.283,0.029,yaw,1.571-wrist,0.18*side,0x1b1c21,12)
-        Draw.shape(3,side*0.057,0.0,-0.278,0.058,0.164,0.022,side*2.84,1.56,0.0,0x272832,12)
+        Draw.shape(LEAF,side*reach+dx,rise+0.221*sin(wrist),0.037+dz,0.106,0.283,0.029,yaw,1.571-wrist,0.18*side,0x1b1c21,BARK)
+        Draw.shape(LEAF,side*0.057,0.0,-0.278,0.058,0.164,0.022,side*2.84,1.56,0.0,0x272832,BARK)
     }
 }
 fn meadow_flock(view: MeadowView, center: V3, radius: f64, count: i64) needs { Draw } {
@@ -71,9 +71,9 @@ fn meadow_air(view: MeadowView) needs { Draw } {
                     let size = sin(3.141593*u)*fade
                     if b == 2 {
                         let color: i64 = if theta < 4.4 { 0xf22a19 } else { 0xffe4aa }
-                        Draw.shape(3,x,y,z,0.047*size,0.068*size,0.019*size,angle,2.19*angle,view.time*3.51+theta,color,7)
+                        Draw.shape(LEAF,x,y,z,0.047*size,0.068*size,0.019*size,angle,2.19*angle,view.time*3.51+theta,color,PETAL)
                     } else {
-                        Draw.shape(3,x,y,z,0.006*size,0.017*size,0.004*size,angle,angle*1.73,theta,0xf8d487,7)
+                        Draw.shape(LEAF,x,y,z,0.006*size,0.017*size,0.004*size,angle,angle*1.73,theta,0xf8d487,PETAL)
                     }
                 }
             }

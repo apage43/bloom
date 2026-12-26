@@ -14,11 +14,11 @@ struct Fall {
     t: f64 = 0.0, l: f64 = 0.0, r: f64 = 0.0, m: f64 = 0.0
 }
 fn Mob.leg(e: Mob, from: f64, to: f64) -> f64 {
-    if e.kind != 3 || e.death <= 0.0 { return 0.0 }
+    if e.kind != DAM || e.death <= 0.0 { return 0.0 }
     drop_in(e.death*FAILING,from,to)
 }
 fn Mob.falling(e: Mob) -> Fall {
-    if e.kind != 3 || e.death <= 0.0 { return Fall {} }
+    if e.kind != DAM || e.death <= 0.0 { return Fall {} }
     let l = e.leg(0.72,FIRST_LEG)
     let r = e.leg(1.92,SECOND_LEG)
     Fall { t:e.death*FAILING,l,r,m:0.41*l+0.59*r }
@@ -51,7 +51,7 @@ fn Breach.slip(p: Breach, id: u64) -> Slip {
     let f = p.fall
     if f.t <= 0.0 { return s }
     let stay = 1.0-f.r
-    if id == SHOULDER {
+    if id == SHOULDER_SLAB {
         return Slip { by:between(s.by,xyz(3.4,-1.2,1.6),f.r),turn:between(s.turn,xyz(-0.12,-0.1,0.1),f.r),..s }
     }
     Slip { by:s.by.mul(stay),turn:s.turn.mul(0.35+0.65*stay),..s }

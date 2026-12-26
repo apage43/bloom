@@ -4,20 +4,19 @@ namespace bloom
 // releases it. Once it has broken the tray it hunts on the floor below.
 @derive(Copy)
 struct Scour { cut: f64 = 0.0, part: f64 = 0.0, angle: f64 = 0.0, recovery: f64 = 0.0, blow: f64 = 0.0 }
-const TRAY_SPLIT: i64 = 2048
 fn cheek_leaf(side: f64, t: f64) -> Slab {
     let gap = 7.3*swale(t,0.0,1.0)
-    let piece = slab(-19.0+side*(3.65+0.5*gap),21.0,-730.4,(7.3-gap).max(0.01),1.28,15.8,0x96603a,23)
+    let piece = slab(-19.0+side*(3.65+0.5*gap),21.0,-730.4,(7.3-gap).max(0.01),1.28,15.8,0x96603a,TREAD_PLATE)
     piece.visible = false
     piece
 }
 fn Land.press_bed(mut land: Land) {
     for x in [-33.15f64,-5.65] {
         let w = if x < -19.0 { 13.7 } else { 12.1 }
-        land.add(slab(x,21.0,-731.34,w,1.28,22.2,0x5f5146,23))
+        land.add(slab(x,21.0,-731.34,w,1.28,22.2,0x5f5146,TREAD_PLATE))
     }
-    land.add(slab(-19.0,21.0,-740.37,14.6,1.28,4.14,0x5f5146,23))
-    land.add(slab(-19.0,21.0,-721.37,14.6,1.28,2.26,0x5f5146,23))
+    land.add(slab(-19.0,21.0,-740.37,14.6,1.28,4.14,0x5f5146,TREAD_PLATE))
+    land.add(slab(-19.0,21.0,-721.37,14.6,1.28,2.26,0x5f5146,TREAD_PLATE))
     land.press_index = land.slabs.len()
     land.add_moving(cheek_leaf(-1.0,0.0))
     land.add_moving(cheek_leaf(1.0,0.0))
@@ -39,7 +38,7 @@ fn load_point(time: f64) -> V3 {
 }
 fn Game.hoist(mut g: Game) {
     let k = g.enemies.len()
-    g.summon(0,load_point(g.clock),0.0)
+    g.summon(SHOULDER,load_point(g.clock),0.0)
     let e = g.enemies[k]
     e.sling = 1.0
     e.size = 2.08
@@ -53,7 +52,7 @@ fn Game.release_load(mut g: Game, p: V3) {
     g.scour.cut = 0.001
     g.fx.jet(p,p.up(2.0),1.64)
     g.fx.spray(p,57,1.23)
-    g.cue(3,p,1.2)
+    g.cue(FX_BONE,p,1.2)
     g.cue(FX_BEND,p,1.0)
     g.shake = g.shake.max(0.49)
 }
@@ -63,7 +62,7 @@ fn Game.hit_tray(mut g: Game, p: V3, hard: bool) {
     if offset.flat().len() <= r && offset.y.abs() < 1.19 { g.struck(p,if hard { 24 } else { 16 },FX_BLUNT) }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.sling > 0.0 || e.kind == 3 { continue }
+        if e.hp <= 0 || e.sling > 0.0 || e.kind == DAM { continue }
         let d = e.p.sub(p)
         if d.y.abs() < 1.7 && d.flat().len() < r+e.clearance() {
             let q = e.chest().up(0.27*e.size)
@@ -73,8 +72,8 @@ fn Game.hit_tray(mut g: Game, p: V3, hard: bool) {
     }
     if p.distance(g.player.p) < 83.0 {
         g.shake = g.shake.max(1.34*sat(1.1-p.distance(g.player.p)*0.0131))
-        g.cue(if hard { 11 } else { 8 },p,1.42)
-        g.cue(6,p,1.18)
+        g.cue(if hard { FX_CLANG } else { FX_CLACK },p,1.42)
+        g.cue(FX_SKID,p,1.18)
         g.fx.spray(p.up(0.42),56,1.33)
         if hard {
             for x in [-6.84f64,6.84] {
@@ -151,7 +150,7 @@ fn Game.washout(mut g: Game) {
     g.fx.jet(q,q.up(-2.0),2.14)
     g.fx.spray(q,129,1.61)
     g.fx.plant(q.flat().add(floor_at(0.0,-1.26)),2.1)
-    g.cue(12,q,1.42)
+    g.cue(FX_SEAL,q,1.42)
     g.cue(FX_SLUICE,relief_jet(14).base,1.2)
     g.cue(FX_DRAIN,sump().up(0.2),1.1)
     // Dump the pressure through the opening, not through the wall behind
@@ -159,7 +158,7 @@ fn Game.washout(mut g: Game) {
     let mouth = q.add(xyz(0.0,-0.53,-0.57))
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.kind == 3 || e.sling > 0.0 || e.hp <= 0 || !e.shows() { continue }
+        if e.kind == DAM || e.sling > 0.0 || e.hp <= 0 || !e.shows() { continue }
         let d = e.p.up(0.86*e.size).sub(mouth)
         let r = d.len()
         if d.z > -0.27 || r > 13.6 || g.wall(mouth,d.unit(),r) < r-0.16 { continue }
@@ -176,7 +175,7 @@ fn Game.washout(mut g: Game) {
 fn Game.scour_drive(mut g: Game, dt: f64) {
     let open = button(g.opened,DRAINED)
     let p = g.player.p
-    if !button(g.opened,128) || g.stage >= 5 { return }
+    if !button(g.opened,SHUTTERS_OPEN) || g.stage >= AT_DAM { return }
     g.scour.blow = decay(g.scour.blow,dt*0.57)
     if g.scour.cut > 0.0 || p.distance(tray()) < 93.0 { g.swing_load(dt) }
     if open || p.distance(sump()) > 79.0 { return }
@@ -194,11 +193,11 @@ fn Game.scour_drive(mut g: Game, dt: f64) {
         g.struck(beam.a,21,FX_BLUNT)
     }
     if g.cutter(0.43).reaches(p,0.34) && !g.cutter(0.43+dt).reaches(p,0.34) {
-        g.cue(10,beam.a,1.02)
+        g.cue(FX_CABLE,beam.a,1.02)
     }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || !e.shows() || e.sling > 0.0 || e.kind == 3 || !beam.reaches(e.p,e.clearance()*0.74) { continue }
+        if e.hp <= 0 || !e.shows() || e.sling > 0.0 || e.kind == DAM || !beam.reaches(e.p,e.clearance()*0.74) { continue }
         let cut = e.p.up(0.61)
         g.wound(i,e.hp,cut,true,0)
         g.fx.jet(cut,beam.a.up(-2.5),1.37)

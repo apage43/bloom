@@ -1,36 +1,5 @@
 namespace bloom
 
-@derive(Copy)
-struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
-@inline(always)
-fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
-fn floor_at(x: f64, z: f64) -> V3 { xyz(x,0.0,z) }
-@inline(always)
-fn V3.add(a: V3, b: V3) -> V3 { xyz(a.x+b.x,a.y+b.y,a.z+b.z) }
-@inline(always)
-fn V3.sub(a: V3, b: V3) -> V3 { xyz(a.x-b.x,a.y-b.y,a.z-b.z) }
-@inline(always)
-fn V3.mul(a: V3, k: f64) -> V3 { xyz(a.x*k,a.y*k,a.z*k) }
-fn V3.up(a: V3, y: f64) -> V3 { xyz(a.x,a.y+y,a.z) }
-@inline(always)
-fn V3.dot(a: V3, b: V3) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
-fn V3.len(a: V3) -> f64 { a.dot(a).sqrt() }
-fn V3.unit(a: V3) -> V3 { a.mul(1.0/a.len().max(0.00001)) }
-fn V3.flat(a: V3) -> V3 { floor_at(a.x,a.z) }
-fn V3.distance(a: V3, b: V3) -> f64 { a.sub(b).flat().len() }
-fn facing(yaw: f64) -> V3 { floor_at(-sin(yaw),-cos(yaw)) }
-fn right(yaw: f64) -> V3 { floor_at(cos(yaw),-sin(yaw)) }
-fn direction(yaw: f64, pitch: f64) -> V3 { facing(yaw).mul(cos(pitch)).up(sin(pitch)) }
-fn towards(v: V3) -> f64 { (-v.x).atan2(-v.z) }
-fn decay(a: f64, dt: f64) -> f64 { (a-dt).max(0.0) }
-fn sat(a: f64) -> f64 { clamp(a,0.0,1.0) }
-fn button(bits: i64, key: i64) -> bool { (bits & key) != 0 }
-fn axis(bits: i64, pos: i64, neg: i64) -> f64 {
-    let a = if button(bits,pos) { 1.0 } else { 0.0 }
-    let b = if button(bits,neg) { 1.0 } else { 0.0 }
-    a-b
-}
-
 @repr(C) @derive(Copy)
 struct Input {
     elapsed: f64 = 0.0, mx: f64 = 0.0, my: f64 = 0.0, aspect: f64 = 1.77778,
@@ -75,6 +44,8 @@ struct Mob {
     // Seconds across the middle of the view at arm's length, signed by the side it
     // leaves by (arms_length); and where it is crossing to, for how long (splash).
     faced: f64 = 0.0, pass: V3 = V3 {}, passing: f64 = 0.0,
+    // Has just landed its blow and is running on past, for this much longer (arms_length).
+    onward: f64 = 0.0,
     // The pair: how much of the cord has been shot through, 0 to 1.
     frayed: f64 = 0.0,
     // The dam: the ring it has just sent has a second one behind it.
@@ -111,7 +82,7 @@ struct Game {
     player: Player, enemies: Vec<Mob>, bolts: Vec<Bolt>, fx: Effects, land: Land,
     openings: Openings,
     hands: Vec<LostHand>,
-    sounds: Vec<Cue>, seeds: Vec<Seed>, save: Checkpoint, stage: i64 = 0, zone: i64 = 0,
+    sounds: Vec<Cue>, seeds: Vec<Seed>, save: Checkpoint, stage: i64 = UPPER_ROAD, zone: i64 = UPPER_ROAD,
     timer: f64 = 0.0, clock: f64 = 0.0, kills: i64 = 0, saved: f64 = 0.0,
     shake: f64 = 0.0, flash: f64 = 0.0, owned: i64 = 0, cast: i64 = 0, selected: i64 = 0,
     spell: i64 = 0, spell_time: f64 = 0.0, spell_origin: V3 = V3 {},
@@ -154,18 +125,18 @@ fn Game.cue(mut g: Game, id: i64, p: V3, gain: f64) {
     if g.sounds.len() < 48 { g.sounds.push(Cue { id,p,gain }) }
 }
 fn Game.summon(mut g: Game, kind: i64, pos: V3, delay: f64) {
-    let hp: i64 = match kind { 0 => 128, 1 => 168, 2 => 123, 4 => 173, _ => 3000 }
+    let hp: i64 = match kind { SHOULDER => 128, BELLOWS => 168, TRIP => 123, HINGE => 173, _ => 3000 }
     let dir = g.player.p.sub(pos)
     let phase = rand01(mut g.random)*6.28318
-    let size = if kind == 3 { 1.0 } else { 0.94+rand01(mut g.random)*0.16 }
+    let size = if kind == DAM { 1.0 } else { 0.94+rand01(mut g.random)*0.16 }
     g.enemies.push(Mob { kind, p: pos, size, hp, max_hp: hp, phase, birth: delay,
         temper: new_temper(kind,phase), stance: Stance { phase:phase/6.28318 },
-        timer: 0.8+phase*0.19, yaw: if kind == 3 { 0.0 } else { dir.x.atan2(dir.z) }, anim: g.clock })
+        timer: 0.8+phase*0.19, yaw: if kind == DAM { 0.0 } else { dir.x.atan2(dir.z) }, anim: g.clock })
 }
 fn new_game() -> Game {
     let start = waypoint(0)
     let player = Player { p: start, pitch: -0.018 }
-    let save = Checkpoint { player, next: 1, stage: 0, kills: 0, opened: 0,
+    let save = Checkpoint { player, next: 1, stage: UPPER_ROAD, kills: 0, opened: 0,
         random: 32174, elapsed: 0.0, taken: 0, seal: 0.0, lower: false }
     let g = Game { player, save, land: make_land(), enemies: Vec.with_capacity<Mob>(16),
         hands:Vec.new<LostHand>(), thickets:Vec.new<Thicket>(), openings:new_openings(),
@@ -176,13 +147,13 @@ fn new_game() -> Game {
 }
 fn Game.walk(mut g: Game, input: Input, dt: f64) {
     let p = g.player
-    p.yaw = p.yaw - input.mx*0.0021 + axis(input.bits,32768,65536)*dt*2.35
+    p.yaw = p.yaw - input.mx*0.0021 + axis(input.bits,KEY_TURN_LEFT,KEY_TURN_RIGHT)*dt*2.35
     p.pitch = clamp(p.pitch-input.my*0.0021,-1.44,1.44)
     p.sway_x = clamp(p.sway_x*(-dt*12.0).exp()+input.mx*0.008,-1.0,1.0)
     p.sway_y = clamp(p.sway_y*(-dt*12.0).exp()+input.my*0.008,-1.0,1.0)
-    let strafe = axis(input.bits,16,8)
+    let strafe = axis(input.bits,KEY_RIGHT,KEY_LEFT)
     let forward = facing(p.yaw)
-    let wish = forward.mul(axis(input.bits,2,4)).add(right(p.yaw).mul(strafe)).unit()
+    let wish = forward.mul(axis(input.bits,KEY_FORWARD,KEY_BACK)).add(right(p.yaw).mul(strafe)).unit()
     p.lean = mix(p.lean,-strafe*0.028,sat(dt*9.0))
     p.dash = decay(p.dash,dt)
     p.fuel = (p.fuel+dt*0.88).min(2.0)
@@ -199,7 +170,7 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     let pad = g.launcher_underfoot()
     if pad != 0 && p.pad == 0 { g.cue(FX_COIL,p.p,1.0) }
     p.pad = pad
-    p.jump_time = if button(input.bits,64) { 0.13 } else { decay(p.jump_time,dt) }
+    p.jump_time = if button(input.bits,KEY_JUMP) { 0.13 } else { decay(p.jump_time,dt) }
     if p.jump_time > 0.0 && p.jumps > 0 {
         let jet = g.jet_underfoot()
         if jet != 0 {
@@ -220,14 +191,14 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.jump_time = 0.0
         p.edge_time = 0.0
     }
-    if button(input.bits,128) && p.dash <= 0.0 && p.fuel >= 1.0 {
+    if button(input.bits,KEY_DASH) && p.dash <= 0.0 && p.fuel >= 1.0 {
         p.jet = 0.0
         p.dash = 0.145
         p.fuel = p.fuel-1.0
         p.grace = p.grace.max(0.2)
         let dash_dir = if wish.dot(wish) < 0.1 { forward } else { wish }
         p.vel = dash_dir.mul(29.0).up(p.vel.y.max(0.0))
-        g.cue(7,p.eye(),0.8)
+        g.cue(FX_DASH,p.eye(),0.8)
     }
     if p.jet > 0.0 {
         p.vel.y = p.vel.y-22.0*dt
@@ -245,16 +216,16 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.vel.y = p.vel.y-22.0*dt
     }
     let goal = p.p.add(p.vel.mul(dt))
-    if g.stage == 2 && p.grounded && p.dash <= 0.0 {
+    if g.stage == BASIN && p.grounded && p.dash <= 0.0 {
         if in_race(p.p) { goal = goal.add(g.land.carry(p.p).mul(dt)) }
-        if button(g.opened,16) { goal = goal.add(headrace_push(p.p,wish).mul(dt)) }
+        if button(g.opened,SOUTH_OPEN) { goal = goal.add(headrace_push(p.p,wish).mul(dt)) }
     }
-    if g.stage < 6 && p.grounded && p.dash <= 0.0 { goal = goal.add(spillrun_push(p.p,wish,g.opened).mul(dt)) }
+    if g.stage < RESTORED && p.grounded && p.dash <= 0.0 { goal = goal.add(spillrun_push(p.p,wish,g.opened).mul(dt)) }
     if goal.y < scab().y+1.4 { goal = rest_against(p.p,goal,scab(),2.14) }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if (g.stage == 6 && !g.failing()) || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 { continue }
-        if e.kind == 3 {
+        if (g.stage == RESTORED && !g.failing()) || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 { continue }
+        if e.kind == DAM {
             goal = e.abutments(p.p,goal)
         } else {
             let stop = e.keep_out(p.p,goal)
@@ -284,10 +255,10 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     // Intersect the fall from the *old* foot height at the new horizontal
     // position. A fast fall can pass through a whole grating in one tick.
     let floor = support(g.land,p.p,from.y+0.405,0.31).max(g.ride.deck(p.p))
-    if p.vel.y <= 0.0 && g.stage < 6 {
+    if p.vel.y <= 0.0 && g.stage < RESTORED {
         for i in 0..g.enemies.len() {
             let e = g.enemies[i]
-            if e.hp <= 0 || e.kind == 3 || e.sling > 0.0 || e.birth > 0.0 { continue }
+            if e.hp <= 0 || e.kind == DAM || e.sling > 0.0 || e.birth > 0.0 { continue }
             let cap = e.back_height()
             if from.y < cap || p.p.y > cap || floor >= cap { continue }
             let d = p.p.sub(e.core(p.p)).flat()

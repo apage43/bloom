@@ -32,15 +32,15 @@ fn jump_nosings() needs { Draw } {
         let start = side < 0.0
         let q = if start { xyz(-42.67,47.975,-54.15) } else { xyz(-53.17,43.475,-58.94) }
         Draw.push(q.x,q.y,q.z,0.0,0.0,0.0,1.0)
-        block(0.0,-0.19,0.0,11.52,0.496,0.39,0x472b20,1)
-        block(0.0,0.038,0.0,11.38,0.081,0.21,0xca8d43,2)
+        block(0.0,-0.19,0.0,11.52,0.496,0.39,0x472b20,IRON)
+        block(0.0,0.038,0.0,11.38,0.081,0.21,0xca8d43,BRASS)
         for i in -6i64..=6i64 {
             let x = 0.84*i.to_f64()
             let worn = (x-side*2.63).abs() < 2.12
-            block(x,0.051,-0.39*side,0.79,0.09,0.39,if worn { 0xc08a35 } else { 0x826348 },1)
+            block(x,0.051,-0.39*side,0.79,0.09,0.39,if worn { 0xc08a35 } else { 0x826348 },IRON)
             if worn {
                 for peg in [-0.28f64,0.28] {
-                    Draw.rod(x+peg,0.091,-0.5*side,x+peg,0.113,-0.5*side,0.051,0.045,0x513424,1)
+                    Draw.rod(x+peg,0.091,-0.5*side,x+peg,0.113,-0.5*side,0.051,0.045,0x513424,IRON)
                 }
             }
         }
@@ -59,7 +59,7 @@ fn Land.keeper(mut land: Land, edge: Flange) {
     let n = d.flat().unit()
     let span = d.flat().len()
     land.add(Slab { p:between(edge.a,edge.b,0.5).up(0.811),axis:n,side:floor_at(n.z,-n.x),
-        half:0.218,run:0.5*span+0.041,rise:d.y/span,depth:1.16,mat:1,color:0x49302a,visible:false })
+        half:0.218,run:0.5*span+0.041,rise:d.y/span,depth:1.16,mat:IRON,color:0x49302a,visible:false })
 }
 fn Land.buffers(mut land: Land) {
     let rim = buffer_edges()
@@ -78,13 +78,13 @@ fn Flange.rail(edge: Flange) needs { Draw } {
     let v = edge.b.sub(edge.a)
     let len = v.flat().len()
     Draw.push(edge.a.x,edge.a.y,edge.a.z,(-v.z).atan2(v.x),0.0,0.0,1.0)
-    ashBeam(0.0,-0.02,len,-0.02+v.y,0.0,0.24,0.42,BLACK_IRON,IRON)
+    ashBeam(0.0,-0.02,len,-0.02+v.y,0.0,0.24,0.42,BLACK_IRON,DULL_IRON)
     let n = std.num.max(1,(len/2.6).round().to_i64())
     for j in 0..=n {
         let x = mix(0.12,len-0.12,j.to_f64()/n.to_f64())
-        block(x,0.38+x*v.y/len,0.0,0.15,0.78,0.15,BLACK_IRON,IRON)
+        block(x,0.38+x*v.y/len,0.0,0.15,0.78,0.15,BLACK_IRON,DULL_IRON)
     }
-    for y in [0.40f64,0.76] { ashBeam(0.0,y,len,y+v.y,0.0,0.11,0.13,RUST_IRON,IRON) }
+    for y in [0.40f64,0.76] { ashBeam(0.0,y,len,y+v.y,0.0,0.11,0.13,RUST_IRON,DULL_IRON) }
     Draw.pop()
 }
 fn Flange.paint(edge: Flange) needs { Draw } {
@@ -95,20 +95,20 @@ fn Flange.paint(edge: Flange) needs { Draw } {
     let count = 1+(len/3.57).to_i64()
     let pitch = len/count.to_f64()
     Draw.push(edge.a.x,edge.a.y,edge.a.z,(-v.z).atan2(v.x),0.0,0.0,1.0)
-    ashBeam(0.0,0.184,len,0.184+v.y,0.0,1.067*normal,0.322,0x503126,1)
-    ashBeam(0.0,0.748,len,0.748+v.y,0.0,0.126*normal,0.435,0x93603d,1)
-    ashBeam(0.0,0.193,len,0.193+v.y,0.0,0.143*normal,0.409,0x352e2b,1)
+    ashBeam(0.0,0.184,len,0.184+v.y,0.0,1.067*normal,0.322,0x503126,IRON)
+    ashBeam(0.0,0.748,len,0.748+v.y,0.0,0.126*normal,0.435,0x93603d,IRON)
+    ashBeam(0.0,0.193,len,0.193+v.y,0.0,0.143*normal,0.409,0x352e2b,IRON)
     for j in 0..count {
         let x = pitch*(j.to_f64()+0.5)
         let y = x*grade
-        block(x,y+0.357,0.0,0.292,0.852,0.457,0x623925,1)
+        block(x,y+0.357,0.0,0.292,0.852,0.457,0x623925,IRON)
         for k in [-1.0f64,1.0] {
-            Draw.rod(x,y+0.518,k*0.221,x,y+0.518,k*0.252,0.069,0.065,0x906c50,2)
+            Draw.rod(x,y+0.518,k*0.221,x,y+0.518,k*0.252,0.069,0.065,0x906c50,BRASS)
         }
-        ashBeam(x-0.235,y+0.817-grade*0.235,x+0.235,y+0.817+grade*0.235,0.0,0.049,0.437,0xad773c,2)
+        ashBeam(x-0.235,y+0.817-grade*0.235,x+0.235,y+0.817+grade*0.235,0.0,0.049,0.437,0xad773c,BRASS)
         if j%3 == 1 {
-            ashBeam(x+0.26,y+0.492+grade*0.26,x+1.08,y+0.492+grade*1.08,0.0,0.195,0.354,0x35231e,1)
-            ashBeam(x+0.34,y+0.492+grade*0.34,x+1.0,y+0.492+grade,0.0,0.072,0.367,0xf9a03a,5)
+            ashBeam(x+0.26,y+0.492+grade*0.26,x+1.08,y+0.492+grade*1.08,0.0,0.195,0.354,0x35231e,IRON)
+            ashBeam(x+0.34,y+0.492+grade*0.34,x+1.0,y+0.492+grade,0.0,0.072,0.367,0xf9a03a,GLOWING)
         }
     }
     Draw.pop()

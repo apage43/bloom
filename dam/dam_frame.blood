@@ -51,7 +51,7 @@ fn Mob.attend(mut e: Mob, foot: V3, dt: f64) {
     let v = foot.sub(e.organ())
     let committed = e.wind > 0.0 || e.lunge > 0.0
     // With the drains let down either side of it the neck has less room.
-    let far = if e.cast == 3 { 0.31 } else if committed && e.action%3 == 2 { 0.13 } else { 0.5 }
+    let far = if e.cast == BOTH { 0.31 } else if committed && e.action%3 == VOLLEY { 0.13 } else { 0.5 }
     let mark = if committed { e.target.sub(e.organ()) } else { v }
     let want = clamp(mark.x.atan2(mark.z.max(0.0)+2.0),-far,far)
     // Someone behind it keeps it looking over the shoulder they went past.
@@ -60,7 +60,7 @@ fn Mob.attend(mut e: Mob, foot: V3, dt: f64) {
     let lean = e.gape.x/5.0
     want = clamp(want,-far*(1.0-0.85*sat(lean)),far*(1.0-0.85*sat(-lean)))
     let ease = 1.0-(-dt/0.17).exp()
-    let hang = if e.action%3 == 1 && committed { 0.2 } else { 0.05 }
+    let hang = if e.action%3 == RING_OUT && committed { 0.2 } else { 0.05 }
     // The eye gets there first, and stays on whoever it is after the skull
     // can turn no further.
     let see = clamp((v.x-2.4).atan2((v.z-1.4).max(0.0)+1.5)-e.gaze.x,-0.62,0.62)

@@ -7,9 +7,9 @@ fn vesper_sleeve(z0: f64, z1: f64, r0: f64, r1: f64, color: i64, mat: i64) needs
 
 // A recessed fastener on a panel facing +Z.
 fn vesper_stud(x: f64, y: f64, z: f64, r: f64) needs { Draw } {
-    Draw.rod(x,y,z - 0.8, x,y,z + 0.9, r,r * 0.92, 0x101720,1)
-    Draw.rod(x,y,z + 0.8, x,y,z + 1.8, r * 0.65,r * 0.56, 0xb6915a,2)
-    Draw.shape(0, x,y,z + 1.85, r * 0.84,0.7,0.35, 0.0,0.0,0.62, 0x2a211d,1)
+    Draw.rod(x,y,z - 0.8, x,y,z + 0.9, r,r * 0.92, 0x101720,IRON)
+    Draw.rod(x,y,z + 0.8, x,y,z + 1.8, r * 0.65,r * 0.56, 0xb6915a,BRASS)
+    Draw.shape(BOX, x,y,z + 1.85, r * 0.84,0.7,0.35, 0.0,0.0,0.62, 0x2a211d,IRON)
 }
 
 fn vesper_flare(time: f64, shot: f64, side: f64, spark: i64, hot: i64) needs { Draw } {
@@ -17,8 +17,8 @@ fn vesper_flare(time: f64, shot: f64, side: f64, spark: i64, hot: i64) needs { D
     if flash > 0.0 {
         let length = (184.0 + 34.0 * sin(time * 91.0 + side)) * flash
         let reach = 34.0 * flash
-        vesper_sleeve(-559.0,-592.0, 23.0 * flash,reach * 1.3, hot,5)
-        vesper_sleeve(-592.0,-592.0 - length, reach * 1.3,0.0, 0xfff3bb,5)
+        vesper_sleeve(-559.0,-592.0, 23.0 * flash,reach * 1.3, hot,GLOWING)
+        vesper_sleeve(-592.0,-592.0 - length, reach * 1.3,0.0, 0xfff3bb,GLOWING)
         for i in 0..8 {
             let n = i.to_f64()
             let a = n * 0.785398 + side * 0.22 + shot * 9.0
@@ -27,8 +27,8 @@ fn vesper_flare(time: f64, shot: f64, side: f64, spark: i64, hot: i64) needs { D
             let x = cos(a)
             let y = sin(a)
             let tint = if i % 3 == 0 { hot } else { spark }
-            Draw.rod(x * 16.0,y * 16.0,-574.0, x * spread,y * spread,z, reach * 0.55,0.0, tint,5)
-            Draw.rod(x * spread * 1.08,y * spread * 1.08,z - 15.0, x * spread * 1.22,y * spread * 1.22,z - 41.0, flash * 3.2,0.0, hot,5)
+            Draw.rod(x * 16.0,y * 16.0,-574.0, x * spread,y * spread,z, reach * 0.55,0.0, tint,GLOWING)
+            Draw.rod(x * spread * 1.08,y * spread * 1.08,z - 15.0, x * spread * 1.22,y * spread * 1.22,z - 41.0, flash * 3.2,0.0, hot,GLOWING)
         }
     }
 }
@@ -36,68 +36,68 @@ fn vesper_flare(time: f64, shot: f64, side: f64, spark: i64, hot: i64) needs { D
 fn vesper_barrel(side: f64, time: f64, shot: f64, spark: i64, hot: i64) needs { Draw } {
     Draw.push(side * 47.0,0.0,0.0, 0.0,0.0,0.0, 1.0)
     // Recessed hot liner, flared compensator, and the two turned steps at its heel.
-    vesper_sleeve(-562.0,-90.0, 32.0,38.0, 0x202732,1)
-    vesper_sleeve(-562.0,-548.0, 43.0,46.0, 0x687580,1)
-    vesper_sleeve(-548.0,-488.0, 46.0,45.0, 0x323e4a,1)
-    vesper_sleeve(-488.0,-478.0, 45.0,40.0, 0x868785,1)
-    vesper_sleeve(-477.0,-462.0, 38.0,37.0, 0x141922,1)
-    vesper_sleeve(-475.0,-470.0, 39.0,39.0, 0xce8a40,2)
-    vesper_sleeve(-465.0,-458.0, 38.0,41.0, 0x8c633e,2)
-    vesper_sleeve(-458.0,-345.0, 40.0,40.0, 0x455361,1)
-    vesper_sleeve(-348.0,-339.0, 42.0,44.0, 0x939ca1,1)
-    vesper_sleeve(-339.0,-312.0, 44.0,42.0, 0x29303b,1)
-    vesper_sleeve(-327.0,-319.0, 45.0,45.0, 0xb38652,2)
-    vesper_sleeve(-316.0,-85.0, 42.0,45.0, 0x4c5860,1)
+    vesper_sleeve(-562.0,-90.0, 32.0,38.0, 0x202732,IRON)
+    vesper_sleeve(-562.0,-548.0, 43.0,46.0, 0x687580,IRON)
+    vesper_sleeve(-548.0,-488.0, 46.0,45.0, 0x323e4a,IRON)
+    vesper_sleeve(-488.0,-478.0, 45.0,40.0, 0x868785,IRON)
+    vesper_sleeve(-477.0,-462.0, 38.0,37.0, 0x141922,IRON)
+    vesper_sleeve(-475.0,-470.0, 39.0,39.0, 0xce8a40,BRASS)
+    vesper_sleeve(-465.0,-458.0, 38.0,41.0, 0x8c633e,BRASS)
+    vesper_sleeve(-458.0,-345.0, 40.0,40.0, 0x455361,IRON)
+    vesper_sleeve(-348.0,-339.0, 42.0,44.0, 0x939ca1,IRON)
+    vesper_sleeve(-339.0,-312.0, 44.0,42.0, 0x29303b,IRON)
+    vesper_sleeve(-327.0,-319.0, 45.0,45.0, 0xb38652,BRASS)
+    vesper_sleeve(-316.0,-85.0, 42.0,45.0, 0x4c5860,IRON)
     // Long flutes and paired transverse slots follow the faces of each brake.
     for i in 0..4 {
         let a = (i.to_f64() - 1.5) * 0.785398
         Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
-        block(0.0,39.0,-402.0, 15.0,3.5,96.0, 0x1a222b,1)
-        block(-5.8,40.8,-402.0, 2.4,2.0,92.0, 0x828e95,1)
+        block(0.0,39.0,-402.0, 15.0,3.5,96.0, 0x1a222b,IRON)
+        block(-5.8,40.8,-402.0, 2.4,2.0,92.0, 0x828e95,IRON)
         for j in 0..3 {
             let z = -538.0 + j.to_f64() * 18.0
-            block(0.0,44.0,z, 25.0,5.0,11.0, 0x11151a,1)
-            block(0.0,46.0,z + 5.0, 23.0,2.0,2.3, 0x798690,1)
+            block(0.0,44.0,z, 25.0,5.0,11.0, 0x11151a,IRON)
+            block(0.0,46.0,z + 5.0, 23.0,2.0,2.3, 0x798690,IRON)
         }
         Draw.pop()
     }
     // A raised, split spine gives each barrel its own sight line.
-    block(0.0,41.0,-402.0, 19.0,8.0,112.0, 0x141b25,1)
-    block(0.0,45.0,-404.0, 10.0,3.5,99.0, 0xaa7341,2)
-    block(0.0,47.0,-403.0, 3.0,1.2,85.0, 0xeac382,2)
+    block(0.0,41.0,-402.0, 19.0,8.0,112.0, 0x141b25,IRON)
+    block(0.0,45.0,-404.0, 10.0,3.5,99.0, 0xaa7341,BRASS)
+    block(0.0,47.0,-403.0, 3.0,1.2,85.0, 0xeac382,BRASS)
     vesper_flare(time,shot,side,spark,hot)
     Draw.pop()
 }
 
 fn vesper_bridge(spark: i64) needs { Draw } {
-    block(0.0,9.0,-303.0, 27.0,39.0,399.0, 0x131d26,1)
-    block(0.0,31.0,-327.0, 18.0,13.0,380.0, 0x50616b,1)
-    block(0.0,38.0,-352.0, 7.0,3.0,287.0, 0x131922,1)
-    block(0.0,39.5,-475.0, 3.3,1.0,37.0, spark,5)
-    block(0.0,41.0,-510.0, 34.0,11.0,30.0, 0x282d36,1)
+    block(0.0,9.0,-303.0, 27.0,39.0,399.0, 0x131d26,IRON)
+    block(0.0,31.0,-327.0, 18.0,13.0,380.0, 0x50616b,IRON)
+    block(0.0,38.0,-352.0, 7.0,3.0,287.0, 0x131922,IRON)
+    block(0.0,39.5,-475.0, 3.3,1.0,37.0, spark,GLOWING)
+    block(0.0,41.0,-510.0, 34.0,11.0,30.0, 0x282d36,IRON)
     for i in 0..2 {
         let s = i.to_f64() * 2.0 - 1.0
-        Draw.rod(14.0 * s,43.0,-510.0, 18.0 * s,69.0,-514.0, 6.4,3.2, 0x778085,1)
-        Draw.rod(18.0 * s,69.0,-514.0, 10.0 * s,76.0,-515.0, 3.2,1.6, 0xcea564,2)
+        Draw.rod(14.0 * s,43.0,-510.0, 18.0 * s,69.0,-514.0, 6.4,3.2, 0x778085,IRON)
+        Draw.rod(18.0 * s,69.0,-514.0, 10.0 * s,76.0,-515.0, 3.2,1.6, 0xcea564,BRASS)
     }
-    block(0.0,53.0,-510.0, 7.0,22.0,9.0, 0x10141b,1)
-    block(0.0,63.0,-505.0, 4.0,6.0,4.0, spark,5)
+    block(0.0,53.0,-510.0, 7.0,22.0,9.0, 0x10141b,IRON)
+    block(0.0,63.0,-505.0, 4.0,6.0,4.0, spark,GLOWING)
 }
 
 fn vesper_pump(spark: i64) needs { Draw } {
-    block(0.0,-29.0,-235.0, 188.0,67.0,158.0, 0x1a1d24,1)
-    block(0.0,-61.0,-227.0, 143.0,22.0,132.0, 0x545962,1)
+    block(0.0,-29.0,-235.0, 188.0,67.0,158.0, 0x1a1d24,IRON)
+    block(0.0,-61.0,-227.0, 143.0,22.0,132.0, 0x545962,IRON)
     for i in 0..2 {
         let s = i.to_f64() * 2.0 - 1.0
-        block(s * 92.0,-12.0,-235.0, 21.0,61.0,152.0, 0x374456,1)
-        Draw.shape(0, s * 85.0,21.0,-235.0, 34.0,20.0,155.0, 0.0,0.0,-s * 0.82, 0x647681,1)
-        block(s * 68.0,39.0,-235.0, 22.0,14.0,146.0, 0x323c48,1)
-        block(s * 68.0,46.0,-235.0, 9.0,3.5,141.0, 0xb38d55,2)
-        block(s * 68.0,48.0,-272.0, 3.0,1.3,50.0, spark,5)
+        block(s * 92.0,-12.0,-235.0, 21.0,61.0,152.0, 0x374456,IRON)
+        Draw.shape(BOX, s * 85.0,21.0,-235.0, 34.0,20.0,155.0, 0.0,0.0,-s * 0.82, 0x647681,IRON)
+        block(s * 68.0,39.0,-235.0, 22.0,14.0,146.0, 0x323c48,IRON)
+        block(s * 68.0,46.0,-235.0, 9.0,3.5,141.0, 0xb38d55,BRASS)
+        block(s * 68.0,48.0,-272.0, 3.0,1.3,50.0, spark,GLOWING)
         for j in 0..6 {
             let z = -292.0 + 23.0 * j.to_f64()
-            Draw.shape(0, s * 95.0,-13.0,z, 24.0,69.0,12.0, 0.18,0.0,0.0, 0x202730,1)
-            Draw.shape(0, s * 86.0,25.0,z, 34.0,19.0,12.0, 0.0,0.0,-s * 0.82, 0x202730,1)
+            Draw.shape(BOX, s * 95.0,-13.0,z, 24.0,69.0,12.0, 0.18,0.0,0.0, 0x202730,IRON)
+            Draw.shape(BOX, s * 86.0,25.0,z, 34.0,19.0,12.0, 0.0,0.0,-s * 0.82, 0x202730,IRON)
         }
     }
 }
@@ -115,7 +115,7 @@ fn vesper_cast(spell: i64, remain: f64, load: f64, exit: f64) -> VesperCast {
     if spell == 0 || remain <= 0.0 { return VesperCast {} }
     let age = 2.35 - remain
     let free = 1.0 - vesper_stroke(load,0.0,0.094,1.03,1.15) * (1.0 - vesper_ease(exit,0.088,0.155))
-    if spell == 1 {
+    if spell == BINDWEED {
         // Hook the runner, pay out a loop, then haul it tight.
         return VesperCast {
             pull:free * vesper_stroke(age,0.0,0.112,0.126,0.254),
@@ -144,17 +144,17 @@ fn vesper_trace(sun: bool, finger: f64, x: f64, y: f64, z: f64, size: f64) needs
     if sun {
         Draw.push(x,y,z, (1.5 - finger) * 0.25,0.0,-1.37, size)
         let length = 49.0 - (finger - 1.0) * (finger - 1.0) * 4.5
-        Draw.shape(11, 0.0,length,0.0, 13.0,length,8.0, 0.0,0.08,0.0, 0xffb317,7)
-        Draw.sweep(0.0,0.0,0.0, -13.0,length,5.0, 0.0,length * 1.91,7.0, 3.5,0.3,7,0xffdf59,5)
-        Draw.shape(8, 0.0,9.0,5.0, 7.0,14.0,6.0, 0.0,0.21,0.0, 0x743812,12)
+        Draw.shape(FINE_LEAF, 0.0,length,0.0, 13.0,length,8.0, 0.0,0.08,0.0, 0xffb317,PETAL)
+        Draw.sweep(0.0,0.0,0.0, -13.0,length,5.0, 0.0,length * 1.91,7.0, 3.5,0.3,7,0xffdf59,GLOWING)
+        Draw.shape(DROP, 0.0,9.0,5.0, 7.0,14.0,6.0, 0.0,0.21,0.0, 0x743812,BARK)
         Draw.pop()
     } else {
         Draw.push(x,y,z, 0.0,0.0,0.0, size)
-        Draw.sweep(0.0,0.0,0.0, 66.0,22.0,-27.0, 38.0,9.0,-87.0, 7.0,5.0,10,0x81ba34,6)
-        Draw.sweep(38.0,9.0,-87.0, 12.0,-3.0,-143.0, -37.0,1.0,-115.0, 5.0,3.0,10,0x9acc41,6)
-        Draw.sweep(-37.0,1.0,-115.0, -73.0,4.0,-91.0, -31.0,3.0,-71.0, 3.0,0.3,9,0xcfff96,5)
-        Draw.shape(3, 51.0,14.0,-103.0, 12.0,25.0,5.0, 0.0,-0.72,-0.65, 0x7ab238,6)
-        Draw.shape(3, 19.0,9.0,-77.0, 10.0,23.0,4.0, 0.0,0.44,1.76, 0xb7d956,6)
+        Draw.sweep(0.0,0.0,0.0, 66.0,22.0,-27.0, 38.0,9.0,-87.0, 7.0,5.0,10,0x81ba34,FOLIAGE)
+        Draw.sweep(38.0,9.0,-87.0, 12.0,-3.0,-143.0, -37.0,1.0,-115.0, 5.0,3.0,10,0x9acc41,FOLIAGE)
+        Draw.sweep(-37.0,1.0,-115.0, -73.0,4.0,-91.0, -31.0,3.0,-71.0, 3.0,0.3,9,0xcfff96,GLOWING)
+        Draw.shape(LEAF, 51.0,14.0,-103.0, 12.0,25.0,5.0, 0.0,-0.72,-0.65, 0x7ab238,FOLIAGE)
+        Draw.shape(LEAF, 19.0,9.0,-77.0, 10.0,23.0,4.0, 0.0,0.44,1.76, 0xb7d956,FOLIAGE)
         Draw.pop()
     }
 }
@@ -165,26 +165,26 @@ fn vesper_gauntlet(grip: f64, loose: f64, squeeze: f64, roll: f64, flex: f64, sp
     Draw.push(-26.0,-30.0,59.0, 0.0,0.0,-roll - 0.11, 1.0)
     Draw.push(0.0,0.0,0.0, -0.71 - grip * 0.26 + cast.reach * 0.68 + cast.pull * 0.24,
         0.46 + loose * 0.17 - squeeze * 0.08 + flex + cast.reach * 0.12,-0.33, 1.0)
-    vesper_sleeve(-21.0,294.0, 42.0,71.0, 0x201f24,1)
-    vesper_sleeve(-9.0,12.0, 55.0,56.0, 0x3d484d,1)
+    vesper_sleeve(-21.0,294.0, 42.0,71.0, 0x201f24,IRON)
+    vesper_sleeve(-9.0,12.0, 55.0,56.0, 0x3d484d,IRON)
     for i in 0..5 {
         let z = 12.0 + i.to_f64() * 10.5
-        vesper_sleeve(z,z + 6.0, 53.0,55.0, 0x424249,1)
+        vesper_sleeve(z,z + 6.0, 53.0,55.0, 0x424249,IRON)
     }
-    vesper_sleeve(61.0,68.0, 60.0,64.0, 0xe1ba7e,2)
-    vesper_sleeve(68.0,85.0, 64.0,65.0, 0x252f36,1)
-    vesper_sleeve(85.0,94.0, 65.0,66.0, 0x758185,1)
-    vesper_sleeve(94.0,237.0, 64.0,79.0, 0x283c3c,11)
-    vesper_sleeve(236.0,254.0, 80.0,79.0, 0x151d22,1)
-    vesper_sleeve(250.0,442.0, 75.0,86.0, 0x22282e,4)
+    vesper_sleeve(61.0,68.0, 60.0,64.0, 0xe1ba7e,BRASS)
+    vesper_sleeve(68.0,85.0, 64.0,65.0, 0x252f36,IRON)
+    vesper_sleeve(85.0,94.0, 65.0,66.0, 0x758185,IRON)
+    vesper_sleeve(94.0,237.0, 64.0,79.0, 0x283c3c,ENAMEL)
+    vesper_sleeve(236.0,254.0, 80.0,79.0, 0x151d22,IRON)
+    vesper_sleeve(250.0,442.0, 75.0,86.0, 0x22282e,SINEW)
     for i in 0..4 {
         let a = (i.to_f64() - 1.5) * 0.785398
         Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
-        Draw.shape(0, 0.0,68.0,171.0, 45.0,14.0,143.0, 0.0,-0.105,0.0, 0x4e6863,11)
-        Draw.shape(0, 0.0,75.0,176.0, 27.0,4.0,106.0, 0.0,-0.105,0.0, 0x20333a,1)
-        Draw.shape(0, 0.0,77.0,167.0, 7.0,3.0,73.0, 0.0,-0.105,0.0, 0x9b744a,2)
-        block(0.0,69.5,110.0, 31.0,6.0,11.0, 0xcac1a0,3)
-        block(0.0,64.0,76.0, 20.0,5.0,5.0, spark,5)
+        Draw.shape(BOX, 0.0,68.0,171.0, 45.0,14.0,143.0, 0.0,-0.105,0.0, 0x4e6863,ENAMEL)
+        Draw.shape(BOX, 0.0,75.0,176.0, 27.0,4.0,106.0, 0.0,-0.105,0.0, 0x20333a,IRON)
+        Draw.shape(BOX, 0.0,77.0,167.0, 7.0,3.0,73.0, 0.0,-0.105,0.0, 0x9b744a,BRASS)
+        block(0.0,69.5,110.0, 31.0,6.0,11.0, 0xcac1a0,PALE_BONE)
+        block(0.0,64.0,76.0, 20.0,5.0,5.0, spark,GLOWING)
         Draw.pop()
     }
     Draw.pop()
@@ -196,8 +196,8 @@ fn vesper_gauntlet(grip: f64, loose: f64, squeeze: f64, roll: f64, flex: f64, sp
         Draw.push(-26.0,-30.0,59.0, yaw * fan,0.17 * fan,roll_hand * fan, 1.0)
         Draw.push(26.0,30.0,-59.0, 0.0,0.0,0.0, 1.0)
     }
-    orb(-14.0,-18.0,31.0, 40.0,35.0,50.0, 0x292327,4)
-    orb(-3.0,-13.0,-8.0, 32.0,31.0,57.0, 0x362e29,4)
+    orb(-14.0,-18.0,31.0, 40.0,35.0,50.0, 0x292327,SINEW)
+    orb(-3.0,-13.0,-8.0, 32.0,31.0,57.0, 0x362e29,SINEW)
     // The first two pads reach around the lip; the little finger trails.
     for i in 0..4 {
         let n = i.to_f64()
@@ -205,32 +205,32 @@ fn vesper_gauntlet(grip: f64, loose: f64, squeeze: f64, roll: f64, flex: f64, sp
         let bend = loose * (14.0 + n * 3.0) - squeeze * 2.3
         let y = -36.0 - bend * 0.48 - sin(n * 1.3) * 2.0
         let reach = 76.0 - n * 3.2 + loose * 7.0
-        Draw.rod(-11.0,-10.0,z, 8.0,y,z, 16.0,14.0, 0x322b28,4)
+        Draw.rod(-11.0,-10.0,z, 8.0,y,z, 16.0,14.0, 0x322b28,SINEW)
         let spread = fan * (n - 1.5) * (if cast.sun { 17.0 } else { 9.0 })
         let uncurl = fan * (if cast.sun { 1.0 } else { 1.0 - n * 0.29 })
         let pad = y - 2.0 + uncurl * 13.0
         let tip_y = y + 7.0 - bend + grip * 2.0 + uncurl * 16.0 - (fan - uncurl) * 26.0
         let tip_z = z + spread
-        Draw.rod(8.0,y,z, 40.0,pad,z + spread * 0.42, 14.0,13.0, 0x4d3b30,4)
-        Draw.rod(40.0,pad,z + spread * 0.42, reach,tip_y,tip_z, 13.0,10.0, 0x241f23,4)
-        orb(reach,tip_y,tip_z, 10.0,10.0,11.0, 0x241f23,4)
+        Draw.rod(8.0,y,z, 40.0,pad,z + spread * 0.42, 14.0,13.0, 0x4d3b30,SINEW)
+        Draw.rod(40.0,pad,z + spread * 0.42, reach,tip_y,tip_z, 13.0,10.0, 0x241f23,SINEW)
+        orb(reach,tip_y,tip_z, 10.0,10.0,11.0, 0x241f23,SINEW)
         if cast.trace > 0.01 && (cast.sun || i == 0) {
             vesper_trace(cast.sun,n,reach,tip_y,tip_z,cast.trace)
         }
-        Draw.shape(0, -23.0,-11.0,z, 24.0,37.0,26.0, 0.0,0.0,0.43 + bend * 0.011, 0x17242c,1)
-        Draw.shape(0, -29.0,-9.0,z, 19.0,31.0,22.0, 0.0,0.0,0.43 + bend * 0.011, 0x597068,11)
+        Draw.shape(BOX, -23.0,-11.0,z, 24.0,37.0,26.0, 0.0,0.0,0.43 + bend * 0.011, 0x17242c,IRON)
+        Draw.shape(BOX, -29.0,-9.0,z, 19.0,31.0,22.0, 0.0,0.0,0.43 + bend * 0.011, 0x597068,ENAMEL)
     }
     // Seat the thumb on the forward cheek or the outboard cartridge rail.
     let knuckle = -4.0 - loose * 14.0 + squeeze * 3.0
     let tip = 17.0 - grip * 4.0 - loose * 27.0 + squeeze * 2.0 - fan * 15.0
     let lift = 44.0 + grip * 8.0 + loose * 19.0 - squeeze * 4.0 + fan * 8.0
-    Draw.rod(-13.0,-16.0,37.0, knuckle,21.0,13.0, 26.0,22.0, 0x282328,4)
-    orb(knuckle,21.0,13.0, 22.0,22.0,22.0, 0x392e26,4)
-    Draw.rod(knuckle,21.0,13.0, tip,lift,-20.0, 22.0,16.0, 0x41332a,4)
-    orb(tip,lift,-20.0, 17.0,16.0,18.0, 0x25242a,4)
-    Draw.shape(0, knuckle - 12.0,21.0,23.0, 29.0,34.0,37.0, -0.38,0.67,0.42, 0x52635f,11)
-    Draw.shape(0, knuckle - 20.0,29.0,30.0, 13.0,27.0,23.0, -0.38,0.67,0.42, 0xc49b60,2)
-    Draw.shape(0, tip - 8.0,lift + 7.0,-15.0, 24.0,20.0,33.0, -0.26,0.48,0.61, 0x607b70,11)
+    Draw.rod(-13.0,-16.0,37.0, knuckle,21.0,13.0, 26.0,22.0, 0x282328,SINEW)
+    orb(knuckle,21.0,13.0, 22.0,22.0,22.0, 0x392e26,SINEW)
+    Draw.rod(knuckle,21.0,13.0, tip,lift,-20.0, 22.0,16.0, 0x41332a,SINEW)
+    orb(tip,lift,-20.0, 17.0,16.0,18.0, 0x25242a,SINEW)
+    Draw.shape(BOX, knuckle - 12.0,21.0,23.0, 29.0,34.0,37.0, -0.38,0.67,0.42, 0x52635f,ENAMEL)
+    Draw.shape(BOX, knuckle - 20.0,29.0,30.0, 13.0,27.0,23.0, -0.38,0.67,0.42, 0xc49b60,BRASS)
+    Draw.shape(BOX, tip - 8.0,lift + 7.0,-15.0, 24.0,20.0,33.0, -0.26,0.48,0.61, 0x607b70,ENAMEL)
     if fan > 0.0 {
         Draw.pop()
         Draw.pop()
@@ -241,15 +241,15 @@ fn vesper_gauntlet(grip: f64, loose: f64, squeeze: f64, roll: f64, flex: f64, sp
 // cheek; only the leather and the plates over the thumb yield to the shot.
 fn vesper_grip(press: f64) needs { Draw } {
     Draw.push(79.0,-24.0,162.0, 0.0,0.0,press * 0.085, 1.0)
-    orb(12.0,-23.0,7.0, 38.0,54.0,54.0, 0x282227,4)
-    Draw.rod(21.0,-21.0,15.0, -4.0,31.0,19.0, 33.0,24.0, 0x382d26,4)
-    orb(-4.0,31.0,19.0, 24.0,24.0,24.0, 0x3b2d25,4)
-    Draw.rod(-4.0,31.0,19.0, -44.0,49.0,9.0, 23.0,18.0, 0x3c3129,4)
-    orb(-44.0,49.0,9.0, 19.0,18.0,20.0, 0x231f21,4)
-    Draw.shape(0, 18.0,10.0,36.0, 35.0,52.0,18.0, 0.36,-0.14,0.43, 0x283338,1)
-    Draw.shape(0, 20.0,12.0,42.0, 26.0,41.0,12.0, 0.36,-0.14,0.43, 0x52685f,11)
-    Draw.shape(0, -8.0,45.0,32.0, 34.0,24.0,21.0, -0.32,-0.49,-0.52, 0x586f65,11)
-    Draw.shape(0, -11.0,51.0,39.0, 23.0,5.0,7.0, -0.32,-0.49,-0.52, 0xd1a463,2)
+    orb(12.0,-23.0,7.0, 38.0,54.0,54.0, 0x282227,SINEW)
+    Draw.rod(21.0,-21.0,15.0, -4.0,31.0,19.0, 33.0,24.0, 0x382d26,SINEW)
+    orb(-4.0,31.0,19.0, 24.0,24.0,24.0, 0x3b2d25,SINEW)
+    Draw.rod(-4.0,31.0,19.0, -44.0,49.0,9.0, 23.0,18.0, 0x3c3129,SINEW)
+    orb(-44.0,49.0,9.0, 19.0,18.0,20.0, 0x231f21,SINEW)
+    Draw.shape(BOX, 18.0,10.0,36.0, 35.0,52.0,18.0, 0.36,-0.14,0.43, 0x283338,IRON)
+    Draw.shape(BOX, 20.0,12.0,42.0, 26.0,41.0,12.0, 0.36,-0.14,0.43, 0x52685f,ENAMEL)
+    Draw.shape(BOX, -8.0,45.0,32.0, 34.0,24.0,21.0, -0.32,-0.49,-0.52, 0x586f65,ENAMEL)
+    Draw.shape(BOX, -11.0,51.0,39.0, 23.0,5.0,7.0, -0.32,-0.49,-0.52, 0xd1a463,BRASS)
     Draw.pop()
 }
 
@@ -259,57 +259,57 @@ fn vesper_magazine(rounds: i64, exposed: bool, shell: i64, spark: i64) needs { D
     let columns = if exposed { 4i64 } else { 1i64 }
     let width = 32.0 * columns.to_f64()
     let mid = -157.0 + width * 0.5
-    if !exposed { block(-111.0,-14.0,-10.0, 31.0,81.0,136.0, 0x273641,1) }
-    block(mid,24.0,-10.0, width,10.0,141.0, 0x536372,1)
-    block(mid,-53.0,-10.0, width,13.0,141.0, 0x394852,1)
-    block(mid,-14.0,-10.0, width,3.0,134.0, 0x775038,2)
+    if !exposed { block(-111.0,-14.0,-10.0, 31.0,81.0,136.0, 0x273641,IRON) }
+    block(mid,24.0,-10.0, width,10.0,141.0, 0x536372,IRON)
+    block(mid,-53.0,-10.0, width,13.0,141.0, 0x394852,IRON)
+    block(mid,-14.0,-10.0, width,3.0,134.0, 0x775038,BRASS)
     for j in 0..columns {
         let x = -141.0 + 32.0 * j.to_f64()
         for i in 0..2i64 {
             let y = 2.5 - 33.0 * i.to_f64()
             Draw.push(x,y,-10.0, 0.0,0.0,0.0, 1.0)
             if rounds > j * 2 + i {
-                vesper_sleeve(-61.0,35.0, 15.0,15.0, shell,11)
-                vesper_sleeve(-60.0,-53.0, 15.3,15.3, 0x916c42,2)
-                vesper_sleeve(-50.0,-47.0, 15.3,15.3, spark,5)
-                vesper_sleeve(31.0,59.0, 15.6,15.6, 0xb87938,2)
-                vesper_sleeve(55.0,61.0, 16.0,16.0, 0xf0c47d,2)
-                vesper_sleeve(61.0,62.0, 10.0,10.0, 0x64412a,1)
-                vesper_sleeve(62.0,64.0, 6.0,6.0, 0xe5ce99,2)
+                vesper_sleeve(-61.0,35.0, 15.0,15.0, shell,ENAMEL)
+                vesper_sleeve(-60.0,-53.0, 15.3,15.3, 0x916c42,BRASS)
+                vesper_sleeve(-50.0,-47.0, 15.3,15.3, spark,GLOWING)
+                vesper_sleeve(31.0,59.0, 15.6,15.6, 0xb87938,BRASS)
+                vesper_sleeve(55.0,61.0, 16.0,16.0, 0xf0c47d,BRASS)
+                vesper_sleeve(61.0,62.0, 10.0,10.0, 0x64412a,IRON)
+                vesper_sleeve(62.0,64.0, 6.0,6.0, 0xe5ce99,BRASS)
             } else {
-                block(8.0,0.0,0.0, 12.0,31.0,127.0, 0x10161c,1)
-                block(1.0,0.0,0.0, 7.0,9.0,117.0, 0x84603d,2)
+                block(8.0,0.0,0.0, 12.0,31.0,127.0, 0x10161c,IRON)
+                block(1.0,0.0,0.0, 7.0,9.0,117.0, 0x84603d,BRASS)
             }
             Draw.pop()
         }
     }
-    block(-158.0,23.0,-10.0, 5.0,5.0,132.0, 0xd6a562,2)
+    block(-158.0,23.0,-10.0, 5.0,5.0,132.0, 0xd6a562,BRASS)
     for i in 0..2 {
         let z = -74.0 + i.to_f64() * 128.0
-        block(-154.0,-14.0,z, 14.0,86.0,12.0, 0x435460,1)
-        block(-161.0,-14.0,z, 4.0,46.0,9.0, 0x192330,1)
+        block(-154.0,-14.0,z, 14.0,86.0,12.0, 0x435460,IRON)
+        block(-161.0,-14.0,z, 4.0,46.0,9.0, 0x192330,IRON)
     }
 }
 
 fn vesper_port(unlock: f64) needs { Draw } {
     Draw.push(-97.0,0.0,0.0, -1.570796,0.0,0.0, 1.0)
-    block(-10.0,-14.0,0.0, 160.0,83.0,9.0, 0x0c121a,1)
+    block(-10.0,-14.0,0.0, 160.0,83.0,9.0, 0x0c121a,IRON)
     for i in 0..5 {
         let x = -63.0 + i.to_f64() * 26.0
-        block(x,-14.0,4.0, 12.0,52.0,5.0, 0x36414a,1)
-        block(x,-14.0,7.0, 3.0,32.0,2.0, 0xb98850,2)
+        block(x,-14.0,4.0, 12.0,52.0,5.0, 0x36414a,IRON)
+        block(x,-14.0,7.0, 3.0,32.0,2.0, 0xb98850,BRASS)
     }
-    block(-10.0,36.0,13.0, 149.0,12.0,30.0, 0x536374,1)
-    block(-10.0,37.0,29.0, 109.0,5.0,4.0, 0xc69a5a,2)
-    block(18.0 + unlock * 35.0,36.0,32.0, 36.0,15.0,9.0, 0x17232c,1)
-    block(18.0 + unlock * 35.0,36.0,37.0, 15.0,8.0,3.0, 0xe9c17d,2)
+    block(-10.0,36.0,13.0, 149.0,12.0,30.0, 0x536374,IRON)
+    block(-10.0,37.0,29.0, 109.0,5.0,4.0, 0xc69a5a,BRASS)
+    block(18.0 + unlock * 35.0,36.0,32.0, 36.0,15.0,9.0, 0x17232c,IRON)
+    block(18.0 + unlock * 35.0,36.0,37.0, 15.0,8.0,3.0, 0xe9c17d,BRASS)
     // Stops at the front and back leave the bottom edge open to the fingers.
     for i in 0..2 {
         let s = i.to_f64() * 2.0 - 1.0
         let x = -10.0 + s * 81.0
-        block(x,-8.0,10.0, 19.0,93.0,22.0, 0x556675,1)
-        block(x,-14.0,21.0, 12.0,54.0,4.0, 0x28303a,1)
-        block(x,-14.0,23.0, 4.5,31.0,2.0, 0xb78c56,2)
+        block(x,-8.0,10.0, 19.0,93.0,22.0, 0x556675,IRON)
+        block(x,-14.0,21.0, 12.0,54.0,4.0, 0x28303a,IRON)
+        block(x,-14.0,23.0, 4.5,31.0,2.0, 0xb78c56,BRASS)
         vesper_stud(x,18.0,21.0,5.8)
         vesper_stud(x,-46.0,21.0,5.8)
     }
@@ -319,16 +319,16 @@ fn vesper_port(unlock: f64) needs { Draw } {
 // The roof shutter runs forward on the left rail. Lift the hull straight
 // through the cutout first; once free, it tumbles away in camera space.
 fn vesper_eject(shot: f64, shutter: f64, roll: f64, yaw: f64, pitch: f64, shell: i64) needs { Draw } {
-    block(-49.0,51.0,-19.0, 43.0,2.0,152.0, 0x0b1018,1)
-    block(-49.0,54.0,51.0, 39.0,8.0,16.0, 0x455162,1)
+    block(-49.0,51.0,-19.0, 43.0,2.0,152.0, 0x0b1018,IRON)
+    block(-49.0,54.0,51.0, 39.0,8.0,16.0, 0x455162,IRON)
     Draw.push(-49.0,58.0,-22.0 - shutter * 132.0, 0.0,0.0,0.0, 1.0)
-    block(0.0,0.0,0.0, 37.0,10.0,134.0, 0x465764,1)
-    block(0.0,5.0,0.0, 26.0,4.0,124.0, 0x1d2936,1)
+    block(0.0,0.0,0.0, 37.0,10.0,134.0, 0x465764,IRON)
+    block(0.0,5.0,0.0, 26.0,4.0,124.0, 0x1d2936,IRON)
     for i in 0..5 {
         let z = -44.0 + i.to_f64() * 22.0
-        Draw.shape(0, 0.0,7.0,z, 32.0,5.0,11.0, 0.18,0.0,0.0, 0x77868a,1)
+        Draw.shape(BOX, 0.0,7.0,z, 32.0,5.0,11.0, 0.18,0.0,0.0, 0x77868a,IRON)
     }
-    block(0.0,10.0,55.0, 33.0,5.0,8.0, 0xd39a4c,2)
+    block(0.0,10.0,55.0, 33.0,5.0,8.0, 0xd39a4c,BRASS)
     Draw.pop()
     if shot <= 0.026 || shot >= 0.17 { return }
     let lift = vesper_ease(shot,0.026,0.045)
@@ -340,13 +340,13 @@ fn vesper_eject(shot: f64, shutter: f64, roll: f64, yaw: f64, pitch: f64, shell:
     // the gun throws may cross the target.
     Draw.push(4300.0 * flight,flight * (260.0 - 7400.0 * flight),-260.0 * flight,
         yaw + flight * 34.0,pitch - flight * 23.0,roll + flight * 41.0, 0.58)
-    vesper_sleeve(-52.0,28.0, 14.0,15.0, shell,11)
-    vesper_sleeve(-55.0,-50.0, 15.0,14.0, 0x8c4728,2)
-    vesper_sleeve(-55.8,-55.0, 12.0,12.0, 0x221418,1)
-    vesper_sleeve(-52.0,-51.0, 15.2,15.2, 0xff8f36,5)
-    vesper_sleeve(26.0,49.0, 15.2,15.2, 0xd38c37,2)
-    vesper_sleeve(49.0,55.0, 17.0,17.0, 0xffd892,2)
-    vesper_sleeve(55.0,56.0, 6.0,6.0, 0x49291e,1)
+    vesper_sleeve(-52.0,28.0, 14.0,15.0, shell,ENAMEL)
+    vesper_sleeve(-55.0,-50.0, 15.0,14.0, 0x8c4728,BRASS)
+    vesper_sleeve(-55.8,-55.0, 12.0,12.0, 0x221418,IRON)
+    vesper_sleeve(-52.0,-51.0, 15.2,15.2, 0xff8f36,GLOWING)
+    vesper_sleeve(26.0,49.0, 15.2,15.2, 0xd38c37,BRASS)
+    vesper_sleeve(49.0,55.0, 17.0,17.0, 0xffd892,BRASS)
+    vesper_sleeve(55.0,56.0, 6.0,6.0, 0x49291e,IRON)
     Draw.pop()
     Draw.pop()
     Draw.pop()
@@ -354,57 +354,57 @@ fn vesper_eject(shot: f64, shutter: f64, roll: f64, yaw: f64, pitch: f64, shell:
 }
 
 fn vesper_body(spark: i64) needs { Draw } {
-    block(0.0,-11.0,-24.0, 193.0,111.0,206.0, 0x202732,1)
-    block(0.0,-6.0,-111.0, 203.0,84.0,37.0, 0x424e5d,1)
-    block(0.0,-29.0,63.0, 181.0,95.0,49.0, 0x303c46,1)
-    block(0.0,-68.0,-5.0, 159.0,28.0,170.0, 0x151d28,1)
-    block(0.0,40.0,-19.0, 166.0,22.0,182.0, 0x525f6c,1)
+    block(0.0,-11.0,-24.0, 193.0,111.0,206.0, 0x202732,IRON)
+    block(0.0,-6.0,-111.0, 203.0,84.0,37.0, 0x424e5d,IRON)
+    block(0.0,-29.0,63.0, 181.0,95.0,49.0, 0x303c46,IRON)
+    block(0.0,-68.0,-5.0, 159.0,28.0,170.0, 0x151d28,IRON)
+    block(0.0,40.0,-19.0, 166.0,22.0,182.0, 0x525f6c,IRON)
     // Sloping shoulders, gold arrises and paired cooling galleries.
     for i in 0..2 {
         let s = i.to_f64() * 2.0 - 1.0
         Draw.push(86.0 * s,38.0,-19.0, 0.0,0.0,-s * 0.71, 1.0)
-        block(0.0,0.0,0.0, 45.0,18.0,185.0, 0x303c49,1)
-        block(0.0,10.0,-8.0, 32.0,7.0,149.0, 0x738087,1)
-        block(0.0,14.0,-9.0, 21.0,2.0,142.0, 0x19202b,1)
-        block(0.0,15.0,-11.0, 8.0,2.0,104.0, 0xc09254,2)
-        block(0.0,16.0,-11.0, 3.0,1.0,94.0, 0x553723,2)
+        block(0.0,0.0,0.0, 45.0,18.0,185.0, 0x303c49,IRON)
+        block(0.0,10.0,-8.0, 32.0,7.0,149.0, 0x738087,IRON)
+        block(0.0,14.0,-9.0, 21.0,2.0,142.0, 0x19202b,IRON)
+        block(0.0,15.0,-11.0, 8.0,2.0,104.0, 0xc09254,BRASS)
+        block(0.0,16.0,-11.0, 3.0,1.0,94.0, 0x553723,BRASS)
         for j in 0..3 {
             let z = -52.0 + j.to_f64() * 41.0
-            Draw.shape(0, 0.0,16.0,z, 12.0,2.4,12.0, 0.785398,0.0,0.0, 0xe4c58f,2)
-            Draw.shape(0, 0.0,17.5,z, 7.0,1.6,7.0, 0.785398,0.0,0.0, 0x24323c,1)
+            Draw.shape(BOX, 0.0,16.0,z, 12.0,2.4,12.0, 0.785398,0.0,0.0, 0xe4c58f,BRASS)
+            Draw.shape(BOX, 0.0,17.5,z, 7.0,1.6,7.0, 0.785398,0.0,0.0, 0x24323c,IRON)
         }
         Draw.pop()
-        block(s * 70.0,57.0,-11.0, 4.0,5.0,174.0, 0xbb915c,2)
+        block(s * 70.0,57.0,-11.0, 4.0,5.0,174.0, 0xbb915c,BRASS)
         if i == 1 {
-            block(49.0,51.0,-14.0, 48.0,11.0,187.0, 0x283540,1)
-            block(49.0,56.0,-14.0, 39.0,6.0,163.0, 0x101a24,1)
+            block(49.0,51.0,-14.0, 48.0,11.0,187.0, 0x283540,IRON)
+            block(49.0,56.0,-14.0, 39.0,6.0,163.0, 0x101a24,IRON)
             for j in 0..7 {
                 let z = -80.0 + 21.0 * j.to_f64()
-                Draw.shape(0, 49.0,60.0,z, 38.0,8.0,12.0, -0.19,0.0,0.0, 0x63727e,1)
-                Draw.shape(0, 49.0,64.0,z + 3.8, 35.0,1.5,2.2, -0.19,0.0,0.0, 0x939d9c,1)
+                Draw.shape(BOX, 49.0,60.0,z, 38.0,8.0,12.0, -0.19,0.0,0.0, 0x63727e,IRON)
+                Draw.shape(BOX, 49.0,64.0,z + 3.8, 35.0,1.5,2.2, -0.19,0.0,0.0, 0x939d9c,IRON)
             }
         }
-        block(s * 20.0,56.0,-19.0, 7.0,12.0,172.0, 0x9f743f,2)
-        block(s * 17.0,65.0,-39.0, 9.0,14.0,44.0, 0x18232e,1)
-        block(s * 17.0,71.0,-16.0, 5.0,4.0,2.0, spark,5)
+        block(s * 20.0,56.0,-19.0, 7.0,12.0,172.0, 0x9f743f,BRASS)
+        block(s * 17.0,65.0,-39.0, 9.0,14.0,44.0, 0x18232e,IRON)
+        block(s * 17.0,71.0,-16.0, 5.0,4.0,2.0, spark,GLOWING)
     }
-    block(0.0,55.0,-30.0, 29.0,15.0,177.0, 0x36414b,1)
-    block(0.0,63.0,-37.0, 10.0,2.0,148.0, 0x141921,1)
-    block(0.0,64.0,-77.0, 3.0,2.0,59.0, 0xc6914c,2)
+    block(0.0,55.0,-30.0, 29.0,15.0,177.0, 0x36414b,IRON)
+    block(0.0,63.0,-37.0, 10.0,2.0,148.0, 0x141921,IRON)
+    block(0.0,64.0,-77.0, 3.0,2.0,59.0, 0xc6914c,BRASS)
     // The stock has offset, interlocking cheeks around the reliquary socket.
-    block(19.0,-31.0,122.0, 114.0,102.0,105.0, 0x17212c,1)
-    block(49.0,6.0,94.0, 78.0,88.0,54.0, 0x485662,1)
-    block(52.0,46.0,87.0, 65.0,19.0,42.0, 0x687781,1)
-    block(52.0,55.0,87.0, 40.0,6.0,29.0, 0x202a32,1)
-    block(52.0,58.0,87.0, 22.0,3.0,16.0, 0xc09659,2)
+    block(19.0,-31.0,122.0, 114.0,102.0,105.0, 0x17212c,IRON)
+    block(49.0,6.0,94.0, 78.0,88.0,54.0, 0x485662,IRON)
+    block(52.0,46.0,87.0, 65.0,19.0,42.0, 0x687781,IRON)
+    block(52.0,55.0,87.0, 40.0,6.0,29.0, 0x202a32,IRON)
+    block(52.0,58.0,87.0, 22.0,3.0,16.0, 0xc09659,BRASS)
     Draw.push(45.0,12.0,126.0, -0.20,-0.24,0.0, 1.0)
-    block(0.0,0.0,-5.0, 76.0,76.0,21.0, 0x303e4b,1)
-    block(0.0,0.0,5.0, 67.0,67.0,9.0, 0x758491,1)
-    block(0.0,0.0,9.0, 56.0,56.0,5.0, 0x1d2731,1)
+    block(0.0,0.0,-5.0, 76.0,76.0,21.0, 0x303e4b,IRON)
+    block(0.0,0.0,5.0, 67.0,67.0,9.0, 0x758491,IRON)
+    block(0.0,0.0,9.0, 56.0,56.0,5.0, 0x1d2731,IRON)
     for i in 0..5 {
         let y = -19.0 + i.to_f64() * 9.5
-        Draw.shape(0, -9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,-0.31, 0xb18957,2)
-        Draw.shape(0, 9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,0.31, 0xb18957,2)
+        Draw.shape(BOX, -9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,-0.31, 0xb18957,BRASS)
+        Draw.shape(BOX, 9.0,y,12.0, 20.0,4.5,4.0, 0.0,0.0,0.31, 0xb18957,BRASS)
     }
     vesper_stud(-28.0,27.0,10.0,4.1)
     vesper_stud(28.0,27.0,10.0,4.1)
@@ -412,10 +412,10 @@ fn vesper_body(spark: i64) needs { Draw } {
     vesper_stud(28.0,-27.0,10.0,4.1)
     Draw.pop()
     Draw.push(9.0,-50.0,199.0, 0.0,0.24,0.0, 1.0)
-    block(0.0,0.0,0.0, 101.0,107.0,125.0, 0x202b35,1)
-    block(0.0,51.0,0.0, 94.0,17.0,126.0, 0x35383e,1)
+    block(0.0,0.0,0.0, 101.0,107.0,125.0, 0x202b35,IRON)
+    block(0.0,51.0,0.0, 94.0,17.0,126.0, 0x35383e,IRON)
     for i in 0..5 {
-        block(0.0,59.0,-47.0 + 23.0 * i.to_f64(), 88.0,7.0,13.0, 0x171f29,1)
+        block(0.0,59.0,-47.0 + 23.0 * i.to_f64(), 88.0,7.0,13.0, 0x171f29,IRON)
     }
     Draw.pop()
 }
@@ -424,45 +424,45 @@ fn vesper_body(spark: i64) needs { Draw } {
 // against the stationary screws; the complete rotor winds back at the latch.
 fn vesper_rose(time: f64, open: f64, turn: f64, kick: f64, ammo: i64, spark: i64, hot: i64) needs { Draw } {
     Draw.push(-39.0,27.0,98.0, -0.54,-0.39,0.0, 1.0)
-    vesper_sleeve(-44.0,-5.0, 58.0,52.0, 0x232e3b,1)
-    vesper_sleeve(-5.0,4.0, 52.0,54.0, 0x65717b,1)
-    vesper_sleeve(4.0,7.0, 54.0,54.0, 0xcc9956,2)
-    vesper_sleeve(7.0,14.0, 52.0,51.0, 0x152230,1)
+    vesper_sleeve(-44.0,-5.0, 58.0,52.0, 0x232e3b,IRON)
+    vesper_sleeve(-5.0,4.0, 52.0,54.0, 0x65717b,IRON)
+    vesper_sleeve(4.0,7.0, 54.0,54.0, 0xcc9956,BRASS)
+    vesper_sleeve(7.0,14.0, 52.0,51.0, 0x152230,IRON)
     Draw.push(0.0,0.0,12.0 * open - kick * 3.0, 0.0,0.0,0.0, 1.0)
-    vesper_sleeve(1.0,16.0, 48.0,48.0, 0x9a6c42,2)
-    vesper_sleeve(16.0,21.0, 51.0,48.0, 0x879396,1)
-    vesper_sleeve(21.0,23.0, 45.0,44.0, 0x1b2026,1)
-    vesper_sleeve(23.0,25.0, 40.0,39.0, 0xe8bc71,2)
-    vesper_sleeve(25.0,26.0, 37.0,36.0, 0x663e21,2)
-    vesper_sleeve(26.0,27.0, 35.0,34.0, 0x111822,11)
+    vesper_sleeve(1.0,16.0, 48.0,48.0, 0x9a6c42,BRASS)
+    vesper_sleeve(16.0,21.0, 51.0,48.0, 0x879396,IRON)
+    vesper_sleeve(21.0,23.0, 45.0,44.0, 0x1b2026,IRON)
+    vesper_sleeve(23.0,25.0, 40.0,39.0, 0xe8bc71,BRASS)
+    vesper_sleeve(25.0,26.0, 37.0,36.0, 0x663e21,BRASS)
+    vesper_sleeve(26.0,27.0, 35.0,34.0, 0x111822,ENAMEL)
     let pulse = 0.5 + 0.5 * sin(time * 3.1)
     for i in 0..8i64 {
         let n = i.to_f64()
         let a = n * 0.785398
         Draw.push(0.0,0.0,0.0, 0.0,0.0,a, 1.0)
-        block(0.0,45.0,22.0, 14.0,12.0,6.0, 0x3b4954,1)
+        block(0.0,45.0,22.0, 14.0,12.0,6.0, 0x3b4954,IRON)
         vesper_stud(0.0,44.5,25.0,4.6)
         for j in 0..2 {
             let s = j.to_f64() * 2.0 - 1.0
-            Draw.shape(0, 11.0 * s,40.0,23.5, 3.0,6.0,2.0, 0.0,0.0,-0.26 * s, 0xbb8c50,2)
+            Draw.shape(BOX, 11.0 * s,40.0,23.5, 3.0,6.0,2.0, 0.0,0.0,-0.26 * s, 0xbb8c50,BRASS)
         }
         Draw.pop()
         Draw.push(0.0,0.0,0.0, 0.0,0.0,a + 0.785398 * turn, 1.0)
         let spread = 19.0 + open * 2.0 - kick * 1.4
-        Draw.shape(3, 0.0,spread,27.8, 8.2,15.0,3.0, 0.0,0.0,-0.09, 0xd6a966,2)
-        Draw.shape(3, 0.0,spread,29.3, 6.5,12.7,2.5, 0.0,0.0,-0.09, 0x472a26,1)
+        Draw.shape(LEAF, 0.0,spread,27.8, 8.2,15.0,3.0, 0.0,0.0,-0.09, 0xd6a966,BRASS)
+        Draw.shape(LEAF, 0.0,spread,29.3, 6.5,12.7,2.5, 0.0,0.0,-0.09, 0x472a26,IRON)
         if i < ammo {
-            Draw.shape(3, 0.0,spread,30.6, 4.2 + pulse * 0.6,10.7,2.1, 0.0,0.0,-0.09, spark,5)
-            Draw.shape(3, -0.4,spread - 2.0,32.5, 1.45,6.7,0.7, 0.0,0.0,-0.09, hot,5)
+            Draw.shape(LEAF, 0.0,spread,30.6, 4.2 + pulse * 0.6,10.7,2.1, 0.0,0.0,-0.09, spark,GLOWING)
+            Draw.shape(LEAF, -0.4,spread - 2.0,32.5, 1.45,6.7,0.7, 0.0,0.0,-0.09, hot,GLOWING)
         } else {
-            Draw.shape(3, 0.0,spread,30.6, 4.2,10.7,2.1, 0.0,0.0,-0.09, 0x16202c,11)
+            Draw.shape(LEAF, 0.0,spread,30.6, 4.2,10.7,2.1, 0.0,0.0,-0.09, 0x16202c,ENAMEL)
         }
-        Draw.shape(5, 11.1,26.8,28.0, 2.1,2.8,2.0, 0.0,0.0,-0.39, 0xaf8548,2)
+        Draw.shape(PEBBLE, 11.1,26.8,28.0, 2.1,2.8,2.0, 0.0,0.0,-0.39, 0xaf8548,BRASS)
         Draw.pop()
     }
-    vesper_sleeve(27.0,33.0, 11.5,10.0, 0xf2c57e,2)
-    vesper_sleeve(33.0,34.0, 8.4,8.4, 0x261d20,1)
-    Draw.shape(5, 0.0,0.0,34.0, 6.8,6.8,5.0 + pulse * 1.8, 0.0,0.0,time * 0.31, hot,5)
+    vesper_sleeve(27.0,33.0, 11.5,10.0, 0xf2c57e,BRASS)
+    vesper_sleeve(33.0,34.0, 8.4,8.4, 0x261d20,IRON)
+    Draw.shape(PEBBLE, 0.0,0.0,34.0, 6.8,6.8,5.0 + pulse * 1.8, 0.0,0.0,time * 0.31, hot,GLOWING)
     Draw.pop()
     Draw.pop()
 }
@@ -516,7 +516,7 @@ fn vesper_support(load: f64, exit: f64, seated: bool, ammo: i64, slide: f64, rol
 }
 
 fn weapon(time: f64, p: Player, power: f64, spell: i64, remain: f64, catch_age: f64, thorn: ThornHand) needs { Draw } {
-    let sun = spell == 2 && remain > 0.0
+    let sun = spell == SUNFLOWER && remain > 0.0
     let spark = if sun { 0xffae16i64 } else if power > 0.0 { 0x15d398i64 } else { 0xf15c16i64 }
     let hot = if sun { 0xffef83i64 } else if power > 0.0 { 0x89ffe2i64 } else { 0xffc873i64 }
     let shell = if power > 0.0 { 0x1d8275i64 } else { 0xa13026i64 }

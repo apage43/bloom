@@ -72,8 +72,10 @@ struct Menu {
     age: f64 = 0.0, mark: f64 = 0.0,
     heard: Settings = Settings {}, due: bool = false, rest: f64 = 0.0
 }
+const ANY_LEFT: i64 = KEY_LEFT|KEY_TURN_LEFT
+const ANY_RIGHT: i64 = KEY_RIGHT|KEY_TURN_RIGHT
 fn arrows(bits: i64) -> i64 {
-    if button(bits,2) { 1 } else if button(bits,4) { 2 } else if button(bits,32776) { 3 } else if button(bits,65552) { 4 } else { 0 }
+    if button(bits,KEY_FORWARD) { 1 } else if button(bits,KEY_BACK) { 2 } else if button(bits,ANY_LEFT) { 3 } else if button(bits,ANY_RIGHT) { 4 } else { 0 }
 }
 // Keys already down when a page opens, such as W at the moment of a pause,
 // have to come up before they mean anything on it.
@@ -182,7 +184,7 @@ fn Menu.step(mut m: Menu, mut s: Settings, input: Input, title: bool) -> i64 {
         s.notch(2*clicks)
         if m.dir > 2 { s.notch(if m.dir == 4 { steps } else { -steps }) }
         // Losing the window, or Esc, lets go as well.
-        if !button(h.held,RIGHT_HELD) || button(keys,1024|16384) { m.looking = false; m.settle = 0.12 }
+        if !button(h.held,RIGHT_HELD) || button(keys,KEY_ESCAPE|KEY_LOST) { m.looking = false; m.settle = 0.12 }
     } else { did = m.press(mut s,input,title,steps,clicks) }
     if m.page == SETTINGS_PAGE && (s.master != m.heard.master || s.muted != m.heard.muted || s.effects != m.heard.effects) { m.due = true }
     m.heard = s
@@ -215,9 +217,9 @@ fn Menu.press(mut m: Menu, mut s: Settings, input: Input, title: bool, steps: i6
         m.pressed = -1
         if from >= 0 && from == over { m.row = from; return m.choose(mut s,title) }
     }
-    if m.page == ROOT_PAGE && button(keys,4096) { return QUIT_ITEM }
-    if m.page == ROOT_PAGE && !title && button(keys,8388608) { return RETRY_ITEM }
-    if button(keys,1024) {
+    if m.page == ROOT_PAGE && button(keys,KEY_LEAVE) { return QUIT_ITEM }
+    if m.page == ROOT_PAGE && !title && button(keys,KEY_RETRY) { return RETRY_ITEM }
+    if button(keys,KEY_ESCAPE) {
         if m.page != ROOT_PAGE { m.turn(title,ROOT_PAGE,s); return NO_ITEM }
         return if title { NO_ITEM } else { GO_ITEM }
     }
@@ -234,7 +236,7 @@ fn Menu.press(mut m: Menu, mut s: Settings, input: Input, title: bool, steps: i6
         let wheel = items[at.to_u64()]
         s.adjust(wheel,if wheel == MOUSE_ITEM { 2*clicks } else { clicks })
     }
-    if button(keys,2048) { return m.choose(mut s,title) }
+    if button(keys,KEY_ENTER) { return m.choose(mut s,title) }
     NO_ITEM
 }
 // Whether the gun should be heard now. A level that keeps moving is tried

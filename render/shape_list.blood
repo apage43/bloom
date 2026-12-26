@@ -1,0 +1,32 @@
+namespace bloom
+
+// The shapes everything is put together from: the first argument of
+// Draw.shape, and the number of the mesh in mesh.blood. A few are asked for by
+// another call, named beside them; some take the place of a plain box or ball
+// when it is large or made of the right thing (instances.blood). mesh.vert and
+// lit.frag use the same names. 25 to 31 are the pieces of the dam (dam_stone).
+const BOX: u64 = 0          // its bevel is as wide as its smallest side asks
+const BALL: u64 = 1
+const BOULDER: u64 = 2      // a rough ball, flat above and below
+const LEAF: u64 = 3
+const TUFT: u64 = 4         // a few blades of grass
+const PEBBLE: u64 = 5       // a rough little ball
+const WEDGE: u64 = 6        // a box, narrower at the top
+const ROD: u64 = 7          // Draw.rod
+const DROP: u64 = 8         // heavy at one end
+const SPRIG: u64 = 9
+const SWARD: u64 = 10       // ground cover
+const FINE_LEAF: u64 = 11   // the same leaf close to
+const SWEEP: u64 = 12       // Draw.sweep
+const ARCH: u64 = 13        // the same, smoother
+const RIBBON: u64 = 14      // Draw.ribbon
+const CURTAIN: u64 = 15     // a falling sheet
+const BLUFF: u64 = 16       // a rock face
+const TALL_BLUFF: u64 = 17
+const SWELLING: u64 = 18    // a ball under pressure: the boss's big masses
+const CUT_BLOCK: u64 = 19   // a box of quarried stone
+// 20 is free: the next new shape can have it.
+const PATCH: u64 = 21       // Draw.web: a sheet hung between two rails
+const FROND: u64 = 22
+const DRUM: u64 = 23        // a rod as thick as a man
+const MIST: u64 = 24        // a ball that is only air

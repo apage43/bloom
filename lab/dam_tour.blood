@@ -6,7 +6,7 @@ namespace bloom
 // in the middle of anything, and the last shot landing at every such moment.
 // `part` picks one of the five, `fine` how closely it is looked at.
 fn dam_mark() -> Mob {
-    Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:9.0,rise:1.0,target:plug().add(floor_at(0.0,24.0)) }
+    Mob { kind:DAM,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:9.0,rise:1.0,target:plug().add(floor_at(0.0,24.0)) }
 }
 fn DamClash.pose(mut s: DamClash, land: Land, actor: Mob, foot: V3, when: f64) {
     // A long tour can be shared out among several runs.
@@ -30,8 +30,8 @@ fn DamClash.tour(mut s: DamClash, land: Land, part: i64, fine: i64) {
                 at.y = floor_level(land,at.up(3.0))
                 for t in 1..=6*fine {
                     let u = t.to_f64()/(6*fine).to_f64()
-                    s.pose(land,Mob { action:0,target:at,wind:u*0.999,..base },at,10.0*at.x+at.z)
-                    s.pose(land,Mob { action:0,target:at,lunge:u,..base },at,10.0*at.x+at.z)
+                    s.pose(land,Mob { action:HAMMER,target:at,wind:u*0.999,..base },at,10.0*at.x+at.z)
+                    s.pose(land,Mob { action:HAMMER,target:at,lunge:u,..base },at,10.0*at.x+at.z)
                 }
             }
         }
@@ -59,7 +59,7 @@ fn DamClash.tour(mut s: DamClash, land: Land, part: i64, fine: i64) {
             let k: u64 = if order%2 == 0 { 0 } else { 1 }
             for i in 1..=12*fine {
                 let t = 1.4*i.to_f64()/(12*fine).to_f64()
-                let hurt = Mob { braces:if order < 2 { 1+order } else { 3 },..base }
+                let hurt = Mob { braces:if order < 2 { 1+order } else { BOTH },..base }
                 hurt.gave[k] = t
                 if order >= 2 { hurt.gave[1-k] = 20.0 }
                 for act in 0..3i64 {
@@ -76,20 +76,20 @@ fn DamClash.tour(mut s: DamClash, land: Land, part: i64, fine: i64) {
         return
     }
     if part == 4 {
-        let base = Mob { cast:3,braces:3,jolt:20.0,gave:[20.0,19.0],..base }
+        let base = Mob { cast:BOTH,braces:BOTH,jolt:20.0,gave:[20.0,19.0],..base }
         for i in 1..=30*fine {
             let death = i.to_f64()/(30*fine).to_f64()
             for side in [-1.0f64,1.0] {
                 let at = plug().add(floor_at(24.0*side,33.0))
                 let e = Mob { death,target:at,..base }
                 let seat = xyz(6.34*side,1.13,2.36)
-                s.pose(land,Mob { action:2,wind:0.4,..e },at,death)
-                s.pose(land,Mob { action:0,wind:0.95,..e },at,death)
-                s.pose(land,Mob { action:0,lunge:0.9,..e },at,death)
-                s.pose(land,Mob { action:0,lunge:0.4,..e },at,death)
-                s.pose(land,Mob { action:1,wind:0.9,..e },at,death)
-                s.pose(land,Mob { action:2,wind:0.4,gape:seat,..e },at,death)
-                let kind: i64 = if side < 0.0 { 1 } else { 2 }
+                s.pose(land,Mob { action:VOLLEY,wind:0.4,..e },at,death)
+                s.pose(land,Mob { action:HAMMER,wind:0.95,..e },at,death)
+                s.pose(land,Mob { action:HAMMER,lunge:0.9,..e },at,death)
+                s.pose(land,Mob { action:HAMMER,lunge:0.4,..e },at,death)
+                s.pose(land,Mob { action:RING_OUT,wind:0.9,..e },at,death)
+                s.pose(land,Mob { action:VOLLEY,wind:0.4,gape:seat,..e },at,death)
+                let kind: i64 = if side < 0.0 { LEFT_WRIST } else { RIGHT_WRIST }
                 for age in [1.0f64,2.4,4.0] { s.pose(land,Mob { grip:Grip { kind,age,lane:-784.4 },..e },at,death) }
             }
         }
@@ -105,7 +105,7 @@ fn DamClash.tour(mut s: DamClash, land: Land, part: i64, fine: i64) {
                 for side in [-1.0f64,1.0] {
                     let foot = plug().add(floor_at(24.0*side,27.0))
                     let act: i64 = if t%2 == 0 { 1 } else { 2 }
-                    s.pose(land,Mob { cast:3,braces:3,gape:spill.offset(),action:act,wind:(age/1.4).min(0.99),target:foot,..base },foot,age)
+                    s.pose(land,Mob { cast:BOTH,braces:BOTH,gape:spill.offset(),action:act,wind:(age/1.4).min(0.99),target:foot,..base },foot,age)
                 }
             }
         }

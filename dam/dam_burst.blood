@@ -6,7 +6,6 @@ namespace bloom
 // (dam_ride) goes back on the front of it.
 //
 // Worked out from the seconds since the last shot, like the rest of the fall.
-const BURST_CLEARS: f64 = 0.3
 fn Fall.burst(f: Fall) -> f64 { if f.t <= 0.0 { 0.0 } else { sat(f.t/0.07) } }
 
 // ---- The iron ---------------------------------------------------------------
@@ -72,10 +71,10 @@ fn head_burst(m: V3, face: V3, to: V3, t: f64, time: f64, eye: V3) needs { Draw 
             if q.y < 0.1 || d.len() < 2.4 || t > 0.2+0.3*u { continue }
             if i%5 != 0 {
                 let tail = dir.mul((0.5+3.4*u*v)*sat(9.0*t))
-                stem(q.sub(tail),q,(0.014+0.05*v*v*v)*(1.0-1.6*t),0.0,if u < 0.35 { 0xffe0a0 } else if u < 0.7 { 0xff8c26 } else { 0xe0420c },5)
+                stem(q.sub(tail),q,(0.014+0.05*v*v*v)*(1.0-1.6*t),0.0,if u < 0.35 { 0xffe0a0 } else if u < 0.7 { 0xff8c26 } else { 0xe0420c },GLOWING)
             } else {
                 let s = 0.13+0.2*v
-                Draw.shape(3,q.x,q.y,q.z,0.7*s,s,0.2*s,a+9.0*t,a+21.0*t,n,if i%2 == 0 { 0xe8261c } else { petal_color(i) },7)
+                Draw.shape(LEAF,q.x,q.y,q.z,0.7*s,s,0.2*s,a+9.0*t,a+21.0*t,n,if i%2 == 0 { 0xe8261c } else { petal_color(i) },PETAL)
             }
         }
     }
@@ -114,7 +113,7 @@ fn head_burst(m: V3, face: V3, to: V3, t: f64, time: f64, eye: V3) needs { Draw 
                 q.y = q.y.max(0.08+0.1*k)
                 next[i] = q
                 if j > 0 && i > 0 {
-                    web(last[i-1],next[i-1],last[i],q,0.05*sin(3.0*n+j.to_f64()),(i.to_i64()*65536)+((j-1)*32+clear)*256,24)
+                    web(last[i-1],next[i-1],last[i],q,0.05*sin(3.0*n+j.to_f64()),(i.to_i64()*65536)+((j-1)*32+clear)*256,FALLING_WATER)
                 }
             }
             last = next
@@ -187,7 +186,7 @@ fn surge(r: Ride, m: V3, time: f64, eye: V3) needs { Draw } {
         for j in 0..cols {
             let a = 2.0*j.to_f64()/cols.to_f64()-1.0
             let b = 2.0*(j+1).to_f64()/cols.to_f64()-1.0
-            web(s.point(u,a),s.point(u,b),s.point(v,a),s.point(v,b),0.04,SURGE_RED,17)
+            web(s.point(u,a),s.point(u,b),s.point(v,a),s.point(v,b),0.04,SURGE_RED,POOLED_BLOOD)
         }
     }
     // Rollers running out along it, one behind another, each beaten up at its
@@ -212,10 +211,10 @@ fn surge(r: Ride, m: V3, time: f64, eye: V3) needs { Draw } {
             let next = strong*0.5*l
             let on = s.way.mul(0.7)
             let back = s.way.mul(-1.5)
-            web(p.add(back).up(-0.05),p.up(tall),q.add(back).up(-0.05),q.up(next),0.06,SURGE_RED,17)
-            web(p.up(tall),p.add(on).up(-0.1),q.up(next),q.add(on).up(-0.1),-0.12,SURGE_RED,17)
+            web(p.add(back).up(-0.05),p.up(tall),q.add(back).up(-0.05),q.up(next),0.06,SURGE_RED,POOLED_BLOOD)
+            web(p.up(tall),p.add(on).up(-0.1),q.up(next),q.add(on).up(-0.1),-0.12,SURGE_RED,POOLED_BLOOD)
             if tall+next < 0.12 { continue }
-            web(p.up(tall+0.03),q.up(next+0.03),p.add(back.mul(1.5)).up(0.05),q.add(back.mul(1.5)).up(0.05),0.08,0xc08000+256*(26.0*(1.0-strong)).to_i64(),17)
+            web(p.up(tall+0.03),q.up(next+0.03),p.add(back.mul(1.5)).up(0.05),q.add(back.mul(1.5)).up(0.05),0.08,0xc08000+256*(26.0*(1.0-strong)).to_i64(),POOLED_BLOOD)
         }
     }
     // Thrown up either side of the mat as it goes.
@@ -252,9 +251,9 @@ fn flood_front(z: f64, high: f64, time: f64) needs { Draw } {
         let p = xyz(x+b*c,0.0,z+bow)
         let next = [p.add(xyz(0.0,0.04,-5.5)),p.add(xyz(0.0,0.82*h,-1.5)),p.add(xyz(0.0,h,0.0)),p.add(xyz(0.0,0.03,1.9+0.5*sin(9.0*c)))]
         if i > 0 {
-            web(last[0],next[0],last[1],next[1],0.0,SURGE_RED,17)
-            web(last[1],next[1],last[2],next[2],0.12,SURGE_RED,17)
-            web(last[2],next[2],last[3],next[3],-0.35*h,0xffa000,17)
+            web(last[0],next[0],last[1],next[1],0.0,SURGE_RED,POOLED_BLOOD)
+            web(last[1],next[1],last[2],next[2],0.12,SURGE_RED,POOLED_BLOOD)
+            web(last[2],next[2],last[3],next[3],-0.35*h,0xffa000,POOLED_BLOOD)
         }
         last = next
     }
@@ -280,18 +279,18 @@ fn mat_art(r: Ride, time: f64) needs { Draw } {
         let f = w*(0.9+0.07*sin(3.0*b+1.0)+0.06*sin(7.0*b))
         let p = xyz(e*sin(a),-0.2,e*cos(a))
         let q = xyz(f*sin(b),-0.2,f*cos(b))
-        web(xyz(0.35*p.x,-0.04,0.35*p.z),xyz(0.35*q.x,-0.04,0.35*q.z),p,q,0.05,0x33241a,12)
-        web(p,q,p.mul(0.86).up(-0.22),q.mul(0.86).up(-0.22),0.05,0x241811,12)
+        web(xyz(0.35*p.x,-0.04,0.35*p.z),xyz(0.35*q.x,-0.04,0.35*q.z),p,q,0.05,0x33241a,BARK)
+        web(p,q,p.mul(0.86).up(-0.22),q.mul(0.86).up(-0.22),0.05,0x241811,BARK)
         // The roots it hung on by, dragging.
         let out = xyz(sin(a),0.0,cos(a))
         let root = out.mul(0.86*e).up(-0.2)
         let trail = xyz(0.0,0.0,-(0.4+1.5*pace)*(1.0+0.5*sin(3.7*n)))
         for k in 0..2i64 {
             let c = n+0.5*k.to_f64()
-            sinew(root,root.add(out.mul(0.3)).up(-0.02-0.08*sin(2.0*c)),root.add(out.mul(0.4+0.25*sin(5.0*c))).add(trail.mul(1.0-0.4*k.to_f64())).up(-0.14),0.045+0.02*sin(4.0*c),0.008,6,if i%3 == 0 { 0x6b4a2a } else { 0x4c301c },12)
+            sinew(root,root.add(out.mul(0.3)).up(-0.02-0.08*sin(2.0*c)),root.add(out.mul(0.4+0.25*sin(5.0*c))).add(trail.mul(1.0-0.4*k.to_f64())).up(-0.14),0.045+0.02*sin(4.0*c),0.008,6,if i%3 == 0 { 0x6b4a2a } else { 0x4c301c },BARK)
         }
     }
-    web(xyz(-0.35*w,-0.04,-0.35*w),xyz(0.35*w,-0.04,-0.35*w),xyz(-0.35*w,-0.04,0.35*w),xyz(0.35*w,-0.04,0.35*w),0.02,0x33241a,12)
+    web(xyz(-0.35*w,-0.04,-0.35*w),xyz(0.35*w,-0.04,-0.35*w),xyz(-0.35*w,-0.04,0.35*w),xyz(0.35*w,-0.04,0.35*w),0.02,0x33241a,BARK)
     // Woven through one another, over and under, the way they came up.
     for i in 0..38i64 {
         let n = i.to_f64()
@@ -302,7 +301,7 @@ fn mat_art(r: Ride, time: f64) needs { Draw } {
         let q = xyz(r*sin(c),-0.17,r*cos(c))
         let mid = xyz(0.55*w*sin(2.7*n)*sin(1.1*n+2.0),0.07+0.05*sin(3.0*n),0.55*w*cos(3.1*n)*cos(0.7*n))
         let thick = 0.015+0.036*sin(4.3*n)*sin(4.3*n)
-        sinew(p,mid,q,thick,0.6*thick,6,match i%4 { 0 => 0x7c5a34, 1 => 0x5a3d24, 2 => 0x6d6a34, _ => 0x48311e },12)
+        sinew(p,mid,q,thick,0.6*thick,6,match i%4 { 0 => 0x7c5a34, 1 => 0x5a3d24, 2 => 0x6d6a34, _ => 0x48311e },BARK)
     }
     for i in 0..54i64 {
         let n = i.to_f64()
@@ -314,13 +313,13 @@ fn mat_art(r: Ride, time: f64) needs { Draw } {
         // Tall ones only on the far side, where they show in the foot of the view.
         let ahead = sat(-q.z/w)
         let high = (0.12+0.2*sin(3.1*n).abs()+0.22*(far/w))*(1.0+0.95*ahead)
-        if i%2 == 0 { Draw.shape(10,q.x,q.y,q.z,0.3+0.09*sin(3.0*n),0.1+0.07*sin(2.0*n).abs(),0.27,n,0.0,0.0,if i%4 == 0 { 0x4d6a2c } else { 0x34481f },6) }
+        if i%2 == 0 { Draw.shape(SWARD,q.x,q.y,q.z,0.3+0.09*sin(3.0*n),0.1+0.07*sin(2.0*n).abs(),0.27,n,0.0,0.0,if i%4 == 0 { 0x4d6a2c } else { 0x34481f },FOLIAGE) }
         if far < 0.45*w { continue }
         for k in 0..2i64 {
             let c = n+2.1*k.to_f64()
             let foot = q.add(xyz(0.1*cos(c),0.0,0.1*sin(c)))
             let tip = foot.add(xyz(0.16*cos(c),high*(0.8+0.2*sin(c)),lean*high+0.14*sin(c)))
-            sinew(foot,between(foot,tip,0.55).add(xyz(0.0,0.08,-0.3*lean*high)),tip,0.013,0.002,5,if k == 0 { 0x8fa24a } else { 0x5f7c34 },6)
+            sinew(foot,between(foot,tip,0.55).add(xyz(0.0,0.08,-0.3*lean*high)),tip,0.013,0.002,5,if k == 0 { 0x8fa24a } else { 0x5f7c34 },FOLIAGE)
         }
         if i%7 == 1 { wildflower(q.x,q.y,q.z,high*1.05,if i%2 == 1 { 0xf2331f } else { 0xfff0dc },n) }
     }
@@ -328,7 +327,7 @@ fn mat_art(r: Ride, time: f64) needs { Draw } {
 }
 // Everything between the shot and the garden that moves with the runner.
 fn outrush(g: Game, t: f64, time: f64, eye: V3) needs { Draw } {
-    if !g.enemies.is_empty() && g.enemies[0].kind == 3 && t < 3.2 {
+    if !g.enemies.is_empty() && g.enemies[0].kind == DAM && t < 3.2 {
         let e = g.enemies[0]
         let h = dam_head(e,breach_pose(e))
         let m = e.p.add(h.iron.at(0.0,0.0,1.6))

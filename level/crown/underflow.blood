@@ -26,44 +26,44 @@ fn outfall_screen(x: f64, i: i64) needs { Draw } {
     let h = 12.6+sin(n*2.32)*1.26
     Draw.push(x,0.0,SUMP_FACE,0.0,0.0,0.0,1.0)
     let rng = 308u64+i.to_u64()
-    block(0.0,20.9,-2.11,SUMP_BAY+0.01,44.2,4.22,ashStone(mut rng),26)
-    block(0.0,h*0.5-0.61,0.018,9.4,h+1.21,0.15,0x170e16,28)
+    block(0.0,20.9,-2.11,SUMP_BAY+0.01,44.2,4.22,ashStone(mut rng),TIDE_CONCRETE)
+    block(0.0,h*0.5-0.61,0.018,9.4,h+1.21,0.15,0x170e16,WET_BLACK)
     ashArch(mut rng,4.82,h,4.27,0.73,1.21,1.66,12,12)
     let rail = if i%2 == 0 { 23.63 } else { 27.44 }
     for side in [-1.0f64,1.0] {
         let u = 4.14*side
-        block(u,h*0.49,0.13,0.77,h+0.42,0.37,0x56403b,1)
-        block(u,rail+5.34,1.19,0.89,17.0,2.12,0x483838,26)
-        ashBeam(u,h+2.6,0.0,rail,1.48,1.23,2.41,0x624f42,22)
+        block(u,h*0.49,0.13,0.77,h+0.42,0.37,0x56403b,IRON)
+        block(u,rail+5.34,1.19,0.89,17.0,2.12,0x483838,TIDE_CONCRETE)
+        ashBeam(u,h+2.6,0.0,rail,1.48,1.23,2.41,0x624f42,CAST_CONCRETE)
         for j in 0..4 {
             let y = 0.63+j.to_f64()*2.77
-            block(u,y,0.31,0.89,0.24,0.44,0x282531,1)
-            Draw.rod(u,y,0.31,u,y,0.64,0.147,0.136,0xbd8a4f,1)
+            block(u,y,0.31,0.89,0.24,0.44,0x282531,IRON)
+            Draw.rod(u,y,0.31,u,y,0.64,0.147,0.136,0xbd8a4f,IRON)
         }
     }
     for k in -8i64..=8i64 {
         let u = k.to_f64()
         let z = 0.106+0.046*cos(2.33*u)
         let cap = h+3.68-0.029*u*u
-        block(u*0.467,cap*0.5,z,0.115+0.047*rand01(mut rng),cap+0.3,0.19,if k%3 == 0 { 0x633731 } else { 0x353133 },1)
+        block(u*0.467,cap*0.5,z,0.115+0.047*rand01(mut rng),cap+0.3,0.19,if k%3 == 0 { 0x633731 } else { 0x353133 },IRON)
         if k%2 == 0 {
             let len = 0.42+0.96*rand01(mut rng)
-            Draw.rod(u*0.467,cap,z,u*0.467,cap-len,z+0.11,0.187,0.081,0x7e6250,22)
+            Draw.rod(u*0.467,cap,z,u*0.467,cap-len,z+0.11,0.187,0.081,0x7e6250,CAST_CONCRETE)
         }
     }
     for k in 0..3 {
         let y = 1.62+k.to_f64()*4.45
-        block(0.0,y,0.206,8.84,0.211,0.31,0x704941,1)
-        block(0.0,y+0.077,0.279,8.84,0.035,0.21,0x9a735a,2)
+        block(0.0,y,0.206,8.84,0.211,0.31,0x704941,IRON)
+        block(0.0,y+0.077,0.279,8.84,0.035,0.21,0x9a735a,BRASS)
         for j in -2i64..=2i64 {
             let u = j.to_f64()*1.868
-            Draw.rod(u,y,0.35,u,y,0.446,0.093,0.079,0x936e4a,2)
+            Draw.rod(u,y,0.35,u,y,0.446,0.093,0.079,0x936e4a,BRASS)
         }
     }
     for k in 0..7 {
         let y = 21.0+k.to_f64()*3.6
         let offset = 0.75+1.1*rand01(mut rng)
-        block(0.0,y,offset*0.5-0.14,8.95,3.57,offset,ashStone(mut rng),22)
+        block(0.0,y,offset*0.5-0.14,8.95,3.57,offset,ashStone(mut rng),CAST_CONCRETE)
     }
     Draw.pop()
 }
@@ -73,28 +73,28 @@ fn outfalls() needs { Draw } {
         let x = outfall_pier(i)
         let rng = 76u64+i.to_u64()
         Draw.push(x,0.0,SUMP_FACE,0.0,0.0,0.0,1.0)
-        block(0.0,21.0,1.66,2.54,43.4,3.52,0x544640,26)
-        block(0.0,1.75,2.12,3.5,4.18,4.4,0x674e42,22)
+        block(0.0,21.0,1.66,2.54,43.4,3.52,0x544640,TIDE_CONCRETE)
+        block(0.0,1.75,2.12,3.5,4.18,4.4,0x674e42,CAST_CONCRETE)
         for k in 0..14 {
             let y = 4.12+k.to_f64()*2.63
-            block(0.0,y,3.27,2.4,2.61,0.43,ashStone(mut rng),22)
-            if k%5 == 0 { block(0.0,y+1.22,2.61,2.79,0.38,2.16,0x3e3335,1) }
+            block(0.0,y,3.27,2.4,2.61,0.43,ashStone(mut rng),CAST_CONCRETE)
+            if k%5 == 0 { block(0.0,y+1.22,2.61,2.79,0.38,2.16,0x3e3335,IRON) }
         }
         for side in [-1.0f64,1.0] {
-            block(1.36*side,1.73,4.24,0.44,4.22,0.249,0x3c3232,1)
+            block(1.36*side,1.73,4.24,0.44,4.22,0.249,0x3c3232,IRON)
             for j in 1..5 {
                 let y = j.to_f64()*0.813
-                Draw.rod(1.36*side,y,4.34,1.36*side,y,4.46,0.129,0.117,0xc28242,2)
+                Draw.rod(1.36*side,y,4.34,1.36*side,y,4.46,0.129,0.117,0xc28242,BRASS)
             }
         }
         Draw.pop()
     }
     for side in [-1.0f64,1.0] {
         let x = 180.0+22.7*side
-        block(x,0.445,-824.93,5.1,1.57,1.97,0x625151,26)
+        block(x,0.445,-824.93,5.1,1.57,1.97,0x625151,TIDE_CONCRETE)
         for end in [-1.0f64,1.0] {
-            block(x+2.08*end,0.49,-824.93,0.57,1.61,2.01,0x483534,1)
-            block(x+2.08*end,1.24,-824.93,0.27,0.11,1.88,0xc59752,2)
+            block(x+2.08*end,0.49,-824.93,0.57,1.61,2.01,0x483534,IRON)
+            block(x+2.08*end,1.24,-824.93,0.27,0.11,1.88,0xc59752,BRASS)
         }
     }
 }
@@ -123,7 +123,7 @@ fn outfall_current(day: bool) needs { Draw } {
             for j in 0..4 {
                 let a = rand01(mut rng)
                 let q = xyz(x+u*0.933+a-0.5,0.0,SUMP_FACE+1.04+2.8*rand01(mut rng))
-                Draw.shape(2,q.x,0.013,q.z,0.27+a*0.49,0.07,1.24+a*1.41,0.18*u,0.0,0.0,tint,if day { 27 } else { 17 })
+                Draw.shape(BOULDER,q.x,0.013,q.z,0.27+a*0.49,0.07,1.24+a*1.41,0.18*u,0.0,0.0,tint,if day { WATER_MIST } else { POOLED_BLOOD })
             }
         }
     }
@@ -133,10 +133,10 @@ fn outfall_current(day: bool) needs { Draw } {
 // same tendon. There is no extra lock and no separate pool of hit points.
 fn heel_axis(side: f64) -> V3 { floor_at(0.6*side,-0.8) }
 fn heel_nut(side: f64) -> V3 { dam_seat(side,3).add(heel_axis(side).mul(2.76)).up(-0.14) }
-fn heel_tooth(kind: i64) -> V3 { plug().add(heel_nut(if kind == 1 { -1.0 } else { 1.0 })) }
+fn heel_tooth(kind: i64) -> V3 { plug().add(heel_nut(if kind == LEFT_WRIST { -1.0 } else { 1.0 })) }
 fn heel_meat(kind: i64) -> [Tissue;1] {
-    let side = if kind == 1 { -1.0 } else { 1.0 }
-    [vital(mass(heel_nut(side),xyz(1.41,1.38,1.31),-0.21*side,0x873f31,16),4+kind)]
+    let side = if kind == LEFT_WRIST { -1.0 } else { 1.0 }
+    [vital(mass(heel_nut(side),xyz(1.41,1.38,1.31),-0.21*side,0x873f31,MEMBRANE),4+kind)]
 }
 fn behind_hock(p: V3) -> bool { p.z < -812.8 }
 fn Game.closest_hock(g: Game) -> i64 {
@@ -145,7 +145,7 @@ fn Game.closest_hock(g: Game) -> i64 {
 }
 fn hind_teeth(h: Hide, kind: i64) needs { Draw } {
     let body = heel_meat(kind)
-    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let side = if kind == LEFT_WRIST { -1.0 } else { 1.0 }
     let p = body[0].a
     let n = heel_axis(side)
     let hp = h.binding[(kind-1).to_u64()]
@@ -160,18 +160,18 @@ fn hind_teeth(h: Hide, kind: i64) needs { Draw } {
         let heel = xyz(0.97*sign,-2.14,-0.72)
         let ankle = xyz((1.37+snap)*sign,-0.04,0.46)
         let calf = xyz(1.37*sign+side*0.43,4.92,-0.621)
-        ridge(heel,ankle,calf,0.41,0.24,0x62242c,25)
+        ridge(heel,ankle,calf,0.41,0.24,0x62242c,DAM_HIDE)
         if h.lod >= 1 {
             let edge = ankle.add(xyz(-0.21*sign,0.14,0.21))
-            ridge(heel,edge,calf,0.143,0.108,0x9b4839,4)
-            welt(edge,xyz(0.98*sign,1.69,0.66),calf,0.072,0x391226,28)
+            ridge(heel,edge,calf,0.143,0.108,0x9b4839,SINEW)
+            welt(edge,xyz(0.98*sign,1.69,0.66),calf,0.072,0x391226,WET_BLACK)
         }
     }
     if hp > 0 {
-        Draw.shape(18,0.0,0.0,1.151,0.49+0.12*wear,0.66+snap,0.229,0.0,0.0,-0.042*side,0xe74314,19)
+        Draw.shape(SWELLING,0.0,0.0,1.151,0.49+0.12*wear,0.66+snap,0.229,0.0,0.0,-0.042*side,0xe74314,VEINED)
         if pulse > 0.38 { light(xyz(0.0,0.17,1.55),0xff8227,4.63,2.18*pulse) }
     } else {
-        Draw.shape(18,0.0,-0.15,1.014,0.543,0.89,0.28,0.0,0.0,side*0.11,0x4c1221,31)
+        Draw.shape(SWELLING,0.0,-0.15,1.014,0.543,0.89,0.28,0.0,0.0,side*0.11,0x4c1221,TORN_MUSCLE)
     }
     let rank = [6i64,2,5,0,7,1,4,3]
     for j in 0..8i64 {
@@ -188,24 +188,24 @@ fn hind_teeth(h: Hide, kind: i64) needs { Draw } {
         } else { xyz(0.87*cos(curl),0.94*sin(curl),1.14+0.09*k) }
         let r = 0.166+0.046*k
         let rim = hook.sub(base).mul(0.45).add(base)
-        ridge(base,rim,hook,r*1.63,r*0.89,0x7b3132,25)
+        ridge(base,rim,hook,r*1.63,r*0.89,0x7b3132,DAM_HIDE)
         if intact {
             let edge = between(hook,tip,0.537).add(xyz(0.132*cos(curl),0.134*sin(curl),0.13))
-            sinew(rim,edge,tip,r*0.876,0.018,5,if j%3 != 0 { 0xf3c887 } else { 0xe3b67e },4)
+            sinew(rim,edge,tip,r*0.876,0.018,5,if j%3 != 0 { 0xf3c887 } else { 0xe3b67e },SINEW)
             if h.lod >= 2 {
                 let up = xyz(0.039*sin(curl),-0.046*cos(curl),0.173)
-                welt(base,rim.add(up),hook,0.049,0x43162a,28)
-                ridge(rim.add(up),edge.up(0.041),tip,0.033,0.009,0xffc34a,19)
+                welt(base,rim.add(up),hook,0.049,0x43162a,WET_BLACK)
+                ridge(rim.add(up),edge.up(0.041),tip,0.033,0.009,0xffc34a,VEINED)
             }
         } else {
-            ridge(base,rim,tip,r*1.14,r*0.747,0x8f332a,31)
+            ridge(base,rim,tip,r*1.14,r*0.747,0x8f332a,TORN_MUSCLE)
         }
         if hp <= 0 && h.lod > 0 {
             let open = beat_in(1.0-fresh,0.13,0.93)
             if open > 0.01 {
                 let leaf = tip.add(xyz(cos(a)*0.64,-0.11+0.64*k,0.52).mul(open))
-                ridge(tip,between(tip,leaf,0.5).up(0.17),leaf,0.051*open,0.019*open,0x4f7021,6)
-                Draw.shape(3,leaf.x,leaf.y,leaf.z,0.247*open,0.523*open,0.048*open,a,0.6*k,a,0x71952c,6)
+                ridge(tip,between(tip,leaf,0.5).up(0.17),leaf,0.051*open,0.019*open,0x4f7021,FOLIAGE)
+                Draw.shape(LEAF,leaf.x,leaf.y,leaf.z,0.247*open,0.523*open,0.048*open,a,0.6*k,a,0x71952c,FOLIAGE)
                 if j%3 == 2 { wildflower(leaf.x,leaf.y-0.33,leaf.z,open*1.18,0xf63024,a) }
             }
         }
@@ -216,7 +216,7 @@ fn hind_teeth(h: Hide, kind: i64) needs { Draw } {
 // In the shelter behind the gates, follow the drips along the dry line
 // between the weight-bearing feet to the same shoot used by the front.
 fn underfoot_line(kind: i64, t: f64) -> V3 {
-    let s = if kind == 1 { -1.0 } else { 1.0 }
+    let s = if kind == LEFT_WRIST { -1.0 } else { 1.0 }
     let p = heel_tooth(kind)
     let a = floor_at(180.0+s*15.23,-820.15)
     let b = floor_at(180.0+s*19.21,-809.17)
@@ -232,7 +232,7 @@ fn underfoot_shoot(g: Game, kind: i64, t: f64) needs { Draw } {
     if button(g.owned,kind) || !button(g.braces,kind) || g.player.p.z > -785.0 { return }
     let grown = if g.last_brace == kind { sat(1.0-g.charge/1.16) } else { 1.0 }
     let n = kind.to_f64()
-    let c: i64 = if kind == 1 { 0x94ffbf } else { 0xffcd36 }
+    let c: i64 = if kind == LEFT_WRIST { 0x94ffbf } else { 0xffcd36 }
     let last = underfoot_line(kind,0.0)
     for i in 1..=59i64 {
         let u = i.to_f64()/59.0
@@ -242,12 +242,12 @@ fn underfoot_shoot(g: Game, kind: i64, t: f64) needs { Draw } {
         let a = n+u*59.3
         let q = underfoot_line(kind,u).add(facing(0.75*a).mul(0.24)).up(0.144+0.067*sin(a))
         let r = 0.109+0.024*cos(a*2.31)
-        stem(last,q,r,r*0.87,0x4e6d1f,6)
-        stem(last.up(r*0.92),q.up(r*0.94),0.023+0.073*surge,0.026+0.041*surge,c,5)
+        stem(last,q,r,r*0.87,0x4e6d1f,FOLIAGE)
+        stem(last.up(r*0.92),q.up(r*0.94),0.023+0.073*surge,0.026+0.041*surge,c,GLOWING)
         if i%2 == 0 {
             let k = 0.24+0.16*surge+0.11*sin(3.81*a)
             let l = q.add(facing(a).mul(k)).up(k*0.68)
-            Draw.shape(3,l.x,l.y,l.z,0.22,0.41+k,0.08,a,1.12-k,0.51*n,0x709531,6)
+            Draw.shape(LEAF,l.x,l.y,l.z,0.22,0.41+k,0.08,a,1.12-k,0.51*n,0x709531,FOLIAGE)
             if i%8 == 2 { wildflower(q.x,q.y-0.1,q.z,0.78+0.44*surge,c,a) }
         }
         last = q

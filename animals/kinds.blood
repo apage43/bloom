@@ -1,0 +1,8 @@
+namespace bloom
+
+// The animals (`Mob.kind`). The first three are what every fight is made of.
+const SHOULDER: i64 = 0     // the big one that charges
+const BELLOWS: i64 = 1      // stands off and throws clinker
+const TRIP: i64 = 2         // two that hunt as one, leashed together
+const DAM: i64 = 3          // the boss, who wears the dam
+const HINGE: i64 = 4        // climbs, fishes with one hand and swings

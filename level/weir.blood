@@ -42,8 +42,8 @@ fn fault_face(mut seed: u64, x: f64, z: f64, yaw: f64, length: f64, height: f64,
         // The cap is a continuous wind-cut bed. Its shadow splits the sheer
         // upper cliff from benches of receding shale, instead of a picket of
         // identical vertical rock columns.
-        Draw.shape(2,u,h*0.36,d-31.0,w*1.17,h*0.74,53.0,0.11,-0.16,dip,0x594e4a,15)
-        Draw.shape(2,u,h*0.78,d-23.0,w*0.97,h*0.24,42.0,-0.04,-0.09,dip,0x665548,15)
+        Draw.shape(BOULDER,u,h*0.36,d-31.0,w*1.17,h*0.74,53.0,0.11,-0.16,dip,0x594e4a,ROCK)
+        Draw.shape(BOULDER,u,h*0.78,d-23.0,w*0.97,h*0.24,42.0,-0.04,-0.09,dip,0x665548,ROCK)
         for j in 0..5i64 {
             let toe = bed.toe(mut seed,j,step,dip)
             let a = toe.a
@@ -52,18 +52,18 @@ fn fault_face(mut seed: u64, x: f64, z: f64, yaw: f64, length: f64, height: f64,
             let r = toe.r
             let lean = bed.lean
             let stone = if j%3 == 0 { 0x473e3b } else { 0x61554f }
-            Draw.shape(2,a,crest*0.52,fore-6.1,r,crest*0.55,18.0,0.22,-0.17,lean,stone,15)
-            Draw.shape(2,a-crest*lean*0.36,crest*0.93,fore-6.9,r*1.13,crest*0.13,17.1,-0.18,0.05,dip,0x7b6c60,15)
-            Draw.shape(2,a,crest*0.14,fore+11.6,r*1.93,toe.height,22.7,0.29,-0.52,lean,0x534842,15)
+            Draw.shape(BOULDER,a,crest*0.52,fore-6.1,r,crest*0.55,18.0,0.22,-0.17,lean,stone,ROCK)
+            Draw.shape(BOULDER,a-crest*lean*0.36,crest*0.93,fore-6.9,r*1.13,crest*0.13,17.1,-0.18,0.05,dip,0x7b6c60,ROCK)
+            Draw.shape(BOULDER,a,crest*0.14,fore+11.6,r*1.93,toe.height,22.7,0.29,-0.52,lean,0x534842,ROCK)
             if j%2 == 0 {
-                Draw.shape(2,a+3.2,crest*0.47,fore+1.8,r*0.44,crest*0.44,13.5,-0.13,-0.12,lean,0x413b3a,15)
+                Draw.shape(BOULDER,a+3.2,crest*0.47,fore+1.8,r*0.44,crest*0.44,13.5,-0.13,-0.12,lean,0x413b3a,ROCK)
             }
         }
         for j in 0..4 {
             let level = j.to_f64()
             let y = h*(0.087+level*0.086)
             let f = d+32.0-level*5.8
-            Draw.shape(2,u+sin(level+t)*0.11*step,y,f,step*0.78,h*0.073,12.1,0.05,-0.13,dip,0x69584f,15)
+            Draw.shape(BOULDER,u+sin(level+t)*0.11*step,y,f,step*0.78,h*0.073,12.1,0.05,-0.13,dip,0x69584f,ROCK)
         }
     }
     Draw.pop()
@@ -94,37 +94,37 @@ fn basin_fault(mut seed: u64) needs { Draw } {
 // and narrow double pitched roof recur on the crown and on the salt bed.
 fn gauge_house(x: f64, y: f64, z: f64, yaw: f64, scale: f64) needs { Draw } {
     Draw.push(x,y,z,yaw,0.0,0.0,scale)
-    block(0.0,0.23,0.0,8.8,0.68,6.4,0x3e3936,22)
-    block(0.0,2.57,0.0,7.95,4.29,5.59,0x8c7c65,22)
-    block(0.0,4.58,0.0,8.4,0.23,5.89,0x393437,1)
+    block(0.0,0.23,0.0,8.8,0.68,6.4,0x3e3936,CAST_CONCRETE)
+    block(0.0,2.57,0.0,7.95,4.29,5.59,0x8c7c65,CAST_CONCRETE)
+    block(0.0,4.58,0.0,8.4,0.23,5.89,0x393437,IRON)
     for side in [-1.0f64,1.0] {
-        Draw.shape(0,0.0,5.29,side*1.63,8.95,0.28,3.74,0.0,side*0.4,0.0,0x57403a,1)
+        Draw.shape(BOX,0.0,5.29,side*1.63,8.95,0.28,3.74,0.0,side*0.4,0.0,0x57403a,IRON)
         for j in 0..3 {
-            block((j.to_f64()-1.0)*2.43,3.34,side*2.815,1.93,1.43,0.14,0x29292b,1)
-            block((j.to_f64()-1.0)*2.43,3.34,side*2.91,0.089,1.41,0.11,0xa78c6c,1)
+            block((j.to_f64()-1.0)*2.43,3.34,side*2.815,1.93,1.43,0.14,0x29292b,IRON)
+            block((j.to_f64()-1.0)*2.43,3.34,side*2.91,0.089,1.41,0.11,0xa78c6c,IRON)
         }
-        block(0.0,2.55,side*2.88,8.1,0.17,0.36,0x594742,1)
-        block(side*3.99,2.01,0.0,0.2,3.43,1.84,0x483e37,1)
+        block(0.0,2.55,side*2.88,8.1,0.17,0.36,0x594742,IRON)
+        block(side*3.99,2.01,0.0,0.2,3.43,1.84,0x483e37,IRON)
         for j in 0..3 {
-            block(side*3.98,4.9+j.to_f64()*0.39,0.0,0.18,0.42,4.91-j.to_f64()*1.88,0x6a5749,1)
+            block(side*3.98,4.9+j.to_f64()*0.39,0.0,0.18,0.42,4.91-j.to_f64()*1.88,0x6a5749,IRON)
         }
     }
-    Draw.rod(3.02,4.2,-0.97,3.02,7.4,-0.97,0.23,0.21,0x3d312f,1)
-    Draw.rod(3.02,7.21,-0.97,3.02,7.54,-0.97,0.31,0.29,0x764d36,1)
+    Draw.rod(3.02,4.2,-0.97,3.02,7.4,-0.97,0.23,0.21,0x3d312f,IRON)
+    Draw.rod(3.02,7.21,-0.97,3.02,7.54,-0.97,0.31,0.29,0x764d36,IRON)
     Draw.pop()
 }
 
 fn survey_lantern(y: f64, radius: f64) needs { Draw } {
-    Draw.rod(0.0,y-0.48,0.0,0.0,y,0.0,radius*1.02,radius*0.99,0x382f2c,1)
+    Draw.rod(0.0,y-0.48,0.0,0.0,y,0.0,radius*1.02,radius*0.99,0x382f2c,IRON)
     for j in 0..12 {
         let a = j.to_f64()*0.52359878
         Draw.push(0.0,y,0.0,a,0.0,0.0,1.0)
         let z = radius*0.94
-        Draw.rod(0.0,0.0,z,0.0,1.33,z,0.07,0.06,0x342f2a,1)
+        Draw.rod(0.0,0.0,z,0.0,1.33,z,0.07,0.06,0x342f2a,IRON)
         for high in [0.56f64,1.31] {
-            Draw.rod(0.0,high,z,z*0.5,high,z*0.8660254,0.055,0.055,0x89623e,1)
+            Draw.rod(0.0,high,z,z*0.5,high,z*0.8660254,0.055,0.055,0x89623e,IRON)
         }
-        if j%2 == 0 { Draw.rod(0.0,-0.38,z,0.0,-3.51,z*0.51,0.19,0.16,0x332b2b,1) }
+        if j%2 == 0 { Draw.rod(0.0,-0.38,z,0.0,-3.51,z*0.51,0.19,0.16,0x332b2b,IRON) }
         Draw.pop()
     }
 }
@@ -133,33 +133,33 @@ fn survey_lantern(y: f64, radius: f64) needs { Draw } {
 // conspicuous from the starting ridge and registers the whole fall of water.
 fn checker_staff() needs { Draw } {
     Draw.push(128.0,64.0,-821.0,0.0,0.0,0.0,1.29)
-    block(0.0,0.51,0.0,9.3,1.16,9.3,0x565252,22)
+    block(0.0,0.51,0.0,9.3,1.16,9.3,0x565252,CAST_CONCRETE)
     for side in [-1.0f64,1.0] {
         for back in [-1.0f64,1.0] {
-            Draw.rod(side*3.48,0.86,back*3.48,side*2.3,6.9,back*2.3,0.58,0.34,0x312d2b,1)
-            Draw.rod(side*3.42,0.93,back*3.42,-side*2.37,6.43,back*2.37,0.23,0.21,0x3b3131,1)
+            Draw.rod(side*3.48,0.86,back*3.48,side*2.3,6.9,back*2.3,0.58,0.34,0x312d2b,IRON)
+            Draw.rod(side*3.42,0.93,back*3.42,-side*2.37,6.43,back*2.37,0.23,0.21,0x3b3131,IRON)
         }
     }
     survey_lantern(6.64,5.57)
-    Draw.rod(0.0,6.55,0.0,0.0,41.8,0.0,3.58,2.54,0x352e2d,1)
+    Draw.rod(0.0,6.55,0.0,0.0,41.8,0.0,3.58,2.54,0x352e2d,IRON)
     for row in 0..6 {
         let y = 19.7+row.to_f64()*2.95
         let r = 3.58-(y-6.55)*(1.04/35.25)
         for j in 0..4 {
             let a = j.to_f64()*1.57079633+0.39269908+(row%2).to_f64()*0.78539816
             Draw.push(0.0,y,0.0,a,0.0,0.0,1.0)
-            Draw.shape(0,0.0,0.0,r*0.924,r*0.763,2.94,0.21,0.0,-0.027,0.0,0xf0e9d3,11)
+            Draw.shape(BOX,0.0,0.0,r*0.924,r*0.763,2.94,0.21,0.0,-0.027,0.0,0xf0e9d3,ENAMEL)
             Draw.pop()
         }
     }
     for y in [7.16f64,17.91,36.91,40.72] {
         let r = 3.86-(y-7.16)*0.03
-        Draw.rod(0.0,y,0.0,0.0,y+0.28,0.0,r,r,0x705240,1)
+        Draw.rod(0.0,y,0.0,0.0,y+0.28,0.0,r,r,0x705240,IRON)
     }
     survey_lantern(41.78,3.59)
-    Draw.rod(0.0,41.78,0.0,0.0,43.2,0.0,1.41,1.13,0x1e2224,1)
-    Draw.rod(0.0,43.2,0.0,0.0,44.11,0.0,0.72,0.68,0xff6f32,5)
-    Draw.rod(0.0,44.11,0.0,0.0,44.36,0.0,0.89,0.86,0x2f2826,1)
+    Draw.rod(0.0,41.78,0.0,0.0,43.2,0.0,1.41,1.13,0x1e2224,IRON)
+    Draw.rod(0.0,43.2,0.0,0.0,44.11,0.0,0.72,0.68,0xff6f32,GLOWING)
+    Draw.rod(0.0,44.11,0.0,0.0,44.36,0.0,0.89,0.86,0x2f2826,IRON)
     Draw.pop()
 }
 
@@ -213,53 +213,53 @@ fn weir_bay(bay: WeirBay, ordinal: i64) needs { Draw } {
     let terminal = bay.terminal
     let tone = if ordinal%3 == 0 { 0x525150 } else if ordinal%3 == 1 { 0x5c5956 } else { 0x504d4b }
     Draw.push(bay.p.x,0.0,bay.p.z,bay.yaw,0.0,0.0,1.0)
-    block(0.0,h*0.5-2.0,-10.0,width+overlap,h+4.0,20.0,tone,26)
-    block(0.0,h-1.51,1.08,width+overlap,2.86,3.87,0x746c61,26)
-    block(0.0,h-3.25,1.29,width+overlap,0.62,3.99,0x343231,1)
-    block(0.0,h-0.24,2.88,width,0.33,0.94,0x968374,22)
+    block(0.0,h*0.5-2.0,-10.0,width+overlap,h+4.0,20.0,tone,TIDE_CONCRETE)
+    block(0.0,h-1.51,1.08,width+overlap,2.86,3.87,0x746c61,TIDE_CONCRETE)
+    block(0.0,h-3.25,1.29,width+overlap,0.62,3.99,0x343231,IRON)
+    block(0.0,h-0.24,2.88,width,0.33,0.94,0x968374,CAST_CONCRETE)
     // Recessed tide channels are in permanent shade. The waterline still
     // crosses the backing and sloping buttresses at one world elevation.
     let opening = width-(if terminal { 13.67 } else { 8.33 })
-    block(0.0,26.7,0.15,opening,58.9,0.51,0x302f30,26)
+    block(0.0,26.7,0.15,opening,58.9,0.51,0x302f30,TIDE_CONCRETE)
     if !terminal {
-        block(0.0,4.12,0.51,opening-0.46,8.93,1.16,0x242427,1)
-        block(0.0,8.67,1.38,opening+0.81,1.12,3.55,0x524b46,26)
+        block(0.0,4.12,0.51,opening-0.46,8.93,1.16,0x242427,IRON)
+        block(0.0,8.67,1.38,opening+0.81,1.12,3.55,0x524b46,TIDE_CONCRETE)
         for j in 0..5 {
             let u = (j.to_f64()-2.0)*opening*0.1875
-            Draw.shape(0,u,4.01,1.66,0.31,8.66,0.49,0.0,-0.151,0.0,0x42312b,1)
+            Draw.shape(BOX,u,4.01,1.66,0.31,8.66,0.49,0.0,-0.151,0.0,0x42312b,IRON)
         }
     }
     for side in [-1.0f64,1.0] {
         let end = bay.at_end(side)
         let w = bay.pier_width(side)
         let u = side*(width-w)*0.5
-        Draw.shape(0,u,27.3,4.25,w-0.025,63.45,9.1,0.0,-0.137,0.0,tone,26)
-        Draw.shape(0,u,24.1,8.85,w-0.49,58.2,0.77,0.0,-0.137,0.0,0x68635e,26)
-        Draw.shape(0,u-side*w*0.39,24.1,9.19,0.22,56.1,0.42,0.0,-0.137,0.0,0x3d3833,26)
+        Draw.shape(BOX,u,27.3,4.25,w-0.025,63.45,9.1,0.0,-0.137,0.0,tone,TIDE_CONCRETE)
+        Draw.shape(BOX,u,24.1,8.85,w-0.49,58.2,0.77,0.0,-0.137,0.0,0x68635e,TIDE_CONCRETE)
+        Draw.shape(BOX,u-side*w*0.39,24.1,9.19,0.22,56.1,0.42,0.0,-0.137,0.0,0x3d3833,TIDE_CONCRETE)
         for y in [12.4f64,38.75,50.66] {
             let nose = 9.15-(y-24.1)*0.138
-            Draw.shape(0,u,y,nose,w-0.19,0.33,0.51,0.0,-0.137,0.0,0x403a39,26)
+            Draw.shape(BOX,u,y,nose,w-0.19,0.33,0.51,0.0,-0.137,0.0,0x403a39,TIDE_CONCRETE)
         }
         let trim = if end { 0.0 } else { 0.63 }
-        block(u,h-5.68,1.13,w+trim,5.03,5.74,0x66615a,26)
-        block(u,1.74,8.78,w+trim*0.62,4.18,10.6,0x615a52,26)
+        block(u,h-5.68,1.13,w+trim,5.03,5.74,0x66615a,TIDE_CONCRETE)
+        block(u,1.74,8.78,w+trim*0.62,4.18,10.6,0x615a52,TIDE_CONCRETE)
         if !terminal {
-            ashBeam(side*(width*0.5-3.8),h-9.22,side*(width*0.5-6.55),h-4.62,1.9,2.72,3.92,0x494747,26)
+            ashBeam(side*(width*0.5-3.8),h-9.22,side*(width*0.5-6.55),h-4.62,1.9,2.72,3.92,0x494747,TIDE_CONCRETE)
         }
     }
     if !bay.near {
         // A thin top rail, sparse columns and a line of insulators give scale.
         for high in [0.59f64,1.23] {
-            block(0.0,h+high,1.57,width,0.082,0.094,0x2b2927,1)
+            block(0.0,h+high,1.57,width,0.082,0.094,0x2b2927,IRON)
         }
         for j in 0..6 {
             let u = (width-0.19)*(j.to_f64()/6.0-0.5)
-            block(u,h+0.65,1.57,0.132,1.39,0.132,0x433832,1)
+            block(u,h+0.65,1.57,0.132,1.39,0.132,0x433832,IRON)
         }
-        block(-width*0.5+0.49,h+0.81,0.94,0.88,1.76,1.34,0x716859,22)
+        block(-width*0.5+0.49,h+0.81,0.94,0.88,1.76,1.34,0x716859,CAST_CONCRETE)
         if ordinal%2 == 0 {
-            Draw.rod(0.0,h,-0.19,0.0,h+3.2,-0.19,0.14,0.09,0x463a33,1)
-            Draw.rod(0.0,h+3.2,-0.19,0.0,h+3.65,-0.19,0.26,0.29,0xc9b078,2)
+            Draw.rod(0.0,h,-0.19,0.0,h+3.2,-0.19,0.14,0.09,0x463a33,IRON)
+            Draw.rod(0.0,h+3.2,-0.19,0.0,h+3.65,-0.19,0.26,0.29,0xc9b078,BRASS)
         }
         if bay.house > 0.0 { gauge_house(0.0,h,-5.7,0.0,bay.house) }
     }
@@ -279,7 +279,7 @@ fn spill_wall(mut seed: u64) needs { Draw } {
             let r = 0.31+t*t*3.54
             let x = 180.0+side*(40.2+r+rand01(mut seed)*55.0)
             let z = -804.0+rand01(mut seed)*9.6
-            Draw.shape(2,x,-0.13*r,z,r*1.15,r*0.84,r,rand01(mut seed)*3.0,0.29,0.14,LIME_WALL,LIME)
+            Draw.shape(BOULDER,x,-0.13*r,z,r*1.15,r*0.84,r,rand01(mut seed)*3.0,0.29,0.14,LIME_WALL,LIME)
         }
     }
 }
@@ -300,16 +300,16 @@ fn crest_truss(s: Slab) needs { Draw } {
         let v = length*(j+1).to_f64()/n.to_f64()
         let x = (u+v)*0.5
         let y = x*grade
-        block(x,y-0.87,0.0,0.64,0.68,half*1.98,0x484440,1)
-        block(x,y-1.19,0.0,0.92,0.12,half*2.03,0x2e2928,1)
+        block(x,y-0.87,0.0,0.64,0.68,half*1.98,0x484440,IRON)
+        block(x,y-1.19,0.0,0.92,0.12,half*2.03,0x2e2928,IRON)
         for side in [-1.0f64,1.0] {
             let z = side*(half-0.39)
-            ashBeam(u,u*grade-3.77,v,v*grade-3.77,z,0.45,0.49,0x443832,1)
-            ashBeam(u,u*grade-3.76,x,y-0.51,z,0.29,0.38,0x655446,1)
-            ashBeam(x,y-0.51,v,v*grade-3.76,z,0.29,0.38,0x655446,1)
-            block(u,u*grade-3.69,z,0.67,0.74,0.58,0x753f29,1)
+            ashBeam(u,u*grade-3.77,v,v*grade-3.77,z,0.45,0.49,0x443832,IRON)
+            ashBeam(u,u*grade-3.76,x,y-0.51,z,0.29,0.38,0x655446,IRON)
+            ashBeam(x,y-0.51,v,v*grade-3.76,z,0.29,0.38,0x655446,IRON)
+            block(u,u*grade-3.69,z,0.67,0.74,0.58,0x753f29,IRON)
             if j%2 == 0 {
-                Draw.rod(u,u*grade-3.64,z,v,v*grade-0.76,-z,0.112,0.11,0x49362b,1)
+                Draw.rod(u,u*grade-3.64,z,v,v*grade-0.76,-z,0.112,0.11,0x49362b,IRON)
             }
         }
     }
@@ -348,8 +348,8 @@ fn crest_works(land: Land) needs { Draw } {
             let height = q.y-64.0
             for k in [-1.0f64,1.0] {
                 let x = q.x+k*5.25
-                block(x,q.y-height*0.5-0.68,z,0.77,height+0.52,0.76,0x463531,1)
-                Draw.rod(x,63.3,z,q.x-5.25*k,q.y-0.71,z,0.29,0.29,0xa26c43,1)
+                block(x,q.y-height*0.5-0.68,z,0.77,height+0.52,0.76,0x463531,IRON)
+                Draw.rod(x,63.3,z,q.x-5.25*k,q.y-0.71,z,0.29,0.29,0xa26c43,IRON)
             }
         }
     }
@@ -362,14 +362,14 @@ fn crest_works(land: Land) needs { Draw } {
     for i in 0..4 {
         let x = -90.0+i.to_f64()*31.0
         let z: f64 = -834.39
-        block(x,63.13,z,1.86,2.64,1.93,0x544d46,22)
-        Draw.rod(x,64.0,z,x,72.1,z,0.31,0.16,0x533c2c,1)
-        block(x,71.43,z,0.28,0.28,3.46,0x674739,1)
+        block(x,63.13,z,1.86,2.64,1.93,0x544d46,CAST_CONCRETE)
+        Draw.rod(x,64.0,z,x,72.1,z,0.31,0.16,0x533c2c,IRON)
+        block(x,71.43,z,0.28,0.28,3.46,0x674739,IRON)
         for side in [-1.0f64,1.0] {
             let k = z+side*1.41
-            Draw.rod(x,71.5,k,x,72.14,k,0.16,0.14,0xe4d6b3,11)
+            Draw.rod(x,71.5,k,x,72.14,k,0.16,0.14,0xe4d6b3,ENAMEL)
             if i != 3 {
-                Draw.sweep(x,72.08,k,x+15.5,67.34,k+0.41,x+31.0,72.08,k,0.047,0.047,8,0x2d2926,1)
+                Draw.sweep(x,72.08,k,x+15.5,67.34,k+0.41,x+31.0,72.08,k,0.047,0.047,8,0x2d2926,IRON)
             }
         }
     }
@@ -387,40 +387,40 @@ fn apron_bogie() needs { Draw } {
         if j == 5 || j == 21 || j == 34 { continue }
         let x = -36.6+j.to_f64()*1.157
         let skew = 0.041*sin(j.to_f64()*0.73)
-        Draw.shape(0,x,-0.032,0.0,0.37,0.128,3.35,skew,0.0,0.0,0x574841,12)
+        Draw.shape(BOX,x,-0.032,0.0,0.37,0.128,3.35,skew,0.0,0.0,0x574841,BARK)
     }
     for side in [-1.0f64,1.0] {
         let z = 1.08*side
-        block(-14.5,0.053,z,45.0,0.086,0.21,0x483a35,1)
-        block(-14.5,0.107,z,45.0,0.077,0.13,0x957867,1)
+        block(-14.5,0.053,z,45.0,0.086,0.21,0x483a35,IRON)
+        block(-14.5,0.107,z,45.0,0.077,0.13,0x957867,IRON)
         for k in [-1.0f64,1.0] {
             let x = k*2.46
-            Draw.rod(x,0.784,z-side*0.21,x,0.784,z+side*0.17,0.645,0.645,0x473933,1)
-            Draw.rod(x,0.784,z+side*0.16,x,0.784,z+side*0.28,0.45,0.45,0x282528,1)
-            Draw.rod(x,0.784,z+side*0.25,x,0.784,z+side*0.46,0.23,0.19,0x764328,1)
-            block(x,1.14,z+side*0.34,0.21,0.89,0.14,0x684838,1)
+            Draw.rod(x,0.784,z-side*0.21,x,0.784,z+side*0.17,0.645,0.645,0x473933,IRON)
+            Draw.rod(x,0.784,z+side*0.16,x,0.784,z+side*0.28,0.45,0.45,0x282528,IRON)
+            Draw.rod(x,0.784,z+side*0.25,x,0.784,z+side*0.46,0.23,0.19,0x764328,IRON)
+            block(x,1.14,z+side*0.34,0.21,0.89,0.14,0x684838,IRON)
         }
-        block(0.0,1.23,side*1.4,7.41,0.35,0.16,0x50332a,1)
-        Draw.shape(0,0.0,2.25,side*1.42,6.96,1.97,0.16,0.0,side*0.18,0.0,0x834733,1)
-        block(0.0,3.19,side*1.58,7.46,0.16,0.27,0x523729,1)
-        Draw.shape(0,side*3.43,2.19,0.0,0.17,1.94,2.97,0.0,0.0,-side*0.17,0x754636,1)
-        block(side*3.63,3.18,0.0,0.19,0.17,3.21,0x4e4037,1)
+        block(0.0,1.23,side*1.4,7.41,0.35,0.16,0x50332a,IRON)
+        Draw.shape(BOX,0.0,2.25,side*1.42,6.96,1.97,0.16,0.0,side*0.18,0.0,0x834733,IRON)
+        block(0.0,3.19,side*1.58,7.46,0.16,0.27,0x523729,IRON)
+        Draw.shape(BOX,side*3.43,2.19,0.0,0.17,1.94,2.97,0.0,0.0,-side*0.17,0x754636,IRON)
+        block(side*3.63,3.18,0.0,0.19,0.17,3.21,0x4e4037,IRON)
         for j in 0..6 {
             let x = (j.to_f64()-2.5)*1.32
-            Draw.shape(0,x,2.26,side*1.53,0.17,1.93,0.12,0.0,side*0.18,0.0,0x54382b,1)
+            Draw.shape(BOX,x,2.26,side*1.53,0.17,1.93,0.12,0.0,side*0.18,0.0,0x54382b,IRON)
             for y in [1.59f64,2.91] {
                 let d = side*(1.68+(y-2.91)*0.18)
-                Draw.rod(x,y,d,x,y,d+side*0.063,0.066,0.064,0x9e765b,1)
+                Draw.rod(x,y,d,x,y,d+side*0.063,0.066,0.064,0x9e765b,IRON)
             }
         }
     }
-    block(0.0,1.33,0.0,7.35,0.47,2.67,0x42322b,1)
-    block(0.0,1.98,0.0,6.52,1.04,2.41,0x5c514a,15)
+    block(0.0,1.33,0.0,7.35,0.47,2.67,0x42322b,IRON)
+    block(0.0,1.98,0.0,6.52,1.04,2.41,0x5c514a,ROCK)
     let rng: u64 = 81975
     for j in 0..19 {
         let x = rand01(mut rng)*5.27-2.64
         let z = rand01(mut rng)*1.57-0.79
-        Draw.shape(2,x,2.38,z,0.85,0.63,0.74,rand01(mut rng)*3.0,0.3,0.18,ashStone(mut rng),15)
+        Draw.shape(BOULDER,x,2.38,z,0.85,0.63,0.74,rand01(mut rng)*3.0,0.3,0.18,ashStone(mut rng),ROCK)
     }
     Draw.pop()
 }

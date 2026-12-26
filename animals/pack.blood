@@ -28,10 +28,10 @@ fn Game.read_player(mut g: Game, dt: f64) {
     g.pack.lean = if gives && near && p.dash == 0.0 { (g.pack.lean+dt/0.8).min(1.0) } else { decay(g.pack.lean,dt/0.45) }
 }
 fn Game.drive(g: Game, e: Mob) -> f64 {
-    if e.kind == 3 { return 0.0 }
+    if e.kind == DAM { return 0.0 }
     // One that landed its blow follows it up. One that was dodged has to
     // gather itself: reading the wind-up buys the time it always did.
-    let blood = if e.kind == 1 || e.kind == HINGE { 0.5 } else if e.connected { 1.0 } else { 0.0 }
+    let blood = if e.kind == BELLOWS || e.kind == HINGE { 0.5 } else if e.connected { 1.0 } else { 0.0 }
     nerve(e.bout)*(0.15+0.75*blood+0.7*g.pack.lean)
 }
 // The nearest goes straight in. The next crosses to where the player is
@@ -91,7 +91,7 @@ fn Game.lets_go(g: Game, e: Mob, range: f64) -> bool {
 }
 // The first fight is where the wind-up is learned. One goes at a time, and a
 // player who has just been hit gets to find their feet.
-fn Game.at_the_gate(g: Game, e: Mob) -> bool { g.stage == 0 && g.next < 3 && e.bout == 9 }
+fn Game.at_the_gate(g: Game, e: Mob) -> bool { g.stage == UPPER_ROAD && g.next < 3 && e.bout == 9 }
 fn Game.gate_turn(g: Game, e: Mob) -> bool {
     let since = g.clock-g.player.struck_at
     if since >= 0.0 && since < 3.2 { return false }

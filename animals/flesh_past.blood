@@ -55,7 +55,7 @@ fn Mob.past(e: Mob) -> Past {
     let rest = e.resting().body()
     let own = rest.parts.len()
     let seed = birth_mark(e)+7717
-    rest.history(e.kind,if e.kind == 3 { 8.5 } else { 1.0 },mut seed)
+    rest.history(e.kind,if e.kind == DAM { 8.5 } else { 1.0 },mut seed)
     let scabs = Vec.with_capacity<Scab>(16)
     for j in own..rest.parts.len() {
         let f = rest.parts[j]

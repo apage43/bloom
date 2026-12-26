@@ -2,12 +2,12 @@ namespace bloom
 
 fn cross_first(kind: i64) -> Game {
     let g = new_game()
-    g.opened = 510|DRAINED
+    g.opened = UP_TO_CRANE|DRAINED
     g.player.p = floor_at(172.0,-742.0)
     g.progress(0.01)
     g.wound(0,1100,brace_organ(kind),true,kind)
     g.player.p = shrine(kind)
-    g.powers(512)
+    g.powers(KEY_CAST)
     g
 }
 
@@ -21,7 +21,7 @@ test "shooting the free hand catches its live tendon, with a different return fo
         q = g.enemies[0].grip
         let aim = q.eye()
         let h = trace(g,g.player.eye(),aim.sub(g.player.eye()).unit())
-        assert h.part == 4 && h.critical
+        assert h.part == DAM_FIST && h.critical
         sight(mut g,aim)
         assert g.enemies[0].grip.caught > 0.0 && g.boss_hp < 2000
         assert g.braces == lead && g.cast == lead
@@ -34,9 +34,9 @@ test "shooting the free hand catches its live tendon, with a different return fo
             assert g.enemies[0].grip.seated() && floor_level(g.land,cradle(0.0,1.0)) > 4.5
             assert g.player.p.y > 1.12 && g.player.grounded
             g.player.yaw = -1.5707963267949
-            for i in 0..128 { g.walk(Input { bits:2 },0.01) }
+            for i in 0..128 { g.walk(Input { bits:KEY_FORWARD },0.01) }
             assert g.high_shot() && g.player.grounded
-            sight(mut g,brace_organ(2))
+            sight(mut g,brace_organ(RIGHT_WRIST))
             assert g.boss_hp < hp-93
             g.retry()
             assert floor_level(g.land,cradle(0.0,1.0)) < 0.1 && !g.engaged
@@ -51,13 +51,13 @@ test "shooting the free hand catches its live tendon, with a different return fo
 test "the rising weave catches running feet and both jumps on either side of the crown" {
     for x in [-10.16f64,-5.25,0.0,5.32,9.87] {
         for leap in [0i64,7,29,52] {
-            let g = cross_first(1)
-            let q = Grip { kind:1,age:2.36,caught:2.36,struck:true }
+            let g = cross_first(LEFT_WRIST)
+            let q = Grip { kind:LEFT_WRIST,age:2.36,caught:2.36,struck:true }
             g.enemies[0].grip = q
             let side = if x > 0.0 { 1.0 } else { -1.0 }
             g.player = Player { p:cradle(x,0.0),yaw:1.5707963268*side }
             for i in 0..85i64 {
-                let b = if leap > 0 && (i == leap || i == leap+15) { 66 } else { 2 }
+                let b = if leap > 0 && (i == leap || i == leap+15) { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD }
                 g.walk(Input {bits:b},1.0/60.0)
                 g.apron(1.0/60.0)
                 let p = g.player.p
@@ -70,7 +70,7 @@ test "the rising weave catches running feet and both jumps on either side of the
 }
 
 test "the salt line stays committed, there is head room under its crook, and a missed fist never softlocks a wrist" {
-    let g = cross_first(1)
+    let g = cross_first(LEFT_WRIST)
     g.player.p = floor_at(166.0,-784.0)
     for i in 0..175 { g.tick(Input {},0.01) }
     let lane = g.enemies[0].grip.lane
@@ -80,19 +80,19 @@ test "the salt line stays committed, there is head room under its crook, and a m
     let q = g.enemies[0].grip
     assert !q.struck && !q.live() && g.player.health == 100
     assert g.player.p.distance(p) < 0.11 && g.player.grounded && q.lane == lane
-    g.player.p = heel_ramp(2,0.0)
-    sight(mut g,brace_organ(2))
+    g.player.p = heel_ramp(RIGHT_WRIST,0.0)
+    sight(mut g,brace_organ(RIGHT_WRIST))
     assert g.right_hp < 1000 && g.boss_hp > 1000
 }
 
 test "taking the descending hand hurts once, a timed dash turns it and leaves the runner in control" {
     for dash in [false,true] {
-        let g = cross_first(2)
+        let g = cross_first(RIGHT_WRIST)
         g.player.p = floor_at(164.21,-784.5)
         g.player.yaw = 0.0
         for i in 0..278 {
             let edge = dash && i == 229
-            g.tick(Input { bits:if edge { 128 } else { 0 } },0.01)
+            g.tick(Input { bits:if edge { KEY_DASH } else { 0 } },0.01)
         }
         let q = g.enemies[0].grip
         assert q.struck

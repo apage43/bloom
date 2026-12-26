@@ -26,7 +26,7 @@ fn follow_the_line(cast: i64, kind: i64) -> str {
                     if goal.sub(g.player.p).flat().len() < 1.0 && on < 2 { on = on+1 }
                     let to = approach(g,goal).sub(g.player.p).flat()
                     g.player.yaw = towards(to)
-                    g.tick(Input { bits:2 },0.01)
+                    g.tick(Input { bits:KEY_FORWARD },0.01)
                     t = t+0.01
                 }
                 if g.owned == cast { out = "$out late:${at.x},$blow,$delay@${g.player.p.x.round()},${g.player.p.y.round()},${g.player.p.z.round()}" }
@@ -65,8 +65,8 @@ test "from the crown of the bridge the gate, the lanes and the hand's stroke are
 
 test "the ring hurts whom its crest reaches: feet above what is drawn are over it, feet below are in it" {
     let g = new_game()
-    g.stage = 5
-    g.cast = 3
+    g.stage = AT_DAM
+    g.cast = BOTH
     g.wave_center = g.center
     for k in 0..40i64 {
         let a = 0.157*k.to_f64()
@@ -81,7 +81,7 @@ test "the ring hurts whom its crest reaches: feet above what is drawn are over i
     }
 }
 test "a ring with a second behind it shows it: the dam heaves up again and comes down as the second leaves" {
-    let e = Mob { kind:3,p:plug(),size:1.0,hp:100,max_hp:100,phase:0.0,timer:0.0,rise:1.0,twin:true }
+    let e = Mob { kind:DAM,p:plug(),size:1.0,hp:100,max_hp:100,phase:0.0,timer:0.0,rise:1.0,twin:true }
     e.blow[1] = 10.0
     e.anim = 10.05
     assert e.again() == 0.0

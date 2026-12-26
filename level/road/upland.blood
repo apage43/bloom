@@ -4,9 +4,6 @@ namespace bloom
 // than the waterworks and made of other stuff: basalt cut in courses where men
 // built, basalt standing in columns on red clinker where they did not, black
 // iron, burnt timber, and fire. The pale concrete starts beyond the gate.
-const BASALT: i64 = 61
-const CRAGS: i64 = 62
-const CHAR: i64 = 63
 const BASALT_WALL: i64 = 0x434144
 const BASALT_COPE: i64 = 0x575251
 const BASALT_FLAG: i64 = 0x45434a
@@ -32,14 +29,14 @@ fn grain(a: f64, b: f64) -> f64 { let s = sin(a*12.9898+b*78.233)*4375.85453; s-
 fn upland_finish(p: V3, rgb: i64, mat: i64) -> Finish {
     let tint = shade(rgb)
     let value = 0.35f32*tint.x+0.5f32*tint.y+0.15f32*tint.z
-    if mat == 22 || mat == 26 || mat == 10 || mat == 0 { return Finish { mat:BASALT,rgb:shade(BASALT_WALL).mul((0.80f32+0.9f32*value).min(1.2f32)) } }
-    if mat == 29 { return Finish { mat:CRAGS,rgb:shade(CLINKER) } }
-    if mat == 14 { return Finish { mat:FLAG,rgb:shade(BASALT_FLAG) } }
-    if mat == 23 { return Finish { mat:CHAR,rgb:shade(DECK_TIMBER) } }
-    if mat == 12 { return Finish { mat:CHAR,rgb:shade(CHAR_TONE).mul(0.75f32+1.4f32*value) } }
-    if rgb == 0xc08a35 { return Finish { mat:IRON,rgb:shade(0xa87a30) } }
-    if mat == 2 { return Finish { mat:IRON,rgb:shade(if value > 0.36 && p.z > -12.0 { BRONZE } else { 0x433934 }) } }
-    if mat == 1 || mat == 11 { return Finish { mat:IRON,rgb:shade(BLACK_IRON).mul((0.75f32+1.6f32*value).min(1.45f32)) } }
+    if mat == CAST_CONCRETE || mat == TIDE_CONCRETE || mat == BLOCKWORK || mat == DARK_STONE { return Finish { mat:BASALT,rgb:shade(BASALT_WALL).mul((0.80f32+0.9f32*value).min(1.2f32)) } }
+    if mat == CLIFF { return Finish { mat:CRAGS,rgb:shade(CLINKER) } }
+    if mat == FLAGSTONE { return Finish { mat:FLAG,rgb:shade(BASALT_FLAG) } }
+    if mat == TREAD_PLATE { return Finish { mat:CHAR,rgb:shade(DECK_TIMBER) } }
+    if mat == BARK { return Finish { mat:CHAR,rgb:shade(CHAR_TONE).mul(0.75f32+1.4f32*value) } }
+    if rgb == 0xc08a35 { return Finish { mat:DULL_IRON,rgb:shade(0xa87a30) } }
+    if mat == BRASS { return Finish { mat:DULL_IRON,rgb:shade(if value > 0.36 && p.z > -12.0 { BRONZE } else { 0x433934 }) } }
+    if mat == IRON || mat == ENAMEL { return Finish { mat:DULL_IRON,rgb:shade(BLACK_IRON).mul((0.75f32+1.6f32*value).min(1.45f32)) } }
     Finish { mat,rgb:tint }
 }
 
@@ -59,7 +56,7 @@ fn rock_cut(s: Slab) needs { Draw } {
     // The top is not a table: three tilted plates with their edges showing.
     for i in 0..3i64 {
         let u = grain(key,40.0+i.to_f64())
-        Draw.shape(2,(i.to_f64()-1.0)*0.42*x,-1.15-0.5*u,(0.6*u-0.3)*z,0.40*x,1.25+0.5*u,z*1.12,0.24*(u-0.5),0.03*(u-0.5),0.05*(0.5-u),ROCK_TOP,CRAGS)
+        Draw.shape(BOULDER,(i.to_f64()-1.0)*0.42*x,-1.15-0.5*u,(0.6*u-0.3)*z,0.40*x,1.25+0.5*u,z*1.12,0.24*(u-0.5),0.03*(u-0.5),0.05*(0.5-u),ROCK_TOP,CRAGS)
     }
     for side in [-1.0f64,1.0] {
         let out = s.p.add(s.side.mul(side*x))
@@ -78,10 +75,10 @@ fn rock_cut(s: Slab) needs { Draw } {
             let back = 0.2+2.0*b*b
             let drop = 0.25+0.40*cap*b*b*b
             let tall = cap*(1.02+0.2*a)-drop
-            Draw.shape(2,side*(x-back-1.9),-drop-0.5*tall,q+0.5*wide,2.1,0.58*tall,0.70*wide,0.5*(a-0.5),0.09*(b-0.5),side*0.09,COLUMN_TONE,CRAGS)
+            Draw.shape(BOULDER,side*(x-back-1.9),-drop-0.5*tall,q+0.5*wide,2.1,0.58*tall,0.70*wide,0.5*(a-0.5),0.09*(b-0.5),side*0.09,COLUMN_TONE,CRAGS)
             // A shoulder in front of it, broken off lower down.
             let low = tall*(0.34+0.36*b)
-            Draw.shape(2,side*(x-back-1.0),-drop-tall+0.5*low,q+wide*(0.25+0.5*a),1.5,0.60*low,0.46*wide,0.6*(b-0.5),0.12*(a-0.5),side*0.16,if a > 0.5 { 0x443d3e } else { COLUMN_TONE },CRAGS)
+            Draw.shape(BOULDER,side*(x-back-1.0),-drop-tall+0.5*low,q+wide*(0.25+0.5*a),1.5,0.60*low,0.46*wide,0.6*(b-0.5),0.12*(a-0.5),side*0.16,if a > 0.5 { 0x443d3e } else { COLUMN_TONE },CRAGS)
             q = q+wide
             i = i+1.0
         }
@@ -98,7 +95,7 @@ fn rock_cut(s: Slab) needs { Draw } {
                 let back = if hard { 0.1+0.8*u } else { 1.5+0.9*u }
                 let r = 1.9
                 let at = 2.0*z*((j.to_f64()+0.35+0.3*u)/m.to_f64()-0.5)
-                Draw.shape(2,side*(x-back-r),y-0.5*deep,at,r,0.60*deep,1.30*z/m.to_f64(),0.16*(u-0.5),0.03,side*0.05*(u-0.5),if hard { 0x4a302a } else { CLINKER },CRAGS)
+                Draw.shape(BOULDER,side*(x-back-r),y-0.5*deep,at,r,0.60*deep,1.30*z/m.to_f64(),0.16*(u-0.5),0.03,side*0.05*(u-0.5),if hard { 0x4a302a } else { CLINKER },CRAGS)
             }
             y = y-deep
             k = k+1
@@ -107,7 +104,7 @@ fn rock_cut(s: Slab) needs { Draw } {
         for j in 0..3i64 {
             let u = grain(key+j.to_f64()*4.1,21.0+side)
             let r = 0.4+0.7*u
-            Draw.shape(2,side*(x-0.9),-cap+0.3*r,(1.8*u-0.9)*z,r,0.8*r,1.2*r,3.0*u,0.3,0.2,COLUMN_TONE,CRAGS)
+            Draw.shape(BOULDER,side*(x-0.9),-cap+0.3*r,(1.8*u-0.9)*z,r,0.8*r,1.2*r,3.0*u,0.3,0.2,COLUMN_TONE,CRAGS)
         }
     }
     Draw.pop()
@@ -128,7 +125,7 @@ fn gate_wall(s: Slab) needs { Draw } {
         for i in 0..=n {
             let q = (z-1.05)*(2.0*i.to_f64()/n.to_f64()-1.0)
             let tall = h-1.1
-            Draw.shape(0,side*(x-0.72),-1.1-0.5*tall,q,1.1,tall,2.1,0.0,0.0,side*(0.3/tall),BASALT_COPE,BASALT)
+            Draw.shape(BOX,side*(x-0.72),-1.1-0.5*tall,q,1.1,tall,2.1,0.0,0.0,side*(0.3/tall),BASALT_COPE,BASALT)
         }
     }
     Draw.pop()
@@ -159,8 +156,8 @@ fn pitch_tank(s: Slab) needs { Draw } {
         drum(r-0.16,0.0,h-1.5,BASALT_WALL,BASALT)
         drum(r,h-3.4,h-2.7,BASALT_COPE,BASALT)
         drum(r,h-1.5,h-0.75,BASALT_COPE,BASALT)
-        drum(r-0.1,h-0.75,h,BLACK_IRON,IRON)
-        drum(0.62*r,h,h+0.12,WORN_IRON,IRON)
+        drum(r-0.1,h-0.75,h,BLACK_IRON,DULL_IRON)
+        drum(0.62*r,h,h+0.12,WORN_IRON,DULL_IRON)
         Draw.pop()
         return
     }
@@ -173,16 +170,16 @@ fn pitch_tank(s: Slab) needs { Draw } {
     let step = (h-low-1.6)/n.to_f64()
     for k in 0..n {
         let y = low+0.9+step*k.to_f64()
-        Draw.rod(0.0,y,0.0,0.0,y+step,0.0,c-(if k%2 == 0 { 0.05 } else { 0.09 }),c-(if k%2 == 0 { 0.05 } else { 0.09 }),if k%2 == 0 { 0x2d2727 } else { 0x342c2b },IRON)
-        Draw.rod(0.0,y+step-0.12,0.0,0.0,y+step+0.12,0.0,c+0.05,c+0.05,BLACK_IRON,IRON)
+        Draw.rod(0.0,y,0.0,0.0,y+step,0.0,c-(if k%2 == 0 { 0.05 } else { 0.09 }),c-(if k%2 == 0 { 0.05 } else { 0.09 }),if k%2 == 0 { 0x2d2727 } else { 0x342c2b },DULL_IRON)
+        Draw.rod(0.0,y+step-0.12,0.0,0.0,y+step+0.12,0.0,c+0.05,c+0.05,BLACK_IRON,DULL_IRON)
     }
-    Draw.rod(0.0,h-0.74,0.0,0.0,h-0.3,0.0,c+0.1,c+0.1,0x4a3730,IRON)
-    Draw.rod(0.0,h-0.4,0.0,0.0,h+0.02,0.0,r-0.25,0.55*r,BLACK_IRON,IRON)
-    Draw.rod(0.0,h-0.1,0.0,0.0,h+0.32,0.0,0.62,0.55,WORN_IRON,IRON)
+    Draw.rod(0.0,h-0.74,0.0,0.0,h-0.3,0.0,c+0.1,c+0.1,0x4a3730,DULL_IRON)
+    Draw.rod(0.0,h-0.4,0.0,0.0,h+0.02,0.0,r-0.25,0.55*r,BLACK_IRON,DULL_IRON)
+    Draw.rod(0.0,h-0.1,0.0,0.0,h+0.32,0.0,0.62,0.55,WORN_IRON,DULL_IRON)
     let face = s.run+0.16
-    for side in [-1.0f64,1.0] { Draw.rod(side*0.26,low+0.6,face,side*0.26,h+0.5,face,0.04,0.04,WORN_IRON,IRON) }
+    for side in [-1.0f64,1.0] { Draw.rod(side*0.26,low+0.6,face,side*0.26,h+0.5,face,0.04,0.04,WORN_IRON,DULL_IRON) }
     let rungs = ((h-low-0.6)/0.36).to_i64()
-    for k in 0..rungs { block(0.0,low+0.9+0.36*k.to_f64(),face,0.5,0.035,0.035,WORN_IRON,IRON) }
+    for k in 0..rungs { block(0.0,low+0.9+0.36*k.to_f64(),face,0.5,0.035,0.035,WORN_IRON,DULL_IRON) }
     Draw.pop()
 }
 // Cover on the pouring floor: pigs of iron, cast here and never carted away,
@@ -210,8 +207,8 @@ fn pig_stack(s: Slab) needs { Draw } {
             let y = sill+(k.to_f64()+0.5)*high
             let len = long-0.05-0.34*g
             let tone = if g > 0.72 { 0x40302a } else if g > 0.35 { 0x2f2a29 } else { 0x262223 }
-            if along { block(0.05*(g-0.5),y,u,len,high-0.025,step-0.07,tone,IRON) }
-            else { block(u,y,0.05*(g-0.5),step-0.07,high-0.025,len,tone,IRON) }
+            if along { block(0.05*(g-0.5),y,u,len,high-0.025,step-0.07,tone,DULL_IRON) }
+            else { block(u,y,0.05*(g-0.5),step-0.07,high-0.025,len,tone,DULL_IRON) }
         }
     }
     Draw.pop()
@@ -222,21 +219,21 @@ fn pig_stack(s: Slab) needs { Draw } {
 fn upland_edge(s: Slab) needs { Draw } {
     let l = s.run
     let grade = s.rise
-    let stone = s.mat == 14
+    let stone = s.mat == FLAGSTONE
     let rot = grade.atan2(1.0)
     let slope = (1.0+grade*grade).sqrt()
     let lip = s.half-0.039
     Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,0.0,1.0)
     for side in [-1.0f64,1.0] {
         let z = side*lip
-        ashBeam(-l,-l*grade-0.62,l,l*grade-0.62,z,if stone { 0.72 } else { 0.6 },0.36,if stone { BASALT_COPE } else { BLACK_IRON },if stone { BASALT } else { IRON })
+        ashBeam(-l,-l*grade-0.62,l,l*grade-0.62,z,if stone { 0.72 } else { 0.6 },0.36,if stone { BASALT_COPE } else { BLACK_IRON },if stone { BASALT } else { DULL_IRON })
         let b = rail_run(s,side)
         if b <= 0.0 { continue }
         let length = 2.0*b*slope
         if stone {
-            Draw.shape(0,0.0,-0.045,side*(lip-0.86),length,0.14,1.30,0.0,0.0,rot,BASALT_COPE,BASALT)
-            Draw.shape(0,0.0,0.07,z,length,0.24,0.46,0.0,0.0,rot,BASALT_COPE,BASALT)
-        } else { Draw.shape(0,0.0,0.07,z,length,0.2,0.3,0.0,0.0,rot,BLACK_IRON,IRON) }
+            Draw.shape(BOX,0.0,-0.045,side*(lip-0.86),length,0.14,1.30,0.0,0.0,rot,BASALT_COPE,BASALT)
+            Draw.shape(BOX,0.0,0.07,z,length,0.24,0.46,0.0,0.0,rot,BASALT_COPE,BASALT)
+        } else { Draw.shape(BOX,0.0,0.07,z,length,0.2,0.3,0.0,0.0,rot,BLACK_IRON,DULL_IRON) }
         works_rail(-b,-b*grade,b,b*grade,z,s.station < 5,RUST_IRON)
     }
     Draw.pop()
@@ -250,8 +247,8 @@ fn casting_floor() needs { Draw } {
         }
     }
     for side in [-1.0f64,1.0] {
-        block(c.x,35.99,c.z+side*6.42,13.3,0.11,0.42,BLACK_IRON,IRON)
-        block(c.x+side*6.42,35.99,c.z,0.42,0.11,12.4,BLACK_IRON,IRON)
+        block(c.x,35.99,c.z+side*6.42,13.3,0.11,0.42,BLACK_IRON,DULL_IRON)
+        block(c.x+side*6.42,35.99,c.z,0.42,0.11,12.4,BLACK_IRON,DULL_IRON)
     }
 }
 // Each rail turns with the bisector of the bend.
@@ -285,11 +282,11 @@ fn tramway(land: Land) needs { Draw } {
                 if (c.y-d.y).abs() > 1.2 { continue }
                 let v = d.sub(c)
                 let m = between(c,d,0.5)
-                Draw.shape(0,m.x,m.y+(if m.distance(bell_axis().up(m.y)) < 7.4 { 0.034 } else { 0.004 }),m.z,0.17,0.05,v.len()+0.02,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,WORN_IRON,IRON)
+                Draw.shape(BOX,m.x,m.y+(if m.distance(bell_axis().up(m.y)) < 7.4 { 0.034 } else { 0.004 }),m.z,0.17,0.05,v.len()+0.02,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,WORN_IRON,DULL_IRON)
             }
         }
     }
     // A turntable under the lip of the bell, flush with the setts.
-    Draw.rod(-138.3,35.96,-43.9,-138.3,36.036,-43.9,1.75,1.75,IRON_TONE,IRON)
-    Draw.rod(-138.3,35.96,-43.9,-138.3,36.05,-43.9,0.34,0.3,WORN_IRON,IRON)
+    Draw.rod(-138.3,35.96,-43.9,-138.3,36.036,-43.9,1.75,1.75,IRON_TONE,DULL_IRON)
+    Draw.rod(-138.3,35.96,-43.9,-138.3,36.05,-43.9,0.34,0.3,WORN_IRON,DULL_IRON)
 }

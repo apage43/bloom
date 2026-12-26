@@ -15,9 +15,9 @@ fn stood(g: Game, kind: i64, across: f64, ahead: f64, phase: f64) -> Mob {
 }
 
 test "no fist goes up behind another body, and one in the open does" {
-    for kind in [0i64,2] {
+    for kind in [SHOULDER,TRIP] {
         let g = bare_arena()
-        g.enemies.push(stood(g,0,0.0,2.4,0.4))
+        g.enemies.push(stood(g,SHOULDER,0.0,2.4,0.4))
         let e = stood(g,kind,0.1,5.2,2.1)
         g.enemies.push(e)
         assert g.screened(e)
@@ -33,8 +33,8 @@ test "no fist goes up behind another body, and one in the open does" {
 
 test "of two on one patch of the view, each makes room to its own side; a spent one hauls itself out of the middle" {
     let g = bare_arena()
-    let a = stood(g,0,-0.1,3.0,0.4)
-    let b = stood(g,0,0.2,4.0,2.1)
+    let a = stood(g,SHOULDER,-0.1,3.0,0.4)
+    let b = stood(g,SHOULDER,0.2,4.0,2.1)
     g.enemies.push(a); g.enemies.push(b)
     let side = right(g.player.yaw)
     let ga = g.stands_clear(a,V3 {},3.0).dot(side)
@@ -57,7 +57,7 @@ test "of two on one patch of the view, each makes room to its own side; a spent 
 
 test "a shot that tells on the cord thins it and lets it sag, one that doesn't leaves it, and death parts it" {
     let g = bare_arena()
-    g.enemies.push(stood(g,2,0.0,6.0,0.4))
+    g.enemies.push(stood(g,TRIP,0.0,6.0,0.4))
     g.enemies[0].hp = 200
     g.enemies[0].max_hp = 200
     let fresh = trip_pose(g.enemies[0])
@@ -82,9 +82,9 @@ test "a shot that tells on the cord thins it and lets it sag, one that doesn't l
 
 test "one that leaps down after the runner marks its landing half a second before it leaves the ground, and lands there" {
     for (w,x,z) in [(14i64,-159.8f64,-309.8f64),(41i64,-85.0,-738.0)] {
-        let g = quiet_works(254,w)
+        let g = quiet_works(UP_TO_SHUTTERS,w)
         g.player = Player { p:below(g,x,waypoint(w).y-2.5,z) }
-        g.enemies.push(loner(0,-1,waypoint(w),0.31))
+        g.enemies.push(loner(SHOULDER,-1,waypoint(w),0.31))
         let marked: i64 = 0
         let mark = V3 {}
         let flying = false

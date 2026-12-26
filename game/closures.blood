@@ -14,17 +14,16 @@ fn Land.bulkhead(mut land: Land, x: f64, z0: f64, z1: f64, height: f64) {
 }
 // A climber can still get over the rims. Each line has service doors that
 // stay shut from the works and stand open to anybody who is behind them.
-const STRAY: i64 = 15
 fn service_door(i: i64) -> V3 {
     match i { 0 => floor_at(-108.9,-416.95), 1 => floor_at(-108.9,-286.15), 2 => floor_at(-305.2,-83.0), _ => floor_at(-303.0,-148.4) }
 }
 fn behind_the_line(p: V3, opened: i64) -> bool {
     // Over the rims and past the wheel before it has turned: same yard.
-    (!button(opened,8) && p.z < -458.0) || (p.x > -107.5 && p.x < (if p.z < -400.0 { 215.0 } else { 95.0 }) && p.z < (if p.y > 8.0 { -140.0 } else { -150.0 }) && p.z > -590.0) || (p.x < (if p.z < -115.0 { -304.2 } else { -306.4 }) && p.z < -50.0 && p.z > -362.0)
+    (!button(opened,CLUTCH_OPEN) && p.z < -458.0) || (p.x > -107.5 && p.x < (if p.z < -400.0 { 215.0 } else { 95.0 }) && p.z < (if p.y > 8.0 { -140.0 } else { -150.0 }) && p.z > -590.0) || (p.x < (if p.z < -115.0 { -304.2 } else { -306.4 }) && p.z < -50.0 && p.z > -362.0)
 }
 // Past the aqueduct gate without having opened it. It lifts for them too.
 fn past_the_aqueduct(p: V3, opened: i64) -> bool {
-    !button(opened,4) && p.x < -107.5 && p.z > -458.0 && p.z < (if p.x < -244.0 { -50.0 } else { -72.0 }) && (p.x < -242.0 || p.z < -141.0)
+    !button(opened,PLATES_OPEN) && p.x < -107.5 && p.z > -458.0 && p.z < (if p.x < -244.0 { -50.0 } else { -72.0 }) && (p.x < -242.0 || p.z < -141.0)
 }
 fn aqueduct_way_back(p: V3) -> V3 { xyz(-236.0,if p.y > 15.0 { 26.0 } else { 0.0 },-90.0) }
 // Below the start court's hill the pan is sound, with no way in. One vent by
@@ -39,12 +38,12 @@ fn outside_the_works(p: V3) -> bool {
 fn Game.service_doors(mut g: Game) -> bool {
     let bit = 1i64<<STRAY
     let p = g.player.p
-    if g.stage < 6 && outside_the_works(p) {
+    if g.stage < RESTORED && outside_the_works(p) {
         g.marker = relief_jet(5).base.up(1.2)
         g.hint = 54
         return true
     }
-    if behind_the_line(p,g.opened) && !inside_apron(p) && g.stage < 6 {
+    if behind_the_line(p,g.opened) && !inside_apron(p) && g.stage < RESTORED {
         g.opened = g.opened|bit
         let best: f64 = 1.0e9
         for i in 0..4i64 {
@@ -55,19 +54,19 @@ fn Game.service_doors(mut g: Game) -> bool {
         g.hint = 54
         return true
     }
-    if g.stage < 5 && past_the_aqueduct(p,g.opened) {
+    if g.stage < AT_DAM && past_the_aqueduct(p,g.opened) {
         g.opened = g.opened|bit
         g.marker = aqueduct_way_back(p).up(1.2)
         g.hint = 54
         return true
     }
-    if g.stage < 5 && in_dry_overflow(p,g.opened) {
+    if g.stage < AT_DAM && in_dry_overflow(p,g.opened) {
         g.opened = g.opened|bit
         g.marker = xyz(98.6,16.0,-671.4).up(1.2)
         g.hint = 54
         return true
     }
-    if g.stage < 5 && inside_apron(p) && !button(g.opened,256) {
+    if g.stage < AT_DAM && inside_apron(p) && !button(g.opened,CRANE_OPEN) {
         g.marker = yard_jet().base.up(1.4)
         g.hint = 17
         return true

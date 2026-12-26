@@ -6,7 +6,7 @@ namespace bloom
 // it is not behind somebody. The pressure stays: they move aside, not back.
 const HIDES: f64 = 0.72      // how much to either side a body of size 1 hides
 const ELBOWS: f64 = 8.5      // metres: nearer than this they see to it
-fn Mob.broad(e: Mob) -> f64 { e.size*HIDES*(if e.kind == 2 { 1.7 } else { 1.0 }) }
+fn Mob.broad(e: Mob) -> f64 { e.size*HIDES*(if e.kind == TRIP { 1.7 } else { 1.0 }) }
 
 // Something alive and nearer stands in front of the raised fist.
 fn Game.screened(g: Game, e: Mob) -> bool {
@@ -15,7 +15,7 @@ fn Game.screened(g: Game, e: Mob) -> bool {
     let d = v.len()
     let way = v.unit()
     for o in g.enemies {
-        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 { continue }
+        if o.hp <= 0 || o.kind == DAM || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 { continue }
         let w = o.p.up(o.size).sub(eye)
         let far = w.dot(way)
         if far > 0.2 && far < d-0.7 && w.sub(way.mul(far)).len() < o.broad() { return true }
@@ -32,7 +32,7 @@ fn Game.stands_clear(g: Game, e: Mob, run: V3, range: f64) -> V3 {
     let hand: f64 = if e.temper.lane < 0.0 { -1.0 } else { 1.0 }
     let push: f64 = 0.0
     for o in g.enemies {
-        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 || (o.p.y-p.y).abs() > 2.4 { continue }
+        if o.hp <= 0 || o.kind == DAM || o.phase == e.phase || o.birth > 0.0 || o.sling > 0.0 || (o.p.y-p.y).abs() > 2.4 { continue }
         let d = o.p.sub(p).flat()
         let far = d.len()
         if far > ELBOWS+2.0 { continue }
@@ -61,7 +61,7 @@ fn Game.stands_clear(g: Game, e: Mob, run: V3, range: f64) -> V3 {
     // Not into the arms of the next one along: it waits until there is room.
     let way = left.mul(push.signum())
     for o in g.enemies {
-        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
+        if o.hp <= 0 || o.kind == DAM || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
         let d = o.p.sub(e.p).flat()
         if d.dot(way) <= 0.3 { continue }
         hard = hard*sat((d.len()-(e.broad()+o.broad())-0.9)/0.9)
@@ -74,10 +74,47 @@ fn Game.stands_clear(g: Game, e: Mob, run: V3, range: f64) -> V3 {
 // ---- Where it is going to come down ----------------------------------------
 // One that jumps after the runner shows where, from the moment it crouches: the
 // pool is pushed up in a ring round the place, and dust and grit jump off dry floor.
-fn Mob.aloft_for(e: Mob) -> f64 { if e.leap < 0.0 { CROUCH+e.leap } else { CROUCH+e.flight } }
+fn Mob.aloft_for(e: Mob) -> f64 { if e.leap < 0.0 { e.crouch()+e.leap } else { e.crouch()+e.flight } }
+// Before it lets go of a high ledge: lumps of the edge, broken off under its
+// fists, that fall in front of the runner and hit the floor ahead of it.
+const RUBBLE: i64 = 26
+fn ledge_crumbs(g: Game, e: Mob, t: f64) needs { Draw } {
+    if e.pass.y-e.target.y <= STOREY { return }
+    let dir = e.target.sub(e.pass).flat().unit()
+    let side = floor_at(dir.z,-dir.x)
+    for i in 0..RUBBLE {
+        let n = i.to_f64()
+        let u = 0.5+0.5*sin(9.7*n+e.phase*5.0)
+        // In three goes: one fist, the other, and the weight.
+        let since = t-0.06-0.3*(i%3).to_f64()-0.09*u
+        if since <= 0.0 { continue }
+        let across = 1.9*sin(5.1*n+e.phase)
+        let q = e.pass.add(side.mul(across)).add(dir.mul(0.15+(0.6+2.4*u)*since)).up(0.1+0.7*since-11.0*since*since)
+        let floor = e.target.y
+        let r = 0.07+0.15*u*u
+        if q.y <= floor {
+            // Where it went in.
+            let hit = since-((e.pass.y-floor)/11.0).sqrt()
+            let top = g.water_at(q.flat().up(floor))
+            if hit < 0.3 && top > 0.0 {
+                let k = sat(hit/0.3)
+                for j in 0..3i64 {
+                    let a = 2.1*j.to_f64()+n
+                    let w = xyz(q.x,top,q.z).add(facing(a).mul(0.16+0.5*k))
+                    Draw.shape(DROP,w.x,w.y+1.5*r*8.0*k*(1.0-k),w.z,0.5*r,1.1*r*(1.0-k)+0.02,0.5*r,a,0.0,0.0,0x9c1420,POOLED_BLOOD)
+                }
+            }
+            continue
+        }
+        Draw.shape(BOULDER,q.x,q.y,q.z,r,0.75*r,1.2*r,n+since*(5.0+4.0*u),3.0*since+n,0.0,if i%4 == 0 { 0x6e625a } else { 0x8d8074 },CAST_CONCRETE)
+    }
+    // And the dust of it, rolling off the edge.
+    for k in 0..3i64 { dust(e.pass.add(side.mul(1.1*(k-1).to_f64())).up(-0.2),0.1+(t-0.3*k.to_f64())*0.8,e.phase+k.to_f64(),1.5*e.size,STONE_DUST) }
+}
 fn landing_mark(g: Game, e: Mob, time: f64) needs { Draw } {
-    if e.leap == 0.0 || e.hp <= 0 || e.kind == 3 { return }
+    if e.leap == 0.0 || e.hp <= 0 || e.kind == DAM { return }
     let t = e.aloft_for()
+    ledge_crumbs(g,e,t)
     let on = beat_in(t,0.0,0.22)
     let near = if e.leap > 0.0 { sat(1.0-(e.p.y-e.target.y).max(0.0)/9.0) } else { 0.0 }
     let top = g.water_at(e.target)
@@ -93,7 +130,7 @@ fn landing_mark(g: Game, e: Mob, time: f64) needs { Draw } {
             let v = u-u.floor()
             let q = hub.add(facing(2.39996*n+0.6*u.floor()).mul(r*(0.15+0.85*k)))
             let s = (0.028+0.034*k)*on
-            Draw.shape(2,q.x,q.y+(0.22+0.4*near)*(0.6+0.6*k)*4.0*v*(1.0-v)*on,q.z,s,s*(1.5-v),s,n,0.0,0.0,0x9c1420,17)
+            Draw.shape(BOULDER,q.x,q.y+(0.22+0.4*near)*(0.6+0.6*k)*4.0*v*(1.0-v)*on,q.z,s,s*(1.5-v),s,n,0.0,0.0,0x9c1420,POOLED_BLOOD)
         }
     } else {
         // Pale dust shaken off the floor there, as where one breaks in.
@@ -116,11 +153,11 @@ fn landing_mark(g: Game, e: Mob, time: f64) needs { Draw } {
                 // Torn, not drawn with a compass: some of it stands up, some is flat.
                 let lift = high*(0.35+0.65*sin(2.7*i.to_f64()+1.9*k.to_f64()).abs())
                 let out = facing(a+0.143).mul(0.07+0.7*lift)
-                web(p.sub(out),q.sub(out),p.up(lift),q.up(lift),0.03,0x5c0a10,17)
-                web(p.up(lift),q.up(lift),p.add(out),q.add(out),0.03,0x8a1a22,17)
+                web(p.sub(out),q.sub(out),p.up(lift),q.up(lift),0.03,0x5c0a10,POOLED_BLOOD)
+                web(p.up(lift),q.up(lift),p.add(out),q.add(out),0.03,0x8a1a22,POOLED_BLOOD)
             } else if i%2 == 0 {
                 let s = 0.036+0.045*sin(3.7*i.to_f64()).abs()
-                Draw.shape(8,p.x,p.y+high*2.2,p.z,s,0.7*s,s,a*3.0+time*4.0,a,0.0,0xa88a70,22)
+                Draw.shape(DROP,p.x,p.y+high*2.2,p.z,s,0.7*s,s,a*3.0+time*4.0,a,0.0,0xa88a70,CAST_CONCRETE)
             }
         }
     }

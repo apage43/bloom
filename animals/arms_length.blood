@@ -5,7 +5,7 @@ namespace bloom
 // and round it, and the share of them that end in it nearer than ARM.
 const ARM: f64 = 2.3
 fn Mob.covers(e: Mob, eye: V3, yaw: f64, pitch: f64) -> f64 {
-    if e.kind == 3 || (e.birth > 0.0 && !e.entering()) || e.sling > 0.0 { return 0.0 }
+    if e.kind == DAM || (e.birth > 0.0 && !e.entering()) || e.sling > 0.0 { return 0.0 }
     if e.p.sub(eye).flat().len() > ARM+3.0*e.size { return 0.0 }
     let f = e.frame()
     // It sinks as it falls.
@@ -43,17 +43,6 @@ fn Mob.met_by(e: Mob, f: BodyFrame, eye: V3, way: V3, tall: f64) -> bool {
     }
     false
 }
-fn Game.in_the_face(g: Game) -> (i64,f64) {
-    let who: i64 = -1
-    let most: f64 = 0.0
-    if g.enemies.is_empty() { return (who,most) }
-    let eye = g.player.eye()
-    for i in 0..g.enemies.len() {
-        let c = g.enemies[i].covers(eye,g.player.yaw,g.player.pitch)
-        if c > most { most = c; who = i.to_i64() }
-    }
-    (who,most)
-}
 
 // ---- Nobody stands there ---------------------------------------------------
 // A living body that has come to stop across the middle of the view keeps
@@ -69,7 +58,7 @@ fn Mob.near_side(e: Mob, eye: V3, yaw: f64) -> f64 {
 }
 fn Game.makes_way(g: Game, actor: Mob, old: V3, dt: f64) -> Mob {
     let e = actor
-    if e.kind == 3 || e.hp <= 0 || g.player.health <= 0 { return e }
+    if e.kind == DAM || e.hp <= 0 || g.player.health <= 0 { return e }
     let gap = e.p.sub(g.player.p).flat()
     if e.faced == 0.0 && gap.len() > ARM+2.0*e.size { return e }
     let much = e.covers(g.player.eye(),g.player.yaw,g.player.pitch)
@@ -95,7 +84,7 @@ fn Game.makes_way(g: Game, actor: Mob, old: V3, dt: f64) -> Mob {
     // It goes, but not barging through the ones beside it.
     let room: f64 = 1.0
     for o in g.enemies {
-        if o.hp <= 0 || o.kind == 3 || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
+        if o.hp <= 0 || o.kind == DAM || o.phase == e.phase || (o.p.y-e.p.y).abs() > 2.0 { continue }
         let d = o.p.sub(e.p).flat()
         if d.dot(way) > 0.3 { room = room.min(sat((d.len()-e.broad()-o.broad()-ROOM_A)/0.9)) }
     }
@@ -112,15 +101,43 @@ fn Game.makes_way(g: Game, actor: Mob, old: V3, dt: f64) -> Mob {
         return e
     }
     e.travel = e.travel+went
-    e.gait = e.gait+went*(if e.kind == 0 { 2.4 } else if e.kind == 1 { 1.9 } else { 3.2 })/(e.size*e.temper.step)
+    e.gait = e.gait+went*(if e.kind == SHOULDER { 2.4 } else if e.kind == BELLOWS { 1.9 } else { 3.2 })/(e.size*e.temper.step)
     e.stride = e.stride.max(sat(went/(dt*3.8))*hurry)
     e.stance.brake = e.stance.brake.min(0.5)
     e.grade = contact_grade(g.land,e)
     e
 }
+// In the gallery there are six of them on one floor. One that has just landed its
+// blow does not stop there and draw the next at the runner's elbow: it keeps the
+// line it came in on, round the runner and out the other side, and turns there.
+const ONWARD: f64 = 1.5     // seconds, at most
+const CLEAR_OF: f64 = 6.8   // metres: far enough to be seen coming again
+fn Mob.way_past(e: Mob, p: V3) -> V3 {
+    let d = e.p.sub(p).flat()
+    let out = if d.len() < 0.1 { e.pass.mul(-1.0) } else { d.unit() }
+    // Past them already: on, and away.
+    if d.dot(e.pass) > 0.0 { return e.pass.mul(0.8).add(out.mul(0.6)).unit() }
+    let round = floor_at(out.z,-out.x)
+    let on = round.dot(e.pass)
+    if on < 0.0 || (on < 0.05 && on > -0.05 && e.temper.lane < 0.0) { round = round.mul(-1.0) }
+    round.add(out.mul(0.25)).unit()
+}
+fn Game.runs_on(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    e.onward = decay(e.onward,dt)
+    if e.p.sub(g.player.p).flat().len() > CLEAR_OF { e.onward = 0.0; return e }
+    let dir = e.way_past(g.player.p)
+    e.yaw = e.yaw+clamp(angle_off(dir.x.atan2(dir.z),e.yaw),-6.5*dt,6.5*dt)
+    let from = e.p
+    let pace = mix(6.2,9.4,e.onward/ONWARD)*(0.55+0.45*sat(e.front().dot(dir)))
+    e = g.stride(e,dir.mul(pace*dt),dt)
+    // A rail or another body in the way: it leaves it at that.
+    if e.p.distance(from) < 0.25*pace*dt { e.onward = decay(e.onward,3.0*dt) }
+    e
+}
 // Killed there, it goes down to that side and not on its feet in front of you.
 fn Mob.falls_aside(mut e: Mob, eye: V3, spot: V3) {
-    if e.kind == 3 || (e.kind == HINGE && e.cling.fall < 1.0) || e.snare.hung { return }
+    if e.kind == DAM || (e.kind == HINGE && e.cling.fall < 1.0) || e.snare.hung { return }
     let gap = e.p.sub(eye).flat()
     let near = 1.0-sat((gap.len()-ARM)/(1.4*e.size))
     if near <= 0.0 { return }
@@ -135,7 +152,7 @@ fn Mob.falls_aside(mut e: Mob, eye: V3, spot: V3) {
 }
 // Struck from straight above, its legs go and it reels out from under.
 fn Game.reels_from_under(g: Game, mut e: Mob, spot: V3) {
-    if e.kind == 3 || e.kind == HINGE || e.hp <= 0 || g.player.grounded || e.snare.hung || e.snare.hold > 0.0 { return }
+    if e.kind == DAM || e.kind == HINGE || e.hp <= 0 || g.player.grounded || e.snare.hung || e.snare.hold > 0.0 { return }
     let eye = g.player.eye()
     let v = spot.sub(eye)
     if v.y > -2.6 || v.flat().len() > -0.8*v.y { return }

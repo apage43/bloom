@@ -16,6 +16,6 @@ fn dam_chalk(e: Mob, p: Breach) needs { Draw } {
         if u <= 0.0 { continue }
         let at = between(crust,target,u*u).add(xyz(3.36*u*sin(k*5.14),2.72*u*(1.0-u),3.69*u*cos(3.73*k)))
         let size = r*(0.72+0.27*sin(k))*beat_in(u,0.0,0.09)
-        Draw.shape(2,at.x,at.y,at.z,size,1.42*size,0.38*size,k,k+7.4*u,k*1.92,0xede1cf,20)
+        Draw.shape(BOULDER,at.x,at.y,at.z,size,1.42*size,0.38*size,k,k+7.4*u,k*1.92,0xede1cf,SALT_CRUST)
     }
 }

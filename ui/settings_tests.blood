@@ -141,7 +141,7 @@ test "settings are kept through a retry and a run from the checkpoint" {
     g.prefs = mine
     g.retry()
     assert g.prefs == mine
-    g.stage = 6
+    g.stage = RESTORED
     g.rejoin()
     assert g.prefs == mine
 }

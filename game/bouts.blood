@@ -33,13 +33,13 @@ fn arena(id: i64) -> Arena {
         1 => Arena { p:floor_at(-180.0,-88.0),radius:52.0,low:24.0,high:38.0,count:6,cap:4,doors:8 },
         2 => Arena { p:floor_at(-120.0,-88.0),radius:125.0,low:-3.0,high:12.0,count:7,cap:4,doors:10 },
         3 => Arena { p:floor_at(-254.0,-204.0),radius:130.0,low:-3.0,high:33.0,count:11,cap:4,doors:25 },
-        4 => Arena { p:floor_at(-176.0,-402.0),radius:88.0,low:-3.0,high:30.0,count:7,cap:5,doors:18 },
+        4 => Arena { p:floor_at(-176.0,-402.0),radius:110.0,low:-3.0,high:30.0,count:7,cap:5,doors:18 },
         6 => Arena { p:floor_at(-200.0,-728.0),radius:70.0,low:-1.0,high:13.0,count:7,cap:4,doors:11 },
         7 => Arena { p:floor_at(-85.0,-764.0),radius:38.0,low:51.0,high:63.0,count:8,cap:6,doors:11 },
         8 => Arena { p:floor_at(-19.0,-722.0),radius:41.0,low:-2.0,high:27.0,count:9,cap:4,doors:20 },
         9 => Arena { p:floor_at(-26.0,-34.0),radius:46.0,low:43.0,high:52.0,count:11,cap:5,doors:8 },
-        10 => Arena { p:floor_at(-180.0,-540.0),radius:64.0,low:-3.0,high:9.0,count:4,cap:4,doors:6 },
-        _ => Arena { p:floor_at(-177.0,-634.0),radius:58.0,low:-3.0,high:12.0,count:13,cap:6,doors:12 }
+        10 => Arena { p:floor_at(-180.0,-540.0),radius:102.0,low:-3.0,high:9.0,count:4,cap:4,doors:6 },
+        _ => Arena { p:floor_at(-177.0,-634.0),radius:72.0,low:-3.0,high:12.0,count:13,cap:6,doors:12 }
     }
 }
 // Where it lands, and what it comes out of (openings.blood has the table).
@@ -49,16 +49,16 @@ fn bout_entry(id: i64, k: i64) -> Entry { bout_opening(id,k).entry() }
 // the trips in the shallows of the pool.
 fn arrival(id: i64, i: i64) -> Arrival {
     let kind: i64 = match id {
-        3 => match i { 0 => 1, 1 => 1, 2 => 0, 3 => 1, 4 => 1, 6 => 1, 7 => 1, _ => 0 },
+        3 => match i { 0 => BELLOWS, 1 => BELLOWS, 2 => SHOULDER, 3 => BELLOWS, 4 => BELLOWS, 6 => BELLOWS, 7 => BELLOWS, _ => SHOULDER },
         // Four at the way in. The rest wait at the turn and come together,
         // from three sides of it.
-        4 => match i { 1 => 1, 4 => 1, _ => 0 },
-        6 => match i { 2 => HINGE, 4 => HINGE, 6 => HINGE, 3 => 1, _ => 0 },
-        7 => match i { 0 => 0, 1 => 1, 2 => 0, 3 => 2, 4 => 0, 5 => 1, 6 => 2, 7 => 0, 8 => 0, _ => 2 },
+        4 => match i { 1 => BELLOWS, 4 => BELLOWS, _ => SHOULDER },
+        6 => match i { 2 => HINGE, 4 => HINGE, 6 => HINGE, 3 => BELLOWS, _ => SHOULDER },
+        7 => match i { 0 => SHOULDER, 1 => BELLOWS, 2 => SHOULDER, 3 => TRIP, 4 => SHOULDER, 5 => BELLOWS, 6 => TRIP, 7 => SHOULDER, 8 => SHOULDER, _ => TRIP },
         // The first out of the floor is a runner: it is the one that goes across.
-        8 => match i { 2 => 1, 4 => 2, 6 => 1, 7 => 2, _ => 0 },
-        5 => match i { 0 => 0, 1 => 0, 2 => 1, 3 => 0, 4 => 2, 5 => 0, 6 => 1, 7 => 2, 8 => 0, 9 => 0, 10 => 0, 11 => 1, _ => 0 },
-        _ => 0
+        8 => match i { 2 => BELLOWS, 4 => TRIP, 6 => BELLOWS, 7 => TRIP, _ => SHOULDER },
+        5 => match i { 0 => SHOULDER, 1 => SHOULDER, 2 => BELLOWS, 3 => SHOULDER, 4 => TRIP, 5 => SHOULDER, 6 => BELLOWS, 7 => TRIP, 8 => SHOULDER, 9 => SHOULDER, 10 => SHOULDER, 11 => BELLOWS, _ => SHOULDER },
+        _ => SHOULDER
     }
     let after: i64 = match id {
         // Four together. After that somebody new is in as soon as four are
@@ -94,8 +94,10 @@ fn on_ground(id: i64, i: i64, p: V3, opened: i64) -> bool {
         4 => i < 4 || p.z < (if p.y < 9.0 { -372.0 } else { -397.0 }) || p.x > -170.0,
         // The first over the parapet meets the player on the apron.
         1 => i < 2 || p.x < -152.0 || p.z < -78.0,
-        6 => i < 4 || p.z < -742.0 || button(opened,64),
+        6 => i < 4 || p.z < -742.0 || button(opened,PUMP_OPEN),
         8 => i < 3 || p.y < 19.8,
+        // Two run up the channel to meet the player; two hold its far end.
+        10 => i < 2 || p.z < -497.0,
         3 => i < 3 || p.z < (if i < 6 { -150.0 } else { -203.0 }),
         _ => true
     }
@@ -103,21 +105,27 @@ fn on_ground(id: i64, i: i64, p: V3, opened: i64) -> bool {
 fn bout_due(g: Game, id: i64) -> bool {
     let p = g.player.p
     match id {
-        0 => button(g.opened,2) && !button(g.opened,4) && p.y > 33.0 && p.y < 45.5 && p.x < -67.0 && p.x > -136.0 && p.z < -24.0 && p.z > -62.0,
-        1 => button(g.opened,2) && !button(g.opened,4) && p.y > 24.0 && p.y < 38.0 && p.x < -140.0 && p.x > -212.0 && p.z < -51.0,
-        2 => button(g.opened,2) && !button(g.opened,4) && p.y < 8.0 && p.z < -60.0 && p.z > -141.0 && p.x > -226.0,
-        3 => button(g.opened,4) && p.z < -78.0 && p.z > -262.0 && p.x < -228.0,
-        4 => button(g.opened,4) && !button(g.opened,8) && p.x < -108.0 && p.z < (if p.y > 9.0 { -314.0 } else { -336.0 }) && p.z > -440.0,
-        6 => button(g.opened,32) && p.y < 11.0 && p.x < -140.0 && p.x > -248.0 && p.z < -684.0 && p.z > -774.0,
-        7 => button(g.opened,64) && !button(g.opened,128) && p.y > 52.0 && p.x > -101.0 && p.x < -66.0 && p.z < -738.0 && p.z > -777.0,
-        8 => button(g.opened,128) && !button(g.opened,DRAINED) && in_winding_house(p) && p.y < 24.0 && p.z < -688.0,
-        9 => button(g.opened,2) && !button(g.opened,4) && p.y > 45.0 && p.x > -50.0 && p.z < 9.0,
-        10 => button(g.opened,8) && !button(g.opened,32) && p.y < 9.0 && p.z < -470.0 && p.z > -560.0 && p.x < -150.0,
-        _ => g.live_lock() == 5 && p.y < 10.0 && p.z < -594.0 && p.z > -668.0 && p.x < -138.0 && p.x > -215.0
+        0 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y > 33.0 && p.y < 45.5 && p.x < -67.0 && p.x > -136.0 && p.z < -24.0 && p.z > -62.0,
+        1 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y > 24.0 && p.y < 38.0 && p.x < -140.0 && p.x > -212.0 && p.z < -51.0,
+        2 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y < 8.0 && p.z < -60.0 && p.z > -141.0 && p.x > -226.0,
+        3 => button(g.opened,PLATES_OPEN) && p.z < -78.0 && p.z > -262.0 && p.x < -228.0,
+        4 => button(g.opened,PLATES_OPEN) && !button(g.opened,CLUTCH_OPEN) && p.x < -108.0 && p.z < (if p.y > 9.0 { -299.0 } else { -336.0 }) && p.z > -440.0,
+        6 => button(g.opened,RED_OPEN) && p.y < 11.0 && p.x < -140.0 && p.x > -248.0 && p.z < -684.0 && p.z > -774.0,
+        7 => button(g.opened,PUMP_OPEN) && !button(g.opened,SHUTTERS_OPEN) && p.y > 52.0 && p.x > -101.0 && p.x < -66.0 && p.z < -738.0 && p.z > -777.0,
+        8 => button(g.opened,SHUTTERS_OPEN) && !button(g.opened,DRAINED) && in_winding_house(p) && p.y < 24.0 && p.z < -688.0,
+        9 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y > 45.0 && p.x > -50.0 && p.z < 9.0,
+        10 => button(g.opened,CLUTCH_OPEN) && !button(g.opened,RED_OPEN) && p.y < 9.0 && p.z < -443.0 && p.z > -560.0 && p.x < -150.0,
+        _ => g.live_lock() == RED_GATE && p.y < 10.0 && p.z < -564.0 && p.z > -668.0 && p.x < -138.0 && p.x > -215.0
     }
 }
+// Three of them start while the player is still far off. The floor they are
+// fought on is smaller than that, and only there do they end another fight.
+fn floor_of(id: i64) -> Arena {
+    let a = arena(id)
+    Arena { radius:if id == WHEELHOUSE { 88.0 } else if id == CUT { 64.0 } else if id == RED_POOL { 58.0 } else { a.radius }, ..a }
+}
 fn Arena.holds(a: Arena, p: V3) -> bool { p.y > a.low && p.y < a.high && p.distance(a.p) < a.radius }
-fn Mob.loose(e: Mob) -> bool { e.hp > 0 && e.kind != 3 }
+fn Mob.loose(e: Mob) -> bool { e.hp > 0 && e.kind != DAM }
 
 fn Game.bout_alive(g: Game, id: i64) -> i64 {
     let n: i64 = 0
@@ -132,10 +140,13 @@ fn first_door(id: i64, i: i64, k: i64) -> f64 {
     if id == 1 && k == 7 { return if i == 0 { 1.6 } else { 0.0 } }
     if (id == 9 && (k == 0 || k == 6)) || (id == PLAZA && (k == 8 || k == 2)) { 1.6 } else { 0.0 }
 }
-// The scouts of two fights are out while the player is still coming down the
-// slope towards them, and run to meet them. That is a longer way than usual.
+// The scouts of some fights are out while the player is still on the way there,
+// and run to meet them. That is a longer way than usual, and they see further.
+fn Mob.sees(e: Mob) -> f64 { if e.bout == WHEELHOUSE || e.bout == CUT { 96.0 } else { 50.0 } }
+// Further off than this it belongs to nobody any more.
+fn Mob.leash(e: Mob, usual: f64) -> f64 { usual.max(if e.bout == WHEELHOUSE || e.bout == CUT { 100.0 } else { 0.0 }) }
 fn reach_of(id: i64, i: i64) -> f64 {
-    if id == PLAZA && i < 2 { 45.0 } else if id == WHEELHOUSE && i < 2 { 74.0 } else { 34.0 }
+    if id == PLAZA && i < 2 { 45.0 } else if id == WHEELHOUSE && i < 2 { 96.0 } else if id == CUT && i < 2 { 86.0 } else if id == RED_POOL && i == 0 { 52.0 } else { 34.0 }
 }
 // Of a kind that fits, ahead of the player and in range. With nothing ahead,
 // only a door far enough back to be heard and turned on.
@@ -151,11 +162,13 @@ fn Game.pick_door(g: Game, id: i64, salt: i64, kind: i64) -> i64 {
         // the player is on that corner.
         if id == 1 && salt == 0 && k != 7 && p.z > -80.0 && p.x > -152.0 { continue }
         // Half a metre from the hatch there is no floor for a pair to spread on.
-        if id == SUMP && k == 0 && kind == 2 { continue }
+        if id == SUMP && k == 0 && kind == TRIP { continue }
         let q = bout_door(id,k)
         // Dropping down the shaft, what waits at the foot is already stirring.
         let shaft = id == SUMP && p.y < 19.8 && q.y < 1.0
-        if (q.y-p.y).abs() > 6.6 && !shaft { continue }
+        // The scouts of the wheelhouse start up the slope from the foot of it.
+        let step = if id == WHEELHOUSE && salt < 2 { 9.0 } else { 6.6 }
+        if (q.y-p.y).abs() > step && !shaft { continue }
         let d = q.sub(p).flat()
         let r = d.len()
         let ahead = d.dot(look)/r.max(0.1)
@@ -189,9 +202,9 @@ fn Game.fresh_angle(g: Game, id: i64, q: V3) -> f64 {
 const TAKEN_ON: f64 = 0.55
 const PAIR_WAITS: f64 = 7.0
 fn Game.holds_for_pair(g: Game, id: i64, sent: i64) -> bool {
-    if id != LOADED_CORNER || sent == 0 || arrival(id,sent-1).kind != 2 { return false }
+    if id != LOADED_CORNER || sent == 0 || arrival(id,sent-1).kind != TRIP { return false }
     for e in g.enemies {
-        if e.bout == id && e.kind == 2 && e.hp > 0 { return e.birth > 0.0 || (g.bouts.met < TAKEN_ON && g.bouts.met > -PAIR_WAITS) }
+        if e.bout == id && e.kind == TRIP && e.hp > 0 { return e.birth > 0.0 || (g.bouts.met < TAKEN_ON && g.bouts.met > -PAIR_WAITS) }
     }
     false
 }
@@ -199,7 +212,7 @@ fn Game.meets_pair(mut g: Game, dt: f64) {
     let on = false
     let there = false
     for e in g.enemies {
-        if e.bout != LOADED_CORNER || e.kind != 2 || e.hp <= 0 || e.birth > 0.0 { continue }
+        if e.bout != LOADED_CORNER || e.kind != TRIP || e.hp <= 0 || e.birth > 0.0 { continue }
         there = true
         if e.hp < e.max_hp || e.wind > 0.0 || e.action > 0 || e.p.sub(g.player.p).len() < 7.5 { on = true }
     }
@@ -208,7 +221,7 @@ fn Game.meets_pair(mut g: Game, dt: f64) {
 }
 fn Game.run_bout(mut g: Game, id: i64) {
     let a = arena(id)
-    if !a.holds(g.player.p) || (id == RED_POOL && g.live_lock() != 5) || (id == SUMP && button(g.opened,DRAINED)) { return }
+    if !a.holds(g.player.p) || (id == RED_POOL && g.live_lock() != RED_GATE) || (id == SUMP && button(g.opened,DRAINED)) { return }
     let slot = id.to_u64()
     let sent = g.bouts.sent[slot]
     let alive = g.bout_alive(id)
@@ -223,7 +236,7 @@ fn Game.run_bout(mut g: Game, id: i64) {
     // place on a wall another still hangs from. Then it comes on foot.
     if next.kind == HINGE && !g.hatch_held(sent/2-1) { g.wake_hinge(sent/2-1) }
     else {
-        let kind = if next.kind == HINGE { 0 } else { next.kind }
+        let kind = if next.kind == HINGE { SHOULDER } else { next.kind }
         let k = g.pick_door(id,sent,kind)
         if k < 0 { return }
         if id == LOADED_CORNER { g.bouts.used = [k,g.bouts.used[0]] }
@@ -233,7 +246,7 @@ fn Game.run_bout(mut g: Game, id: i64) {
     g.enemies[n].bout = id
     g.bouts.sent[slot] = sent+1
     // A breath before the pair, while the first three are on their way in.
-    g.bouts.gap = if id == LOADED_CORNER && arrival(id,sent+1).kind == 2 { 1.3 } else { 0.27 }
+    g.bouts.gap = if id == LOADED_CORNER && arrival(id,sent+1).kind == TRIP { 1.3 } else { 0.27 }
     g.bouts.quiet = 0.0
 }
 fn Game.stage_fights(mut g: Game, dt: f64) {
@@ -245,7 +258,7 @@ fn Game.stage_fights(mut g: Game, dt: f64) {
         let e = g.enemies[i]
         let r = e.p.sub(p).len()
         // Nobody drags a finished fight half a kilometre down the works.
-        if e.bout >= 0 && e.loose() && r > 78.0 { continue }
+        if e.bout >= 0 && e.loose() && r > e.leash(78.0) { continue }
         if e.loose() && r < 30.0 { near = true }
         g.enemies[kept] = e
         kept = kept+1
@@ -287,7 +300,7 @@ fn Game.bout_record(g: Game) -> Bouts {
 // cannot be seen waits longer, and never takes the last of a life.
 // A bite already on its way when the player turned from it can still land.
 fn Game.fair_bite(g: Game, e: Mob, damage: i64) -> i64 {
-    if e.kind == 3 || !g.unseen(e) { return damage }
+    if e.kind == DAM || !g.unseen(e) { return damage }
     std.num.min(damage,std.num.max(1,g.player.health-1))
 }
 fn Game.unseen(g: Game, e: Mob) -> bool {
@@ -295,7 +308,7 @@ fn Game.unseen(g: Game, e: Mob) -> bool {
     d.dot(facing(g.player.yaw)) < 0.45*d.len()
 }
 fn Game.fair_turn(g: Game, e: Mob) -> bool {
-    if e.kind == 3 { return true }
+    if e.kind == DAM { return true }
     if !g.wall_waits(e) { return false }
     if g.at_the_gate(e) && !g.gate_turn(e) { return false }
     if e.bout < 0 { return !(g.unseen(e) && g.player.health <= 32) }

@@ -15,7 +15,7 @@ fn Game.over_pool(g: Game) -> bool {
 fn drop_spot(p: V3) -> V3 { floor_at(clamp(p.x,-25.5,-12.5),clamp(p.z,-737.0,-723.0)) }
 // Those already down there wait beside the drop and watch it.
 fn Game.stands_off(g: Game, e: Mob) -> bool {
-    g.over_pool() && e.p.y < 1.6 && in_winding_house(e.p) && e.kind != HINGE && e.kind != 3 &&
+    g.over_pool() && e.p.y < 1.6 && in_winding_house(e.p) && e.kind != HINGE && e.kind != DAM &&
         e.wind <= 0.0 && e.lunge <= 0.0 && e.leap == 0.0
 }
 fn Game.leaves_water(g: Game, actor: Mob, dt: f64) -> Mob {
@@ -62,7 +62,7 @@ fn Game.first_across(g: Game) -> i64 {
     let look = facing(g.player.yaw)
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.kind > 1 || e.birth > 0.0 || e.sling > 0.0 || e.snare.bent() || e.wind > 0.0 || e.lunge > 0.0 || (e.p.y-p.y).abs() > 1.6 { continue }
+        if e.hp <= 0 || e.kind > BELLOWS || e.birth > 0.0 || e.sling > 0.0 || e.snare.bent() || e.wind > 0.0 || e.lunge > 0.0 || (e.p.y-p.y).abs() > 1.6 { continue }
         let d = e.p.sub(p).flat()
         let far = d.len()
         let ahead = d.dot(look)

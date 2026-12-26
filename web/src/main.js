@@ -151,7 +151,7 @@ class Host {
 bl_flesh: (...all) => flesh.upload(...all),
             bl_render: new WebAssembly.Suspending((...all) => {
                 const draw = () => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); };
-                const missing = renderer.missing(all[0], all[7], all[8]);
+                const missing = renderer.missing(all[0], all[5], all[6]);
                 return missing.length ? this.hold(missing).then(draw) : draw();
             }),
             bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),

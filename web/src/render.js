@@ -59,7 +59,6 @@ export class Renderer {
         device.queue.writeBuffer(this.draws, 0, all);
         this.numbers = device.createBindGroup({ layout: card.numbers, entries: [{ binding: 0, resource: { buffer: this.frames, size: blocks.Frame.size } },
             { binding: 1, resource: { buffer: this.draws, size: blocks.Draw.size } }] });
-        this.wounds = new Store(card, GPUBufferUsage.STORAGE, M.INCISION);
         const s = d => device.createSampler(d), linear = { magFilter: 'linear', minFilter: 'linear' }, r = 'repeat';
         this.samplers = { smooth: s({ ...linear, mipmapFilter: 'linear' }), tiled: s({ ...linear, mipmapFilter: 'linear', addressModeU: r, addressModeV: r, addressModeW: r }),
             sharp: s({}), shade: s({ ...linear, compare: 'less-equal' }) };
@@ -91,7 +90,7 @@ export class Renderer {
         };
         const mesh = { buffers: VERTICES };
         const cast = { ...mesh, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.25 } };
-        make('shadow', 'shadow', cast); make('solid', 'solid', cast);
+        make('solid', 'solid', cast);
         // Floating reverse Z preserves millimetre offsets along the entire basin.
         make('laying', 'solid', { ...mesh, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' } });
         const seen = { ...mesh, targets: [{ format: HDR }], depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater-equal' } };
@@ -263,11 +262,10 @@ export class Renderer {
     }
     // The same for steps that draw nothing.
     sum(name) { return this.encoder.beginComputePass(this.timed({ label: name })); }
-    use(pass, key, name, wounds) {
+    use(pass, key, name) {
         if (this.pipe === key) return;
         this.pipe = key;
         pass.setPipeline(this.pipes[key]); pass.setBindGroup(1, this.groups[name]);
-        if (wounds) pass.setBindGroup(2, this.woundGroup);
     }
     // Everything of one batch. `variant` is the cascade plus one, 0 for the eye.
     batch(pass, d, i, frame, variant) {
@@ -282,17 +280,13 @@ export class Renderer {
     }
     whole(pass, name, frame = 0) { this.use(pass, name, name); pass.setBindGroup(0, this.numbers, [frame * this.frameStep, 0]); pass.draw(3); }
 
-    render(frameAt, clipsAt, ncrops, lampsAt, nlamps, cutsAt, ncuts, runsAt, nruns, workAt, ncommands) {
+    render(frameAt, clipsAt, ncrops, lampsAt, nlamps, runsAt, nruns, workAt, ncommands) {
         const { device } = this.card, A = M.AT, f = M.floats(frameAt, 235), fi = M.ints(frameAt, 235);
         this.resize(fi[A.width], fi[A.height]);
         const cf = M.floats(clipsAt, ncrops * M.CROP), ci = M.ints(clipsAt, ncrops * M.CROP), clips = [];
         for (let o = 0; o < cf.length; o += M.CROP) clips.push({ x: ci[o], y: ci[o + 1], w: ci[o + 2], h: ci[o + 3], u: cf[o + 4], v: cf[o + 5],
             width: cf[o + 6], height: cf[o + 7], light: cf.subarray(o + 8, o + 17) });
         this.uniforms(f, fi, clips, M.floats(lampsAt, nlamps * 8), nlamps);
-        if (ncuts || !this.woundGroup) {
-            if (this.wounds.write(M.raw(), cutsAt, ncuts * M.INCISION, 2) || !this.woundGroup) this.woundGroup = device.createBindGroup({
-                layout: this.shapes.shadow.layouts[2], entries: [{ binding: 1, resource: { buffer: this.wounds.buffer } }] });
-        }
         this.encoder = device.createCommandEncoder();
         this.tally = { batches: 0, draws: 0 };
         const d = { batches: M.words(runsAt, nruns * M.DISPATCH), work: M.words(workAt, ncommands * M.COMMAND), length: nruns };
@@ -308,7 +302,7 @@ export class Renderer {
             for (let i = from; i < to; i++) {
                 const c = clips[CASCADES + i];
                 pass.setViewport(c.x, c.y, c.w, c.h, 0, 1);
-                for (; passOf(cursor) === GLOW_PASS + i; cursor++) { this.use(pass, 'shadow', 'shadow', true); this.batch(pass, d, cursor, 1 + CASCADES + i, 3); }
+                for (; passOf(cursor) === GLOW_PASS + i; cursor++) { this.use(pass, 'solid', 'solid'); this.batch(pass, d, cursor, 1 + CASCADES + i, 3); }
             }
             pass.end();
         }
@@ -319,7 +313,7 @@ export class Renderer {
         if (fresh.length) {
             const c = clips[1], pass = this.pass('shade1', null, { view: this.farkeep.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' });
             pass.setViewport(0, 0, c.w, c.h, 0, 1);
-            for (const i of fresh) { this.use(pass, 'shadow', 'shadow', true); this.batch(pass, d, i, 2, 2); }
+            for (const i of fresh) { this.use(pass, 'solid', 'solid'); this.batch(pass, d, i, 2, 2); }
             pass.end();
         }
         if (shadows) {
@@ -332,9 +326,7 @@ export class Renderer {
                 else { pass.setPipeline(this.pipes.wipe); pass.draw(3); }
                 for (; passOf(cursor) === i; cursor++) {
                     if (i === 1 && !moves(slotOf(cursor))) continue;
-                    // Of all there is only what moves can have been shot.
-                    const key = (slotOf(cursor) / MESHES | 0) === 2 ? 'shadow' : 'solid';
-                    this.use(pass, key, key, key === 'shadow'); this.batch(pass, d, cursor, 1 + i, 1 + i);
+                    this.use(pass, 'solid', 'solid'); this.batch(pass, d, cursor, 1 + i, 1 + i);
                 }
                 if (i < 2 && this.flesh.present()) this.flesh.shadow(this, pass, i);
             }
@@ -358,7 +350,7 @@ export class Renderer {
         for (let k = KINDS - 1; k >= 0; k--) for (let i = start; i < cursor; i++) {
             if (d.batches[i * M.DISPATCH + 5] !== k) continue;
             const key = `room${room}-${k}`;
-            range(pass, layerOf(i)); this.use(pass, key, key, true); this.batch(pass, d, i, 0, 0);
+            range(pass, layerOf(i)); this.use(pass, key, key); this.batch(pass, d, i, 0, 0);
         }
         // The skin, wherever nothing of the room has come to stand before it.
         pass.end();

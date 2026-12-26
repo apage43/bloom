@@ -30,18 +30,18 @@ fn skim(from: V3, to: V3, at: V3, shell: f64) -> V3 {
 }
 fn Mob.back_height(e: Mob) -> f64 {
     if e.kind == HINGE { return e.p.y+e.size*mix(2.95,1.85,e.cling.fall) }
-    e.p.y+e.size*(if e.kind == 2 { 1.18 } else if e.kind == 1 { 2.24 } else { 1.57 })
+    e.p.y+e.size*(if e.kind == TRIP { 1.18 } else if e.kind == BELLOWS { 2.24 } else { 1.57 })
 }
 fn Mob.shell(e: Mob) -> f64 {
-    0.39+e.size*(if e.kind == 2 { 0.63 } else if e.kind == 0 { 1.089 } else { 0.834 })
+    0.39+e.size*(if e.kind == TRIP { 0.63 } else if e.kind == SHOULDER { 1.089 } else { 0.834 })
 }
 fn Mob.core(e: Mob, near: V3) -> V3 {
     if e.kind == HINGE { return e.p.add(e.front().mul(e.size*mix(1.26,0.24,e.cling.fall))) }
-    if e.kind == 2 {
+    if e.kind == TRIP {
         let side = right(e.yaw)
         return e.p.add(side.mul((if near.sub(e.p).dot(side) < 0.0 { -1.99 } else { 1.99 })*e.size))
     }
-    e.p.add(e.front().mul(e.size*(if e.kind == 0 { 0.287 } else { 0.117 })))
+    e.p.add(e.front().mul(e.size*(if e.kind == SHOULDER { 0.287 } else { 0.117 })))
 }
 fn Mob.keep_out(e: Mob, from: V3, to: V3) -> V3 {
     if from.y >= e.back_height() || to.y >= e.back_height() || from.y+1.7 < e.p.y { return to }
@@ -74,7 +74,7 @@ fn Game.yield_pivot(g: Game, e: Mob, dt: f64) -> V3 {
 }
 fn Mob.contact_point(e: Mob, shoulder: V3) -> V3 {
     if e.entering() { return e.p.up(0.6) }
-    if e.kind != 2 { return e.chest() }
+    if e.kind != TRIP { return e.chest() }
     let pair = trip_pose(e)
     let half = shoulder.sub(e.p).dot(right(e.yaw))
     e.body_point(if half < 0.0 { pair.left.hip } else { pair.right.hip })
@@ -102,7 +102,7 @@ fn Game.trample(mut g: Game, index: u64, player: Player) {
     let at = boot.add(dir.mul(hit.d))
     let heavy = player.vel.y < -13.4
     g.strike(index,if heavy { 138 } else { 46 },at,heavy,0)
-    g.cue(6,at,if heavy { 1.38 } else { 0.92 })
+    g.cue(FX_SKID,at,if heavy { 1.38 } else { 0.92 })
     g.shake = g.shake.max(if heavy { 0.81 } else { 0.45 })
     if g.enemies[index].hp <= 0 { return }
     let push = crown.sub(boot).flat()
@@ -122,7 +122,7 @@ fn Game.barge(mut g: Game, index: u64, player: Player) {
     let stagger = if e.hp < e.max_hp { 48 } else { 21 }
     let damage = if counter { 73 } else { stagger }
     g.strike(index,damage,point,counter,0)
-    g.cue(6,point,1.21)
+    g.cue(FX_SKID,point,1.21)
     g.shake = g.shake.max(if counter { 0.81 } else { 0.56 })
     if g.enemies[index].hp <= 0 { return }
     let out = toward.flat().unit()
@@ -149,7 +149,7 @@ fn Game.slide_back(mut g: Game, index: u64, actor: Mob, dt: f64) -> Mob {
             g.strike(index,if speed2 > 289.0 { 47 } else { 22 },at,false,0)
             e = g.enemies[index]
             g.fx.sparks(at,19,0xffba80)
-            g.cue(11,at,0.76)
+            g.cue(FX_CLANG,at,0.76)
         }
     }
     if speed2 < 2.56 || stopped { e.shunt = V3 {} }

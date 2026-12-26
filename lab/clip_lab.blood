@@ -39,14 +39,14 @@ fn Game.clip_begin(mut g: Game, name: str) {
     g.bolts.clear()
     g.rooms.visited = [-1,-1,-1]
     g.random = (32174+seed*7919).to_u64()
-    g.opened = 510|DRAINED
+    g.opened = UP_TO_CRANE|DRAINED
     let wall = what == "climb" || what == "reach" || what == "pair" || what == "trio" || what == "maim" || what == "drop" || what == "watch" || what == "side" || what == "front" || what == "duel"
     if wall {
         let h = hatch(1)
         let far = if what == "reach" { 5.2 } else { 7.6 }
         g.player = Player { p:h.at(0.0,0.0,far),yaw:towards(h.front().mul(-1.0)),pitch:0.2 }
-        g.stage = 1
-        g.zone = 1
+        g.stage = QUARRY
+        g.zone = QUARRY
         // Nobody else comes to these: they are about the wall and who is on it.
         g.bouts.sent = [99i64;12]
         if what == "side" || what == "front" || what == "duel" {
@@ -58,15 +58,15 @@ fn Game.clip_begin(mut g: Game, name: str) {
         else { g.clip_hang(0.0) }
         return
     }
-    g.stage = 2
-    g.zone = 2
+    g.stage = BASIN
+    g.zone = BASIN
     g.next = 23
     g.player = Player { p:LAB_FIELD,pitch:-0.03 }
     if what == "floor" { for i in 0..3i64 { g.lab_mob(HINGE,-3.2+3.2*i.to_f64(),7.0+1.3*(i%2).to_f64(),0.6+0.5*i.to_f64()) } }
-    else if what == "mix" { for i in 0..4u64 { g.lab_mob([0i64,1,2,HINGE][i],-4.2+2.8*i.to_f64(),7.5,0.5+0.4*i.to_f64()) } }
+    else if what == "mix" { for i in 0..4u64 { g.lab_mob([SHOULDER,BELLOWS,TRIP,HINGE][i],-4.2+2.8*i.to_f64(),7.5,0.5+0.4*i.to_f64()) } }
     else {
         for i in 0..6u64 {
-            let kind = [0i64,2,0,1,2,1][i]
+            let kind = [SHOULDER,TRIP,SHOULDER,BELLOWS,TRIP,BELLOWS][i]
             let row = (i/3).to_f64()
             g.lab_mob(kind,-3.3+3.3*(i%3).to_f64()+0.8*row,6.0+3.1*row,0.5+0.3*i.to_f64())
         }
@@ -106,8 +106,8 @@ fn Game.clip_input(mut g: Game, name: str, n: i64) -> Input {
         input.bits = to_and_fro
         // Never out of the lane it works in.
         let out = g.player.p.sub(h.face).dot(h.front())
-        if out > 8.4 { input.bits = input.bits | 2 }
-        if out < 5.0 { input.bits = input.bits | 4 }
+        if out > 8.4 { input.bits = input.bits | KEY_FORWARD }
+        if out < 5.0 { input.bits = input.bits | KEY_BACK }
         return input
     }
     if what == "reach" {
@@ -120,17 +120,17 @@ fn Game.clip_input(mut g: Game, name: str, n: i64) -> Input {
             let e = g.enemies[near]
             let arm = [3i64,0,1,2][(clip_seed(name)%4).to_u64()]
             g.lab_aim(if e.cling.loose == 0 { e.body_point(climber_pose(e).arm(arm).palm) } else { e.chest() },0.4)
-            if n >= 60 && n%78 == 0 { input.bits = 32 }
+            if n >= 60 && n%78 == 0 { input.bits = KEY_FIRE }
         }
         return input
     }
     if what == "drop" || what == "heap" {
         if near < g.enemies.len() { g.lab_aim(g.enemies[near].chest(),0.4) }
         for i in 0..g.enemies.len() { if what == "drop" && g.enemies[i].hp > 100 { g.enemies[i].hp = 100 } }
-        if n >= 60 && n%26 == 0 && near < g.enemies.len() { input.bits = 32 }
+        if n >= 60 && n%26 == 0 && near < g.enemies.len() { input.bits = KEY_FIRE }
         return input
     }
     if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.8),0.08) }
-    if what == "pack" || what == "floor" { input.bits = if (n/90)%3 == 0 { 4 } else { to_and_fro } }
+    if what == "pack" || what == "floor" { input.bits = if (n/90)%3 == 0 { KEY_BACK } else { to_and_fro } }
     input
 }

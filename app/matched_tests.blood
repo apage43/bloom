@@ -39,6 +39,52 @@ fn numbers(text: str) -> Vec<i64> {
     if n >= 0 { found.push(n) }
     found
 }
+// A list of numbered names, one to a line, however the language writes them:
+// `const NAME: i64 = 5`, `#define NAME 5`, `NAME=5,`.
+struct Numbered { name: str, value: i64 }
+fn words(line: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let word = ""
+    for c in line.chars() {
+        if c == 95 || (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { word.push_char(c) }
+        else if word.len() > 0 { found.push(word); word = "" }
+    }
+    if word.len() > 0 { found.push(word) }
+    found
+}
+fn capitals(word: str) -> bool {
+    for c in word.chars() { if c >= 97 { return false } }
+    word.len() > 1
+}
+fn numbered(text: str) -> Vec<Numbered> {
+    let all: Vec<Numbered> = []
+    for line in plain_lines(text).lines() {
+        let line = words(line)
+        if line.len() < 2 { continue }
+        let at = if line[0] == "const" || line[0] == "define" { 1 } else { 0u64 }
+        // Built from other names, or another kind of line altogether.
+        if line.len() != at+(if line[0] == "const" { 3 } else { 2 }) || numbers(line[line.len()-1]).len() != 1 { continue }
+        // Names of this kind are written in capitals; the rest is code.
+        if !capitals(line[at]) { continue }
+        all.push(Numbered { name:line[at].clone(),value:numbers(line[line.len()-1])[0] })
+    }
+    all
+}
+fn value_of(list: [Numbered], name: str) -> i64 {
+    for one in list { if one.name == name { return one.value } }
+    -1
+}
+fn same_list(ours: [Numbered], theirs: [Numbered]) {
+    assert ours.len() == theirs.len()
+    for one in ours { assert value_of(theirs,one.name) == one.value }
+}
+// What things are made of, and which shape they are.
+fn materials_and_shapes() -> Vec<Numbered> needs { std.sys.Fs } {
+    let all = numbered(beside("render/material_list.blood"))
+    for one in numbered(beside("render/shape_list.blood")) { all.push(Numbered { name:one.name.clone(),value:one.value }) }
+    for one in numbered(beside("dam/dam_stone.blood")) { all.push(Numbered { name:one.name.clone(),value:one.value }) }
+    all
+}
 // The names in a Blood record, in the order they lie in memory.
 fn blood_fields(text: str, name: str) -> str {
     let out = ""
@@ -91,7 +137,6 @@ test "drawing records are laid out alike in Blood and C" {
         let c = beside("native/geometry.h")
         same_record(ours,c,"Instance","Instance",std.mem.size_of<Instance>())
         same_record(ours,c,"Lamp","Lamp",std.mem.size_of<Lamp>())
-        same_record(ours,c,"Incision","Incision",std.mem.size_of<Incision>())
         same_record(ours,c,"Exposure","Exposure",std.mem.size_of<Exposure>())
         same_record(ours,c,"LightCrop","Crop",std.mem.size_of<LightCrop>())
         same_record(ours,c,"Dispatch","Dispatch",std.mem.size_of<Dispatch>())
@@ -143,8 +188,55 @@ test "skin records are as long as the shader takes them to be" {
     }
 }
 
+test "materials and shapes have one number each, the same everywhere" {
+    provide { std.sys.Host } {
+        let ours = materials_and_shapes()
+        assert numbered(beside("render/shape_list.blood")).len()+numbered(beside("dam/dam_stone.blood")).len() == mesh_count()-1 // 20 is free
+        same_list(ours,numbered(beside("tools/names.h")))
+        for file in ["shaders/lit.frag","shaders/mesh.vert"] {
+            let theirs = numbered(beside(file))
+            let known = 0u64
+            for one in theirs {
+                // The switches that make one copy of the shader or another.
+                if one.name == "ROOMS" || one.name == "UPLAND" || one.name == "KIND" { continue }
+                assert value_of(ours,one.name) == one.value
+                known = known+1
+            }
+            assert known > 40
+        }
+    }
+}
+
+test "every key has the same bit in the game, the desktop host and the browser" {
+    provide { std.sys.Host } {
+        let ours = numbered(beside("game/keys.blood"))
+        assert ours.len() == 24
+        same_list(ours,numbered(beside("native/keys.h")))
+        let web = beside("web/src/input.js")
+        for (key,bit) in [("Space",KEY_JUMP),("ShiftLeft",KEY_DASH),("ShiftRight",KEY_DASH),("KeyR",KEY_RELOAD),
+                ("Backspace",KEY_RETRY),("KeyE",KEY_CAST),("Escape",KEY_ESCAPE),("Comma",KEY_QUIETER),("Period",KEY_LOUDER),
+                ("KeyM",KEY_MUTE),("Digit1",KEY_FIRST),("Digit2",KEY_SECOND),("Enter",KEY_ENTER),("KeyQ",KEY_LEAVE),("F1",KEY_HIDE),
+                ("KeyW",KEY_FORWARD),("KeyS",KEY_BACK),("KeyA",KEY_LEFT),("KeyD",KEY_RIGHT),("Tab",KEY_GUIDE),
+                ("ArrowUp",KEY_FORWARD),("ArrowDown",KEY_BACK),("ArrowLeft",KEY_TURN_LEFT),("ArrowRight",KEY_TURN_RIGHT)] {
+            assert number_after(web,"$key: ") == bit.to_u64()
+        }
+        assert number_after(web,"const LOST = ") == KEY_LOST.to_u64()
+        assert number_after(web,"this.fire) bits |= ") == KEY_FIRE.to_u64()
+    }
+}
+
+// The numbers in a line of shader, with the names in it looked up.
+fn meant(rule: str, named: [Numbered]) -> Vec<i64> {
+    let found: Vec<i64> = []
+    for word in words(rule) {
+        let value = value_of(named,word)
+        if value >= 0 { found.push(value) } else { for n in numbers(word) { found.push(n) } }
+    }
+    found
+}
 test "each material goes to the copy of the room shader that can draw it" {
     provide { std.sys.Host } {
+        let named = numbered(beside("shaders/lit.frag"))
         let rule = cut_after(beside("shaders/lit.frag"),"#define OWNS(n) (")
         let owns = rule.split(": \\")[0].split("KIND==")
         assert owns.len().to_u32() == KINDS.to_u32()
@@ -152,21 +244,21 @@ test "each material goes to the copy of the room shader that can draw it" {
             let kind = Instance { frame:Basis { a:F3 {},b:F3 {},c:F3 {},p:F3 {} },rgb:F3 {},surface:mat.to_f32(),taper:0.0 }.kind()
             let theirs = ANYTHING
             for i in 1..owns.len() {
-                let ids = numbers(owns[i])
+                let ids = meant(owns[i],named)
                 assert ids[0] == i.to_i64()
                 let mine = false
                 for j in 1..ids.len() { if ids[j] == mat { mine = true } }
-                if owns[i].split("n>").len() > 1 { mine = mat > ids[1] }
+                if owns[i].split("n>=").len() > 1 { mine = mat >= ids[1] }
                 if mine { assert theirs == ANYTHING; theirs = i.to_u32() }
             }
             assert kind == theirs
         }
         // What is left over is written out once more, as everything the others own.
-        let rest = numbers(cut_after(rule,"!(").split("))")[0])
-        let named: Vec<i64> = []
-        for i in 1..owns.len() { let ids = numbers(owns[i]); for j in 1..ids.len() { named.push(ids[j]) } }
-        rest.sort(); named.sort()
-        assert rest == named
+        let rest = meant(cut_after(rule,"!(").split("))")[0],named)
+        let owned: Vec<i64> = []
+        for i in 1..owns.len() { let ids = meant(owns[i],named); for j in 1..ids.len() { owned.push(ids[j]) } }
+        rest.sort(); owned.sort()
+        assert rest == owned
     }
 }
 

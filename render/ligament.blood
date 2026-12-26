@@ -33,13 +33,13 @@ fn neck(a: Fleck, b: Fleck, eye: V3) -> Neck {
     Neck { point:mid,r,hold,wing }
 }
 
-// The pointed pole of mesh 8 is +Y, so aim its heavy end along the flight.
+// The pointed pole of DROP is +Y, so aim its heavy end along the flight.
 fn blood_drop(p: V3, v: V3, dist: f64, size: f64, stretch: f64, tint: i64) needs { Draw } {
     let r = size.min(0.035*dist)*beat_in(dist,0.16,0.43)
     if r < 0.00074*dist || dist < 0.16 { return }
     let length = (r*stretch).min(0.078*dist)
-    let mesh: i64 = if r < 0.0034*dist { 5 } else { 8 }
-    Draw.shape(mesh,p.x,p.y,p.z,r,length,0.91*r,towards(v),v.flat().len().atan2(-v.y),0.0,tint,17)
+    let mesh: u64 = if r < 0.0034*dist { PEBBLE } else { DROP }
+    Draw.shape(mesh,p.x,p.y,p.z,r,length,0.91*r,towards(v),v.flat().len().atan2(-v.y),0.0,tint,POOLED_BLOOD)
 }
 
 // Both the rake and open wounds feed this in material order. No triangles
@@ -61,7 +61,7 @@ fn blood_span(f: Fleck, front: Neck, back: Neck, eye: V3) needs { Draw } {
         let r = if front.hold > 0.0 { front.r } else { 0.47*s }
         let tip = if back.hold > 0.0 { back.r } else { 0.51*s }
         if r+tip > 0.0011*dist {
-            sinew(a,p,b,r,tip,6,0xe90417,17)
+            sinew(a,p,b,r,tip,6,0xe90417,POOLED_BLOOD)
             let left = front.wing
             let right = back.wing
             if left.dot(left)+right.dot(right) > 0.000025*dist*dist {
@@ -70,9 +70,9 @@ fn blood_span(f: Fleck, front: Neck, back: Neck, eye: V3) needs { Draw } {
                 let c = a.add(left).add(right.mul(0.12*(1.0-front.hold)))
                 let d = b.add(right).add(left.mul(0.15*(1.0-back.hold)))
                 let bow = s*(0.34+0.14*pulse)*held
-                web(a,b,c,d,bow,0xc40413,17)
+                web(a,b,c,d,bow,0xc40413,POOLED_BLOOD)
                 let crest = between(c,d,0.5).up(bow*pulse)
-                sinew(c,crest,d,0.41*r,0.37*tip,6,0xff0b1e,17)
+                sinew(c,crest,d,0.41*r,0.37*tip,6,0xff0b1e,POOLED_BLOOD)
             }
         }
     }
@@ -87,7 +87,7 @@ fn blood_span(f: Fleck, front: Neck, back: Neck, eye: V3) needs { Draw } {
         let tail = p.sub(f.v.mul(lag)).up(-9.0*lag*lag)
         let mid = between(p,tail,0.5).up(4.5*lag*lag+s*0.53*pulse)
         let r = width*sat(1.0-f.age*3.1)*(1.0-bridge)
-        if r > 0.0016*dist { sinew(p,mid,tail,r*0.71,r*0.058,6,f.color,17) }
+        if r > 0.0016*dist { sinew(p,mid,tail,r*0.71,r*0.058,6,f.color,POOLED_BLOOD) }
     }
     // The lips shed much smaller beads. Give them a lateral velocity, not
     // a fixed offset from the parent, so the fan opens as the jet tears.

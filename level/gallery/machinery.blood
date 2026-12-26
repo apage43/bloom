@@ -18,7 +18,7 @@ fn hinge_pose(open: f64) -> Slab {
     let arm = xyz(14.5*cos(angle),14.5*sin(angle),0.0)
     Slab { p:xyz(-236.0,4.0,-762.0).add(arm),axis:floor_at(1.0,0.0),side:floor_at(0.0,-1.0),
         run:arm.x+0.015, half:6.74, depth:0.62/cos(angle), rise:arm.y/arm.x, color:0x725d4e,
-        mat:23, visible:false,station:62 }
+        mat:TREAD_PLATE, visible:false,station:62 }
 }
 fn Land.set_bridge(mut land: Land, open: f64) { land.pose(land.hinge,hinge_pose(open)) }
 fn Land.pump_crossing(mut land: Land) {
@@ -43,7 +43,7 @@ fn Land.pump_crossing(mut land: Land) {
 // both luminous lips. The solid spindle still stops lead at every other height.
 fn gasket_ray(eye: V3, dir: V3, depth: f64) -> f64 {
     let p = seal_point()
-    let sleeve = slab(p.x,p.y+1.87,p.z,6.6,3.63,6.6,0,0)
+    let sleeve = slab(p.x,p.y+1.87,p.z,6.6,3.63,6.6,0,DARK_STONE)
     cylinder_ray(sleeve,eye.sub(sleeve.p),dir,depth)
 }
 fn gasket_tear(impact: V3) -> V3 {
@@ -67,9 +67,9 @@ fn sump_line(high: bool) -> [V3;4] {
 const DRAIN_X: f64 = -208.75
 const DRAIN_Z: f64 = -756.33
 fn mouth_drain() needs { Draw } {
-    Draw.rod(DRAIN_X,-0.3,DRAIN_Z,DRAIN_X,4.6,DRAIN_Z,1.06,1.06,IRON_DARK,IRON)
-    Draw.sweep(DRAIN_X,4.5,DRAIN_Z,DRAIN_X,5.7,DRAIN_Z,DRAIN_X+1.7,5.55,DRAIN_Z,1.06,1.2,12,IRON_DARK,IRON)
-    for y in [0.0f64,2.9] { Draw.rod(DRAIN_X,y,DRAIN_Z,DRAIN_X,y+0.34,DRAIN_Z,1.36,1.36,IRON_WORN,IRON) }
+    Draw.rod(DRAIN_X,-0.3,DRAIN_Z,DRAIN_X,4.6,DRAIN_Z,1.06,1.06,IRON_DARK,DULL_IRON)
+    Draw.sweep(DRAIN_X,4.5,DRAIN_Z,DRAIN_X,5.7,DRAIN_Z,DRAIN_X+1.7,5.55,DRAIN_Z,1.06,1.2,12,IRON_DARK,DULL_IRON)
+    for y in [0.0f64,2.9] { Draw.rod(DRAIN_X,y,DRAIN_Z,DRAIN_X,y+0.34,DRAIN_Z,1.36,1.36,IRON_WORN,DULL_IRON) }
 }
 fn sump_iron() needs { Draw } {
     mouth_drain()
@@ -84,15 +84,15 @@ fn chase_iron(line: [V3]) needs { Draw } {
         let side = floor_at(d.z,-d.x).unit()
         for s in [-0.191f64,0.191] {
             let off = side.mul(s)
-            stem(a.add(off).up(-0.044),b.add(off).up(-0.044),0.128,0.128,0x765137,2)
+            stem(a.add(off).up(-0.044),b.add(off).up(-0.044),0.128,0.128,0x765137,BRASS)
         }
         let count = 1+(d.len()*0.351).to_i64()
         for i in 0..count {
             let p = between(a,b,i.to_f64()/count.to_f64())
             Draw.push(p.x,p.y,p.z,(-d.z).atan2(d.x),0.0,0.0,1.0)
-            block(0.0,0.024,0.0,0.87,0.114,0.83,0x422d23,1)
-            Draw.rod(0.0,0.078,0.0,0.0,0.117,0.0,0.291,0.251,0xcb8d49,2)
-            ring(xyz(0.0,0.117,0.0),0.187,0.036,0x202723,1,10)
+            block(0.0,0.024,0.0,0.87,0.114,0.83,0x422d23,IRON)
+            Draw.rod(0.0,0.078,0.0,0.0,0.117,0.0,0.291,0.251,0xcb8d49,BRASS)
+            ring(xyz(0.0,0.117,0.0),0.187,0.036,0x202723,IRON,10)
             Draw.pop()
         }
     }
@@ -115,11 +115,11 @@ fn light_chase(g: Game, line: [V3]) needs { Draw } {
             let u = travel+t*dist
             if u > g.seal*75.0 { return }
             let pressure = sat(1.89*sin(g.clock*5.7-u*0.63)-0.79)
-            let c: i64 = if g.stage == 6 { 0xffce79 } else { 0x5fffe4 }
-            orb(p.x,p.y,p.z,0.151,0.043+0.038*pressure,0.151,c,5)
+            let c: i64 = if g.stage == RESTORED { 0xffce79 } else { 0x5fffe4 }
+            orb(p.x,p.y,p.z,0.151,0.043+0.038*pressure,0.151,c,GLOWING)
             if pressure > 0.12 {
                 light(p.up(0.19),c,3.41,pressure*1.51)
-                stem(p,p.up(0.39*pressure),0.025,0.003,c,5)
+                stem(p,p.up(0.39*pressure),0.025,0.003,c,GLOWING)
             }
         }
         travel = travel+dist
@@ -143,26 +143,26 @@ fn draw_span(g: Game) needs { Draw } {
         Draw.push(s.p.x,s.p.y,s.p.z,0.0,0.0,angle,1.0)
         for side in [-1.0f64,1.0] {
             let z = side*6.39
-            block(0.0,-0.59,z,28.97,1.13,0.39,0x5b3e35,1)
+            block(0.0,-0.59,z,28.97,1.13,0.39,0x5b3e35,IRON)
             // A kerb each side, worn bright: the edge that swings down.
-            block(0.0,0.10,side*6.56,28.97,0.32,0.34,0xb27b4e,2)
+            block(0.0,0.10,side*6.56,28.97,0.32,0.34,0xb27b4e,BRASS)
             for j in 0..12 {
                 let x = j.to_f64()*2.45-13.61
-                if j%2 == 0 { block(x+1.2,0.02,0.0,0.22,0.05,12.4,0x6b5142,1) }
-                if j%3 == 0 { Draw.rod(x,-0.46,z,x,-0.46,z+side*0.29,0.13,0.11,0x9e6643,2) }
+                if j%2 == 0 { block(x+1.2,0.02,0.0,0.22,0.05,12.4,0x6b5142,IRON) }
+                if j%3 == 0 { Draw.rod(x,-0.46,z,x,-0.46,z+side*0.29,0.13,0.11,0x9e6643,BRASS) }
             }
         }
         // Its underside, which is what hangs over the trench: floor beams
         // from girder to girder, and one stringer down the middle.
-        for j in 0..7i64 { block(4.0*j.to_f64()-12.0,-0.87,0.0,0.42,0.62,12.4,IRON_WORN,IRON) }
-        block(0.0,-0.80,0.0,28.4,0.44,0.5,IRON_WORN,IRON)
+        for j in 0..7i64 { block(4.0*j.to_f64()-12.0,-0.87,0.0,0.42,0.62,12.4,IRON_WORN,DULL_IRON) }
+        block(0.0,-0.80,0.0,28.4,0.44,0.5,IRON_WORN,DULL_IRON)
         Draw.pop()
         if g.seal < 1.0 { light(xyz(-243.5,11.0,-762.0),0xffd2a0,17.0,7.0*(1.0-g.seal)) }
         for side in [-1.0f64,1.0] {
             let z = -762.0+side*6.75
             let q = s.p.add(xyz(s.run,s.rise*s.run,side*6.73))
-            Draw.sweep(-238.0,36.1,z,-223.0,18.8+q.y*0.44,z+side*0.56,q.x,q.y,q.z,0.11,0.12,12,0x634431,1)
-            Draw.rod(-236.0,3.75,z-side*0.68,-236.0,3.75,z+side*1.15,0.94,0.91,0xb27b4e,2)
+            Draw.sweep(-238.0,36.1,z,-223.0,18.8+q.y*0.44,z+side*0.56,q.x,q.y,q.z,0.11,0.12,12,0x634431,IRON)
+            Draw.rod(-236.0,3.75,z-side*0.68,-236.0,3.75,z+side*1.15,0.94,0.91,0xb27b4e,BRASS)
         }
         Draw.kit(false)
         if g.seal > 0.0 && g.seal < 0.73 {

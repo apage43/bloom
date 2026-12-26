@@ -5,6 +5,7 @@ namespace bloom
 // wet face and time of contact are shared by the renderer and the probe.
 @derive(Copy)
 struct Grip {
+    // 0, or the wrist that has no part in it: the nail hangs on the other, 3-kind.
     kind: i64 = 0, age: f64 = 0.0, lane: f64 = -784.8,
     caught: f64 = 0.0, struck: bool = false, recoil: f64 = 0.0, load: f64 = 0.0,
     // One of the ordinary cuts of dam_acts: shot, it goes home instead of tearing off.
@@ -15,9 +16,9 @@ fn Grip.live(q: Grip) -> bool {
     if q.caught == 0.0 { return q.age < 5.54 }
     q.age-q.caught < 1.29
 }
-fn Grip.side(q: Grip) -> f64 { if q.kind == 1 { 1.0 } else { -1.0 } }
+fn Grip.side(q: Grip) -> f64 { if q.kind == LEFT_WRIST { 1.0 } else { -1.0 } }
 fn Grip.bare(q: Grip) -> bool { q.kind != 0 && q.caught == 0.0 && q.age >= 1.48 && q.age < 4.46 }
-fn Grip.pinned(q: Grip) -> bool { q.kind == 1 && q.caught > 0.0 && !q.loose }
+fn Grip.pinned(q: Grip) -> bool { q.kind == LEFT_WRIST && q.caught > 0.0 && !q.loose }
 fn Grip.seated(q: Grip) -> bool { q.pinned() && q.age-q.caught >= 0.86 }
 fn Grip.root(q: Grip) -> f64 {
     if q.pinned() { beat_in(q.age-q.caught,0.17,1.27) } else { 0.0 }
@@ -88,12 +89,12 @@ fn Game.snag(mut g: Game, mut e: Mob, at: V3) -> bool {
     g.cue(FX_SPRING_IRON,at,0.91)
     g.fx.jet(wrist,q.palm(),2.03)
     g.fx.spray(at,138,1.86)
-    g.fx.sparks(wrist,62,if q.kind == 1 { 0xcaff85 } else { 0xffa137 })
+    g.fx.sparks(wrist,62,if q.kind == LEFT_WRIST { 0xcaff85 } else { 0xffa137 })
     g.shake = g.shake.max(0.71)
     // The cord between them is hauled tight: it runs from the nail to the wrist.
     if q.loose || g.braces != 0 { for i in 1..=6i64 { g.fx.sparks(between(at,wrist,i.to_f64()/7.0),14,0xffc060) }; g.fx.jet(at,wrist,1.4); g.fx.spray(wrist,90,1.5) }
     if !button(g.braces,kind) {
-        let _ = g.brace(kind,if q.loose { 210 } else if q.kind == 1 { 185 } else { 638 },0.0)
+        let _ = g.brace(kind,if q.loose { 210 } else if q.kind == LEFT_WRIST { 185 } else { 638 },0.0)
         e.braces = g.braces
         e.hp = g.boss_hp
     }
@@ -116,13 +117,13 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
             g.raise_cradle(q.root())
             if old-q.caught < 0.32 && q.age-q.caught >= 0.32 {
                 let joint = between(q.palm(),q.radius_end(q.palm()),0.46)
-                g.cue(12,joint,0.54)
+                g.cue(FX_SEAL,joint,0.54)
                 g.fx.spray(joint,186,2.11)
                 g.fx.jet(q.radius_end(q.palm()),q.palm(),2.42)
             }
             if old-q.caught < 0.86 && q.age-q.caught >= 0.86 {
                 let c = hand_seat()
-                g.cue(11,c,1.56)
+                g.cue(FX_CLANG,c,1.56)
                 g.shake = 0.91
                 g.fx.spray(c.up(3.4),157,2.19)
                 for side in [-1.0f64,1.0] { g.fx.plant(cradle(5.6*side,1.0),2.41) }
@@ -135,13 +136,13 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
         let v = q.palm().sub(g.player.eye())
         // The ordinary ones are always heard; in the back they are only warned of.
         if q.loose || v.dot(direction(g.player.yaw,g.player.pitch)) > 0.62*v.len() {
-            g.cue(8,q.palm(),1.72)
-            g.cue(18,brace_organ(3-q.kind),1.35)
+            g.cue(FX_CLACK,q.palm(),1.72)
+            g.cue(FX_STONE,brace_organ(3-q.kind),1.35)
         }
     }
     if old < 2.48 && q.age >= 2.48 {
         let at = q.palm().flat()
-        g.cue(11,at,1.54)
+        g.cue(FX_CLANG,at,1.54)
         g.fx.sparks(at,94,0xffb875)
         g.shake = 0.87
     }
@@ -165,7 +166,7 @@ fn Game.roll_grip(mut g: Game, actor: Mob, dt: f64) -> Mob {
             e.grip.struck = true
             e.grip.recoil = 0.54
             g.struck(q.palm(),32,FX_BLUNT)
-            g.cue(6,p.p,1.22)
+            g.cue(FX_SKID,p.p,1.22)
             g.shake = 0.92
         }
     }
@@ -180,7 +181,7 @@ fn cradle(x: f64, growth: f64) -> V3 {
 fn Land.cradle_bed(mut land: Land) {
     land.cradle_slot = land.slabs.len()
     for i in 0..3 {
-        let s = slab(180.0,0.0,-783.28,30.24,0.014,5.74,0,0)
+        let s = slab(180.0,0.0,-783.28,30.24,0.014,5.74,0,DARK_STONE)
         s.visible = false
         s.station = 55
         land.add_moving(s)
@@ -192,7 +193,7 @@ fn Land.set_cradle(mut land: Land, growth: f64) {
     for i in 0..3u64 {
         let a = cradle(points[i],growth)
         let b = cradle(points[i+1],growth)
-        let s = slab(180.0,0.0,-783.28,5.74,5.1,b.x-a.x,0,0)
+        let s = slab(180.0,0.0,-783.28,5.74,5.1,b.x-a.x,0,DARK_STONE)
         s.axis = floor_at(1.0,0.0)
         s.side = floor_at(0.0,-1.0)
         s.p = between(a,b,0.5)
@@ -221,5 +222,5 @@ fn Game.raise_cradle(mut g: Game, growth: f64) {
 fn Game.high_shot(g: Game) -> bool {
     let p = g.player.p
     let offset = p.sub(cradle(0.0,1.0))
-    g.stage == 5 && g.engaged && g.enemies[0].grip.pinned() && p.y > 3.18 && offset.z.abs() < 3.53 && offset.x.abs() < 7.3
+    g.stage == AT_DAM && g.engaged && g.enemies[0].grip.pinned() && p.y > 3.18 && offset.z.abs() < 3.53 && offset.x.abs() < 7.3
 }

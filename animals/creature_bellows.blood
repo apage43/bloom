@@ -145,6 +145,6 @@ fn alveolus(p: Bellows, side: f64) -> Tissue {
         h*cos(spread)+0.123+side*p.drag*0.068-0.163*pinch,
         depth-0.063*p.drag-0.193*pinch))
     mass(centre,xyz(r*(0.976+0.337*fill),h,r*(1.117+0.36*fill+0.087*p.breath-0.103*pinch)),
-        -side*spread,if high { 0x904f49 } else { 0x803e3d },16)
+        -side*spread,if high { 0x904f49 } else { 0x803e3d },MEMBRANE)
 }
 

@@ -42,7 +42,7 @@ fn drifts() -> [Drift;20] {
 }
 fn Land.drifts(mut land: Land) {
     for s in drifts() {
-        let rock = slab(s.x,s.top,s.z,s.w,s.top+1.24,s.d,0x82594b,29)
+        let rock = slab(s.x,s.top,s.z,s.w,s.top+1.24,s.d,0x82594b,CLIFF)
         rock.station = -2
         land.add(rock)
     }
@@ -56,14 +56,14 @@ fn Land.fallen_course(mut land: Land) {
     let v = head.sub(foot)
     let axis = v.flat().unit()
     land.add(Slab { p:between(foot,head,0.5),axis,side:floor_at(axis.z,-axis.x),half:1.72,run:0.5*v.flat().len(),
-        rise:v.y/v.flat().len(),depth:0.93,mat:14,color:0x927d72,station:-1 })
+        rise:v.y/v.flat().len(),depth:0.93,mat:FLAGSTONE,color:0x927d72,station:-1 })
 }
 
 // The dam yard shuts before the crane has opened it, but it has no roof.
 // Until the grate lifts, the drain in its floor still has the pressure to
 // throw a stray back over the wall.
 const YARD_VENT: i64 = 20
-fn yard_jet() -> Jet { Jet { base:floor_at(175.0,-760.0),to:xyz(147.7,6.4,-700.6),lock:-8,loft:40.0 } }
+fn yard_jet() -> Jet { Jet { base:floor_at(175.0,-760.0),to:xyz(147.7,6.4,-700.6),lock:-CRANE_LINE,loft:40.0 } }
 
 // The glazed overflow is dry until the chamber drains, and shut at both
 // ends. Like the service doors it stands open to anybody already inside.

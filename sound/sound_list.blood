@@ -1,0 +1,262 @@
+namespace bloom
+
+// Every sound in the game, one to a row. The number a sound goes by is its row,
+// and nobody writes that number down: `const FX_FAN: i64 = sound_id("fan")`
+// looks it up while the game is being built, and a name that is not here stops
+// the build. So a row can go in anywhere. Only the arrays of a fixed length
+// must grow with it (EFFECTS, and `bank` in audio_mixer.blood), and the host
+// takes no more than 256.
+// The files are audio/<file>.ogg, and <file>2, <file>3 for the other takes;
+// audio/EFFECTS.md records how every one was made.
+@derive(Copy, Eq)
+enum Plays {
+    Once,   // when something happens: Game.cue
+    Always, // a bed or running water, faded up and down and never cued
+    Music,  // an older recording, only when BLOOM_TRACK asks for it
+}
+struct Recording {
+    file: str,
+    plays: Plays = .Once,
+    takes: u64 = 1,         // so that it does not repeat itself; PER at most
+    muffled: bool = false,  // a wall in between takes the edge off it
+    route: AudioRoute = AudioRoute {}
+}
+// Reach is the distance in metres at which the direct level falls by 3 dB.
+// Only the attack gets focus, not the entire decay or padding of the file.
+@repr(C) @derive(Copy)
+struct AudioRoute {
+    level: f32 = 0.0, reach: f32 = 0.0, priority: i64 = 0,
+    player: bool = false,
+    attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
+    score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
+}
+const EFFECTS: u64 = 205
+const SOUNDS: [Recording;205] = [
+    // The gun and the player, and the first sounds of the place.
+    Recording { file:"gun", takes:3, route:AudioRoute { level:0.98, reach:28.0, priority:5, player:true, attack_ms:155, beds:0.14 } },
+    Recording { file:"rack", takes:3, route:AudioRoute { level:0.69, reach:8.0, priority:3, player:true, attack_ms:150, beds:0.18 } },
+    Recording { file:"meat", takes:6, route:AudioRoute { level:0.92, reach:24.0, priority:3 } },
+    Recording { file:"bone", takes:3, route:AudioRoute { level:0.69, reach:22.0, priority:3 } },
+    Recording { file:"step", takes:6, muffled:true, route:AudioRoute { level:0.43, reach:8.0, priority:1, player:true } },
+    Recording { file:"grate", takes:6, route:AudioRoute { level:0.46, reach:10.0, priority:1, player:true } },
+    Recording { file:"skid", muffled:true, route:AudioRoute { level:0.62, reach:22.0, priority:3 } },
+    Recording { file:"dash", route:AudioRoute { level:0.58, reach:12.0, priority:3, player:true } },
+    Recording { file:"clack", takes:3, route:AudioRoute { level:0.94, reach:18.0, priority:6, attack_ms:190, beds:0.53, voices:0.49, score:0.34 } },
+    Recording { file:"hiss", takes:3, route:AudioRoute { level:0.96, reach:29.0, priority:6, attack_ms:280, beds:0.50, voices:0.46, score:0.34 } },
+    Recording { file:"cable", takes:3, route:AudioRoute { level:0.92, reach:21.0, priority:6, attack_ms:230, beds:0.53, voices:0.50, score:0.30 } },
+    Recording { file:"slam", muffled:true, route:AudioRoute { level:0.86, reach:38.0, priority:4, attack_ms:300, beds:0.32 } },
+    Recording { file:"seal", muffled:true, route:AudioRoute { level:0.85, reach:53.0, priority:4, attack_ms:620, beds:0.38 } },
+    Recording { file:"sprout", muffled:true, route:AudioRoute { level:0.56, reach:13.0, priority:2 } },
+    Recording { file:"vine", route:AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:740, beds:0.32 } },
+    Recording { file:"burst", route:AudioRoute { level:1.00, reach:95.0, priority:6, attack_ms:680, beds:0.76, voices:0.44, score:0.37 } },
+    Recording { file:"passing", takes:3, route:AudioRoute { level:0.82, reach:4.0, priority:4 } },
+    Recording { file:"stone", takes:3, route:AudioRoute { level:0.52, reach:16.0, priority:2 } },
+    Recording { file:"haul", route:AudioRoute { level:0.92, reach:85.0, priority:6, attack_ms:1120, beds:0.57, voices:0.36, score:0.30 } },
+    // Beds, which never stop, and the sheet of water that falls on stone.
+    Recording { file:"works", plays:.Always },
+    Recording { file:"meadow", plays:.Always },
+    Recording { file:"flow-stone", plays:.Always },
+    Recording { file:"wind", plays:.Always },
+    // Older music, loaded only when BLOOM_TRACK names one. The last row has no file of
+    // its own: it holds one of the score's, when BLOOM_TRACK names that.
+    Recording { file:"press", plays:.Music },
+    Recording { file:"breath", plays:.Music },
+    Recording { file:"crest", plays:.Music },
+    Recording { file:"breach", plays:.Music },
+    Recording { file:"court", plays:.Music },
+    Recording { file:"aqueduct", plays:.Music },
+    Recording { file:"gallery", plays:.Music },
+    Recording { file:"shoot", plays:.Music },
+    Recording { file:"bank", plays:.Music },
+    Recording { file:"", plays:.Music },
+    // Warnings, the answers to a shot, the dam and the weight of the world (cues.blood).
+    Recording { file:"gift", takes:3, route:AudioRoute { level:0.78, reach:9.0, priority:5, player:true } },
+    Recording { file:"outlet", takes:3, route:AudioRoute { level:1.0, reach:56.0, priority:6, attack_ms:140, beds:0.40, voices:0.36, score:0.14 } },
+    Recording { file:"rush", takes:3, route:AudioRoute { level:0.98, reach:22.0, priority:6, attack_ms:600, beds:0.55, voices:0.70, score:0.27 } },
+    Recording { file:"fan", takes:3, route:AudioRoute { level:0.96, reach:32.0, priority:6, attack_ms:800, beds:0.50, voices:0.60, score:0.26 } },
+    Recording { file:"trip", takes:3, route:AudioRoute { level:0.94, reach:24.0, priority:6, attack_ms:620, beds:0.53, voices:0.60, score:0.25 } },
+    Recording { file:"reach", takes:3, route:AudioRoute { level:0.96, reach:22.0, priority:6, attack_ms:600, beds:0.53, voices:0.58, score:0.25 } },
+    Recording { file:"crawl", takes:3, route:AudioRoute { level:0.80, reach:9.0, priority:4, attack_ms:120, beds:0.30 } },
+    Recording { file:"stagger", takes:3, route:AudioRoute { level:0.84, reach:26.0, priority:4, attack_ms:120, beds:0.22 } },
+    Recording { file:"kill", takes:3, route:AudioRoute { level:0.98, reach:34.0, priority:5, attack_ms:300, beds:0.42 } },
+    Recording { file:"iron", takes:3, route:AudioRoute { level:0.52, reach:18.0, priority:2 } },
+    Recording { file:"growth", takes:3, muffled:true, route:AudioRoute { level:0.73, reach:19.0, priority:4 } },
+    Recording { file:"breech", takes:3, route:AudioRoute { level:1.01, reach:8.0, priority:5, player:true, attack_ms:120, beds:0.18 } },
+    Recording { file:"last", takes:3, route:AudioRoute { level:0.78, reach:8.0, priority:4, player:true, attack_ms:120 } },
+    Recording { file:"blunt", takes:6, route:AudioRoute { level:1.14, reach:10.0, priority:5, attack_ms:115, beds:0.54, voices:0.64 } },
+    Recording { file:"burn", takes:3, route:AudioRoute { level:1.15, reach:10.0, priority:5, attack_ms:115, beds:0.54, voices:0.64 } },
+    Recording { file:"whip", takes:3, route:AudioRoute { level:1.15, reach:10.0, priority:5, attack_ms:115, beds:0.54, voices:0.64 } },
+    Recording { file:"dam-breath", takes:3, route:AudioRoute { level:0.84, reach:110.0, priority:6, attack_ms:1300, beds:0.45, voices:0.30, score:0.18 } },
+    Recording { file:"dam-step", takes:3, route:AudioRoute { level:0.66, reach:90.0, priority:5, attack_ms:420, beds:0.32 } },
+    Recording { file:"dam-wind", takes:3, route:AudioRoute { level:0.8, reach:80.0, priority:6, attack_ms:900, beds:0.4, voices:0.42, score:0.16 } },
+    Recording { file:"dam-fall", route:AudioRoute { level:1.02, reach:120.0, priority:6, attack_ms:340, beds:0.60, voices:0.43, score:0.2 } },
+    Recording { file:"bind", route:AudioRoute { level:0.66, reach:60.0, priority:5, attack_ms:900, beds:0.22, voices:0.20 } },
+    Recording { file:"solar", route:AudioRoute { level:0.68, reach:60.0, priority:5, attack_ms:700, beds:0.22, voices:0.20 } },
+    Recording { file:"gate", muffled:true, route:AudioRoute { level:1.0, reach:55.0, priority:4, attack_ms:1700, beds:0.34 } },
+    Recording { file:"wheel", takes:3, muffled:true, route:AudioRoute { level:0.85, reach:29.0, priority:3 } },
+    Recording { file:"sluice", muffled:true, route:AudioRoute { level:0.86, reach:48.0, priority:4, attack_ms:900, beds:0.32 } },
+    Recording { file:"coil", muffled:true, route:AudioRoute { level:0.62, reach:11.0, priority:3, player:true } },
+    Recording { file:"launch", takes:3, muffled:true, route:AudioRoute { level:0.86, reach:11.0, priority:4, attack_ms:240, beds:0.26 } },
+    Recording { file:"surge", muffled:true, route:AudioRoute { level:0.76, reach:40.0, priority:5, attack_ms:700, beds:0.28, voices:0.20 } },
+    Recording { file:"erupt", muffled:true, route:AudioRoute { level:0.96, reach:80.0, priority:5, attack_ms:1500, beds:0.52, voices:0.20, score:0.25 } },
+    Recording { file:"fluid", takes:3, muffled:true, route:AudioRoute { level:0.74, reach:46.0, priority:4 } },
+    // Arrivals, the body, and the fittings the animals come out of.
+    Recording { file:"stir", takes:3, muffled:true, route:AudioRoute { level:0.86, reach:24.0, priority:4, attack_ms:300, beds:0.22 } },
+    Recording { file:"break", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:28.0, priority:4, attack_ms:200, beds:0.28 } },
+    Recording { file:"slam-stone", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:26.0, priority:4, attack_ms:140, beds:0.25 } },
+    Recording { file:"haul-body", takes:3, muffled:true, route:AudioRoute { level:0.51, reach:22.0, priority:4, attack_ms:420, beds:0.25 } },
+    Recording { file:"grit", takes:3, muffled:true, route:AudioRoute { level:0.42, reach:14.0, priority:2 } },
+    Recording { file:"scrabble", takes:3, route:AudioRoute { level:0.60, reach:20.0, priority:3, attack_ms:260, beds:0.18 } },
+    Recording { file:"rattle", takes:3, muffled:true, route:AudioRoute { level:0.92, reach:29.0, priority:5, attack_ms:300, beds:0.22 } },
+    Recording { file:"grate-over", takes:3, muffled:true, route:AudioRoute { level:0.62, reach:22.0, priority:3 } },
+    Recording { file:"splat", takes:3, muffled:true, route:AudioRoute { level:0.86, reach:22.0, priority:4, attack_ms:160, beds:0.22 } },
+    Recording { file:"ribs", takes:3, muffled:true, route:AudioRoute { level:0.64, reach:26.0, priority:4, attack_ms:420, beds:0.28 } },
+    Recording { file:"boil", takes:3, muffled:true, route:AudioRoute { level:0.66, reach:24.0, priority:4, attack_ms:320, beds:0.22 } },
+    Recording { file:"shed", takes:3, muffled:true, route:AudioRoute { level:0.68, reach:22.0, priority:3 } },
+    Recording { file:"snap", takes:3, route:AudioRoute { level:1.05, reach:26.0, priority:5, attack_ms:160, beds:0.24 } },
+    Recording { file:"bolt", takes:3, muffled:true, route:AudioRoute { level:0.72, reach:26.0, priority:4, attack_ms:180, beds:0.22 } },
+    Recording { file:"claw", takes:3, muffled:true, route:AudioRoute { level:0.62, reach:22.0, priority:3, beds:0.14 } },
+    Recording { file:"drop", takes:3, route:AudioRoute { level:1.12, reach:31.0, priority:6, attack_ms:140, beds:0.45, voices:0.50, score:0.22 } },
+    Recording { file:"palm", takes:6, muffled:true, route:AudioRoute { level:0.62, reach:22.0, priority:3 } },
+    Recording { file:"cough", takes:3, muffled:true, route:AudioRoute { level:0.92, reach:30.0, priority:6, attack_ms:160, beds:0.45, voices:0.50, score:0.22 } },
+    Recording { file:"lash", takes:3, route:AudioRoute { level:1.04, reach:29.0, priority:6, attack_ms:160, beds:0.45, voices:0.50, score:0.22 } },
+    Recording { file:"drag", takes:3, muffled:true, route:AudioRoute { level:0.86, reach:22.0, priority:5, attack_ms:420, beds:0.36 } },
+    Recording { file:"grab", takes:3, muffled:true, route:AudioRoute { level:0.92, reach:20.0, priority:6, attack_ms:190, beds:0.45, voices:0.49, score:0.24 } },
+    Recording { file:"fist-free", muffled:true, route:AudioRoute { level:0.94, reach:48.0, priority:5, attack_ms:200, beds:0.24 } },
+    Recording { file:"pad", takes:3, muffled:true, route:AudioRoute { level:0.46, reach:15.0, priority:2 } },
+    Recording { file:"plank", takes:3, muffled:true, route:AudioRoute { level:0.70, reach:25.0, priority:4, attack_ms:300, beds:0.22 } },
+    Recording { file:"splinter", takes:3, muffled:true, route:AudioRoute { level:0.82, reach:30.0, priority:4, attack_ms:200, beds:0.28 } },
+    Recording { file:"door", takes:3, muffled:true, route:AudioRoute { level:0.78, reach:26.0, priority:4, attack_ms:160, beds:0.22 } },
+    Recording { file:"ladder", takes:3, route:AudioRoute { level:0.63, reach:27.0, priority:4, attack_ms:300, beds:0.22 } },
+    Recording { file:"tile", takes:3, muffled:true, route:AudioRoute { level:0.74, reach:22.0, priority:4, attack_ms:90, beds:0.16 } },
+    Recording { file:"bend", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:26.0, priority:4, attack_ms:500, beds:0.26 } },
+    Recording { file:"crumble", takes:3, muffled:true, route:AudioRoute { level:0.54, reach:26.0, priority:3 } },
+    // The dam's teeth.
+    Recording { file:"shut-bone", takes:3, muffled:true, route:AudioRoute { level:0.89, reach:45.0, priority:5, attack_ms:220, beds:0.24 } },
+    Recording { file:"shut-iron", takes:3, muffled:true, route:AudioRoute { level:0.85, reach:49.0, priority:5, attack_ms:230, beds:0.24 } },
+    // The thorn cast (thorns.blood).
+    Recording { file:"thorn-tear", takes:3, muffled:true, route:AudioRoute { level:1.11, reach:10.0, priority:5, player:true, attack_ms:145, beds:0.34, voices:0.16, score:0.12 } },
+    Recording { file:"thorn-rip", takes:3, muffled:true, route:AudioRoute { level:1.12, reach:27.0, priority:5, attack_ms:145, beds:0.35, voices:0.16, score:0.13 } },
+    Recording { file:"thorn-hold", takes:3, route:AudioRoute { level:1.16, reach:36.0, priority:5, attack_ms:170, beds:0.40, voices:0.30, score:0.16 } },
+    Recording { file:"thorn-burst", takes:3, muffled:true, route:AudioRoute { level:1.24, reach:27.0, priority:6, attack_ms:420, beds:0.50, voices:0.40, score:0.24 } },
+    Recording { file:"thorn-pierce", takes:3, muffled:true, route:AudioRoute { level:1.70, reach:26.0, priority:5, attack_ms:160, beds:0.24 } },
+    Recording { file:"thorn-roll", takes:3, muffled:true, route:AudioRoute { level:1.55, reach:28.0, priority:4, attack_ms:300, beds:0.26 } },
+    Recording { file:"thorn-settle", takes:3, muffled:true, route:AudioRoute { level:0.66, reach:22.0, priority:3 } },
+    Recording { file:"thorn-grille", takes:3, muffled:true, route:AudioRoute { level:1.05, reach:24.0, priority:5, attack_ms:145, beds:0.32, voices:0.15, score:0.12 } },
+    Recording { file:"thorn-splint", takes:6, muffled:true, route:AudioRoute { level:0.84, reach:26.0, priority:4 } },
+    Recording { file:"thorn-lodge", takes:3, muffled:true, route:AudioRoute { level:1.70, reach:24.0, priority:4 } },
+    Recording { file:"thorn-leaf", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:12.0, priority:2 } },
+    // Underfoot (world_sound.blood).
+    Recording { file:"pluck", takes:3, muffled:true, route:AudioRoute { level:0.62, reach:9.0, priority:3, player:true } },
+    Recording { file:"plate", takes:3, muffled:true, route:AudioRoute { level:0.46, reach:9.0, priority:1, player:true } },
+    Recording { file:"film", takes:3, muffled:true, route:AudioRoute { level:0.44, reach:8.0, priority:1, player:true } },
+    Recording { file:"ankle", takes:6, muffled:true, route:AudioRoute { level:0.50, reach:10.0, priority:1, player:true } },
+    Recording { file:"brush", takes:3, muffled:true, route:AudioRoute { level:0.40, reach:7.0, priority:1, player:true } },
+    // A body on the frame it is loaded; the works.
+    Recording { file:"load-dry", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:27.0, priority:5, attack_ms:170, beds:0.34 } },
+    Recording { file:"load-fall", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:27.0, priority:5, attack_ms:200, beds:0.34 } },
+    Recording { file:"basin", takes:3, muffled:true, route:AudioRoute { level:0.92, reach:26.0, priority:5, attack_ms:220, beds:0.32 } },
+    Recording { file:"wade", takes:3, muffled:true, route:AudioRoute { level:0.62, reach:18.0, priority:3 } },
+    Recording { file:"grip-iron", takes:3, muffled:true, route:AudioRoute { level:0.78, reach:27.0, priority:4, attack_ms:300, beds:0.22 } },
+    Recording { file:"bow", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:28.0, priority:4, attack_ms:420, beds:0.24 } },
+    Recording { file:"strip", takes:3, muffled:true, route:AudioRoute { level:0.74, reach:24.0, priority:4, attack_ms:520, beds:0.18 } },
+    Recording { file:"sputter", muffled:true, route:AudioRoute { level:0.50, reach:30.0, priority:2 } },
+    Recording { file:"spit", takes:3, muffled:true, route:AudioRoute { level:0.84, reach:26.0, priority:5, attack_ms:420, beds:0.26 } },
+    Recording { file:"jab", takes:3, muffled:true, route:AudioRoute { level:0.92, reach:22.0, priority:6, attack_ms:560, beds:0.50, voices:0.66, score:0.24 } },
+    Recording { file:"heave", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:24.0, priority:6, attack_ms:640, beds:0.55, voices:0.70, score:0.27 } },
+    // The dam's teeth and its fist on the thorns.
+    Recording { file:"stop-bone", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:36.0, priority:4 } },
+    Recording { file:"stop-iron", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:36.0, priority:4 } },
+    Recording { file:"spring-bone", takes:3, route:AudioRoute { level:1.16, reach:64.0, priority:5, attack_ms:300, beds:0.34 } },
+    Recording { file:"spring-iron", takes:3, route:AudioRoute { level:1.16, reach:64.0, priority:5, attack_ms:300, beds:0.34 } },
+    Recording { file:"fist-catch", muffled:true, route:AudioRoute { level:0.88, reach:49.0, priority:5, attack_ms:150, beds:0.28 } },
+    // The world (world_sound.blood).
+    Recording { file:"push", takes:3, muffled:true, route:AudioRoute { level:0.42, reach:8.0, priority:1, player:true } },
+    Recording { file:"push-iron", takes:3, muffled:true, route:AudioRoute { level:0.46, reach:9.0, priority:1, player:true } },
+    Recording { file:"land", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:12.0, priority:3, player:true } },
+    Recording { file:"land-iron", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:14.0, priority:3, player:true } },
+    Recording { file:"land-wet", takes:3, muffled:true, route:AudioRoute { level:0.80, reach:14.0, priority:3, player:true } },
+    Recording { file:"drip", takes:3, muffled:true, route:AudioRoute { level:0.36, reach:6.0, priority:1, player:true } },
+    Recording { file:"ding", takes:3, muffled:true, route:AudioRoute { level:0.62, reach:24.0, priority:4 } },
+    Recording { file:"slab-run", muffled:true, route:AudioRoute { level:0.84, reach:34.0, priority:4, attack_ms:1300, beds:0.26 } },
+    Recording { file:"slab-stop", muffled:true, route:AudioRoute { level:0.94, reach:44.0, priority:4, attack_ms:340, beds:0.32 } },
+    Recording { file:"grille", muffled:true, route:AudioRoute { level:0.86, reach:36.0, priority:4, attack_ms:1000, beds:0.30 } },
+    Recording { file:"clutch", muffled:true, route:AudioRoute { level:0.94, reach:56.0, priority:4, attack_ms:1200, beds:0.34 } },
+    Recording { file:"growth-small", takes:3, muffled:true, route:AudioRoute { level:0.60, reach:16.0, priority:3 } },
+    Recording { file:"drain", muffled:true, route:AudioRoute { level:0.72, reach:26.0, priority:3 } },
+    Recording { file:"gust", takes:3, muffled:true, route:AudioRoute { level:0.46, reach:9.0, priority:2, player:true } },
+    Recording { file:"front", takes:3, muffled:true, route:AudioRoute { level:0.78, reach:24.0, priority:4, attack_ms:300, beds:0.18 } },
+    Recording { file:"ring", takes:3, route:AudioRoute { level:0.94, reach:70.0, priority:5, attack_ms:420, beds:0.34, voices:0.20 } },
+    Recording { file:"spike", takes:3, route:AudioRoute { level:0.86, reach:30.0, priority:5, attack_ms:700, beds:0.28 } },
+    Recording { file:"rake", takes:3, route:AudioRoute { level:0.95, reach:56.0, priority:6, attack_ms:620, beds:0.40, voices:0.36, score:0.14 } },
+    Recording { file:"poppy", muffled:true, route:AudioRoute { level:0.62, reach:30.0, priority:3 } },
+    Recording { file:"throat", takes:3, route:AudioRoute { level:0.86, reach:70.0, priority:6, attack_ms:900, beds:0.42, voices:0.42, score:0.18 } },
+    // Running water: read by its own voices (audio_water.blood).
+    Recording { file:"flow-jet", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-jet-b", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-fall", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-fall-b", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-brook", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-brook-b", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-basin", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-front", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-spray", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"topple", takes:3, muffled:true, route:AudioRoute { level:0.40, reach:12.0, priority:2 } },
+    Recording { file:"flow-burn", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"flow-burn-b", plays:.Always, route:AudioRoute { level:1.0 } },
+    Recording { file:"scuff", takes:3, muffled:true, route:AudioRoute { level:0.40, reach:8.0, priority:1, player:true } },
+    Recording { file:"flex", takes:3, muffled:true, route:AudioRoute { level:0.44, reach:9.0, priority:1, player:true } },
+    Recording { file:"wall-back", takes:3, route:AudioRoute { level:0.78, reach:60.0, priority:3 } },
+    Recording { file:"wash", route:AudioRoute { level:0.62, reach:60.0, priority:3 } },
+    Recording { file:"spines", takes:3, route:AudioRoute { level:0.86, reach:70.0, priority:6, attack_ms:900, beds:0.34, voices:0.36, score:0.18 } },
+    Recording { file:"steam", takes:3, route:AudioRoute { level:0.62, reach:22.0, priority:3 } },
+    Recording { file:"breech-soft", takes:3, muffled:true, route:AudioRoute { level:0.91, reach:8.0, priority:5, player:true, attack_ms:120, beds:0.18 } },
+    Recording { file:"paddle", takes:3, route:AudioRoute { level:0.70, reach:64.0, priority:1 } },
+    // The wall, from its first break to the last sheet of water.
+    Recording { file:"wrist", takes:3, route:AudioRoute { level:1.02, reach:68.0, priority:5, attack_ms:360, beds:0.34, voices:0.21 } },
+    Recording { file:"shoulder-tear", route:AudioRoute { level:1.10, reach:96.0, priority:5 } },
+    Recording { file:"bars", route:AudioRoute { level:1.06, reach:74.0, priority:5, attack_ms:230, beds:0.38, voices:0.23 } },
+    Recording { file:"floor-split", takes:3, route:AudioRoute { level:1.06, reach:55.0, priority:6, attack_ms:1420, beds:0.58, voices:0.68, score:0.30 } },
+    Recording { file:"hammer", takes:3, route:AudioRoute { level:1.05, reach:46.0, priority:6, attack_ms:285, beds:0.45, voices:0.31, score:0.31 } },
+    Recording { file:"wet-slap", takes:3, route:AudioRoute { level:0.86, reach:78.0, priority:5 } },
+    Recording { file:"head-jet", route:AudioRoute { level:0.94, reach:62.0, priority:5 } },
+    Recording { file:"root-ride", route:AudioRoute { level:0.88, reach:8.0, priority:5, player:true } },
+    Recording { file:"main-burst", takes:3, route:AudioRoute { level:0.87, reach:100.0, priority:5 } },
+    Recording { file:"legs", takes:3, route:AudioRoute { level:0.93, reach:100.0, priority:5 } },
+    Recording { file:"left-fall", route:AudioRoute { level:1.12, reach:115.0, priority:6, attack_ms:210, beds:0.45, voices:0.24 } },
+    Recording { file:"right-fall", route:AudioRoute { level:1.22, reach:140.0, priority:6, attack_ms:300, beds:0.52, voices:0.36 } },
+    Recording { file:"lake-left", route:AudioRoute { level:0.88, reach:118.0, priority:5 } },
+    Recording { file:"lake-right", route:AudioRoute { level:0.88, reach:118.0, priority:5 } },
+    Recording { file:"lake-drop", route:AudioRoute { level:1.02, reach:105.0, priority:5, attack_ms:360, beds:0.24 } },
+    Recording { file:"span-tear", route:AudioRoute { level:0.93, reach:44.0, priority:5, attack_ms:350, beds:0.31 } },
+    Recording { file:"bucket-spill", route:AudioRoute { level:0.72, reach:32.0, priority:3 } },
+    Recording { file:"bearing", takes:3, route:AudioRoute { level:0.69, reach:39.0, priority:4 } },
+    Recording { file:"valve", takes:3, route:AudioRoute { level:0.46, reach:34.0, priority:3 } },
+    Recording { file:"plunge", takes:3, muffled:true, route:AudioRoute { level:0.96, reach:24.0, priority:5, player:true, attack_ms:240, beds:0.36 } },
+    Recording { file:"ford", takes:6, muffled:true, route:AudioRoute { level:0.71, reach:16.0, priority:3 } },
+    Recording { file:"locker", takes:3, muffled:true, route:AudioRoute { level:0.83, reach:26.0, priority:4, attack_ms:190, beds:0.25 } },
+    Recording { file:"pipe-flop", takes:3, muffled:true, route:AudioRoute { level:0.89, reach:25.0, priority:5, attack_ms:190, beds:0.28 } },
+    Recording { file:"fist-hold", muffled:true, route:AudioRoute { level:0.88, reach:37.0, priority:4 } },
+    Recording { file:"fray", takes:3, route:AudioRoute { level:1.07, reach:28.0, priority:5 } },
+    Recording { file:"fray-taut", takes:3, route:AudioRoute { level:1.07, reach:28.0, priority:5 } },
+    Recording { file:"fray-last", takes:3, route:AudioRoute { level:1.07, reach:28.0, priority:5 } },
+    Recording { file:"second-ring", takes:3, route:AudioRoute { level:0.95, reach:64.0, priority:6, attack_ms:455, voices:0.37 } },
+    Recording { file:"root-wash", takes:3, route:AudioRoute { level:0.78, reach:12.0, priority:4 } },
+    Recording { file:"heal", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:9.0, priority:5, player:true } },
+    Recording { file:"unlatch", takes:3, route:AudioRoute { level:1.12, reach:52.0, priority:5 } },
+    Recording { file:"touchdown", takes:3, muffled:true, route:AudioRoute { level:0.87, reach:19.0, priority:4 } },
+    Recording { file:"recoil", takes:3, route:AudioRoute { level:1.13, reach:27.0, priority:5 } },
+    Recording { file:"flare", takes:6, route:AudioRoute { level:0.70, reach:10.0, priority:5 } },
+    Recording { file:"ledge", takes:3, route:AudioRoute { level:1.26, reach:34.0, priority:5 } },
+    Recording { file:"chips-wet", takes:3, route:AudioRoute { level:0.96, reach:22.0, priority:4 } },
+    Recording { file:"chips-dry", takes:3, route:AudioRoute { level:0.96, reach:22.0, priority:4 } },
+    Recording { file:"gate-stop", route:AudioRoute { level:1.12, reach:78.0, priority:5 } }
+]
+fn sound_id(file: str) -> i64 {
+    for i in 0..SOUNDS.len() { if SOUNDS[i].file == file { return i.to_i64() } }
+    assert false // no such row
+    -1
+}
+fn audio_route(id: u64) -> AudioRoute { if id < EFFECTS { SOUNDS[id].route } else { AudioRoute {} } }
+fn takes_of(id: u64) -> u64 { SOUNDS[id].takes }
+fn effect_id(id: i64) -> bool { id >= 0 && id < EFFECTS.to_i64() && SOUNDS[id.to_u64()].plays == .Once }

@@ -161,10 +161,10 @@ fn charge_pose(e: Mob) -> Charge {
 fn charge_arm(a: Fist) -> [Tissue; 4] {
     let r = a.size
     [bundle(a.root,between(a.root,a.elbow,0.44).add(xyz(a.side*0.082,0.058,-0.083)),a.elbow,
-        0.294*r,0.179*r,0x664340,16),
-     mass(a.elbow,xyz(0.218*r,0.196*r,0.198*r),a.side*0.21,0x503439,16),
+        0.294*r,0.179*r,0x664340,MEMBRANE),
+     mass(a.elbow,xyz(0.218*r,0.196*r,0.198*r),a.side*0.21,0x503439,MEMBRANE),
      bundle(a.elbow,between(a.elbow,a.hand,0.5).add(xyz(a.side*0.065,0.043,0.068)),a.hand,
-        0.203*r,0.142*r,0x694641,16),
-     mass(a.hand,xyz(0.245*r,0.184*r,0.222*r),a.twist,0x664540,16)]
+        0.203*r,0.142*r,0x694641,MEMBRANE),
+     mass(a.hand,xyz(0.245*r,0.184*r,0.222*r),a.twist,0x664540,MEMBRANE)]
 }
 

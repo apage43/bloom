@@ -22,8 +22,8 @@ fn Mob.progress(e: Mob) -> f64 { if e.entering() { 1.0-e.birth/e.come.span } els
 // The first frame there is something to shoot at.
 fn first_limb(kind: i64, way: i64, style: i64) -> f64 {
     if way == WAY_FIXTURE { 0.0 }
-    else if kind == 2 { 0.2 }
-    else if kind == 0 {
+    else if kind == TRIP { 0.2 }
+    else if kind == SHOULDER {
         if way == WAY_WALL { if style == 0 { 0.29 } else { 0.2 } } else if way == WAY_WATER { 0.26 }
         else if way == WAY_LEDGE { 0.1 }
         else if style == 0 { 0.21 } else { 0.15 }
@@ -32,7 +32,7 @@ fn first_limb(kind: i64, way: i64, style: i64) -> f64 {
 fn Mob.shows(e: Mob) -> bool {
     e.birth <= 0.0 || (e.come.span > 0.0 && e.progress() >= first_limb(e.kind,e.come.entry.way,e.come.style))
 }
-fn Mob.trapped(e: Mob) -> bool { e.hp <= 0 && e.entering() && e.kind != 3 && e.kind != HINGE }
+fn Mob.trapped(e: Mob) -> bool { e.hp <= 0 && e.entering() && e.kind != DAM && e.kind != HINGE }
 // A point given in body metres, as if it already stood where it will stand.
 fn Mob.stand(e: Mob, v: V3) -> V3 {
     let (sy,cy) = e.yaw.sin_cos()
@@ -74,7 +74,7 @@ struct Contact { first: f64, load: f64, left: bool }
 fn Mob.contact_beats(e: Mob) -> Contact {
     let near_left = e.come.lead < 0.0
     let way = e.come.entry.way
-    if e.kind == 1 { return Contact { first:-1.0,load:if way == WAY_PIPE || way == WAY_WALL { 0.595 } else if way == WAY_WATER { 0.72 } else if e.come.style == 0 && way != WAY_LEDGE { 0.67 } else { 0.56 },left:true } }
+    if e.kind == BELLOWS { return Contact { first:-1.0,load:if way == WAY_PIPE || way == WAY_WALL { 0.595 } else if way == WAY_WATER { 0.72 } else if e.come.style == 0 && way != WAY_LEDGE { 0.67 } else { 0.56 },left:true } }
     if way == WAY_WALL { return if e.come.style == 0 { Contact { first:-1.0,load:0.44,left:!near_left } } else { Contact { first:0.9,load:0.82,left:true } } }
     if way == WAY_WATER { return Contact { first:0.57,load:0.66,left:!near_left } }
     if way == WAY_LEDGE {
@@ -281,17 +281,17 @@ fn bellows_climb(e: Mob, u: f64) -> Climb {
 }
 fn Mob.climb(e: Mob) -> Climb {
     let u = sat(e.progress())
-    if e.kind != 0 && e.kind != 1 { return Climb { p:e.p } }
-    let c = if e.kind == 0 { shoulder_climb(e,u) } else { bellows_climb(e,u) }
+    if e.kind != SHOULDER && e.kind != BELLOWS { return Climb { p:e.p } }
+    let c = if e.kind == SHOULDER { shoulder_climb(e,u) } else { bellows_climb(e,u) }
     // The arms give when the weight arrives, and push it back up.
     let hit = e.contact_beats()
     let since = (u-hit.load)*e.come.span
     let ease = (0.96*(1.0-hit.load)*e.come.span).min(0.36)
     if since > 0.0 && since < ease {
         let k = beat_in(since,0.0,0.05)*(1.0-beat_in(since,0.09,ease))
-        let deep = if e.kind == 0 { 0.27 } else { 0.13 }
+        let deep = if e.kind == SHOULDER { 0.27 } else { 0.13 }
         c.p.y = c.p.y-deep*k*e.size
-        c.pitch = c.pitch+(if e.kind == 0 { 0.17 } else { 0.08 })*k
+        c.pitch = c.pitch+(if e.kind == SHOULDER { 0.17 } else { 0.08 })*k
         c.roll = c.roll+(if hit.left { 0.12 } else { -0.12 })*k
     }
     if e.hp <= 0 {
@@ -311,8 +311,8 @@ fn Mob.aloft(e: Mob) -> bool {
     let u = e.progress()
     let way = e.come.entry.way
     if e.kind == HINGE { return !e.cling.hung }
-    if e.kind == 2 { return u > 0.2 && (if e.come.style == 0 { u < 0.44 || (u > 0.6 && u < 0.78) } else { u < 0.43 || (u > 0.6 && u < 0.77) }) }
-    if e.kind == 0 { return false }
+    if e.kind == TRIP { return u > 0.2 && (if e.come.style == 0 { u < 0.44 || (u > 0.6 && u < 0.78) } else { u < 0.43 || (u > 0.6 && u < 0.77) }) }
+    if e.kind == SHOULDER { return false }
     if way == WAY_PIPE || way == WAY_WALL { return u > 0.36 && u < 0.6 }
     way != WAY_WATER && u > 0.4 && u < 0.67
 }
@@ -329,7 +329,7 @@ fn Climb.frame(c: Climb, yaw: f64) -> BodyFrame {
 // wall is broken, standing water is risen from; otherwise the floor goes.
 fn Game.way_in(g: Game, kind: i64, p: V3, seed: f64) -> Entry {
     let toward = g.player.p.sub(p).flat().unit()
-    if kind != 0 {
+    if kind != SHOULDER {
         let pipe = g.pipe_near(p)
         if pipe.way == WAY_PIPE { return pipe }
     }
@@ -351,7 +351,7 @@ fn Game.way_in(g: Game, kind: i64, p: V3, seed: f64) -> Entry {
                     if j == 3 { q = q.sub(side.mul(1.15)) }
                     if (g.wall(q,away,3.6)-d).abs() > 0.09 { sound = false; break }
                 }
-                if sound { return Entry { way:WAY_WALL,out:away.mul(-1.0),from:p.add(away.mul(d)).up(if kind == 1 { 1.75 } else { 1.2 }) } }
+                if sound { return Entry { way:WAY_WALL,out:away.mul(-1.0),from:p.add(away.mul(d)).up(if kind == BELLOWS { 1.75 } else { 1.2 }) } }
                 continue
             }
             if d < 3.0 { continue }
@@ -379,7 +379,7 @@ fn Game.pipe_near(g: Game, p: V3) -> Entry {
 }
 fn come_time(kind: i64, seed: f64) -> f64 {
     let n = 0.5+0.5*sin(seed*13.7+kind.to_f64())
-    match kind { 0 => 1.02+0.31*n, 1 => 1.08+0.32*n, _ => 0.94+0.3*n }
+    match kind { SHOULDER => 1.02+0.31*n, BELLOWS => 1.08+0.32*n, _ => 0.94+0.3*n }
 }
 fn Game.enter(mut g: Game, kind: i64, mark: V3, delay: f64, door: Entry) {
     let entry = door
@@ -426,7 +426,7 @@ fn Game.enter(mut g: Game, kind: i64, mark: V3, delay: f64, door: Entry) {
     e.grade = contact_grade(g.land,e)
     let out = entry.out.flat()
     if out.dot(out) > 0.01 { e.yaw = out.x.atan2(out.z) }
-    if entry.way == WAY_WALL && kind == 0 && e.come.style == 0 { e.yaw = e.yaw-0.72*e.come.lead }
+    if entry.way == WAY_WALL && kind == SHOULDER && e.come.style == 0 { e.yaw = e.yaw-0.72*e.come.lead }
     g.enemies[n] = e
 }
 // For a trap that is about to go off over it: no waiting first, so the thing
@@ -528,12 +528,12 @@ fn Game.usher(mut g: Game, mut e: Mob, dt: f64) {
         else if way == WAY_FLOOR {
             // What grew here goes down the hole.
             g.floor_gone(from,HOLE_REACH*e.size)
-            g.cue(if !near { FX_CRUMBLE } else if e.kind == 1 { FX_GRATE } else { FX_BREAK },from,if e.kind == 1 { 1.0 } else { 0.8 })
+            g.cue(if !near { FX_CRUMBLE } else if e.kind == BELLOWS { FX_GRATE } else { FX_BREAK },from,if e.kind == BELLOWS { 1.0 } else { 0.8 })
             g.jar(from,0.2)
         }
     }
     // The last slab off a rising back, or off the edge of the hole.
-    if way == WAY_FLOOR && near && (e.kind == 0 || mount == SLAB) {
+    if way == WAY_FLOOR && near && (e.kind == SHOULDER || mount == SLAB) {
         let at = if mount == SLAB { 0.8 } else if e.come.style == 0 { 0.5+0.54/e.come.span } else { -1.0 }
         if crossed(a,u,at.min(0.97)) { g.cue(FX_TILE,from.add(floor_at(e.come.entry.out.z,-e.come.entry.out.x).mul(1.5)),1.0) }
     }
@@ -556,8 +556,8 @@ fn Game.usher(mut g: Game, mut e: Mob, dt: f64) {
         g.cue(FX_SLUICE,from,1.0)
         g.jar(from,0.5)
     }
-    if e.kind == 2 { g.string_up(e,a,u) }
-    else if e.kind == 0 {
+    if e.kind == TRIP { g.string_up(e,a,u) }
+    else if e.kind == SHOULDER {
         let hit = e.contact_beats()
         let pose = e.climb()
         if e.come.grip && way == WAY_LEDGE && crossed(a,u,0.17) { g.cue(FX_GRIP,if e.come.lead < 0.0 { pose.a } else { pose.b },1.0) }
@@ -607,7 +607,7 @@ fn Game.bear_down(mut g: Game, p: V3, id: i64, near: bool) {
     let wet = underfoot(p.flat().up(floor_level(g.land,p))) > 0.0
     g.lands_at(p,if near { 1.1 } else { 0.8 })
     if near {
-        if g.stage == 3 && g.underboot(p) == GRATING { g.cue(FX_GRATE,p,1.17) }
+        if g.stage == GALLERIES && g.underboot(p) == GRATING { g.cue(FX_GRATE,p,1.17) }
         if g.in_sump(p) { g.cue(FX_PLUNGE,p,1.04) }
         else { g.cue(if wet { FX_BASIN } else { id },p,1.0) }
         g.jar(p,0.34)

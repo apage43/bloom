@@ -17,22 +17,22 @@ fn meadow_drape(root: V3, yaw: f64, length: f64, width: f64, mut rng: u64) needs
         let z = 0.18+0.17*sin(t*7.0+phase)+0.17*t
         let r = width*(0.94-0.62*t)*(0.81+0.38*rand01(mut rng))
         let a = phase+2.4*j.to_f64()
-        Draw.rod(px,py,pz,x,y,z,w,r*0.041,0x596133,6)
+        Draw.rod(px,py,pz,x,y,z,w,r*0.041,0x596133,FOLIAGE)
         let color = groveGreen(0.03+0.29*rand01(mut rng)+0.37*t)
-        Draw.shape(9,x,y,z,r,r*0.92,r*0.72,a,0.51,-0.27,color,6)
+        Draw.shape(SPRIG,x,y,z,r,r*0.92,r*0.72,a,0.51,-0.27,color,FOLIAGE)
         if j%3 == 0 {
-            Draw.shape(9,x+r*0.52*sin(a),y-r*0.31,z+r*0.31,r*0.61,r*0.73,r*0.57,a,0.39,0.12,groveGreen(0.33+0.36*t),6)
+            Draw.shape(SPRIG,x+r*0.52*sin(a),y-r*0.31,z+r*0.31,r*0.61,r*0.73,r*0.57,a,0.39,0.12,groveGreen(0.33+0.36*t),FOLIAGE)
         }
         if j%5 == 1 && width > 0.55 {
-            Draw.shape(9,x-r*0.26,y-r*0.13,z+r*0.57,r*0.24,r*0.31,r*0.19,a,0.36,0.22,0xffe3a1,7)
+            Draw.shape(SPRIG,x-r*0.26,y-r*0.13,z+r*0.57,r*0.24,r*0.31,r*0.19,a,0.36,0.22,0xffe3a1,PETAL)
         }
         px = x
         py = y
         pz = z
         w = r*0.041
     }
-    Draw.rod(px,py,pz,px-0.18,py-0.39,pz+0.08,w,0.002,0x8c983b,6)
-    Draw.shape(3,px-0.14,py-0.27,pz+0.07,0.063,0.188,0.023,phase,0.17,-0.42,0xb2c95c,6)
+    Draw.rod(px,py,pz,px-0.18,py-0.39,pz+0.08,w,0.002,0x8c983b,FOLIAGE)
+    Draw.shape(LEAF,px-0.14,py-0.27,pz+0.07,0.063,0.188,0.023,phase,0.17,-0.42,0xb2c95c,FOLIAGE)
     Draw.pop()
 }
 
@@ -60,7 +60,7 @@ fn meadow_silt(r: MeadowRun, indoor: bool, mut rng: u64) needs { Draw } {
             let h = (0.39+0.34*rand01(mut rng))*(1.0-0.43*t)
             let tone = 0.18+0.41*t+0.19*life
             if bankside(q).clear < 0.14 { continue }
-            Draw.shape(9,q.x,q.y+0.056,q.z,0.59,h*0.48,0.42,a,0.1,-0.09,groveGreen(tone-0.14),6)
+            Draw.shape(SPRIG,q.x,q.y+0.056,q.z,0.59,h*0.48,0.42,a,0.1,-0.09,groveGreen(tone-0.14),FOLIAGE)
             meadow_tuft(q,h,tone,if k%3 == 0 { flowers } else { -1 },mut rng)
         }
         if indoor && life > 0.94 {
@@ -175,7 +175,7 @@ fn meadow_rim(mut rng: u64) needs { Draw } {
                 let x = side*6.63*cos(t)
                 let y = 52.8+6.5*sin(t)
                 let r = 0.72+rand01(mut rng)*0.61
-                Draw.shape(9,x,y,z,r,r*0.87,r*0.55,t,0.31,-side*t,groveGreen(0.12+0.31*rand01(mut rng)),6)
+                Draw.shape(SPRIG,x,y,z,r,r*0.87,r*0.55,t,0.31,-side*t,groveGreen(0.12+0.31*rand01(mut rng)),FOLIAGE)
                 if j%2 == 1 { meadow_drape(xyz(x,y,z),yaw,0.91+2.39*rand01(mut rng),0.46+0.23*r,mut rng) }
             }
             meadow_drape(xyz(side*6.56,52.84,z),yaw,4.41,0.89,mut rng)
@@ -188,8 +188,8 @@ fn meadow_rim(mut rng: u64) needs { Draw } {
                 let t = k.to_f64()/30.0
                 let a = t*9.27+0.26*sin(t*12.53)
                 let p = xyz(x+1.12*sin(a),48.0+7.89*t,z+1.12*cos(a))
-                Draw.rod(tip.x,tip.y,tip.z,p.x,p.y,p.z,0.078,0.063,0x59462e,12)
-                Draw.shape(9,p.x,p.y,p.z,0.51,0.63,0.44,a,0.18,0.36,groveGreen(0.18+rand01(mut rng)*0.43),6)
+                Draw.rod(tip.x,tip.y,tip.z,p.x,p.y,p.z,0.078,0.063,0x59462e,BARK)
+                Draw.shape(SPRIG,p.x,p.y,p.z,0.51,0.63,0.44,a,0.18,0.36,groveGreen(0.18+rand01(mut rng)*0.43),FOLIAGE)
                 tip = p
             }
             Draw.push(x,48.0,z,0.0,0.0,0.0,1.0)

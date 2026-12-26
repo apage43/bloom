@@ -14,8 +14,8 @@ fn trial_stream(r: Rig) -> AudioStream {
     a.mixer.music = 1.0
     a.mixer.effects = 1.0
     a.mixer.score = r.d
-    a.mixer.bank[GUN].takes[0] = Take { frames:24000,channels:1 }
-    a.mixer.bank[GUN].count = 1
+    a.mixer.bank[FX_GUN.to_u64()].takes[0] = Take { frames:24000,channels:1 }
+    a.mixer.bank[FX_GUN.to_u64()].count = 1
     a.ready_trial()
     a
 }
@@ -34,19 +34,19 @@ test "Settings plays the fight and the gun while the game's own sound stands sti
     let music = a.hears(r.data,200)
     assert music > 0.1
     // Only the trial hears the shot.
-    a.hear(Ear { mode:TRYING,..ear },[Trigger { gain:1.0,id:GUN }])
+    a.hear(Ear { mode:TRYING,..ear },[Trigger { gain:1.0,id:FX_GUN.to_u64() }])
     let shot = a.hears(r.data,20)
     assert shot > music && a.trial.count > 0 && a.mixer.count == 0
     // No music: the shot alone. No effects: silence.
     a.hear(Ear { mode:TRYING,music:0.0,..ear },[])
     a.hears(r.data,300)
     assert a.hears(r.data,4) == 0.0
-    a.hear(Ear { mode:TRYING,music:0.0,..ear },[Trigger { gain:1.0,id:GUN }])
+    a.hear(Ear { mode:TRYING,music:0.0,..ear },[Trigger { gain:1.0,id:FX_GUN.to_u64() }])
     assert a.hears(r.data,20) > 0.1
     a.hears(r.data,300)
     a.hear(Ear { mode:TRYING,music:0.0,effects:0.0,..ear },[])
     a.hears(r.data,300)
-    a.hear(Ear { mode:TRYING,music:0.0,effects:0.0,..ear },[Trigger { gain:1.0,id:GUN }])
+    a.hear(Ear { mode:TRYING,music:0.0,effects:0.0,..ear },[Trigger { gain:1.0,id:FX_GUN.to_u64() }])
     assert a.hears(r.data,20) < 0.0001
     // Back on the pause page: silence, and the game goes on from its own sample.
     a.hear(Ear { mode:PAUSE,..ear },[])
@@ -79,7 +79,7 @@ test "a moving level glides, and everything at 100 stays inside full scale" {
     a.hear(ear,[])
     let top: f32 = 0.0
     for i in 0..60 {
-        a.hear(ear,[Trigger { gain:1.0,id:GUN },Trigger { gain:1.0,id:GUN }])
+        a.hear(ear,[Trigger { gain:1.0,id:FX_GUN.to_u64() },Trigger { gain:1.0,id:FX_GUN.to_u64() }])
         top = top.max(a.hears(r.data,10))
     }
     assert top > 0.9 && top < 0.98

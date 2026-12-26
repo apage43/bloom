@@ -1,0 +1,34 @@
+namespace bloom
+
+// What the player is pressing: the bits of `Input.bits`. native/keys.h has the
+// same list for the host, and web/src/input.js the same numbers for a browser;
+// matched_tests holds the three together.
+// Each is set for the one frame it went down in, unless it says it is held.
+const KEY_CLOSE: i64 = 1               // the window was closed
+const KEY_FORWARD: i64 = 2             // W or Up, held
+const KEY_BACK: i64 = 4                // S or Down, held
+const KEY_LEFT: i64 = 8                // A, held
+const KEY_RIGHT: i64 = 16              // D, held
+const KEY_FIRE: i64 = 32               // left button, held
+const KEY_JUMP: i64 = 64               // Space
+const KEY_DASH: i64 = 128              // Shift
+const KEY_RELOAD: i64 = 256            // R
+const KEY_CAST: i64 = 512              // E or right button: thorns, a flower, pick one
+const KEY_ESCAPE: i64 = 1024
+const KEY_ENTER: i64 = 2048
+const KEY_LEAVE: i64 = 4096            // Q, on the pause page
+const KEY_HIDE: i64 = 8192             // F1: no text on the screen
+const KEY_LOST: i64 = 16384            // the window is no longer in front
+const KEY_TURN_LEFT: i64 = 32768       // Left, held
+const KEY_TURN_RIGHT: i64 = 65536      // Right, held
+const KEY_QUIETER: i64 = 131072        // comma
+const KEY_LOUDER: i64 = 262144         // full stop
+const KEY_MUTE: i64 = 524288           // M
+const KEY_FIRST: i64 = 1048576         // 1: the first power
+const KEY_SECOND: i64 = 2097152        // 2: the second
+const KEY_GUIDE: i64 = 4194304         // Tab, held
+const KEY_RETRY: i64 = 8388608         // Backspace
+// Those that go on counting when a long frame is walked in several steps.
+const KEYS_THAT_STAY: i64 = KEY_FORWARD|KEY_BACK|KEY_LEFT|KEY_RIGHT|KEY_FIRE|KEY_TURN_LEFT|KEY_TURN_RIGHT
+const KEYS_THAT_PAUSE: i64 = KEY_ESCAPE|KEY_LOST
+const KEYS_FOR_VOLUME: i64 = KEY_QUIETER|KEY_LOUDER

@@ -26,18 +26,18 @@ fn groveGreen(t: f64) -> i64 {
 // A curved stalk with paired lanceolate leaves and a cupped, tilted corolla.
 fn wildflower(x: f64, y: f64, z: f64, height: f64, color: i64, yaw: f64) needs { Draw } {
     Draw.push(x,y,z, yaw,0.0,0.0, height)
-    Draw.rod(0.0,0.0,0.0, 0.08,0.55,0.0, 0.011,0.008, 0x4e792b,6)
-    Draw.rod(0.08,0.55,0.0, 0.065,1.0,0.04, 0.008,0.006, 0x819837,6)
-    Draw.shape(3, -0.048,0.43,0.0, 0.038,0.167,0.012, 0.1,0.08,0.81, 0x599032,6)
-    Draw.shape(3, 0.155,0.65,0.024, 0.034,0.121,0.012, -0.24,0.0,-0.82, 0x85a532,6)
+    Draw.rod(0.0,0.0,0.0, 0.08,0.55,0.0, 0.011,0.008, 0x4e792b,FOLIAGE)
+    Draw.rod(0.08,0.55,0.0, 0.065,1.0,0.04, 0.008,0.006, 0x819837,FOLIAGE)
+    Draw.shape(LEAF, -0.048,0.43,0.0, 0.038,0.167,0.012, 0.1,0.08,0.81, 0x599032,FOLIAGE)
+    Draw.shape(LEAF, 0.155,0.65,0.024, 0.034,0.121,0.012, -0.24,0.0,-0.82, 0x85a532,FOLIAGE)
     Draw.push(0.065,1.0,0.04, 0.0,0.36,-0.18, 0.52)
     for i in 0..7i64 {
         let a = i.to_f64() * 0.897598
         let rise = if i % 2 == 0 { 0.039 } else { 0.026 }
-        Draw.shape(3, 0.121 * sin(a),rise,0.121 * cos(a), 0.074,0.146,0.018, a,1.28,0.0, color,7)
+        Draw.shape(LEAF, 0.121 * sin(a),rise,0.121 * cos(a), 0.074,0.146,0.018, a,1.28,0.0, color,PETAL)
     }
-    Draw.shape(5, 0.0,0.04,0.0, 0.09,0.064,0.09, 0.0,0.0,0.0, 0xffb21a,7)
-    Draw.shape(5, 0.0,0.082,0.0, 0.061,0.032,0.061, 0.0,0.0,0.0, 0xffdc52,7)
+    Draw.shape(PEBBLE, 0.0,0.04,0.0, 0.09,0.064,0.09, 0.0,0.0,0.0, 0xffb21a,PETAL)
+    Draw.shape(PEBBLE, 0.0,0.082,0.0, 0.061,0.032,0.061, 0.0,0.0,0.0, 0xffdc52,PETAL)
     Draw.pop()
     Draw.pop()
 }
@@ -51,19 +51,19 @@ fn grovePoppy(x: f64, z: f64, height: f64, yaw: f64, close: bool, mut rng: u64) 
     let silk: i64 = if t < 0.18 { 0xff4928 } else if t < 0.68 { 0xf21a17 } else { 0xd60b20 }
     let fold: i64 = if t < 0.18 { 0xff602d } else if t < 0.68 { 0xff361c } else { 0xf41a2d }
     Draw.push(x,-0.012,z, yaw,0.0,0.0,height)
-    Draw.rod(0.0,0.0,0.0, -0.027,0.35,0.012, 0.009,0.007, 0x547436,6)
-    Draw.rod(-0.027,0.35,0.012, lean*0.68,0.74,0.033, 0.007,0.005, 0x65813d,6)
-    Draw.rod(lean*0.68,0.74,0.033, lean,1.0,0.0, 0.005,0.004, 0x90a352,6)
+    Draw.rod(0.0,0.0,0.0, -0.027,0.35,0.012, 0.009,0.007, 0x547436,FOLIAGE)
+    Draw.rod(-0.027,0.35,0.012, lean*0.68,0.74,0.033, 0.007,0.005, 0x65813d,FOLIAGE)
+    Draw.rod(lean*0.68,0.74,0.033, lean,1.0,0.0, 0.005,0.004, 0x90a352,FOLIAGE)
     for k in 0..5i64 {
         let s: f64 = if k % 2 == 0 { 1.0 } else { -1.0 }
         let u = k.to_f64()*0.25
-        Draw.shape(3, -0.019+s*(0.09-0.032*u),0.22+0.25*u,0.016, 0.029,0.15-0.053*u,0.01, -0.19,0.27,-s*0.83, 0x507137,6)
+        Draw.shape(LEAF, -0.019+s*(0.09-0.032*u),0.22+0.25*u,0.016, 0.029,0.15-0.053*u,0.01, -0.19,0.27,-s*0.83, 0x507137,FOLIAGE)
     }
     if rand01(mut rng) < 0.34 {
-        Draw.rod(-0.027,0.35,0.012, -0.19,0.749,0.0, 0.006,0.005, 0x607939,6)
-        Draw.rod(-0.19,0.749,0.0, -0.246,0.793,0.0, 0.005,0.004, 0x84953f,6)
-        Draw.rod(-0.246,0.793,0.0, -0.296,0.737,0.0, 0.004,0.004, 0x84953f,6)
-        Draw.shape(5, -0.306,0.716,0.0, 0.025,0.044,0.024, 0.0,0.0,-0.47, 0x708237,6)
+        Draw.rod(-0.027,0.35,0.012, -0.19,0.749,0.0, 0.006,0.005, 0x607939,FOLIAGE)
+        Draw.rod(-0.19,0.749,0.0, -0.246,0.793,0.0, 0.005,0.004, 0x84953f,FOLIAGE)
+        Draw.rod(-0.246,0.793,0.0, -0.296,0.737,0.0, 0.004,0.004, 0x84953f,FOLIAGE)
+        Draw.shape(PEBBLE, -0.306,0.716,0.0, 0.025,0.044,0.024, 0.0,0.0,-0.47, 0x708237,FOLIAGE)
     }
     Draw.push(lean,1.0,0.0, 0.0,tilt,-0.39+0.65*rand01(mut rng),0.76+0.4*rand01(mut rng))
     for j in 0..4i64 {
@@ -73,22 +73,22 @@ fn grovePoppy(x: f64, z: f64, height: f64, yaw: f64, close: bool, mut rng: u64) 
         let outer = j % 2 == 0
         let r: f64 = if outer { 0.054 } else { 0.045 }
         let pitch = if outer { 1.14 + 0.15*t } else { 0.76 + 0.35*t }
-        Draw.shape(if close { 11 } else { 3 }, r*s,if outer { 0.028 } else { 0.041 },r*c, 0.087,0.076,0.016, a,pitch,0.15*sin(3.0*a), if outer { silk } else { fold },7)
-        Draw.shape(3, 0.019*s,0.016,0.019*c, 0.017,0.026,0.006, a,1.04,0.0, 0x380f1f,7)
+        Draw.shape(if close { FINE_LEAF } else { LEAF }, r*s,if outer { 0.028 } else { 0.041 },r*c, 0.087,0.076,0.016, a,pitch,0.15*sin(3.0*a), if outer { silk } else { fold },PETAL)
+        Draw.shape(LEAF, 0.019*s,0.016,0.019*c, 0.017,0.026,0.006, a,1.04,0.0, 0x380f1f,PETAL)
     }
-    Draw.shape(5, 0.0,0.023,0.0, 0.023,0.013,0.023, 0.0,0.0,0.0, 0x241421,7)
+    Draw.shape(PEBBLE, 0.0,0.023,0.0, 0.023,0.013,0.023, 0.0,0.0,0.0, 0x241421,PETAL)
     for j in 0..6i64 {
         let a = j.to_f64()*1.0472
-        Draw.shape(3, 0.024*sin(a),0.031,0.024*cos(a), 0.005,0.012,0.004, a,0.4,0.0, 0x473045,7)
+        Draw.shape(LEAF, 0.024*sin(a),0.031,0.024*cos(a), 0.005,0.012,0.004, a,0.4,0.0, 0x473045,PETAL)
     }
-    Draw.shape(5, 0.0,0.036,0.0, 0.013,0.012,0.013, 0.0,0.0,0.0, 0xabac53,7)
+    Draw.shape(PEBBLE, 0.0,0.036,0.0, 0.013,0.012,0.013, 0.0,0.0,0.0, 0xabac53,PETAL)
     if close {
         for j in 0..8i64 {
             let a = j.to_f64()*0.785398
             let r = 0.031+0.006*cos(3.0*a)
-            Draw.rod(0.014*sin(a),0.021,0.014*cos(a),r*sin(a),0.041,r*cos(a),0.0013,0.001,0x240f20,7)
-            Draw.shape(5,r*sin(a),0.041,r*cos(a),0.0024,0.0022,0.005,a,0.13,0.0,0x5c3b46,7)
-            Draw.rod(0.0,0.049,0.0,0.011*sin(a),0.045,0.011*cos(a),0.0014,0.001,0xe1cc78,7)
+            Draw.rod(0.014*sin(a),0.021,0.014*cos(a),r*sin(a),0.041,r*cos(a),0.0013,0.001,0x240f20,PETAL)
+            Draw.shape(PEBBLE,r*sin(a),0.041,r*cos(a),0.0024,0.0022,0.005,a,0.13,0.0,0x5c3b46,PETAL)
+            Draw.rod(0.0,0.049,0.0,0.011*sin(a),0.045,0.011*cos(a),0.0014,0.001,0xe1cc78,PETAL)
         }
     }
     Draw.pop()
@@ -97,8 +97,8 @@ fn grovePoppy(x: f64, z: f64, height: f64, yaw: f64, close: bool, mut rng: u64) 
 
 fn groveBloom(x: f64, z: f64, height: f64, color: i64, yaw: f64, spike: bool) needs { Draw } {
     Draw.push(x,-0.012,z, yaw,0.0,0.0, height)
-    Draw.rod(0.0,0.0,0.0, 0.115,1.0,0.0, 0.011,0.006, 0x548231,6)
-    Draw.shape(3, -0.044,0.45,0.0, 0.033,0.163,0.012, 0.1,0.02,0.59, 0x799e3b,6)
+    Draw.rod(0.0,0.0,0.0, 0.115,1.0,0.0, 0.011,0.006, 0x548231,FOLIAGE)
+    Draw.shape(LEAF, -0.044,0.45,0.0, 0.033,0.163,0.012, 0.1,0.02,0.59, 0x799e3b,FOLIAGE)
     if spike {
         // Tiers spiral upward from indigo bells to a pale unopened bud.
         for j in 0..12i64 {
@@ -106,14 +106,14 @@ fn groveBloom(x: f64, z: f64, height: f64, color: i64, yaw: f64, spike: bool) ne
             let a = j.to_f64() * 2.4
             let w = 0.043 - u * 0.026
             let c = if j > 9 { 0xe1cdff } else if j < 3 { 0x563093 } else { color }
-            Draw.shape(3, 0.076 + 0.039*u + w*0.68*sin(a),0.66 + 0.34*u,w*0.68*cos(a), w*0.78,w*1.37,w*0.68, a,0.91,0.12, c,7)
+            Draw.shape(LEAF, 0.076 + 0.039*u + w*0.68*sin(a),0.66 + 0.34*u,w*0.68*cos(a), w*0.78,w*1.37,w*0.68, a,0.91,0.12, c,PETAL)
         }
     } else {
         for i in 0..5i64 {
             let a = i.to_f64() * 1.256637
-            Draw.shape(3, 0.115 + 0.055*sin(a),1.0 + 0.016*cos(a),0.055*cos(a), 0.047,0.075,0.011, a,1.19 - 0.25*cos(a),0.0, color,7)
+            Draw.shape(LEAF, 0.115 + 0.055*sin(a),1.0 + 0.016*cos(a),0.055*cos(a), 0.047,0.075,0.011, a,1.19 - 0.25*cos(a),0.0, color,PETAL)
         }
-        Draw.shape(5, 0.115,1.012,0.0, 0.036,0.024,0.036, 0.0,0.0,0.0, 0xffa00d,7)
+        Draw.shape(PEBBLE, 0.115,1.012,0.0, 0.036,0.024,0.036, 0.0,0.0,0.0, 0xffa00d,PETAL)
     }
     Draw.pop()
 }
@@ -121,18 +121,18 @@ fn groveBloom(x: f64, z: f64, height: f64, color: i64, yaw: f64, spike: bool) ne
 // Carrot-family umbels rise in loose whorls over the grass.
 fn groveHerb(x: f64, z: f64, size: f64, yaw: f64) needs { Draw } {
     Draw.push(x,0.0,z, yaw,0.0,0.0,size)
-    Draw.rod(0.0,0.0,0.0, 0.065,0.58,0.0, 0.012,0.007, 0x537732,6)
-    Draw.rod(0.065,0.58,0.0, 0.033,0.865,-0.02, 0.007,0.005, 0x839b42,6)
+    Draw.rod(0.0,0.0,0.0, 0.065,0.58,0.0, 0.012,0.007, 0x537732,FOLIAGE)
+    Draw.rod(0.065,0.58,0.0, 0.033,0.865,-0.02, 0.007,0.005, 0x839b42,FOLIAGE)
     for i in 0..7i64 {
         let a = i.to_f64()*2.4
         let u = i.to_f64()/6.0
         let r = 0.136-0.065*u
         let dx = sin(a)*r
         let dz = cos(a)*r
-        Draw.shape(3, 0.042+dx,0.35+0.37*u,dz, 0.033,r*1.54,0.01, a,0.98,0.31, 0x59833f,6)
-        Draw.rod(0.033,0.865,-0.02, 0.033+dx,0.982+0.054*u,dz-0.02, 0.0038,0.0026, 0x91a952,6)
-        Draw.shape(5, 0.033+dx,0.982+0.054*u,dz-0.02, 0.042,0.019,0.046, a,0.21,0.02, 0xfff7da,7)
-        Draw.shape(5, 0.033+dx*1.23,0.991+0.054*u,dz*1.23-0.02, 0.027,0.014,0.027, a,0.21,0.02, 0xfffff1,7)
+        Draw.shape(LEAF, 0.042+dx,0.35+0.37*u,dz, 0.033,r*1.54,0.01, a,0.98,0.31, 0x59833f,FOLIAGE)
+        Draw.rod(0.033,0.865,-0.02, 0.033+dx,0.982+0.054*u,dz-0.02, 0.0038,0.0026, 0x91a952,FOLIAGE)
+        Draw.shape(PEBBLE, 0.033+dx,0.982+0.054*u,dz-0.02, 0.042,0.019,0.046, a,0.21,0.02, 0xfff7da,PETAL)
+        Draw.shape(PEBBLE, 0.033+dx*1.23,0.991+0.054*u,dz*1.23-0.02, 0.027,0.014,0.027, a,0.21,0.02, 0xfffff1,PETAL)
     }
     Draw.pop()
 }
@@ -152,17 +152,17 @@ fn groveFern(x: f64, z: f64, yaw: f64, size: f64, mut rng: u64) needs { Draw } {
         let a = 2.4*j.to_f64()
         let h = 0.71 + 0.55*rand01(mut rng)
         Draw.push(0.0,0.0,0.0, a,0.0,0.0,h)
-        Draw.rod(0.0,0.0,0.0, 0.0,0.42,0.32, 0.017,0.012, 0x598829,6)
-        Draw.rod(0.0,0.42,0.32, 0.0,0.47,0.79, 0.012,0.005, 0x94b630,6)
+        Draw.rod(0.0,0.0,0.0, 0.0,0.42,0.32, 0.017,0.012, 0x598829,FOLIAGE)
+        Draw.rod(0.0,0.42,0.32, 0.0,0.47,0.79, 0.012,0.005, 0x94b630,FOLIAGE)
         for i in 0..5i64 {
             let t = i.to_f64()*0.25
             let w = 0.177 - 0.084*t
             let c = groveGreen(0.13 + 0.47*t + rand01(mut rng)*0.18)
             for side in [-1.0f64,1.0f64] {
-                Draw.shape(3, side*w*0.64,0.37 + 0.22*t - 0.091*t*t,0.255+t*0.5, w*0.35,w,0.018, side*0.81,1.18 + 0.43*t,0.0, c,6)
+                Draw.shape(LEAF, side*w*0.64,0.37 + 0.22*t - 0.091*t*t,0.255+t*0.5, w*0.35,w,0.018, side*0.81,1.18 + 0.43*t,0.0, c,FOLIAGE)
             }
         }
-        Draw.shape(3, 0.0,0.455,0.83, 0.045,0.139,0.015, 0.0,1.75,0.0, 0xc0d64b,6)
+        Draw.shape(LEAF, 0.0,0.455,0.83, 0.045,0.139,0.015, 0.0,1.75,0.0, 0xc0d64b,FOLIAGE)
         Draw.pop()
     }
     Draw.pop()
@@ -174,12 +174,12 @@ fn groveMushrooms(x: f64, y: f64, z: f64, yaw: f64, size: f64) needs { Draw } {
         let s = if j == 0 { 1.0 } else if j == 1 { 0.68 } else { 0.44 }
         let a = j.to_f64()*2.094
         Draw.push(0.18*sin(a),0.0,0.17*cos(a), a,0.18,0.0,s)
-        Draw.rod(0.0,-0.05,0.0, 0.0,0.295,0.0, 0.065,0.042, 0xffdeb4,3)
-        Draw.shape(5, 0.0,0.263,0.0, 0.19,0.05,0.19, 0.0,0.0,0.0, 0xffca8c,3)
-        Draw.shape(5, 0.0,0.301,0.0, 0.213,0.126,0.213, 0.0,0.0,0.0, 0xe44621,7)
+        Draw.rod(0.0,-0.05,0.0, 0.0,0.295,0.0, 0.065,0.042, 0xffdeb4,PALE_BONE)
+        Draw.shape(PEBBLE, 0.0,0.263,0.0, 0.19,0.05,0.19, 0.0,0.0,0.0, 0xffca8c,PALE_BONE)
+        Draw.shape(PEBBLE, 0.0,0.301,0.0, 0.213,0.126,0.213, 0.0,0.0,0.0, 0xe44621,PETAL)
         for k in 0..4i64 {
             let b = k.to_f64()*1.571
-            Draw.shape(5, 0.106*sin(b),0.399,0.106*cos(b), 0.031,0.018,0.031, b,0.39,0.0, 0xffefb8,7)
+            Draw.shape(PEBBLE, 0.106*sin(b),0.399,0.106*cos(b), 0.031,0.018,0.031, b,0.39,0.0, 0xffefb8,PETAL)
         }
         Draw.pop()
     }
@@ -196,22 +196,22 @@ fn groveThicket(x: f64, z: f64, size: f64, mut rng: u64) needs { Draw } {
         let h = 1.67 + rand01(mut rng)*0.96
         let r = 0.68 + rand01(mut rng)*0.65
         Draw.push(0.0,0.0,0.0, a,0.0,0.0,1.0)
-        Draw.rod(0.0,0.0,0.0, 0.0,h*0.66,r*0.4, 0.089,0.053, 0x674c34,12)
-        Draw.rod(0.0,h*0.66,r*0.4, 0.0,h,r, 0.054,0.016, 0x81573d,12)
-        Draw.shape(9, 0.0,h*0.72,r*0.52, 0.58,0.49,0.71, 0.0,0.65,0.0, 0x366136,6)
+        Draw.rod(0.0,0.0,0.0, 0.0,h*0.66,r*0.4, 0.089,0.053, 0x674c34,BARK)
+        Draw.rod(0.0,h*0.66,r*0.4, 0.0,h,r, 0.054,0.016, 0x81573d,BARK)
+        Draw.shape(SPRIG, 0.0,h*0.72,r*0.52, 0.58,0.49,0.71, 0.0,0.65,0.0, 0x366136,FOLIAGE)
         for k in 0..8i64 {
             let t = k.to_f64()*0.14
             let b = if k % 2 == 0 { 1.23 } else { -1.23 }
             let w = 0.266 - 0.092*t
             let color = groveGreen(0.01 + 0.41*t + 0.22*rand01(mut rng))
-            Draw.shape(3, w*0.82*sin(b),h*(0.65 + 0.35*t)+0.12,r*(0.48 + 0.55*t), w*0.43,w,w*0.15, b,1.48-0.66*t,0.36*sin(t*5.0), color,6)
+            Draw.shape(LEAF, w*0.82*sin(b),h*(0.65 + 0.35*t)+0.12,r*(0.48 + 0.55*t), w*0.43,w,w*0.15, b,1.48-0.66*t,0.36*sin(t*5.0), color,FOLIAGE)
         }
         if flowering {
             for k in 0..4i64 {
                 let b = k.to_f64()*1.571
-                Draw.shape(3, 0.054*sin(b),h+0.012,r+0.054*cos(b), 0.056,0.085,0.017, b,1.24,0.0, petal,7)
+                Draw.shape(LEAF, 0.054*sin(b),h+0.012,r+0.054*cos(b), 0.056,0.085,0.017, b,1.24,0.0, petal,PETAL)
             }
-            Draw.shape(5, 0.0,h+0.027,r, 0.043,0.031,0.043, 0.0,0.0,0.0, 0xffbc32,7)
+            Draw.shape(PEBBLE, 0.0,h+0.027,r, 0.043,0.031,0.043, 0.0,0.0,0.0, 0xffbc32,PETAL)
         }
         Draw.pop()
     }
@@ -221,11 +221,11 @@ fn groveThicket(x: f64, z: f64, size: f64, mut rng: u64) needs { Draw } {
 // Diameters taper independently of crown spread. Overlap the sockets at each
 // change of direction so the trunk reads as one twisted, continuous bole.
 fn groveBole(p: GroveColors, close: bool, pale: bool, scale: f64, mut rng: u64) needs { Draw } {
-    Draw.rod(0.0,-0.24,0.0, 0.08,0.94,-0.027, 1.01*scale,0.65*scale, p.bark,12)
-    Draw.rod(0.10,0.61,-0.036, -0.158,2.66,0.095, 0.712*scale,0.494*scale, p.bark,12)
-    Draw.rod(-0.175,2.28,0.088, 0.184,4.01,0.031, 0.525*scale,0.38*scale, p.bark,12)
-    Draw.rod(0.19,3.62,0.063, -0.29,5.62,-0.20, 0.413*scale,0.247*scale, p.bark,12)
-    Draw.rod(-0.299,5.36,-0.21, 0.12,7.24,-0.08, 0.276*scale,0.076*scale, p.bark,12)
+    Draw.rod(0.0,-0.24,0.0, 0.08,0.94,-0.027, 1.01*scale,0.65*scale, p.bark,BARK)
+    Draw.rod(0.10,0.61,-0.036, -0.158,2.66,0.095, 0.712*scale,0.494*scale, p.bark,BARK)
+    Draw.rod(-0.175,2.28,0.088, 0.184,4.01,0.031, 0.525*scale,0.38*scale, p.bark,BARK)
+    Draw.rod(0.19,3.62,0.063, -0.29,5.62,-0.20, 0.413*scale,0.247*scale, p.bark,BARK)
+    Draw.rod(-0.299,5.36,-0.21, 0.12,7.24,-0.08, 0.276*scale,0.076*scale, p.bark,BARK)
     if !close { return }
     for i in 0..10i64 {
         let a = 0.6283*i.to_f64() + rand01(mut rng)*0.33
@@ -236,18 +236,18 @@ fn groveBole(p: GroveColors, close: bool, pale: bool, scale: f64, mut rng: u64) 
         let b = a + rand01(mut rng)*0.42 - 0.21
         let w = 0.13 + 0.14*rand01(mut rng)
         let knee = 0.71*scale + 0.1
-        Draw.rod(s*0.44*scale,h,c*0.44*scale, s*knee,0.21,c*knee, w*0.71,w, p.bark,12)
-        Draw.rod(s*knee,0.21,c*knee, sin(b)*r,-0.08,cos(b)*r, w,0.046, p.bark,12)
-        Draw.rod(sin(b)*r*0.89,0.025,cos(b)*r*0.89, sin(b+0.11)*r*1.32,-0.034,cos(b+0.11)*r*1.32, 0.071,0.013, p.ridge,12)
-        Draw.shape(9, s*knee,0.29,c*knee, 0.187,0.29,0.43, a,0.79,0.0, groveGreen(0.06 + rand01(mut rng)*0.24),6)
-        Draw.shape(10, s*1.11,0.0,c*1.11, 0.69,0.33,0.57, a,0.0,0.0, groveGreen(0.2 + rand01(mut rng)*0.45),13)
+        Draw.rod(s*0.44*scale,h,c*0.44*scale, s*knee,0.21,c*knee, w*0.71,w, p.bark,BARK)
+        Draw.rod(s*knee,0.21,c*knee, sin(b)*r,-0.08,cos(b)*r, w,0.046, p.bark,BARK)
+        Draw.rod(sin(b)*r*0.89,0.025,cos(b)*r*0.89, sin(b+0.11)*r*1.32,-0.034,cos(b+0.11)*r*1.32, 0.071,0.013, p.ridge,BARK)
+        Draw.shape(SPRIG, s*knee,0.29,c*knee, 0.187,0.29,0.43, a,0.79,0.0, groveGreen(0.06 + rand01(mut rng)*0.24),FOLIAGE)
+        Draw.shape(SWARD, s*1.11,0.0,c*1.11, 0.69,0.33,0.57, a,0.0,0.0, groveGreen(0.2 + rand01(mut rng)*0.45),GRASS_BLADE)
         let rib = (0.033 + 0.068*rand01(mut rng))*scale
         let color = if i % 3 == 0 { 0x4e392c } else { p.ridge }
         let sx = s*scale
         let sz = c*scale
-        Draw.rod(sx*0.87,0.01,sz*0.87, 0.07+sx*0.646,0.84,-0.02+sz*0.646, rib*1.62,rib, color,12)
-        Draw.rod(0.07+sx*0.646,0.84,-0.02+sz*0.646, -0.14+sx*0.485,2.46,0.08+sz*0.485, rib,rib*0.57, color,12)
-        Draw.rod(-0.14+sx*0.485,2.46,0.08+sz*0.485, 0.15+sx*0.36,3.82,0.04+sz*0.36, rib*0.57,0.012, color,12)
+        Draw.rod(sx*0.87,0.01,sz*0.87, 0.07+sx*0.646,0.84,-0.02+sz*0.646, rib*1.62,rib, color,BARK)
+        Draw.rod(0.07+sx*0.646,0.84,-0.02+sz*0.646, -0.14+sx*0.485,2.46,0.08+sz*0.485, rib,rib*0.57, color,BARK)
+        Draw.rod(-0.14+sx*0.485,2.46,0.08+sz*0.485, 0.15+sx*0.36,3.82,0.04+sz*0.36, rib*0.57,0.012, color,BARK)
     }
     // Dark lenticels on pale bark, small horizontal scars on old oak.
     let marks: i64 = if pale { 65 } else { 16 }
@@ -258,7 +258,7 @@ fn groveBole(p: GroveColors, close: bool, pale: bool, scale: f64, mut rng: u64) 
         let x = 0.071-0.21*u + r*sin(a)
         let z = -0.02+0.11*u + r*cos(a)
         let w = 0.046 + rand01(mut rng)*0.165
-        Draw.shape(3, x,0.78+1.72*u,z, 0.012+0.019*u,w,0.029, a,0.0,1.49+0.15*rand01(mut rng), 0x55443c,12)
+        Draw.shape(LEAF, x,0.78+1.72*u,z, 0.012+0.019*u,w,0.029, a,0.0,1.49+0.15*rand01(mut rng), 0x55443c,BARK)
     }
     for j in 0..24i64 {
         let u = j.to_f64()/24.0
@@ -267,7 +267,7 @@ fn groveBole(p: GroveColors, close: bool, pale: bool, scale: f64, mut rng: u64) 
         let x = r*sin(a) + 0.07*sin(6.2*u) - 0.094*u
         let z = r*cos(a) + 0.075*u
         let y = 0.21 + 2.42*u
-        Draw.shape(9, x,y,z, 0.149,0.199,0.109, a,-0.17,0.23*sin(6.2*u), groveGreen(0.03+0.28*rand01(mut rng)),6)
+        Draw.shape(SPRIG, x,y,z, 0.149,0.199,0.109, a,-0.17,0.23*sin(6.2*u), groveGreen(0.03+0.28*rand01(mut rng)),FOLIAGE)
     }
     groveFern(-0.64,1.01,2.4,0.86,mut rng)
     groveMushrooms(1.2,0.025,0.27,0.9,0.63)
@@ -277,12 +277,12 @@ fn groveBole(p: GroveColors, close: bool, pale: bool, scale: f64, mut rng: u64) 
 fn groveCatkin(x: f64, y: f64, z: f64, mut rng: u64) needs { Draw } {
     let h = 0.23 + 0.28*rand01(mut rng)
     let d = 0.12*rand01(mut rng)-0.06
-    Draw.rod(x,y,z, x+d,y-h,z+0.053, 0.005,0.002, 0x848333,6)
+    Draw.rod(x,y,z, x+d,y-h,z+0.053, 0.005,0.002, 0x848333,FOLIAGE)
     for j in 0..6i64 {
         let t = 0.24 + j.to_f64()*0.139
         let a = 2.4*j.to_f64()
         let color: i64 = if j > 3 { 0xe1be57 } else { 0xb69138 }
-        Draw.shape(3, x+t*d+0.012*sin(a),y-h*t,z+0.053*t+0.012*cos(a), 0.021,h*0.16,0.017, a,-0.29,0.08, color,7)
+        Draw.shape(LEAF, x+t*d+0.012*sin(a),y-h*t,z+0.053*t+0.012*cos(a), 0.021,h*0.16,0.017, a,-0.29,0.08, color,PETAL)
     }
 }
 
@@ -292,9 +292,9 @@ fn groveFloret(at: V3, yaw: f64, tilt: f64, size: f64, p: GroveColors) needs { D
     for k in 0..5i64 {
         let b = k.to_f64()*1.25664
         let spread = if k%2 == 0 { 1.36 } else { 1.04 }
-        Draw.shape(3,0.049*sin(b),0.014,0.049*cos(b),0.046,0.064,0.022,b,spread,0.18*cos(b),if k == 1 { p.high } else { p.tip },7)
+        Draw.shape(LEAF,0.049*sin(b),0.014,0.049*cos(b),0.046,0.064,0.022,b,spread,0.18*cos(b),if k == 1 { p.high } else { p.tip },PETAL)
     }
-    Draw.shape(5,0.0,0.025,0.0,0.026,0.018,0.026,0.0,0.0,0.0,0xeeb63e,7)
+    Draw.shape(PEBBLE,0.0,0.025,0.0,0.026,0.018,0.026,0.0,0.0,0.0,0xeeb63e,PETAL)
     Draw.pop()
 }
 
@@ -305,14 +305,14 @@ fn groveSpur(socket: V3, along: V3, side: V3, lift: f64, p: GroveColors, bloom: 
     let shoot = knee.add(side.mul(0.41)).add(along.mul(0.56)).up(0.15+0.56*lift)
     let tip = shoot.add(along.mul(0.36)).up(0.29)
     let fork = knee.add(side.mul(0.53)).sub(along.mul(0.14)).up(0.53-0.22*lift)
-    stem(socket,knee,0.082,0.043,p.bark,12)
-    stem(knee,shoot,0.044,0.017,p.bark,12)
-    stem(shoot,tip,0.018,0.004,p.ridge,12)
-    stem(knee,fork,0.032,0.006,p.ridge,12)
+    stem(socket,knee,0.082,0.043,p.bark,BARK)
+    stem(knee,shoot,0.044,0.017,p.bark,BARK)
+    stem(shoot,tip,0.018,0.004,p.ridge,BARK)
+    stem(knee,fork,0.032,0.006,p.ridge,BARK)
     let yaw = towards(side)
-    Draw.shape(9,shoot.x,shoot.y,shoot.z,0.33,0.24,0.42,yaw,0.13,lift,p.low,6)
-    Draw.shape(9,fork.x,fork.y,fork.z,0.26,0.21,0.31,yaw,0.41,0.24,p.mid,if bloom { 7 } else { 6 })
-    Draw.shape(9,tip.x,tip.y,tip.z,0.21,0.17,0.29,yaw,0.76,0.13,p.high,if bloom { 7 } else { 6 })
+    Draw.shape(SPRIG,shoot.x,shoot.y,shoot.z,0.33,0.24,0.42,yaw,0.13,lift,p.low,FOLIAGE)
+    Draw.shape(SPRIG,fork.x,fork.y,fork.z,0.26,0.21,0.31,yaw,0.41,0.24,p.mid,if bloom { PETAL } else { FOLIAGE })
+    Draw.shape(SPRIG,tip.x,tip.y,tip.z,0.21,0.17,0.29,yaw,0.76,0.13,p.high,if bloom { PETAL } else { FOLIAGE })
 }
 
 // Every spray grows from a real twig. Branchlets fork at uneven intervals,
@@ -329,25 +329,25 @@ fn groveFan(x: f64, y: f64, z: f64, size: f64, p: GroveColors, bloom: bool, deta
         let w = 0.44 + 0.33*rand01(mut rng)
         let tint = if h < 0.24 { p.shade } else { p.low }
         Draw.push(0.0,0.0,0.0, a,0.0,0.0,1.0)
-        Draw.rod(0.0,0.0,0.0, skew,h*0.38,r*0.54, 0.057,0.029, wood,12)
-        Draw.rod(skew,h*0.38,r*0.54, 0.0,h,r, 0.031,0.009, wood,12)
-        Draw.rod(skew,h*0.38,r*0.54, skew-0.39,h*0.61+0.18,r*0.81, 0.024,0.006, wood,12)
-        Draw.shape(9, skew,h*0.38,r*0.54, w*0.84,w*0.61,w, skew,0.31,0.15, tint,6)
-        Draw.shape(9, skew-0.39,h*0.61+0.18,r*0.81, w*0.97,w*0.72,w*0.87, -0.68,0.38,0.25, if bloom { p.mid } else { p.low },if bloom { 7 } else { 6 })
+        Draw.rod(0.0,0.0,0.0, skew,h*0.38,r*0.54, 0.057,0.029, wood,BARK)
+        Draw.rod(skew,h*0.38,r*0.54, 0.0,h,r, 0.031,0.009, wood,BARK)
+        Draw.rod(skew,h*0.38,r*0.54, skew-0.39,h*0.61+0.18,r*0.81, 0.024,0.006, wood,BARK)
+        Draw.shape(SPRIG, skew,h*0.38,r*0.54, w*0.84,w*0.61,w, skew,0.31,0.15, tint,FOLIAGE)
+        Draw.shape(SPRIG, skew-0.39,h*0.61+0.18,r*0.81, w*0.97,w*0.72,w*0.87, -0.68,0.38,0.25, if bloom { p.mid } else { p.low },if bloom { PETAL } else { FOLIAGE })
         let light = if h > 0.75 { p.high } else { p.mid }
-        Draw.shape(9, 0.0,h,r, w,w*0.73,w*1.11, 0.51,0.47,skew, light,if bloom { 7 } else { 6 })
+        Draw.shape(SPRIG, 0.0,h,r, w,w*0.73,w*1.11, 0.51,0.47,skew, light,if bloom { PETAL } else { FOLIAGE })
         if detail > 0 {
             let dx = 0.43 + 0.34*rand01(mut rng)
             let dy = 0.43*rand01(mut rng)-0.13
-            Draw.rod(skew,h*0.38,r*0.54, dx,h*0.58+dy,r*0.73, 0.021,0.008, wood,12)
-            Draw.rod(dx,h*0.58+dy,r*0.73, dx+0.21,h*0.64+dy+0.23,r*0.97, 0.01,0.003, wood,12)
-            Draw.rod(0.0,h,r, -0.17,h+0.22,r+0.37, 0.011,0.003, wood,12)
-            Draw.shape(9, dx,h*0.58+dy,r*0.73, w*0.74,w*0.47,w*0.85, 0.95,-0.31,0.15, if bloom { p.low } else { p.mid },6)
-            Draw.shape(9, -0.17,h+0.22,r+0.37, w*0.72,w*0.43,w*0.82, -0.36,0.52,-0.19, if i % 3 == 0 { p.tip } else { p.high },if bloom { 7 } else { 6 })
+            Draw.rod(skew,h*0.38,r*0.54, dx,h*0.58+dy,r*0.73, 0.021,0.008, wood,BARK)
+            Draw.rod(dx,h*0.58+dy,r*0.73, dx+0.21,h*0.64+dy+0.23,r*0.97, 0.01,0.003, wood,BARK)
+            Draw.rod(0.0,h,r, -0.17,h+0.22,r+0.37, 0.011,0.003, wood,BARK)
+            Draw.shape(SPRIG, dx,h*0.58+dy,r*0.73, w*0.74,w*0.47,w*0.85, 0.95,-0.31,0.15, if bloom { p.low } else { p.mid },FOLIAGE)
+            Draw.shape(SPRIG, -0.17,h+0.22,r+0.37, w*0.72,w*0.43,w*0.82, -0.36,0.52,-0.19, if i % 3 == 0 { p.tip } else { p.high },if bloom { PETAL } else { FOLIAGE })
             for j in 0..2i64 {
                 let b = j.to_f64()*2.4
                 let length = 0.073 + 0.072*rand01(mut rng)
-                Draw.shape(3, dx+0.21+length*0.67*sin(b),h*0.64+dy+0.25,r*0.97+length*0.67*cos(b), length*0.49,length,0.012, b,1.19+0.46*sin(a),0.24, if bloom { p.low } else { p.high },6)
+                Draw.shape(LEAF, dx+0.21+length*0.67*sin(b),h*0.64+dy+0.25,r*0.97+length*0.67*cos(b), length*0.49,length,0.012, b,1.19+0.46*sin(a),0.24, if bloom { p.low } else { p.high },FOLIAGE)
             }
             if bloom && i % 2 == 0 {
                 groveFloret(xyz(dx+0.21,h*0.64+dy+0.23,r*0.97),a,0.61+skew,0.78,p)
@@ -372,7 +372,7 @@ fn groveTree(x: f64, y: f64, z: f64, size: f64, kind: i64, detail: i64, mut rng:
             let r = size*(1.17 + 3.21*rand01(mut rng) + 0.53*cos(3.0*a))
             let w = 0.016 + 0.029*rand01(mut rng)
             let tint = if i % 3 == 0 { p.mid } else { p.high }
-            Draw.shape(3, x+r*sin(a),y+0.033+0.057*rand01(mut rng),z+r*cos(a), w*0.58,w,w*0.17, r*8.0,1.45+0.27*sin(a),0.18, tint,7)
+            Draw.shape(LEAF, x+r*sin(a),y+0.033+0.057*rand01(mut rng),z+r*cos(a), w*0.58,w,w*0.17, r*8.0,1.45+0.27*sin(a),0.18, tint,PETAL)
         }
     }
     Draw.push(x,y,z, rand01(mut rng)*6.283,0.0,0.0,size)
@@ -392,12 +392,12 @@ fn groveTree(x: f64, y: f64, z: f64, size: f64, kind: i64, detail: i64, mut rng:
         let elbow = 0.44 + 0.18*rand01(mut rng)
         let crown = 0.36 + 0.32*rand01(mut rng)
         Draw.push(ox,h,oz, a,0.0,0.0,1.0)
-        Draw.rod(0.0,0.0,0.0, bend,lift*elbow,reach*0.28, radius,radius*0.74, p.bark,12)
-        Draw.rod(bend,lift*elbow,reach*0.28, -bend*0.67,lift*crown,reach*0.61, radius*0.76,radius*0.51, p.bark,12)
-        Draw.rod(-bend*0.67,lift*crown,reach*0.61, bend*0.48,lift*0.82,reach*0.81, radius*0.53,radius*0.35, p.bark,12)
-        Draw.rod(bend*0.48,lift*0.82,reach*0.81, 0.0,lift,reach, radius*0.36,0.045, p.bark,12)
-        Draw.shape(5, bend,lift*elbow,reach*0.28, radius*0.77,radius*0.78,radius*0.83, a,0.31,0.22, p.bark,12)
-        Draw.shape(5, -bend*0.67,lift*crown,reach*0.61, radius*0.55,radius*0.56,radius*0.59, a,0.17,-0.31, p.bark,12)
+        Draw.rod(0.0,0.0,0.0, bend,lift*elbow,reach*0.28, radius,radius*0.74, p.bark,BARK)
+        Draw.rod(bend,lift*elbow,reach*0.28, -bend*0.67,lift*crown,reach*0.61, radius*0.76,radius*0.51, p.bark,BARK)
+        Draw.rod(-bend*0.67,lift*crown,reach*0.61, bend*0.48,lift*0.82,reach*0.81, radius*0.53,radius*0.35, p.bark,BARK)
+        Draw.rod(bend*0.48,lift*0.82,reach*0.81, 0.0,lift,reach, radius*0.36,0.045, p.bark,BARK)
+        Draw.shape(PEBBLE, bend,lift*elbow,reach*0.28, radius*0.77,radius*0.78,radius*0.83, a,0.31,0.22, p.bark,BARK)
+        Draw.shape(PEBBLE, -bend*0.67,lift*crown,reach*0.61, radius*0.55,radius*0.56,radius*0.59, a,0.17,-0.31, p.bark,BARK)
         if detail > 0 && i < 3 {
             let side: f64 = if bend < 0.0 { -1.0 } else { 1.0 }
             groveSpur(xyz(bend,lift*elbow,reach*0.28),floor_at(0.0,1.0),floor_at(side,0.0),crown,p,bloom)
@@ -406,14 +406,14 @@ fn groveTree(x: f64, y: f64, z: f64, size: f64, kind: i64, detail: i64, mut rng:
         groveFan(0.0,lift,reach,w,p,bloom,detail,mut rng)
         let fork = 1.05 + rand01(mut rng)*0.88
         let rise = lift*(0.68 + 0.59*rand01(mut rng))
-        Draw.rod(bend,lift*elbow,reach*0.28, fork*0.69,rise*0.66,reach*0.37, radius*0.53,radius*0.32, p.bark,12)
-        Draw.rod(fork*0.69,rise*0.66,reach*0.37, fork,rise,reach*0.59, radius*0.34,0.038, p.bark,12)
+        Draw.rod(bend,lift*elbow,reach*0.28, fork*0.69,rise*0.66,reach*0.37, radius*0.53,radius*0.32, p.bark,BARK)
+        Draw.rod(fork*0.69,rise*0.66,reach*0.37, fork,rise,reach*0.59, radius*0.34,0.038, p.bark,BARK)
         groveFan(fork,rise,reach*0.59,w*0.84,p,bloom,detail,mut rng)
         if detail == 2 {
             let tip = -0.85 - rand01(mut rng)*0.89
             let fall = lift*(0.59 + 0.76*rand01(mut rng))
-            Draw.rod(-bend*0.67,lift*crown,reach*0.61, tip*0.53,fall*0.85,reach*0.69, radius*0.36,0.068, p.bark,12)
-            Draw.rod(tip*0.53,fall*0.85,reach*0.69, tip,fall,reach*0.79, 0.071,0.028, p.bark,12)
+            Draw.rod(-bend*0.67,lift*crown,reach*0.61, tip*0.53,fall*0.85,reach*0.69, radius*0.36,0.068, p.bark,BARK)
+            Draw.rod(tip*0.53,fall*0.85,reach*0.69, tip,fall,reach*0.79, 0.071,0.028, p.bark,BARK)
             groveFan(tip,fall,reach*0.79,w*0.72,p,bloom,detail,mut rng)
         }
         Draw.pop()

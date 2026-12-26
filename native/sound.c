@@ -57,6 +57,9 @@ int64_t bl_audio_open(int64_t mode, int64_t audible) {
     if (!audible) return 0;
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"256");
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE,"Game");
+    // Whoever cannot see the game must not hear it: a hidden run plays to nobody.
+    const char *screen=SDL_GetCurrentVideoDriver();
+    if (screen && (!strcmp(screen,"offscreen") || !strcmp(screen,"dummy"))) SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER,"dummy",SDL_HINT_OVERRIDE);
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         fprintf(stderr,"BLOOM | audio disabled: %s\n",SDL_GetError());
         return 0;

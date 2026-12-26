@@ -6,22 +6,22 @@ namespace bloom
 struct MeshCell { center: F3, extent: F3, scale: f32, first: u32, plain: bool, kind: u32 = 0 }
 // Plants fill the view after a fight, and need a small part of what the room
 // shader can do; so do the waterworks' own masonry, water, bare metal and
-// thorns. Each is drawn by a copy of that shader with nothing else in it. The
+// the dam's own concrete. Each is drawn by a copy of that shader with nothing else in it. The
 // same list stands at the head of lit.frag (`OWNS`); they must agree.
 const ANYTHING: u32 = 0
 const PLANTS: u32 = 1
 const MASONRY: u32 = 2
 const WATER: u32 = 3
 const METAL: u32 = 4
-const THORNS: u32 = 5
+const CONCRETE: u32 = 5
 const KINDS: u64 = 6
 @inline(always)
-fn plant(surface: f32) -> bool { surface == 6.0 || surface == 7.0 || surface == 13.0 }
+fn plant(surface: f32) -> bool { surface == FOLIAGE.to_f32() || surface == PETAL.to_f32() || surface == GRASS_BLADE.to_f32() }
 fn Instance.kind(item: Instance) -> u32 {
     let mat = item.surface.to_i64()&63
-    if mat == 6 || mat == 7 || mat == 13 { PLANTS } else if mat > 55 { MASONRY }
-    else if mat == 21 || mat == 34 { WATER } else if mat == 1 || mat == 2 || mat == 11 || mat == 40 { METAL }
-    else if mat == 39 { THORNS } else { ANYTHING }
+    if mat == FOLIAGE || mat == PETAL || mat == GRASS_BLADE { PLANTS } else if mat >= LIME { MASONRY }
+    else if mat == RIVER || mat == SHEET_WATER { WATER } else if mat == IRON || mat == BRASS || mat == ENAMEL || mat == STEEL { METAL }
+    else if mat == DAM_CONCRETE { CONCRETE } else { ANYTHING }
 }
 // What moves is not sorted by place, only set apart by kind, each kind in the
 // order it was built: where two things touch, the later one is seen.
@@ -43,7 +43,7 @@ fn Stream.sift(mut batch: Stream) {
 }
 // The beds of the salt pans are thousands of flat sheets. Two triangles each
 // draw them just as well as the grid a bellied sheet needs.
-fn plain_sheet(item: Instance) -> bool { item.taper == 0.0 && item.surface == 60.0 }
+fn plain_sheet(item: Instance) -> bool { item.taper == 0.0 && item.surface == SALTBED.to_f32() }
 fn tile_key(item: Instance) -> i32 {
     let m = item.frame
     let sq = m.a.squared()+m.b.squared()+m.c.squared()
@@ -67,7 +67,7 @@ fn Stream.partition(mut batch: Stream, k: u64, garden: bool) {
             let b = f.b.mag()
             let c = f.c.mag()
             let size = a.squared().max(b.squared()).max(c.squared()).sqrt()
-            if k == ROD || k == DRUM || k == TENDON || k == ARCH {
+            if k == ROD || k == DRUM || k == SWEEP || k == ARCH {
                 // Bound the control hull rather than the full sweep radius
                 // about the base. A long cable needn't keep every subdivision.
                 let mid = f.p.add(if k == ROD || k == DRUM { f.b } else { f.a })
@@ -79,14 +79,14 @@ fn Stream.partition(mut batch: Stream, k: u64, garden: bool) {
                 size = (r*2.0).max(size*0.22)
             } else {
                 let ext = a.add(b).add(c)
-                if k == 14 { ext = a.mul(item.taper.max(1.0)).add(F3 { y:b.y }).add(c).mul(0.5) }
-                else if k == 0 || k == 6 { ext = ext.mul(0.5) }
-                else if k == 15 { ext = ext.mul(0.5).add(f3(1.0,1.0,7.0)) }
-                else if k == 19 { ext = ext.mul(0.5).add(f3(0.35,0.2,0.35)) }
-                else if k == 17 { ext = ext.mul(0.72) }
-                else if k == 2 || k == 9 || k == 8 || k == 16 || k == 18 { ext = ext.mul(1.35) }
-                else if k == 11 { ext = ext.mul(1.6) }
-                else if k == WEB {
+                if k == RIBBON { ext = a.mul(item.taper.max(1.0)).add(F3 { y:b.y }).add(c).mul(0.5) }
+                else if k == BOX || k == WEDGE { ext = ext.mul(0.5) }
+                else if k == CURTAIN { ext = ext.mul(0.5).add(f3(1.0,1.0,7.0)) }
+                else if k == CUT_BLOCK { ext = ext.mul(0.5).add(f3(0.35,0.2,0.35)) }
+                else if k == TALL_BLUFF { ext = ext.mul(0.72) }
+                else if k == BOULDER || k == SPRIG || k == DROP || k == BLUFF || k == SWELLING { ext = ext.mul(1.35) }
+                else if k == FINE_LEAF { ext = ext.mul(1.6) }
+                else if k == PATCH {
                     let pad = 2.0f32*item.taper.abs()
                     ext = ext.add(f3(pad,pad,pad))
                 }
@@ -97,7 +97,7 @@ fn Stream.partition(mut batch: Stream, k: u64, garden: bool) {
             j = j+1
         }
         batch.groups.push(MeshCell { first:first.to_u32(),center:low.add(high).mul(0.5),
-            extent:high.sub(low).mul(0.5).add(f3(0.12,0.12,0.12)),scale,plain:k == WEB && plain_sheet(batch.items[first]),
+            extent:high.sub(low).mul(0.5).add(f3(0.12,0.12,0.12)),scale,plain:k == PATCH && plain_sheet(batch.items[first]),
             kind:batch.items[first].kind() })
         first = j
     }

@@ -303,7 +303,7 @@ test "leaving a fight for the wind plays the composed ending and nothing after i
 }
 
 test "the dam holds its breath, then its own Bud begins at the top under the first blow" {
-    let r = rig(DAM)
+    let r = rig(DAM_PART)
     r.brawl(500000)
     r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
     let heard = r.run(6*RATE,256)
@@ -478,16 +478,16 @@ test "gunfire dips the rooms but not the music; an attack warning dips the music
     let r = rig(ALL)
     let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
-    for id in [GUN,8] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
+    for id in [FX_GUN.to_u64(),FX_CLACK.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
     m.accept(ear,[])
     let out: [f32;256] = [0.0;256]
     for shot in 0..20 {
-        m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+        m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }])
         for i in 0..50 { m.render(r.data,mut out); assert m.score.duck == 1.0 }
         if shot == 0 { assert m.duck < 0.95 }
     }
-    m.accept(ear,[Trigger { gain:1.23, id:8, z:-5.0 }])
+    m.accept(ear,[Trigger { gain:1.23, id:FX_CLACK.to_u64(), z:-5.0 }])
     let low: f32 = 1.0
     for i in 0..75 { m.render(r.data,mut out); low = low.min(m.score.duck) }
     assert low < 0.75 && low > 0.60
@@ -545,11 +545,11 @@ test "the wound springing wide gets a moment's room, is cut short when it shuts,
     let m = Mixer { music:1.0, effects:1.0 }
     m.score = r.d
     for id in [FX_SPRING_BONE,FX_SHUT_BONE,FX_FIST_HOLD,FX_FIST_FREE] { m.bank[id.to_u64()].count = 1; m.bank[id.to_u64()].takes[0] = Take { frames:48000, channels:1 } }
-    m.bank[GUN].count = 1
-    m.bank[GUN].takes[0] = Take { frames:48000, channels:1 }
+    m.bank[FX_GUN.to_u64()].count = 1
+    m.bank[FX_GUN.to_u64()].takes[0] = Take { frames:48000, channels:1 }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
     let out: [f32;256] = [0.0;256]
-    m.accept(ear,[Trigger { gain:1.0, id:GUN }])
+    m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }])
     for i in 0..10 { m.render(r.data,mut out) }
     let loud = m.voices[0].level.l
     m.accept(ear,[Trigger { gain:1.0, id:FX_SPRING_BONE.to_u64(), z:-20.0 }])
@@ -581,15 +581,15 @@ test "a warning that begins on the tick of a shot is let through it, and a shot 
         let r = rig(ALL)
         let m = Mixer { music:1.0, effects:1.0 }
         m.score = r.d
-        for id in [GUN,FX_THROAT.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:48000, channels:1 } }
+        for id in [FX_GUN.to_u64(),FX_THROAT.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:48000, channels:1 } }
         let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
         let out: [f32;256] = [0.0;256]
         let call = Trigger { gain:1.0, id:FX_THROAT.to_u64(), z:-20.0 }
         if k == 2 { m.accept(ear,[call])
              for i in 0..113 { m.render(r.data,mut out) } }
-        if k == 1 { m.accept(ear,[Trigger { gain:1.0, id:GUN },call]) } else { m.accept(ear,[Trigger { gain:1.0, id:GUN }]) }
+        if k == 1 { m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() },call]) } else { m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() }]) }
         for i in 0..19 { m.render(r.data,mut out) }
-        for i in 0..m.count { if m.voices[i].source.id == GUN && !m.voices[i].echo { level[k] = m.voices[i].level.l } }
+        for i in 0..m.count { if m.voices[i].source.id == FX_GUN.to_u64() && !m.voices[i].echo { level[k] = m.voices[i].level.l } }
     }
     assert level[1] > 0.0 && level[1] < level[0]*0.6 && level[2] > level[1]*1.4
 }
@@ -703,7 +703,7 @@ test "a walk interrupted before the bar spends neither a quiet entry nor an exit
 
 test "the gallery and the road listen for a pack or a committed shoulder" {
     let g = pack_at(2,7.0)
-    g.stage = 3
+    g.stage = GALLERIES
     g.player.p = xyz(-174.0,4.0,-731.0)
     for i in 0..2u64 { g.enemies[i].p = g.player.p.up(1.0) }
     assert g.score_walk() == 0
@@ -714,11 +714,11 @@ test "the gallery and the road listen for a pack or a committed shoulder" {
     g.enemies.clear()
     g.seal = 0.1
     assert g.score_walk() == 0
-    g.stage = 4
+    g.stage = CROWN
     g.opened = DRAINED
     g.flood = 0.1
     assert g.score_walk() == DAM_WALK
-    g.stage = 5
+    g.stage = AT_DAM
     g.engaged = true
     assert g.score_walk() == 0
 }
@@ -739,7 +739,7 @@ test "only the blow that costs health speaks and it stays on the struck side" {
 test "one crest gives one splash while the runner retreats with it" {
     let g = new_game()
     g.sounds.clear()
-    g.stage = 5
+    g.stage = AT_DAM
     g.wave_center = V3 {}
     g.player.p = floor_at(0.0,12.0)
     g.wave = 10.0
@@ -765,9 +765,9 @@ test "several animals felled together give one tear and one unfurling" {
 
 test "a cleared ledge and a landing in the sump have their own contacts" {
     let g = new_game()
-    g.stage = 4
+    g.stage = CROWN
     g.sounds.clear()
-    let e = Mob { hp:10, max_hp:10, size:1.0, phase:0.0, timer:0.0, kind:0, p:xyz(-12.0,21.0,-726.0) }
+    let e = Mob { hp:10, max_hp:10, size:1.0, phase:0.0, timer:0.0, kind:SHOULDER, p:xyz(-12.0,21.0,-726.0) }
     let air = Mob { leap:1.0, ..e }
     let ready = Mob { leap:-CROUCH, ..e }
     g.body_beats(e,ready)
@@ -779,7 +779,7 @@ test "a cleared ledge and a landing in the sump have their own contacts" {
 }
 
 test "both ends of the cord release when the pair dies, and not before" {
-    let g = thorn_yard(2,8.0)
+    let g = thorn_yard(TRIP,8.0)
     let e = g.enemies[0]
     let knot = e.body_point(trip_pose(e).knot)
     g.sounds.clear()
@@ -795,10 +795,11 @@ test "both ends of the cord release when the pair dies, and not before" {
     assert cues(g,FX_IRON) == 0 && cues(g,FX_SNAP) == 0
     // Already fully frayed, a hit to the haunch still releases both ends.
     g.wound(0,200,e.body_point(trip_pose(e).left.hip),false,0)
-    for (delay,n) in [(0.04f64,0i64),(0.01,1),(0.10,1),(0.01,2)] {
+    for (delay,n) in [(0.04f64,0i64),(0.01,1),(0.15,1),(0.01,2)] {
         g.clock = g.clock+delay
         g.waited()
-        assert cues(g,FX_SNAP) == n
+        assert cues(g,FX_SNAP) == (if n == 0 { 0 } else { 1 })
+        assert cues(g,FX_RECOIL) == (if n == 2 { 1 } else { 0 })
     }
 }
 
@@ -807,14 +808,14 @@ test "the lead rests along the aqueduct and comes back, on a bar line and withou
     for block in [97i64,256] {
         let r = rig(LOW)
         r.brawl(700000)
-        r.hear(Ear { stage:1, ..r.ear })
+        r.hear(Ear { stage:QUARRY, ..r.ear })
         let heard = r.run(2*RATE,block)
         assert first_sound(heard) == 731429-700000
         assert near(heard[33429],700000+33430)
         r.run(90*RATE,block)
         let .Some(low) = r.d.leader() else { assert false; return }
         assert low.part == LOW
-        r.hear(Ear { stage:2, ..r.ear })
+        r.hear(Ear { stage:BASIN, ..r.ear })
         r.run(2*RATE,block)
         let .Some(k) = r.d.leader() else { assert false; return }
         // Once round the loop and still where the full band would have been.
@@ -823,15 +824,15 @@ test "the lead rests along the aqueduct and comes back, on a bar line and withou
         // Both together never leave a gap or a bump.
         let level = rig(LEVELS)
         level.brawl(700000)
-        level.hear(Ear { stage:1, ..level.ear })
+        level.hear(Ear { stage:QUARRY, ..level.ear })
         for x in level.run(2*RATE,block) { assert (x-1.0).abs() < 0.01 }
     }
 }
 test "without their files the dam and the aqueduct keep the fight they had" {
     let r = rig(FIGHT)
-    for i in [LOW,DAM,GATE] { r.d.parts[i] = Part {} }
+    for i in [LOW,DAM_PART,GATE] { r.d.parts[i] = Part {} }
     r.brawl(700000)
-    r.hear(Ear { stage:1, ..r.ear })
+    r.hear(Ear { stage:QUARRY, ..r.ear })
     assert near(r.run(RATE,256)[40000],740001)
     r.hear(Ear { cue:ARRIVAL, fight:DAM_FIGHT, ..r.ear })
     let heard = r.run(6*RATE,256)
@@ -847,7 +848,7 @@ test "dying at the dam comes back to the dam's own music" {
     r.hear(Ear { mode:PLAY, ..r.ear })
     r.run(6*RATE,256)
     let .Some(k) = r.d.leader() else { assert false; return }
-    assert k.part == DAM
+    assert k.part == DAM_PART
 }
 
 test "only a paired ring heaves the body a second time" {
@@ -896,12 +897,12 @@ test "the furnace clicks once on an ordinary return and twice only on a prize" {
 }
 
 test "every small recovery gets a leaf even within the bed rustle interval" {
-    let g = thorn_yard(0,4.0)
+    let g = thorn_yard(SHOULDER,4.0)
     g.player.health = 92
     g.sounds.clear()
     g.strike(0,200,g.enemies[0].chest(),false,0)
     assert g.player.health == 100 && cues(g,FX_HEAL) == 1
-    g.lab_put(0,0.0,5.0,99.0)
+    g.lab_put(SHOULDER,0.0,5.0,99.0)
     g.strike(1,200,g.enemies[1].chest(),false,0)
     assert cues(g,FX_HEAL) == 1 && cues(g,FX_GIFT) == 0
     let m = Mixer {}
@@ -914,7 +915,7 @@ test "every small recovery gets a leaf even within the bed rustle interval" {
 }
 
 test "a body falls at its new position and one held up on thorns has no floor contact" {
-    let g = thorn_yard(0,3.0)
+    let g = thorn_yard(SHOULDER,3.0)
     let a = g.enemies[0]
     a.hp = 0
     a.death = (TOUCHDOWN-0.01)*FALL_RATE
@@ -935,7 +936,7 @@ test "the hand plant clears a lingering report and the grip stops travelling fib
     let data: [f32;9600] = [0.1;9600]
     let out: [f32;256] = [0.0;256]
     let take = Take { frames:9600, channels:1 }
-    m.start(Trigger { id:GUN,gain:1.0 },take,0)
+    m.start(Trigger { id:FX_GUN.to_u64(),gain:1.0 },take,0)
     m.voices[0].pos = RATE/8
     m.render(data,mut out)
     let old = m.voices[0].level.l
@@ -949,4 +950,81 @@ test "the hand plant clears a lingering report and the grip stops travelling fib
     m.accept(ear,[Trigger { id:FX_HOLD.to_u64(),gain:1.0 }])
     m.render(data,mut out)
     assert there(m,FX_HOLD) && !there(m,FX_TEAR)
+}
+
+test "the later furnace fan sounds at the lip in order and skips the safe lane" {
+    for first in [true,false] {
+        let g = at_the_breach(BOTH)
+        g.land.set_cradle(1.0)
+        g.player.p = cradle(0.0,1.0)
+        g.drill.first = first
+        let e = g.enemies[0]
+        e.action = VOLLEY
+        e.target = g.player.p
+        e.lunge = 1.0
+        for i in 0..100 {
+            let before = e.lunge
+            e.lunge = decay(before,0.0158)
+            g.furnace(e,before)
+            assert cues(g,FX_FLARE) == (if first { 0 } else { g.bolts.len().to_i64() })
+        }
+        assert g.bolts.len() == 10
+        if first { continue }
+        let n: u64 = 0
+        for i in 0..11i64 {
+            if i == e.rake_gap() { continue }
+            let lip = on_the_back(e.rake_mouth(),e.rake_mark(i),-BACK-0.12,1.0)
+            assert g.sounds[n].p.distance(lip) < 0.001
+            n = n+1
+        }
+    }
+}
+
+test "three loads of ledge stone meet the water or paving before the jumper" {
+    for wet in [false,true] {
+        let g = new_game()
+        g.stage = CROWN
+        g.sounds.clear()
+        let lip = if wet { xyz(-12.0,21.0,-726.0) } else { xyz(0.0,42.0,-40.0) }
+        let e = Mob { kind:SHOULDER, hp:10, max_hp:10, size:1.0, phase:0.0, timer:0.0, p:lip, pass:lip, target:lip.add(xyz(0.0,-21.0,-6.0)) }
+        let was = e
+        e.leap = -LONG_CROUCH
+        g.body_beats(was,e)
+        assert cues(g,FX_LEDGE) == 1 && cues(g,FX_DROP) == 0 && cues(g,FX_SCRABBLE) == 0
+        for i in 1..=220i64 {
+            was = e
+            let t = i.to_f64()*0.01
+            e.leap = if t < LONG_CROUCH { t-LONG_CROUCH } else { 1.0 }
+            e.flight = (t-LONG_CROUCH).max(0.0)
+            g.body_beats(was,e)
+            let count: i64 = if i < 153 { 0 } else if i < 183 { 1 } else if i < 213 { 2 } else { 3 }
+            assert cues(g,FX_CHIPS_WET) == (if wet { count } else { 0 })
+            assert cues(g,FX_CHIPS_DRY) == (if wet { 0 } else { count })
+        }
+    }
+}
+
+test "the red gate seats once at the end of travel" {
+    let g = new_game()
+    g.door_id = RED_GATE
+    g.door_lift = 0.98
+    g.sounds.clear()
+    g.progress(0.01)
+    assert cues(g,FX_GATE_STOP) == 0
+    g.progress(0.01)
+    g.progress(0.01)
+    assert cues(g,FX_GATE_STOP) == 1
+}
+
+test "a close shove clears the reload tail beyond the hand plant" {
+    let m = Mixer { effects:1.0, given:Pair { r:1.0 }, ready:true, ear:Ear { mode:PLAY,volume:1.0 } }
+    let data: [f32;16800] = [0.1;16800]
+    let out: [f32;256] = [0.0;256]
+    m.start(Trigger { id:FX_RACK.to_u64(),gain:1.0 },Take { frames:16800,channels:1 },0)
+    m.start(Trigger { id:FX_DROP.to_u64(),gain:1.0,z:6.0 },Take { frames:6816,channels:1 },0)
+    for i in 0..75 { m.render(data,mut out) }
+    assert !there(m,FX_DROP) && there(m,FX_RACK)
+    let low = m.voices[0].level.l
+    for i in 0..45 { m.render(data,mut out) }
+    assert low > 0.0 && m.voices[0].level.l > 3.0*low
 }

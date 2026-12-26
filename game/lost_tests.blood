@@ -29,7 +29,7 @@ fn Game.led_on(mut g: Game, from: V3, seconds: i64, mut nav: Navigator, done: fn
         if g.scent.count > 0 {
             still = 0.0
             let (push,press) = g.with_petals()
-            if push.len() > 0.01 { yaw = towards(push); bits = 2 }
+            if push.len() > 0.01 { yaw = towards(push); bits = KEY_FORWARD }
             bits = bits|press
         } else if p.grounded { still = still+1.0/60.0 }
         // They have stopped: look at what is marked, and shoot it.
@@ -37,15 +37,15 @@ fn Game.led_on(mut g: Game, from: V3, seconds: i64, mut nav: Navigator, done: fn
             let d = g.marker.sub(p.eye())
             yaw = towards(d)
             pitch = d.y.atan2(d.flat().len())
-            if (i/20)%2 == 0 { bits = bits|32 }
+            if (i/20)%2 == 0 { bits = bits|KEY_FIRE }
         }
-        if p.ammo == 0 { bits = bits|256 }
+        if p.ammo == 0 { bits = bits|KEY_RELOAD }
         g.tick(Input { bits,mx:(p.yaw-yaw)/0.0021,my:(p.pitch-pitch)/0.0021,elapsed:1.0/60.0 },1.0/60.0)
     }
     let p = g.player.p
     "\nfrom ${from.x} ${from.y} ${from.z} still at ${p.x} ${p.y} ${p.z} petals ${g.scent.count} hint ${g.hint} locked ${g.locked} marker ${g.marker.x} ${g.marker.y} ${g.marker.z} sight ${shot_from(g,p,g.marker)} ammo ${g.player.ammo}"
 }
-fn pump_open(g: Game) -> bool { button(g.opened,64) }
+fn pump_open(g: Game) -> bool { button(g.opened,PUMP_OPEN) }
 fn below_tray(g: Game) -> bool { g.player.p.y < 9.0 }
 // Where test players were found going round and round.
 test "nobody is stuck under the pump: the petals lead to where its seal can be shot" {
@@ -60,11 +60,11 @@ test "nobody is stuck on the high walk once the tray is down: the petals lead be
     assert out == ""
 }
 test "nobody is stuck in the yard: from where test players stood about, the petals lead on" {
-    let ga = early(2,5)
+    let ga = early(LATCH_OPEN,5)
     let a = ga.led(xyz(-103.6,33.0,-30.0),60,|g| g.next > 5)
-    let gb = early(2,8)
-    let b = gb.led(xyz(-218.7,0.0,-84.9),60,|g| button(g.opened,4))
-    let gc = early(6,10)
+    let gb = early(LATCH_OPEN,8)
+    let b = gb.led(xyz(-218.7,0.0,-84.9),60,|g| button(g.opened,PLATES_OPEN))
+    let gc = early(UP_TO_PLATES,10)
     let c = gc.led(xyz(-245.0,0.0,-138.0),60,|g| g.next > 10)
     assert "$a$b$c" == ""
 }
@@ -91,7 +91,7 @@ test "a trail that ends up overhead is found again from the floor below" {
 // they had landed on there was a wall in between.
 test "a leap that can't be made from where they stand is found again" {
     let at = xyz(-219.9795,1.265,-96.59)
-    let g = early(2,8)
+    let g = early(LATCH_OPEN,8)
     let nav = navigator()
     nav.solved = true
     g.player = Player { p:at,ammo:8 }
@@ -102,5 +102,5 @@ test "a leap that can't be made from where they stand is found again" {
     nav.start = xyz(-218.7,0.0,-97.0)
     nav.path.push(xyz(-227.7244,0.0,-95.1015))
     nav.gaps.push(STEP_OFF)
-    assert g.led_on(at,40,mut nav,|g| button(g.opened,4)) == ""
+    assert g.led_on(at,40,mut nav,|g| button(g.opened,PLATES_OPEN)) == ""
 }

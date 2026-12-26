@@ -22,6 +22,7 @@
 //                                      (0..1 from the top left)
 //   "near X Y Z R"                     every part within R
 #include "../native/counts.h"
+#include "names.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -71,28 +72,28 @@ static float edge(float a){ float t=fminf(1,fmaxf(0,(fabsf(a)-.24f)/.26f)); retu
 // The same deformations as shaders/mesh.vert, without wind.
 static V place(const Inst *it,V q) {
     const Raw *r=&it->r;
-    if(it->mesh==16||it->mesh==17||it->mesh==19) {
+    if(it->mesh==BLUFF||it->mesh==TALL_BLUFF||it->mesh==CUT_BLOCK) {
         V at=add(r->p,add(add(mul(r->a,q.x),mul(r->b,q.y)),mul(r->c,q.z))); float a[4],b[4];
-        if(it->mesh!=19) { at=(V){at.x*.12f,at.y*.065f,at.z*.12f}; field(at,a); field(add(mul(at,2.83f),(V){a[0],a[1],a[2]}),b);
-            float cut=1+.41f*(a[0]-.5f)+.19f*(b[1]-.5f); q.x*=cut; q.z*=cut; q.y+=(.13f*(a[2]-.5f)+.085f*(b[3]-.5f))*(it->mesh==17?.52f:1); }
+        if(it->mesh!=CUT_BLOCK) { at=(V){at.x*.12f,at.y*.065f,at.z*.12f}; field(at,a); field(add(mul(at,2.83f),(V){a[0],a[1],a[2]}),b);
+            float cut=1+.41f*(a[0]-.5f)+.19f*(b[1]-.5f); q.x*=cut; q.z*=cut; q.y+=(.13f*(a[2]-.5f)+.085f*(b[3]-.5f))*(it->mesh==TALL_BLUFF?.52f:1); }
         else { at=(V){at.x*.44f,at.y*.92f,at.z*.44f}; field(at,a); for(int k=0;k<3;k++) a[k]-=.5f;
             field(add(mul(at,2.4f),mul((V){a[0],a[1],a[2]},.021f*64)),b); V e={edge(q.x),edge(q.y),edge(q.z)};
             V cut={.35f*a[0]+.16f*(b[0]-.5f)-.17f*e.z*e.y,(.35f*a[1]+.16f*(b[1]-.5f)-.17f*e.x*e.z)*.32f,.35f*a[2]+.16f*(b[2]-.5f)-.17f*e.y*e.x};
             q.x+=(q.x<0?-1:1)*e.x*cut.x/len(r->a); q.y+=(q.y<0?-1:1)*e.y*cut.y/len(r->b); q.z+=(q.z<0?-1:1)*e.z*cut.z/len(r->c); }
     }
-    if(it->mesh==0||it->mesh==6) { // unit box whose corners say where the bevel starts
+    if(it->mesh==BOX||it->mesh==WEDGE) { // unit box whose corners say where the bevel starts
         V s={len(r->a),len(r->b),len(r->c)}; float e=fminf(.065f,fminf(s.x,fminf(s.y,s.z))*.135f);
         q.x=(q.x<0?-1:1)*(.5f-(fabsf(q.x)<=.9f?e/s.x:0)); q.y=(q.y<0?-1:1)*(.5f-(fabsf(q.y)<=.9f?e/s.y:0)); q.z=(q.z<0?-1:1)*(.5f-(fabsf(q.z)<=.9f?e/s.z:0)); }
     switch(it->mesh) {
-    case 6: q.x*=.6f-.8f*q.y; break;
-    case 7: case 23: { float k=1+(r->taper-1)*q.y; q.x*=k; q.z*=k; break; }
-    case 14: { q=mul(q,.5f); float s=(r->c.z<0?-1:1)*(1+(r->taper-1)*(q.z+.5f));
+    case WEDGE: q.x*=.6f-.8f*q.y; break;
+    case ROD: case DRUM: { float k=1+(r->taper-1)*q.y; q.x*=k; q.z*=k; break; }
+    case RIBBON: { q=mul(q,.5f); float s=(r->c.z<0?-1:1)*(1+(r->taper-1)*(q.z+.5f));
         V o=add(add(mul(r->a,s*q.x),mul((V){0,r->b.y,0},q.y)),mul(r->c,q.z)); return add(r->p,o); }
-    case 12: case 13: { float t=q.y; V bn=unit(r->c),d=mul(add(mul(r->a,1-t),mul(r->b,t)),2); V ac=cross(unit(d),bn);
+    case SWEEP: case ARCH: { float t=q.y; V bn=unit(r->c),d=mul(add(mul(r->a,1-t),mul(r->b,t)),2); V ac=cross(unit(d),bn);
         float size=len(r->c)*(1+t*(r->taper-1));
         V o=mul(add(mul(r->a,2-t),mul(r->b,t)),t);
         return add(r->p,add(o,add(mul(bn,q.x*size),mul(ac,q.z*size)))); }
-    case 21: { V du=add(r->a,mul(r->c,q.y)),dv=add(r->b,mul(r->c,q.x)),n=unit(cross(du,dv));
+    case PATCH: { V du=add(r->a,mul(r->c,q.y)),dv=add(r->b,mul(r->c,q.x)),n=unit(cross(du,dv));
         return add(r->p,add(add(mul(r->a,q.x),mul(r->b,q.y)),add(mul(r->c,q.x*q.y),mul(n,q.z*r->taper)))); }
     }
     return add(r->p,add(add(mul(r->a,q.x),mul(r->b,q.y)),mul(r->c,q.z)));
@@ -106,26 +107,26 @@ static void fit(int owner,V c,V x,V y,V z,const V *pts,int n) {
     b.c=c; for(int k=0;k<3;k++){b.c=add(b.c,mul(b.ax[k],(lo[k]+hi[k])*.5f)); b.h[k]=(hi[k]-lo[k])*.5f;}
     push_box(b);
 }
-static int soft(int mat){return mat==35||mat==27||mat==24||mat==30||mat==36||mat==18||mat==17||mat==20;}
-static int leafy(const Inst *a){return a->mat==6||a->mat==7||a->mat==13||a->mesh==3||a->mesh==4||a->mesh==9||a->mesh==10||a->mesh==11||a->mesh==22;}
+static int soft(int mat){return mat==THIN_POUR||mat==WATER_MIST||mat==FALLING_WATER||mat==FALLING_BLOOD||mat==FALLING_SLAG||mat==FLYING_BLOOD||mat==POOLED_BLOOD||mat==SALT_CRUST;}
+static int leafy(const Inst *a){return a->mat==FOLIAGE||a->mat==PETAL||a->mat==GRASS_BLADE||a->mesh==LEAF||a->mesh==TUFT||a->mesh==SPRIG||a->mesh==SWARD||a->mesh==FINE_LEAF||a->mesh==FROND;}
 static void add_items(const Raw *r,int n,int mesh,int layer) {
     for(int i=0;i<n;i++) {
         if(nI==cI){cI=cI?cI*2:65536;I=realloc(I,cI*sizeof *I);}
         Inst *t=&I[nI]; memset(t,0,sizeof *t);
         t->r=r[i]; t->mesh=mesh; t->layer=layer; t->mat=(int)r[i].surface&63;
-        if(mesh==20||mesh==24) continue;
+        if(mesh==MIST) continue;
         t->w=malloc(nv[mesh]*sizeof(V)); t->lo=(V){1e9,1e9,1e9}; t->hi=(V){-1e9,-1e9,-1e9};
         for(int k=0;k<nv[mesh];k++){t->w[k]=place(t,mv[mesh][k].p); t->lo=vmin(t->lo,t->w[k]); t->hi=vmax(t->hi,t->w[k]);}
         t->piece=nB;
-        if(mesh==12||mesh==13) for(int s=0;s<5;s++) {
+        if(mesh==SWEEP||mesh==ARCH) for(int s=0;s<5;s++) {
             V p[18]; int m=0;
             for(int e=0;e<2;e++) for(int a=0;a<8;a++) p[m++]=place(t,(V){cosf(a*.785f),(s+e)*.2f,sinf(a*.785f)});
             V c=place(t,(V){0,s*.2f+.1f,0}),d=sub(place(t,(V){0,s*.2f+.2f,0}),place(t,(V){0,s*.2f,0}));
             fit(nI,c,d,r[i].c,d,p,m);
-        } else if(mesh==21) for(int s=0;s<16;s++) {
+        } else if(mesh==PATCH) for(int s=0;s<16;s++) {
             V p[4]; for(int e=0;e<4;e++) p[e]=place(t,(V){((s&3)+(e&1))*.25f,((s>>2)+(e>>1))*.25f,0});
             fit(nI,p[0],sub(p[1],p[0]),sub(p[2],p[0]),p[0],p,4);
-        } else fit(nI,r[i].p,mesh==14?r[i].c:r[i].a,mesh==14?(V){0,1,0}:r[i].b,r[i].c,t->w,nv[mesh]);
+        } else fit(nI,r[i].p,mesh==RIBBON?r[i].c:r[i].a,mesh==RIBBON?(V){0,1,0}:r[i].b,r[i].c,t->w,nv[mesh]);
         t->pieces=nB-t->piece; nI++;
     }
 }
@@ -161,9 +162,9 @@ static float ray(V o,V d,float t,int *who,int mode) {
     while(n){ Node *k=&T[st[--n]]; if(!slabhit(k->lo,k->hi,o,inv,t)) continue;
         if(k->a>=0){V m=add(T[k->a].lo,T[k->a].hi),w=add(T[k->b].lo,T[k->b].hi);int first=dot(sub(m,w),d)<0;st[n++]=first?k->b:k->a;st[n++]=first?k->a:k->b;continue;}
         for(int j=-k->a-1;j<k->b;j++){ Inst *a=&I[ord[j]];
-            if(leafy(a)||(soft(a->mat)&&(!mode||a->mat==27))||a->mat==5&&!mode) continue;
+            if(leafy(a)||(soft(a->mat)&&(!mode||a->mat==WATER_MIST))||a->mat==GLOWING&&!mode) continue;
             if(!slabhit(a->lo,a->hi,o,inv,t)) continue;
-            if(a->mesh==0){ float r=boxhit(&B[a->piece],o,d); if(r<t){t=r;if(who)*who=ord[j];} continue; }
+            if(a->mesh==BOX){ float r=boxhit(&B[a->piece],o,d); if(r<t){t=r;if(who)*who=ord[j];} continue; }
             int near=0; for(int q=0;q<a->pieces&&!near;q++) near=boxhit(&B[a->piece+q],o,d)<1e8f; if(!near) continue;
             uint16_t *x=mi[a->mesh];
             for(int q=0;q+2<ni[a->mesh];q+=3){ V p0=a->w[x[q]],e1=sub(a->w[x[q+1]],p0),e2=sub(a->w[x[q+2]],p0),h=cross(d,e2);
@@ -252,13 +253,13 @@ static void floating(void) {
     #pragma omp parallel
     { int *out=malloc(65536*sizeof(int));
       #pragma omp for schedule(dynamic,256)
-      for(int i=0;i<nI;i++){ Inst *a=&I[i]; if(a->mat==27) continue;
+      for(int i=0;i<nI;i++){ Inst *a=&I[i]; if(a->mat==WATER_MIST) continue;
         if(a->lo.y<.14f){
             #pragma omp critical(join)
             up[root(i)]=root(nI);
         }
         V g={.03f,.03f,.03f}; int n=query(sub(a->lo,g),add(a->hi,g),out,65536);
-        for(int k=0;k<n;k++){ int j=out[k]; if(j<=i||I[j].mat==27) continue; int ok=0;
+        for(int k=0;k<n;k++){ int j=out[k]; if(j<=i||I[j].mat==WATER_MIST) continue; int ok=0;
             for(int x=0;x<a->pieces&&!ok;x++)for(int y=0;y<I[j].pieces&&!ok;y++) ok=touch(&B[a->piece+x],&B[I[j].piece+y],.025f);
             if(ok){
                 #pragma omp critical(join)
@@ -267,13 +268,13 @@ static void floating(void) {
       } free(out); }
     int ground=root(nI); V *lo=malloc(nI*sizeof(V)),*hi=malloc(nI*sizeof(V)); int *c=calloc(nI,sizeof(int)),*hard=calloc(nI,sizeof(int)),*big=calloc(nI,sizeof(int));
     for(int i=0;i<nI;i++){lo[i]=(V){1e9,1e9,1e9};hi[i]=(V){-1e9,-1e9,-1e9};big[i]=-1;}
-    for(int i=0;i<nI;i++){int r=root(i); if(r==ground||I[i].mat==27) continue; c[r]++; if(!soft(I[i].mat)&&I[i].mat!=5&&!(leafy(&I[i])&&I[i].layer==2)) hard[r]++; lo[r]=vmin(lo[r],I[i].lo);hi[r]=vmax(hi[r],I[i].hi);
+    for(int i=0;i<nI;i++){int r=root(i); if(r==ground||I[i].mat==WATER_MIST) continue; c[r]++; if(!soft(I[i].mat)&&I[i].mat!=5&&!(leafy(&I[i])&&I[i].layer==2)) hard[r]++; lo[r]=vmin(lo[r],I[i].lo);hi[r]=vmax(hi[r],I[i].hi);
         if(big[r]<0||len(sub(I[i].hi,I[i].lo))>len(sub(I[big[r]].hi,I[big[r]].lo))) big[r]=i;}
     for(int i=0;i<nI;i++) if(c[i]&&hard[i]){ V d=sub(hi[i],lo[i]); float size=len(d); if(size<.16f) continue; char s[160],t[160];
         // How far to the nearest thing it could have rested on or hung from.
         float gap=1; static const float tr[]={.05f,.08f,.12f,.2f,.35f,.6f}; int *out=malloc(65536*sizeof(int));
         for(int g=0;g<6&&gap==1;g++) for(int j=0;j<nI&&gap==1;j++){ if(root(j)!=i||soft(I[j].mat)) continue; V e={tr[g],tr[g],tr[g]}; int n=query(sub(I[j].lo,e),add(I[j].hi,e),out,65536);
-            for(int k=0;k<n&&gap==1;k++){ int o=out[k]; if(root(o)==i||soft(I[o].mat)||I[o].mat==5) continue; for(int x=0;x<I[j].pieces;x++)for(int y=0;y<I[o].pieces;y++) if(touch(&B[I[j].piece+x],&B[I[o].piece+y],tr[g])) gap=tr[g]; } }
+            for(int k=0;k<n&&gap==1;k++){ int o=out[k]; if(root(o)==i||soft(I[o].mat)||I[o].mat==GLOWING) continue; for(int x=0;x<I[j].pieces;x++)for(int y=0;y<I[o].pieces;y++) if(touch(&B[I[j].piece+x],&B[I[o].piece+y],tr[g])) gap=tr[g]; } }
         if(lo[i].y-.14f<gap) gap=lo[i].y; free(out);
         V m=mul(add(lo[i],hi[i]),.5f); snprintf(s,160,"gap<%.2f, %d parts %.1fx%.1fx%.1f, %s",gap,c[i],d.x,d.y,d.z,about(big[i],t));
         note(leafy(&I[big[i]])?"growth_hangs_free":"scenery_floats",m,size,(V){0,0,0},fmaxf(2.4f,size*.8f),.5f,s); }
@@ -282,9 +283,9 @@ static void flicker(void) {
     #pragma omp parallel
     { int *out=malloc(65536*sizeof(int));
       #pragma omp for schedule(dynamic,256)
-      for(int i=0;i<nI;i++){ Inst *a=&I[i]; if(a->mesh!=0||soft(a->mat)) continue; Box *A=&B[a->piece];
+      for(int i=0;i<nI;i++){ Inst *a=&I[i]; if(a->mesh!=BOX||soft(a->mat)) continue; Box *A=&B[a->piece];
         V g={.004f,.004f,.004f}; int n=query(sub(a->lo,g),add(a->hi,g),out,65536);
-        for(int k=0;k<n;k++){ int j=out[k]; Inst *b=&I[j]; if(j<=i||b->mesh!=0||soft(b->mat)) continue; Box *C=&B[b->piece];
+        for(int k=0;k<n;k++){ int j=out[k]; Inst *b=&I[j]; if(j<=i||b->mesh!=BOX||soft(b->mat)) continue; Box *C=&B[b->piece];
             int same=a->mat==b->mat&&len(sub(a->r.rgb,b->r.rgb))<.02f;
             for(int x=0;x<6;x++)for(int y=0;y<6;y++){ V nx=mul(A->ax[x/2],x&1?-1:1),ny=mul(C->ax[y/2],y&1?-1:1); if(dot(nx,ny)<.99995f) continue;
                 V pa=add(A->c,mul(nx,A->h[x/2])),pb=add(C->c,mul(ny,C->h[y/2])); if(fabsf(dot(sub(pb,pa),nx))>.00015f) continue;
@@ -329,13 +330,13 @@ static float nearest(V p,int self,float reach) {
 static void water(void) {
     #pragma omp parallel for schedule(dynamic,16)
     for(int i=0;i<nI;i++){ Inst *a=&I[i]; char s[160],t[160];
-        if((a->mat==21||a->mat==34)&&(a->mesh==0||a->mesh==14)&&a->pieces){ // the true corners: strips taper
+        if((a->mat==RIVER||a->mat==SHEET_WATER)&&(a->mesh==BOX||a->mesh==RIBBON)&&a->pieces){ // the true corners: strips taper
             V c[4]={place(a,(V){-1,1,-1}),place(a,(V){1,1,-1}),place(a,(V){1,1,1}),place(a,(V){-1,1,1})},mid=mul(add(add(c[0],c[1]),add(c[2],c[3])),.25f);
             if(fabsf(unit(cross(sub(c[1],c[0]),sub(c[3],c[0]))).y)<.6f) continue;
             for(int k=0;k<4;k++){ V u=c[k],v=c[(k+1)&3],out=unit(sub(mul(add(u,v),.5f),mid)); int bare=0; float gap=0; V m={0,0,0}; if(len(sub(u,v))<.6f) continue;
                 for(int q=0;q<9;q++){ V p=add(add(mul(u,1-(q+.5f)/9),mul(v,(q+.5f)/9)),mul(out,.05f)); float g=nearest(p,i,3); if(g>.2f){bare++;m=add(m,p);gap=fmaxf(gap,g);} }
                 if(bare>1){ snprintf(s,160,"%d of 9 points, %s",bare,about(i,t)); note("water_short_of_bank",mul(m,1.f/bare),gap,(V){0,1,0},8,2,s); } } }
-        if((a->mat==24||a->mat==30||a->mat==35)&&(a->mesh==12||a->mesh==21||a->mesh==15||a->mesh==2)&&a->hi.y-a->lo.y>2.5f){
+        if((a->mat==FALLING_WATER||a->mat==FALLING_BLOOD||a->mat==THIN_POUR)&&(a->mesh==SWEEP||a->mesh==PATCH||a->mesh==CURTAIN||a->mesh==BOULDER)&&a->hi.y-a->lo.y>2.5f){
             V low={0,1e9f,0}; for(int k=0;k<nv[a->mesh];k++) if(a->w[k].y<low.y) low=a->w[k]; float g=nearest(low,i,6); if(g>.6f&&low.y>.6f) note("fall_ends_in_air",low,g,(V){0,1,0},8,2,about(i,s)); } }
 }
 // Places where a body can stand with its middle well inside something solid.
@@ -343,7 +344,7 @@ static void inside(void) {
     #pragma omp parallel for schedule(dynamic,256)
     for(int i=0;i<nF;i++){ Foot *f=&F[i]; static _Thread_local int hit[4096]; float deep=0; int who=-1; V at={0,0,0};
         for(int h=0;h<3;h++){ V p=f->p; p.y+=.55f+.45f*h; V r={.02f,.02f,.02f}; int n=query(sub(p,r),add(p,r),hit,4096);
-            for(int j=0;j<n;j++){ Inst *a=&I[hit[j]]; if(leafy(a)||soft(a->mat)||a->mat==21||a->mat==34||a->mat==5||a->mesh==16||a->mesh==19||a->mesh==2) continue;
+            for(int j=0;j<n;j++){ Inst *a=&I[hit[j]]; if(leafy(a)||soft(a->mat)||a->mat==RIVER||a->mat==SHEET_WATER||a->mat==GLOWING||a->mesh==BLUFF||a->mesh==CUT_BLOCK||a->mesh==BOULDER) continue;
                 for(int q=0;q<a->pieces;q++){ Box *b=&B[a->piece+q]; V d=sub(p,b->c); float m=1e9f; for(int k=0;k<3;k++) m=fminf(m,b->h[k]-fabsf(dot(d,b->ax[k])));
                     if(m>.08f&&a->mesh){ // round and tapered things: ask the real faces from four sides
                         for(int k=0;k<4&&m>0;k++){ V o=p,g={k==0?1:k==1?-1:0,0,k==2?1:k==3?-1:0}; o=sub(o,mul(g,.0f)); int hits=0; float t=0,x; int w; V u=o; for(int z=0;z<24;z++){ x=ray(u,g,30-t,&w,0); if(x>=29.9f-t) break; if(w==hit[j]) hits++; u=add(u,mul(g,x+.002f)); t+=x+.002f; } if(!(hits&1)) m=0; } }

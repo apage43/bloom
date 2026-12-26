@@ -25,7 +25,7 @@ fn Carcass.nearest(c: Carcass, n: u64, p: V3) -> f64 {
 }
 
 test "old injuries stay on the animal in every pose" {
-    for kind in [0i64,1,2,4] {
+    for kind in [SHOULDER,BELLOWS,TRIP,HINGE] {
         for i in 0..42i64 {
             let e = pose_of(kind,i,(i+kind)%7)
             let body = e.muscles()
@@ -45,7 +45,7 @@ test "old injuries stay on the animal in every pose" {
 }
 
 test "a body has the same tissues in every pose so its skin never jumps" {
-    for kind in [0i64,1,2,4] {
+    for kind in [SHOULDER,BELLOWS,TRIP,HINGE] {
         for i in 0..12i64 {
             let rest = specimen(kind,i).resting().flesh()
             for how in 0..7i64 {
@@ -72,29 +72,29 @@ fn Mob.girth(e: Mob) -> f64 {
 }
 fn Mob.limb_end(e: Mob, group: i64) -> V3 {
     match e.kind {
-        0 => {
+        SHOULDER => {
             let p = charge_pose(e)
             match group { 2 => p.high.hand, 3 => p.low.hand, 4 => p.left.foot, _ => p.right.foot }
         },
-        1 => { let p = bellows_pose(e); if group == 2 { p.left.foot } else { p.right.foot } },
-        2 => { let p = trip_pose(e); if group == 2 { p.left.heel } else { p.right.heel } },
+        BELLOWS => { let p = bellows_pose(e); if group == 2 { p.left.foot } else { p.right.foot } },
+        TRIP => { let p = trip_pose(e); if group == 2 { p.left.heel } else { p.right.heel } },
         _ => climber_pose(e).arm(group-2).palm
     }
 }
 test "a packed animal is small, and comes apart one limb at a time" {
-    for kind in [0i64,1,2,4] {
+    for kind in [SHOULDER,BELLOWS,TRIP,HINGE] {
         for i in 0..9i64 {
             let open = specimen(kind,i)
             let shut = open
             shut.furl = 1.0
-            assert shut.girth() < (if kind == 1 { 0.86 } else { 0.7 })*open.girth()
+            assert shut.girth() < (if kind == BELLOWS { 0.86 } else { 0.7 })*open.girth()
             // Nothing is out of place once everything is out.
             shut.freed = 4.0
             assert shut.packed(3) == 0.0
             let order = open.limb_order()
             for rank in 0..4i64 {
                 let group = order[rank.to_u64()]
-                if group < 2 || (kind == 2 && rank%2 == 1) { continue }
+                if group < 2 || (kind == TRIP && rank%2 == 1) { continue }
                 let out = open
                 out.furl = 1.0
                 out.freed = rank.to_f64()+1.0
@@ -107,13 +107,13 @@ test "a packed animal is small, and comes apart one limb at a time" {
 }
 
 test "folding never stretches a bone" {
-    for kind in [1i64,2] {
+    for kind in [BELLOWS,TRIP] {
         for i in 0..9i64 {
             let e = specimen(kind,i)
-            let a = if kind == 1 { bellows_pose(e).left } else { trip_pose(e).left.far }
+            let a = if kind == BELLOWS { bellows_pose(e).left } else { trip_pose(e).left.far }
             for step in 1..=10i64 {
                 e.furl = 0.1*step.to_f64()
-                let b = if kind == 1 { bellows_pose(e).left } else { trip_pose(e).left.far }
+                let b = if kind == BELLOWS { bellows_pose(e).left } else { trip_pose(e).left.far }
                 let was = a.knee.sub(a.hip).len()+a.ankle.sub(a.knee).len()
                 let now = b.knee.sub(b.hip).len()+b.ankle.sub(b.knee).len()
                 assert now < 1.06*was
@@ -123,7 +123,7 @@ test "folding never stretches a bone" {
 }
 
 test "loose flesh settles again and never leaves the bones" {
-    for kind in [0i64,1,2] {
+    for kind in [SHOULDER,BELLOWS,TRIP] {
         let e = specimen(kind,3)
         let far: f64 = 0.0
         for frame in 0..240i64 {
@@ -165,7 +165,7 @@ test "the Breach never cuts through itself, its stone or the arena in a fight" {
             let input = g.lab_input(scene,n)
             simulate(mut g,input)
             g.sounds.clear()
-            if n%6 == 0 { for e in g.enemies { if e.kind == 3 { seen.look(g.land,e,g.clock) } } }
+            if n%6 == 0 { for e in g.enemies { if e.kind == DAM { seen.look(g.land,e,g.clock) } } }
         }
         assert seen.poses > 30
         assert seen.worst() < 0.1
@@ -193,7 +193,7 @@ test "a part is only left out of a shot that cannot touch it" {
     let seed: u64 = 77
     let near: i64 = 0
     for n in 0..1200i64 {
-        let kind = [0i64,1,2,4][(n%4).to_u64()]
+        let kind = [SHOULDER,BELLOWS,TRIP,HINGE][(n%4).to_u64()]
         let phase = 0.37*(n%50).to_f64()
         let e = Mob { kind,p:V3 {},size:1.0,hp:200,max_hp:200,phase,timer:9.0,temper:new_temper(kind,phase) }
         e.wind = if n%3 == 0 { 0.6 } else { 0.0 }

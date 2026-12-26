@@ -5,7 +5,7 @@ fn Land.road(mut land: Land, a: V3, b: V3, width: f64) {
     let axis = run.flat().unit()
     let length = run.flat().len()
     land.add(Slab { p:between(a,b,0.5),axis,side:floor_at(axis.z,-axis.x),half:0.5*width,
-        run:0.5*length+0.014,rise:run.y/length,depth:1.14,mat:14,color:0x5c4e42,station:84 })
+        run:0.5*length+0.014,rise:run.y/length,depth:1.14,mat:FLAGSTONE,color:0x5c4e42,station:84 })
 }
 fn Land.furnace_yard(mut land: Land) {
     // The upper switch house shares the aqueduct counterweight. Its
@@ -40,7 +40,7 @@ fn Land.furnace_yard(mut land: Land) {
     // plane; these shoes are lower so there are no coplanar flashing ends.
     for i in [6i64,7i64] {
         let q = turnout(i)
-        land.add(slab(q.x,25.983,q.z,9.4,1.11,19.9,0x635749,14))
+        land.add(slab(q.x,25.983,q.z,9.4,1.11,19.9,0x635749,FLAGSTONE))
     }
     land.still(-279.0,0.0,-84.68,2.31,27.13)
     land.sill(-291.74,0.0,-97.88,3.21,28.29,3.04)

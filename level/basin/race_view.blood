@@ -6,12 +6,12 @@ fn race_sluice(x: f64, garden: bool, t: f64) needs { Draw } {
     let finish: i64 = if garden { 0x58685c } else { 0x6a4235 }
     let stain: i64 = if garden { 0x425653 } else { 0x3b161d }
     Draw.push(x,0.0,-421.26,3.14159265,0.0,0.0,1.0)
-    block(0.0,7.17,0.0,13.63,6.9,0.34,0x201d21,1)
+    block(0.0,7.17,0.0,13.63,6.9,0.34,0x201d21,IRON)
     for side in [-1.0f64,1.0] {
-        block(6.49*side,7.02,0.32,0.64,8.61,0.81,finish,23)
+        block(6.49*side,7.02,0.32,0.64,8.61,0.81,finish,TREAD_PLATE)
         for i in 0..11 {
             let y = 3.39+i.to_f64()*0.77
-            Draw.rod(6.51*side,y,0.41,6.51*side,y,0.94,0.151,0.157,0x955633,1)
+            Draw.rod(6.51*side,y,0.41,6.51*side,y,0.94,0.151,0.157,0x955633,IRON)
         }
     }
     for i in -8i64..=8 {
@@ -19,11 +19,11 @@ fn race_sluice(x: f64, garden: bool, t: f64) needs { Draw } {
         let u = 0.731*k
         let y = if x < 80.0 { 7.48+0.117*u } else { 6.63 }
         let h = y-3.7
-        block(u,3.76+0.5*h,0.24,0.264,h,0.68,stain,1)
-        block(u,(y+12.22)*0.5,0.44,0.765,12.52-y,0.49,finish,23)
-        block(u,y,0.71,0.786,0.41,0.5,0x9f7147,1)
+        block(u,3.76+0.5*h,0.24,0.264,h,0.68,stain,IRON)
+        block(u,(y+12.22)*0.5,0.44,0.765,12.52-y,0.49,finish,TREAD_PLATE)
+        block(u,y,0.71,0.786,0.41,0.5,0x9f7147,IRON)
     }
-    for y in [3.83f64,10.53,12.13] { block(0.0,y,0.37,13.81,0.418,0.55,finish,1) }
+    for y in [3.83f64,10.53,12.13] { block(0.0,y,0.37,13.81,0.418,0.55,finish,IRON) }
     head_fan(t+0.47*x)
     Draw.pop()
 }
@@ -31,32 +31,32 @@ fn lipped_walkway() needs { Draw } {
     let x0 = race_lip().x-0.07
     for i in -4i64..=4 {
         let z = race_lip().z+0.646*i.to_f64()
-        block(x0,2.35,z,0.103,0.31,0.46,0x5e4234,1)
+        block(x0,2.35,z,0.103,0.31,0.46,0x5e4234,IRON)
         if i%2 == 0 {
-            block(x0-0.057,2.36,z,0.061,0.132,0.38,0xff9b32,5)
-            block(x0+0.39,2.732,z,0.91,0.047,0.144,0xffc45e,1)
+            block(x0-0.057,2.36,z,0.061,0.132,0.38,0xff9b32,GLOWING)
+            block(x0+0.39,2.732,z,0.91,0.047,0.144,0xffc45e,IRON)
         }
     }
     for i in 0..14i64 {
         let x = 102.1+i.to_f64()*1.19
         let y = 2.68+(x-101.43)*(2.33/18.03)
         let light = i%4 == 0
-        block(x,y-0.26,-440.547,0.29,0.416,0.157,if light { 0xffaf4e } else { 0x955333 },if light { 5 } else { 1 })
+        block(x,y-0.26,-440.547,0.29,0.416,0.157,if light { 0xffaf4e } else { 0x955333 },if light { GLOWING } else { IRON })
         if i%2 == 1 {
             let a = xyz(x-0.91,y-0.17,-440.58)
             let b = xyz(x+0.62,y-0.23,-440.58)
             let c = xyz(x+0.61,y-0.49,-440.58)
-            stem(a,b,0.081,0.079,0x977552,1)
-            stem(a,c,0.071,0.07,0x977552,1)
+            stem(a,b,0.081,0.079,0x977552,IRON)
+            stem(a,c,0.071,0.07,0x977552,IRON)
         }
     }
     for side in [-1.0f64,1.0] {
         let a = xyz(119.5,4.45,-437.23+2.57*side)
         let b = xyz(140.63,4.45,-437.23+2.57*side)
-        stem(a,b,0.29,0.29,0x713925,1)
+        stem(a,b,0.29,0.29,0x713925,IRON)
         for i in 0..9 {
             let p = between(a,b,0.07+0.108*i.to_f64())
-            block(p.x,4.56,p.z,0.31,0.95,0.72,0x4c3430,1)
+            block(p.x,4.56,p.z,0.31,0.95,0.72,0x4c3430,IRON)
         }
     }
 }
@@ -72,7 +72,7 @@ fn race_bed() needs { Draw } {
     let a = race_start()
     for i in 1..=13i64 {
         let b = race_next(a,i)
-        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,-0.20,-0.23,0.124,0xa43f28,21)
+        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,-0.20,-0.23,0.124,0xa43f28,RIVER)
         a = b
     }
     lipped_walkway()
@@ -101,7 +101,7 @@ fn race_drift(land: Land, garden: bool, time: f64, near: bool) needs { Draw } {
         let yaw = 15.61*u+3.82*k
         let petal = mid.up(0.019)
         let tint: i64 = if i%5 == 2 { 0xffcf3f } else if i%5 == 1 { 0xef381c } else { 0xd98f86 }
-        Draw.shape(3,petal.x,petal.y,petal.z,0.95*r,1.35*r,r*0.3,yaw,-1.49,0.16*(v-0.5),tint,7)
+        Draw.shape(LEAF,petal.x,petal.y,petal.z,0.95*r,1.35*r,r*0.3,yaw,-1.49,0.16*(v-0.5),tint,PETAL)
     }
 }
 // The long outer culms bow towards the open end of the walkway. On a
@@ -124,9 +124,9 @@ fn race_seed_heads(r: Reed, viewer: V3, grounded: bool) needs { Draw } {
         let aim = edge.sub(root).flat().unit()
         let a = root.add(aim.mul(0.77*rise)).up(0.12*rise)
         let b = root.add(aim.mul((1.25-0.32*spring)*rise)).up((0.86+0.67*spring)*rise)
-        sinew(root,a,b,0.047*rise,0.016*rise,5,0x9da43a,6)
+        sinew(root,a,b,0.047*rise,0.016*rise,5,0x9da43a,FOLIAGE)
         let yaw = towards(aim)
-        Draw.shape(3,b.x,b.y,b.z,0.087*rise,0.31*rise,0.066*rise,yaw,-0.68+0.51*spring,0.17*side,0xffc456,7)
+        Draw.shape(LEAF,b.x,b.y,b.z,0.087*rise,0.31*rise,0.066*rise,yaw,-0.68+0.51*spring,0.17*side,0xffc456,PETAL)
         for j in 0..3i64 {
             let k = j.to_f64()
             let f = sat((r.age-0.32-0.043*k-0.024*side)/0.76)
@@ -135,7 +135,7 @@ fn race_seed_heads(r: Reed, viewer: V3, grounded: bool) needs { Draw } {
             let p = between(b,end,f).up((6.33+0.42*k)*f*(1.0-f))
             let w = (0.119-0.018*k)*beat_in(f,0.0,0.095)
             if w > 0.002 {
-                Draw.shape(3,p.x,p.y,p.z,w,1.92*w,0.34*w,yaw,1.56+6.28*f,side*(0.71*k+f),if j == 1 { 0xffce51 } else { 0xffefc3 },7)
+                Draw.shape(LEAF,p.x,p.y,p.z,w,1.92*w,0.34*w,yaw,1.56+6.28*f,side*(0.71*k+f),if j == 1 { 0xffce51 } else { 0xffefc3 },PETAL)
             }
         }
         if glow > 0.01 { light(edge.add(xyz(-0.24,0.27,0.0)),0xffbb53,2.93,1.86*glow) }
@@ -148,7 +148,7 @@ fn show_reed(r: Reed, viewer: V3, t: f64) needs { Draw } {
     let tip = between(r.cut,p,beat_in(r.age,0.0,0.15))
     if r.age < 0.65 {
         let sag = between(r.cut,tip,0.5).up(0.32)
-        sinew(r.cut,sag,tip,0.054,0.124,6,0x980914,16)
+        sinew(r.cut,sag,tip,0.054,0.124,6,0x980914,MEMBRANE)
         light(tip.up(0.61),0xafff65,4.8,3.12*(1.0-beat_in(r.age,0.29,0.65)))
     }
     if green < 0.027 || p.distance(viewer) > 72.0 { return }
@@ -159,13 +159,13 @@ fn race_motion(g: Game, time: f64) needs { Draw } {
     let p = g.player.p
     let d = p.distance(floor_at(92.0,-442.0))
     if d >= 143.0 { return }
-    let garden = g.stage == 6
+    let garden = g.stage == RESTORED
     for x in [76.2f64,103.7] { race_sluice(x,garden,time) }
     if d >= 84.0 { return }
     race_drift(g.land,garden,time,d < 48.0)
     for r in g.land.reeds {
         show_reed(r,p,time)
-        if g.stage == 2 && r.age > 0.11 && p.distance(r.p) < 26.0 {
+        if g.stage == BASIN && r.age > 0.11 && p.distance(r.p) < 26.0 {
             race_seed_heads(r,p,g.player.grounded)
         }
     }

@@ -3,9 +3,8 @@ namespace bloom
 // The liquid in the cut channels. Everything it does is in its own surface:
 // streaks and broken froth carried along at the speed the current pushes a
 // player, a wake round whoever stands in it, and rough water only where the
-// channel gives it a reason. Nothing floats on it. Material 38 in lit.frag
+// channel gives it a reason. Nothing floats on it. CURRENT in lit.frag
 // reads the numbers packed into the colour here.
-const CURRENT: i64 = 38
 
 // What a run of channel does at its two ends. A bend is the tangent of half
 // the turn, positive towards the run's own right hand; a run that joins
@@ -59,7 +58,7 @@ fn Knit.depth(k: Knit) -> f64 { if k.under { -0.043 } else { 0.0 } }
 const FLUME_HALF: f64 = 2.32
 // A channel cut into the road: dressed stone copings standing over it, mitred
 // where one run turns into the next, and the dry bed the liquid runs on. The
-// depth between the two is drawn by material 38; the road itself stays whole.
+// depth between the two is drawn as CURRENT; the road itself stays whole.
 fn flume_bed(run: Flume, k: Knit) needs { Draw } {
     let v = run.b.sub(run.a)
     let mid = between(run.a,run.b,0.5).up(k.depth())
@@ -77,23 +76,23 @@ fn flume_bed(run: Flume, k: Knit) needs { Draw } {
     // Where a run starts or stops on the road there is a stone across the end
     // of it, and a slot in front of the stone that the water runs out of or
     // down into, with bars over the last stride for whoever is wading.
-    if k.sill { block(0.0,0.07,-0.5*d+0.3,2.0*FLUME_HALF,0.12,0.7,0x050304,IRON) }
+    if k.sill { block(0.0,0.07,-0.5*d+0.3,2.0*FLUME_HALF,0.12,0.7,0x050304,DULL_IRON) }
     else if k.open_start { flume_mouth(-0.5*d,1.0) }
     if k.open_end { flume_mouth(0.5*d,-1.0) }
     // The bar let into both kerbs where the wash meets the drain: it holds
     // the bed at the break of the slope, and the water goes over it.
     if k.bar {
         let z = FLUME_HALF*k.before
-        Draw.rod(-FLUME_HALF,0.09,-0.5*d-z,FLUME_HALF,0.2,-0.5*d+z,0.12,0.12,WORN_IRON,IRON)
+        Draw.rod(-FLUME_HALF,0.09,-0.5*d-z,FLUME_HALF,0.2,-0.5*d+z,0.12,0.12,WORN_IRON,DULL_IRON)
     }
     Draw.pop()
 }
 // `way` looks from the end back along the channel.
 fn flume_mouth(z: f64, way: f64) needs { Draw } {
     block(0.0,0.055,z-way*0.25,2.0*FLUME_HALF+1.0,0.21,0.5,LIME_COPE,LIME)
-    block(0.0,0.07,z+way*0.21,2.0*FLUME_HALF,0.12,0.42,0x050304,IRON)
-    for u in [0.45f64,2.1] { block(0.0,0.095,z+way*u,2.0*FLUME_HALF,0.13,0.15,WORN_IRON,IRON) }
-    for i in 0..9i64 { block((i.to_f64()-4.0)*0.5,0.09,z+way*1.08,0.09,0.12,2.1,BLACK_IRON,IRON) }
+    block(0.0,0.07,z+way*0.21,2.0*FLUME_HALF,0.12,0.42,0x050304,DULL_IRON)
+    for u in [0.45f64,2.1] { block(0.0,0.095,z+way*u,2.0*FLUME_HALF,0.13,0.15,WORN_IRON,DULL_IRON) }
+    for i in 0..9i64 { block((i.to_f64()-4.0)*0.5,0.09,z+way*1.08,0.09,0.12,2.1,BLACK_IRON,DULL_IRON) }
 }
 // Its surface lies a hand's breadth under the copings, never proud of them.
 fn flume_water(run: Flume, k: Knit, speed: f64) needs { Draw } {
@@ -108,7 +107,7 @@ fn flume_water(run: Flume, k: Knit, speed: f64) needs { Draw } {
 }
 // One step of a sheet falling clear between two rails: step `i` of `n`, and a
 // fall is drawn in either three steps or seven. It stays one skin nearly to
-// the bottom, where material 38 breaks it up.
+// the bottom, where CURRENT breaks it up.
 fn current_sheet(a: V3, b: V3, c: V3, d: V3, along: f64, speed: f64, i: i64, n: i64) needs { Draw } {
     let start = ((along-(along/25.6).floor()*25.6)*10.0).round().to_i64()
     web(a,b,c,d,0.0,((speed*8.0).round().to_i64()<<16)|(std.num.min(start,255)<<8)|((if n == 3 { 210 } else { 200 })+i),CURRENT)

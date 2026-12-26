@@ -21,62 +21,13 @@ extern service AudioDevice {
     fn close() = "bl_audio_close"
 }
 
-const GUN: u64 = 0
-const RACK: u64 = 1
-const SLAM: u64 = 11
-const WORKS: u64 = 20
-const MEADOW: u64 = 21
-const JET_STONE: u64 = 22
-const WIND: u64 = 23
-const PRESS: u64 = 24
-const BREACH: u64 = 27
-const COURT: u64 = 28
-const AQUEDUCT: u64 = 29
-const GALLERY: u64 = 30
-const SHOOT: u64 = 31
-const BANK: u64 = 32
-// From PRESS to BANK are older recordings, loaded only when BLOOM_TRACK names one.
-// PINNED holds one of the score's own files when BLOOM_TRACK names it.
-const PINNED: u64 = 33
-const FX_GIFT: i64 = 34
-const FX_OUTLET: i64 = 35
-
-// Reach is the distance in metres at which the direct level falls by 3 dB.
-// Only the attack gets focus, not the entire decay or padding of the file.
-@repr(C) @derive(Copy)
-struct AudioRoute {
-    level: f32 = 0.0, reach: f32 = 0.0, priority: i64 = 0,
-    variants: bool = false, player: bool = false,
-    attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
-    score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
-}
-fn audio_route(id: u64) -> AudioRoute {
-    match id {
-        0 => AudioRoute { level:0.98, reach:28.0, priority:5, variants:true, player:true, attack_ms:155, beds:0.14 },
-        1 => AudioRoute { level:0.69, reach:8.0, priority:3, variants:true, player:true, attack_ms:150, beds:0.18 },
-        2 => AudioRoute { level:0.92, reach:24.0, priority:3, variants:true },
-        3 => AudioRoute { level:0.69, reach:22.0, priority:3, variants:true },
-        4 => AudioRoute { level:0.43, reach:8.0, priority:1, variants:true, player:true },
-        5 => AudioRoute { level:0.46, reach:10.0, priority:1, variants:true, player:true },
-        6 => AudioRoute { level:0.62, reach:22.0, priority:3 },
-        7 => AudioRoute { level:0.58, reach:12.0, priority:3, player:true },
-        8 => AudioRoute { level:0.94, reach:18.0, priority:6, variants:true, attack_ms:190, beds:0.53, voices:0.49, score:0.34 },
-        9 => AudioRoute { level:0.96, reach:29.0, priority:6, variants:true, attack_ms:280, beds:0.50, voices:0.46, score:0.34 },
-        10 => AudioRoute { level:0.92, reach:21.0, priority:6, variants:true, attack_ms:230, beds:0.53, voices:0.50, score:0.30 },
-        11 => AudioRoute { level:0.86, reach:38.0, priority:4, attack_ms:300, beds:0.32 },
-        12 => AudioRoute { level:0.85, reach:53.0, priority:4, attack_ms:620, beds:0.38 },
-        13 => AudioRoute { level:0.56, reach:13.0, priority:2 },
-        14 => AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:740, beds:0.32 },
-        15 => AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:510, beds:0.33 },
-        16 => AudioRoute { level:1.00, reach:95.0, priority:6, attack_ms:680, beds:0.76, voices:0.44, score:0.37 },
-        17 => AudioRoute { level:0.82, reach:4.0, priority:4, variants:true },
-        18 => AudioRoute { level:0.52, reach:16.0, priority:2, variants:true },
-        19 => AudioRoute { level:0.92, reach:85.0, priority:6, attack_ms:1120, beds:0.57, voices:0.36, score:0.30 },
-        35 => AudioRoute { level:1.0, reach:56.0, priority:6, variants:true, attack_ms:140, beds:0.40, voices:0.36, score:0.14 },
-        34 => AudioRoute { level:0.78, reach:9.0, priority:5, variants:true, player:true },
-        _ => feel_route(id)
-    }
-}
+const WORKS: u64 = sound_id("works").to_u64()
+const MEADOW: u64 = sound_id("meadow").to_u64()
+const JET_STONE: u64 = sound_id("flow-stone").to_u64()
+const WIND: u64 = sound_id("wind").to_u64()
+const PINNED: u64 = sound_id("").to_u64() // the row without a file
+const FX_GIFT: i64 = sound_id("gift")
+const FX_OUTLET: i64 = sound_id("outlet")
 
 @repr(C) @derive(Copy)
 struct Ear {
@@ -97,12 +48,6 @@ struct Take { offset: u64 = 0, frames: i64 = 0, channels: u64 = 0 }
 struct AudioFile { take: Take = Take {}, optional: i64 = 0, path: [u8;32] = [0;32] }
 // Six takes keep the most frequent contacts from repeating within three beats.
 const PER: u64 = 6
-fn takes_of(id: u64) -> u64 {
-    match id.to_i64() {
-        2 | FX_BLUNT | FX_STEP | FX_STEP_IRON | FX_PALM | FX_FORD | FX_SPLINT | FX_ANKLE => PER,
-        _ => if audio_route(id).variants { 3 } else { 1 }
-    }
-}
 @repr(C) @derive(Copy)
 struct AudioBank { takes: [Take;6] = [Take {};6], count: u64 = 0, last: u64 = 0 }
 
@@ -128,56 +73,37 @@ fn audio_volume(key: str) -> f32 needs { std.sys.Env, std.sys.Stdio } {
 fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
     let recording = mode != 0 && std.sys.Env.var_non_empty("BLOOM_AUDIO_OUT").is_some()
     if mode != 0 && mode != 6 && !recording { return }
-    let names: [str;200] = ["gun","rack","meat","bone","step","grate","skid","dash","clack","hiss","cable",
-        "slam","seal","sprout","vine","sun","burst","passing","stone","haul","works","meadow","flow-stone","wind",
-        "press","breath","crest","breach","court","aqueduct","gallery","shoot","bank","","gift","outlet",
-        "rush","fan","trip","reach","crawl","stagger","kill","iron","growth","breech","last","blunt","burn","whip",
-        "dam-breath","dam-step","dam-wind","dam-fall","bind","solar","gate","wheel","sluice","coil","launch",
-        "surge","erupt","fluid",
-        "stir","break","slam-stone","haul-body","grit","scrabble","rattle","grate-over","splat","ribs","boil","shed","snap","bolt","claw",
-        "drop","palm","cough","lash","drag","grab","fist-free","pad","plank","splinter","door","ladder","tile","bend","crumble","shut-bone","shut-iron",
-        // 96 to 111 the thorn cast, 112 to 127 the works
-        "thorn-tear","thorn-rip","thorn-hold","thorn-burst","thorn-pierce","thorn-roll","thorn-settle","thorn-grille","thorn-splint",
-        "thorn-lodge","thorn-leaf","pluck","plate","film","ankle","brush",
-        "load-dry","load-fall","basin","wade","grip-iron","bow","strip","sputter","spit","jab","heave",
-        // 123 to 127, 94 and 95, 85 and 191: the dam's teeth and its fist
-        "stop-bone","stop-iron","spring-bone","spring-iron","fist-catch",
-        // 128 to 191 the world: see world_sound.blood
-        "push","push-iron","land","land-iron","land-wet","drip","ding","slab-run","slab-stop","grille","clutch","growth-small","drain","gust","front","ring",
-        "spike","rake","poppy","throat","flow-jet","flow-jet-b","flow-fall","flow-fall-b","flow-brook","flow-brook-b","flow-basin","flow-front","flow-spray","topple",
-        "flow-burn","flow-burn-b","scuff","flex","wall-back","wash","spines","steam","breech-soft","paddle",
-        "wrist","shoulder-tear","bars","floor-split","hammer","wet-slap","head-jet","root-ride","main-burst","legs","left-fall","right-fall","lake-left","lake-right","lake-drop",
-        "span-tear","bucket-spill","bearing","valve","plunge","ford","locker","pipe-flop","fist-hold",
-        "fray","fray-taut","fray-last","second-ring","root-wash","heal","unlatch","touchdown"]
     let stream = AudioStream {}
     stream.mixer.music = audio_volume("BLOOM_MUSIC")
     stream.mixer.effects = audio_volume("BLOOM_SFX")
+    let pinned = ""
     if std.sys.Env.var_non_empty("BLOOM_TRACK") is .Some(track) {
-        for i in PRESS..PINNED {
-            if names[i] == track { stream.mixer.forced = i; break }
-        }
-        for i in 0..PARTS { if score_file(i) == track { stream.mixer.forced = PINNED; names[PINNED] = score_file(i) } }
+        for i in 0..EFFECTS { if SOUNDS[i].plays == .Music && SOUNDS[i].file == track { stream.mixer.forced = i; break } }
+        for i in 0..PARTS { if score_file(i) == track { stream.mixer.forced = PINNED; pinned = score_file(i) } }
         if stream.mixer.forced == 0 { std.sys.Stdio.eprintln("BLOOM | unknown BLOOM_TRACK; using game score") }
     }
     let audible = stream.mixer.music != 0.0 || stream.mixer.effects != 0.0
     if AudioDevice.open(if recording { 1 } else { 0 },if audible { 1 } else { 0 }) == 0 { return }
     // Probe the selected files together so the decoder can fill one contiguous
     // sample pool, with no reallocation or sample pointer on the callback path.
-    let files: [AudioFile;1211] = [AudioFile {};1211] // six per name, then the score
-    for i in 0..names.len() {
-        if i >= PRESS && i <= PINNED {
+    let files: [AudioFile;1241] = [AudioFile {};1241] // PER to a sound, then the score
+    assert files.len() == EFFECTS*PER+PARTS
+    for i in 0..EFFECTS {
+        let sound = SOUNDS[i]
+        let file = if i == PINNED { pinned } else { sound.file }
+        if sound.plays == .Music {
             if stream.mixer.music == 0.0 || (stream.mixer.forced != 0 && stream.mixer.forced != i) { continue }
             if stream.mixer.forced == 0 { continue }
-        } else if stream.mixer.effects == 0.0 || names[i].len() == 0 { continue }
-        for t in 0..takes_of(i) {
+        } else if stream.mixer.effects == 0.0 { continue }
+        for t in 0..sound.takes {
             let suffix = if t == 0 { "" } else { "${t+1}" }
-            let path = "audio/${names[i]}$suffix.ogg"
+            let path = "audio/$file$suffix.ogg"
             let slot = i*PER+t
             for j in 0..path.len() { files[slot].path[j] = path.byte(j) }
             if t != 0 { files[slot].optional = 1 }
         }
     }
-    let score = names.len()*PER
+    let score = EFFECTS*PER
     if stream.mixer.music != 0.0 && stream.mixer.forced == 0 {
         for i in 0..PARTS {
             let path = "audio/${score_file(i)}.ogg"
@@ -190,7 +116,7 @@ fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
     let more: u64 = 0
     let most: u64 = 0
     let extra: u64 = 0
-    for i in 0..names.len() {
+    for i in 0..EFFECTS {
         let bank = AudioBank {}
         for t in 0..bank.takes.len() {
             let take = files[i*PER+t].take
@@ -198,8 +124,8 @@ fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
             // The second and third rack takes contain a separate closing
             // click at 373/591 ms. Cue that click at the breech seat, not
             // halfway through the next shot. Keep the cable's rising scrape.
-            let lead: i64 = if i == RACK && t == 1 { 340 } else if i == RACK && t == 2 { 565 }
-                else if i == 10 { 185 } else { 0 }
+            let lead: i64 = if i.to_i64() == FX_RACK && t == 1 { 340 } else if i.to_i64() == FX_RACK && t == 2 { 565 }
+                else if i.to_i64() == FX_CABLE { 185 } else { 0 }
             let skip = lead*(RATE/1000)
             if take.frames > skip {
                 take.offset = take.offset+skip.to_u64()*take.channels
@@ -231,7 +157,7 @@ const UNDER_DECK: i64 = 2
 const SPIRAL: i64 = 3
 const SCOURED: i64 = 4
 fn Game.listening_space(g: Game, p: V3) -> i64 {
-    if g.stage == 4 {
+    if g.stage == CROWN {
         if g.next <= 44 { return OVERLOOK }
         if in_winding_house(p) { return if button(g.opened,DRAINED) { SCOURED } else { SPIRAL } }
     }
@@ -242,16 +168,16 @@ fn Game.listening_space(g: Game, p: V3) -> i64 {
 // The numbers are the slots in score_slot.
 fn Game.music_cut(g: Game) -> i64 {
     if g.stage == RESTORED { return HOME }
-    if g.stage == 5 { return if g.cast == 3 { HOLE } else if g.engaged { ARRIVAL } else { BREAKING } }
-    if g.stage == 4 {
+    if g.stage == AT_DAM { return if g.cast == BOTH { HOLE } else if g.engaged { ARRIVAL } else { BREAKING } }
+    if g.stage == CROWN {
         // The crest lets go underfoot: that is the spillway's downbeat.
         if g.flood > 0.0 { return BREAKING }
         if g.next <= 44 { return CROSSING }
         return if g.next >= 53 || (g.next == 52 && g.player.p.x > 43.0) { BREAKING } else { DESCENT }
     }
-    if g.stage == 3 || g.intake >= 3 { return 4 }
-    if g.stage == 2 || g.next >= 11 || g.branch >= 2 { return 3 }
-    if g.stage > 0 || g.next >= 5 || g.player.p.x < -103.0 { return 2 }
+    if g.stage == GALLERIES || g.intake >= 3 { return 4 }
+    if g.stage == BASIN || g.next >= 11 || g.branch >= 2 { return 3 }
+    if g.stage > UPPER_ROAD || g.next >= 5 || g.player.p.x < -103.0 { return 2 }
     // The first growth starts the music. Someone still looking around the
     // broken overflow after a while gets it anyway.
     if g.kills > 0 || g.clock > 40.0 { GROWTH } else { OPENING }
@@ -261,9 +187,9 @@ fn Game.music_cut(g: Game) -> i64 {
 // while the player travels. A pack or a committed attack keeps the band.
 fn Game.score_walk(g: Game) -> i64 {
     let p = g.player.p
-    let pump = g.stage == 3 && g.seal == 0.0 && p.z < -702.0 && p.x < -140.0 && p.y < 14.0
-    let road = (g.stage == 4 && button(g.opened,DRAINED) && (g.flood > 0.0 || (p.x > 9.0 && p.y > 30.0))) ||
-        (g.stage == 5 && !g.engaged)
+    let pump = g.stage == GALLERIES && g.seal == 0.0 && p.z < -702.0 && p.x < -140.0 && p.y < 14.0
+    let road = (g.stage == CROWN && button(g.opened,DRAINED) && (g.flood > 0.0 || (p.x > 9.0 && p.y > 30.0))) ||
+        (g.stage == AT_DAM && !g.engaged)
     if !pump && !road { return 0 }
     let close: i64 = 0
     for e in g.enemies {
@@ -286,19 +212,19 @@ fn Game.mixdown(mut g: Game, dt: f64, mode: i64) needs { Sound } {
     g.hear_water(p,mode)
     let level = g.prefs.levels()
     Sound.listen(Ear { x:p.x.to_f32(), y:p.y.to_f32(), z:p.z.to_f32(), cosine:yaw.cos().to_f32(), sine:yaw.sin().to_f32(),
-        stage:if g.failing() { 5 } else { g.stage }, pressure:g.pressure.to_f32(), victory:g.victory.to_f32(), volume:level.master, music:level.music, effects:level.effects, clock:g.clock.to_f32(),
+        stage:if g.failing() { AT_DAM } else { g.stage }, pressure:g.pressure.to_f32(), victory:g.victory.to_f32(), volume:level.master, music:level.music, effects:level.effects, clock:g.clock.to_f32(),
         mode:if g.player.health <= 0 { DEAD } else { mode }, space, cue:g.music_cut(), fight:if walk == 0 { g.fight.why } else { 0 }, why:if walk == 0 { g.fight.ended } else { walk }, flows:g.flows })
     for s in g.sounds {
         let gain = s.gain
         // A shot and its wet contact often coincide with the plant. Give
         // the moving root 2.5 dB until it reaches the target, at most .30 s.
-        if (s.id == GUN.to_i64() || s.id == 2) && !g.thickets.is_empty() {
+        if (s.id == FX_GUN || s.id == FX_MEAT) && !g.thickets.is_empty() {
             let plant = g.thickets[g.thickets.len()-1]
             if plant.live && plant.age < plant.hit.min(0.30) { gain = gain*0.75 }
         }
         // A wall takes the edge off machinery and movement, never attack
         // warnings. Hits already have a clear pellet path; don't retrace them.
-        if s.id == 4 || s.id == 6 || s.id == 11 || s.id == 12 || s.id == 13 || s.id == FX_GROWTH || (s.id >= FX_GATE && !never_muffled(s.id)) {
+        if effect_id(s.id) && SOUNDS[s.id.to_u64()].muffled {
             let ray = s.p.up(0.4).sub(p)
             let d = ray.len()
             if d > 3.0 && g.wall(p,ray.mul(1.0/d),d) < d-0.5 { gain = gain*0.32 }

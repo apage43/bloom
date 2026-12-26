@@ -28,13 +28,13 @@ fn meadow_breeze(p: V3, time: f64) -> f64 {
 // internode still while the upper stem bends into the passing gust.
 fn meadow_oat(lean: f64, branched: bool, close: bool) needs { Draw } {
     let x = 0.113+0.105*lean
-    Draw.rod(0.0,0.0,0.0,x*0.29,0.54,0.0,0.0067,0.0047,0x858e3e,6)
-    Draw.rod(x*0.29,0.54,0.0,x,1.0,0.0,0.0054,0.0031,0xb9a85d,6)
+    Draw.rod(0.0,0.0,0.0,x*0.29,0.54,0.0,0.0067,0.0047,0x858e3e,FOLIAGE)
+    Draw.rod(x*0.29,0.54,0.0,x,1.0,0.0,0.0054,0.0031,0xb9a85d,FOLIAGE)
     if !close {
-        Draw.shape(3,x,0.94,0.0,0.024,0.11,0.013,0.0,0.0,-x*1.6,0xe7ce88,6)
+        Draw.shape(LEAF,x,0.94,0.0,0.024,0.11,0.013,0.0,0.0,-x*1.6,0xe7ce88,FOLIAGE)
         return
     }
-    Draw.shape(3,x*0.31-0.065,0.46,0.03,0.019,0.195,0.012,0.13,0.25,0.46,0x9ba04d,6)
+    Draw.shape(LEAF,x*0.31-0.065,0.46,0.03,0.019,0.195,0.012,0.13,0.25,0.46,0x9ba04d,FOLIAGE)
     for k in 0..6i64 {
         let t = k.to_f64()*0.2
         let a = 2.4*k.to_f64()
@@ -43,20 +43,20 @@ fn meadow_oat(lean: f64, branched: bool, close: bool) needs { Draw } {
         let bx = x*(0.69+0.31*t)
         let dx = r*sin(a)
         let dz = r*cos(a)
-        if branched { Draw.rod(bx,y-0.032,0.0,bx+dx,y+0.013,dz,0.0027,0.0014,0xcdb971,6) }
+        if branched { Draw.rod(bx,y-0.032,0.0,bx+dx,y+0.013,dz,0.0027,0.0014,0xcdb971,FOLIAGE) }
         let tint: i64 = if k%2 == 0 { 0xd8b772 } else { 0xffe6a4 }
-        Draw.shape(3,bx+dx,y+0.03,dz,0.013,0.048,0.012,a,if branched { 0.79 } else { 0.32 },-x,tint,6)
+        Draw.shape(LEAF,bx+dx,y+0.03,dz,0.013,0.048,0.012,a,if branched { 0.79 } else { 0.32 },-x,tint,FOLIAGE)
     }
 }
 
 fn meadow_capsule() needs { Draw } {
-    Draw.rod(0.0,0.0,0.0,0.04,0.71,0.0,0.009,0.005,0x688639,6)
-    Draw.rod(0.04,0.71,0.0,-0.018,0.94,0.0,0.005,0.004,0x8d984d,6)
-    Draw.shape(5,-0.02,0.957,0.0,0.039,0.054,0.04,0.0,0.0,0.08,0x99a262,6)
-    Draw.shape(5,-0.02,1.004,0.0,0.041,0.009,0.04,0.0,0.0,0.04,0x634933,12)
+    Draw.rod(0.0,0.0,0.0,0.04,0.71,0.0,0.009,0.005,0x688639,FOLIAGE)
+    Draw.rod(0.04,0.71,0.0,-0.018,0.94,0.0,0.005,0.004,0x8d984d,FOLIAGE)
+    Draw.shape(PEBBLE,-0.02,0.957,0.0,0.039,0.054,0.04,0.0,0.0,0.08,0x99a262,FOLIAGE)
+    Draw.shape(PEBBLE,-0.02,1.004,0.0,0.041,0.009,0.04,0.0,0.0,0.04,0x634933,BARK)
     for j in 0..5i64 {
         let a = j.to_f64()*1.256637
-        Draw.shape(3,-0.02+0.018*sin(a),1.013,0.018*cos(a),0.009,0.026,0.005,a,1.42,0.03,0xddbc71,6)
+        Draw.shape(LEAF,-0.02+0.018*sin(a),1.013,0.018*cos(a),0.009,0.026,0.005,a,1.42,0.03,0xddbc71,FOLIAGE)
     }
 }
 
@@ -80,10 +80,10 @@ fn meadow_flower(v: MeadowView, p: V3, d: f64, h: f64, palette: i64, mut rng: u6
     Draw.push(p.x,p.y,p.z,0.0,0.042*wind,-0.128*wind,h)
     if d > 6.3+variant*3.1 {
         // A disk, rather than the complete whorl, below a few pixels.
-        Draw.rod(0.0,0.0,0.0,0.086,0.99,0.04,0.011,0.006,0x6f8c3c,6)
+        Draw.rod(0.0,0.0,0.0,0.086,0.99,0.04,0.011,0.006,0x6f8c3c,FOLIAGE)
         let spike = palette == 2
         let width = if spike { 0.061 } else { 0.112 }
-        Draw.shape(5,0.086,if spike { 0.88 } else { 1.0 },0.04,width,if spike { 0.18 } else { 0.048 },width,a,0.23,0.21,color,7)
+        Draw.shape(PEBBLE,0.086,if spike { 0.88 } else { 1.0 },0.04,width,if spike { 0.18 } else { 0.048 },width,a,0.23,0.21,color,PETAL)
     } else if palette == 1 {
         if variant < 0.099 { meadow_capsule() } else { grovePoppy(0.0,0.0,1.0,a,d < 2.9,mut rng) }
     } else if palette == 3 && variant < 0.41 {
@@ -223,7 +223,7 @@ fn meadow_patch(view: MeadowView, tile: MeadowTile, x: i64, z: i64, layer: i64, 
         let growth = view.growth(q)*sat((t.reach-range)*0.26)*view.parted(q)
         if growth < 0.035 { continue }
         let h = t.h*growth*t.vitality
-        Draw.shape(if t.coarse { 4 } else { 10 },q.x,t.foot,q.z,t.spread,h,t.spread*0.84,t.yaw,0.0,0.0,t.color,13)
+        Draw.shape(if t.coarse { TUFT } else { SWARD },q.x,t.foot,q.z,t.spread,h,t.spread*0.84,t.yaw,0.0,0.0,t.color,GRASS_BLADE)
         if t.flower == 1 {
             let seed = t.seed
             meadow_flower(view,q,range,h+t.lift*growth*t.vitality,t.palette,mut seed)
@@ -274,7 +274,7 @@ fn meadow_local(view: MeadowView, land: Land, mut book: MeadowBook) needs { Draw
 }
 
 fn near_meadow(g: Game, time: f64, aspect: f64, mut book: MeadowBook) needs { Draw } {
-    if g.stage != 6 || g.garden() <= 0.0 { return }
+    if g.stage != RESTORED || g.garden() <= 0.0 { return }
     let player = g.player
     let view = MeadowView { eye: player.eye(), look: direction(player.yaw,player.pitch),
         time, radius: g.garden()*1060.0, cone:cone_limit(aspect), lone:g.center,

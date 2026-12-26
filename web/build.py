@@ -189,7 +189,7 @@ PROGRAMS = {}
 for r in range(3):
     for k in range(6): PROGRAMS[f'room{r}-{k}'] = (['mesh.vert'], ['lit.frag'], dict(rooms=r, kind=k))
 PROGRAMS.update({
-    'shadow': (['mesh.vert'], ['depth.frag'], {}), 'solid': (['mesh.vert'], [], {}),
+    'solid': (['mesh.vert'], [], {}),
     'sky': (['screen.vert'], ['sky.frag'], {}), 'indirect': (['screen.vert'], ['indirect.frag'], {}),
     'steam': (['mesh.vert'], ['steam.frag'], {}),
     # These draw to the page itself, whose first row is the top one.
