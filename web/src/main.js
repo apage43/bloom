@@ -16,6 +16,7 @@ let stopped = false, log = [], posts = [];
 const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'POST', body }).catch(() => {}); posts.push(p); return p; };
 function say(line) { console.log(line); if (report) { log.push(line); if (log.length > 400) flushLog(); } }
 function flushLog() { if (log.length) post('log', log.join('\n') + '\n'); log = []; }
+if (report) setInterval(flushLog, 1000); // so that a page that hangs has still said how far it got
 async function end(why) {
     if (stopped) return;
     stopped = true;
@@ -43,9 +44,12 @@ class Host {
     get replay() { return this.mode !== 0; }
     get timing() { return this.mode === 4 || this.mode === 5; }
     // The page's next picture. A replay that only takes photographs does not
-    // wait for the screen, but lets the page breathe now and then.
+    // wait for the screen, but lets the page breathe now and then. Nor does the
+    // part of a timed replay that is skipped and never drawn.
     async next() {
-        if (!this.replay || (this.mode === 5 && !options.BLOOM_UNCAPPED)) { this.then_ = await new Promise(requestAnimationFrame); return; }
+        if (!this.replay || (this.mode === 5 && this.shown && !options.BLOOM_UNCAPPED)) {
+            this.shown = false; this.then_ = await new Promise(requestAnimationFrame); return;
+        }
         if (performance.now() - this.breath > 40) { await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); this.breath = performance.now(); }
     }
     async poll(at) {
@@ -64,7 +68,7 @@ class Host {
     }
     async present(snap) {
         const { device } = this.card, [w, h] = [this.renderer.w, this.renderer.h];
-        let texture;
+        let texture; this.shown = true;
         if (this.replay && (!this.timing || options.BLOOM_UNCAPPED)) {
             // Nobody is watching: draw to a picture of our own, not to the page.
             if (!this.own || this.own.width !== w || this.own.height !== h) this.own = device.createTexture({ size: [w, h], format: this.card.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
