@@ -18,6 +18,7 @@
 // instead. --keep leaves the profile, to time a second visit. --slow serves the
 // files no faster than that many megabits a second, packed as a real server would.
 // --screen 1280x720 makes the desktop smaller, to need less of the card's memory.
+// --niri puts the niri desktop between, and Chrome in an ordinary window of it.
 // --blank opens an empty page first: see page.mjs.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { spawn as start, spawnSync } from 'node:child_process';
@@ -25,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), out = path.resolve(args.shift());
 const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
-const soft = flag('--soft'), blank = flag('--blank'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 1800 : +args.splice(t, 2)[1];
+const soft = flag('--soft'), blank = flag('--blank'), niri = flag('--niri'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 1800 : +args.splice(t, 2)[1];
 const u = args.indexOf('--slow'), slow = u < 0 ? 0 : +args.splice(u, 2)[1] * 125000; let free = 0;
 const r = args.indexOf('--screen'), screen = r < 0 ? '3440x1440' : args.splice(r, 2)[1];
 const dist = process.env.DIST ? path.resolve(process.env.DIST) + '/' : fileURLToPath(new URL('../dist/', import.meta.url));
@@ -148,11 +149,18 @@ context.objects = [ { factory = adapter args = { factory.name = support.null-aud
         sway.on('exit', () => stop(1, 'no desktop, see sway.log'));
         env.WAYLAND_DISPLAY = await until(() => fs.readdirSync(room).find(n => /^wayland-\d+$/.test(n)), 'the desktop without a screen');
         if (over) return;
-        flags.push('--ozone-platform=wayland', '--kiosk', '--enable-webgpu-developer-features');
+        if (niri) {
+            fs.writeFileSync(room + '/niri.kdl', 'hotkey-overlay { skip-at-startup; }\nprefer-no-csd\nlayout { gaps 0; focus-ring { off; }; default-column-width { proportion 1.0; }; }\n');
+            const outer = env.WAYLAND_DISPLAY, inner = spawn('niri', ['-c', room + '/niri.kdl'], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/niri.log', 'w')] });
+            others.push(inner); inner.on('exit', () => stop(1, 'no niri, see niri.log'));
+            env.WAYLAND_DISPLAY = await until(() => fs.readdirSync(room).find(n => /^wayland-\d+$/.test(n) && n !== outer), 'niri');
+            if (over) return;
+        }
+        flags.push('--ozone-platform=wayland', niri ? '--start-maximized' : '--kiosk', '--enable-webgpu-developer-features');
     }
     if (process.env.CHROME_FLAGS) flags.push(...process.env.CHROME_FLAGS.split(' '));
     if (over) return;
-    if (blank) console.log('address ' + address); // for page.mjs, which opens it
+    if (blank) { console.log('address ' + address); if (!soft) console.log(`desktop ${room}/${env.WAYLAND_DISPLAY}`); } // for page.mjs, which opens it
     chrome = spawn('/opt/google/chrome/chrome', [...flags, blank ? 'about:blank' : address], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/chrome.log', 'w')] });
     chrome.on('exit', c => stop(1, 'Chrome left with ' + c));
     setTimeout(() => stop(124, `not known: still going after ${limit} s`), limit * 1000);

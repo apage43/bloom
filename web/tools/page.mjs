@@ -25,7 +25,8 @@ export async function open(out, args, slower = 1) {
     if (slower > 1) await call('Emulation.setCPUThrottlingRate', { rate: slower });
     await call('Page.navigate', { url: address });
     const ask = async expression => (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
-    return { call, ask, until, left, lines, whole: whole.call, log: () => { try { return fs.readFileSync(out + '/log.txt', 'utf8'); } catch { return ''; } },
+    const desktop = lines.find(l => l.startsWith('desktop '))?.slice(8); // for mouse.mjs
+    return { call, ask, until, left, lines, desktop, whole: whole.call, log: () => { try { return fs.readFileSync(out + '/log.txt', 'utf8'); } catch { return ''; } },
         // so many pictures of the page, however long they take
         pictures: n => ask(`new Promise(r => { let n = ${n}; const next = () => n-- > 0 ? requestAnimationFrame(next) : r(true); next(); })`),
         stop: async () => { close(); game.kill(); return left; } };
