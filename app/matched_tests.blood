@@ -137,7 +137,6 @@ test "drawing records are laid out alike in Blood and C" {
         let c = beside("native/geometry.h")
         same_record(ours,c,"Instance","Instance",std.mem.size_of<Instance>())
         same_record(ours,c,"Lamp","Lamp",std.mem.size_of<Lamp>())
-        same_record(ours,c,"Incision","Incision",std.mem.size_of<Incision>())
         same_record(ours,c,"Exposure","Exposure",std.mem.size_of<Exposure>())
         same_record(ours,c,"LightCrop","Crop",std.mem.size_of<LightCrop>())
         same_record(ours,c,"Dispatch","Dispatch",std.mem.size_of<Dispatch>())
@@ -192,7 +191,7 @@ test "skin records are as long as the shader takes them to be" {
 test "materials and shapes have one number each, the same everywhere" {
     provide { std.sys.Host } {
         let ours = materials_and_shapes()
-        assert numbered(beside("render/shape_list.blood")).len()+numbered(beside("dam/dam_stone.blood")).len() == mesh_count()
+        assert numbered(beside("render/shape_list.blood")).len()+numbered(beside("dam/dam_stone.blood")).len() == mesh_count()-1 // 20 is free
         same_list(ours,numbered(beside("tools/names.h")))
         for file in ["shaders/lit.frag","shaders/mesh.vert"] {
             let theirs = numbered(beside(file))

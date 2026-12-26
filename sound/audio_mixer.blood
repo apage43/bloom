@@ -25,7 +25,7 @@ struct MixStats { samples: u64 = 0, peak: u64 = 0, stolen: u64 = 0, missed: u64 
     scored: u64 = 0, full: u64 = 0, ducked: u64 = 0 }
 @repr(C)
 struct Mixer {
-    bank: [AudioBank;200] = [AudioBank {};200], voices: [Voice;48] = [Voice {};48],
+    bank: [AudioBank;199] = [AudioBank {};199], voices: [Voice;48] = [Voice {};48],
     tip: i64 = 0, // remaining fibre contacts before the grip
     count: u64 = 0, forced: u64 = 0, take_seed: u32 = 0, ear: Ear = Ear {}, ready: bool = false,
     score: Director = Director {}, pinned: Bed = Bed {}, works: Bed = Bed {},

@@ -30,8 +30,8 @@ struct AudioRoute {
     attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
     score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
 }
-const EFFECTS: u64 = 200
-const SOUNDS: [Recording;200] = [
+const EFFECTS: u64 = 199
+const SOUNDS: [Recording;199] = [
     // The gun and the player, and the first sounds of the place.
     Recording { file:"gun", takes:3, route:AudioRoute { level:0.98, reach:28.0, priority:5, player:true, attack_ms:155, beds:0.14 } },
     Recording { file:"rack", takes:3, route:AudioRoute { level:0.69, reach:8.0, priority:3, player:true, attack_ms:150, beds:0.18 } },
@@ -48,7 +48,6 @@ const SOUNDS: [Recording;200] = [
     Recording { file:"seal", muffled:true, route:AudioRoute { level:0.85, reach:53.0, priority:4, attack_ms:620, beds:0.38 } },
     Recording { file:"sprout", muffled:true, route:AudioRoute { level:0.56, reach:13.0, priority:2 } },
     Recording { file:"vine", route:AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:740, beds:0.32 } },
-    Recording { file:"sun", route:AudioRoute { level:0.85, reach:34.0, priority:4, attack_ms:510, beds:0.33 } },
     Recording { file:"burst", route:AudioRoute { level:1.00, reach:95.0, priority:6, attack_ms:680, beds:0.76, voices:0.44, score:0.37 } },
     Recording { file:"passing", takes:3, route:AudioRoute { level:0.82, reach:4.0, priority:4 } },
     Recording { file:"stone", takes:3, route:AudioRoute { level:0.52, reach:16.0, priority:2 } },

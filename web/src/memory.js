@@ -9,7 +9,7 @@ export const ints = (at, n) => new Int32Array(memory.buffer, at >>> 0, n);
 export const floats = (at, n) => new Float32Array(memory.buffer, at >>> 0, n);
 export const view = () => new DataView(memory.buffer);
 
-export const VERTEX = 32, INSTANCE = 68, INCISION = 48, LAMP = 32; // bytes
+export const VERTEX = 32, INSTANCE = 68, LAMP = 32; // bytes
 export const CROP = 20, DISPATCH = 6, COMMAND = 5; // words
 // Exposure, in words.
 export const AT = { camera: 0, sun: 12, center: 24, focal: 27, time: 28, garden: 29, front: 30, hit: 31, flash: 32,

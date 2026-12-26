@@ -43,17 +43,6 @@ fn Mob.met_by(e: Mob, f: BodyFrame, eye: V3, way: V3, tall: f64) -> bool {
     }
     false
 }
-fn Game.in_the_face(g: Game) -> (i64,f64) {
-    let who: i64 = -1
-    let most: f64 = 0.0
-    if g.enemies.is_empty() { return (who,most) }
-    let eye = g.player.eye()
-    for i in 0..g.enemies.len() {
-        let c = g.enemies[i].covers(eye,g.player.yaw,g.player.pitch)
-        if c > most { most = c; who = i.to_i64() }
-    }
-    (who,most)
-}
 
 // ---- Nobody stands there ---------------------------------------------------
 // A living body that has come to stop across the middle of the view keeps

@@ -10,7 +10,6 @@ typedef struct { V a,b,c,p; } Basis;
 typedef struct { V p,n; float u,t; } Vertex;
 typedef struct { Basis frame; V rgb; float surface,taper; } Instance;
 typedef struct { V p; float r; V rgb; float power; } Lamp;
-typedef struct { V center; float inverse; V right; float radius; V up; float pad; } Incision;
 typedef struct {
     Basis camera,sun;
     V center;
@@ -37,7 +36,6 @@ typedef struct {
 _Static_assert(sizeof(Vertex)==32,"");
 _Static_assert(sizeof(Instance)==68,"");
 _Static_assert(sizeof(Lamp)==32,"");
-_Static_assert(sizeof(Incision)==48,"");
 _Static_assert(sizeof(Exposure)==940,"");
 _Static_assert(sizeof(Crop)==80,"");
 _Static_assert(sizeof(Dispatch)==24,"");
