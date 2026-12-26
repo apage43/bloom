@@ -2310,9 +2310,6 @@ void main() {
         } else if (IS(BARK)) {
             // On the spillway's one old root the bark follows the wood.
             if ((mesh==SWEEP || mesh==ARCH) && P.z<-640. && P.z>-712.) uv=vec2(atan(local.z,local.x)*.62*max(radius,.2)+.31*sin(P.x*.7),P.x);
-            vec4 bark=texture(mineral,uv*vec2(1.16,.14));
-            height=(bark.r+bark.g*.42)*.071+.014*b.g;
-            base*=.13+1.03*bark.r+.37*bark.g;
             // No blue: the great roots over the dam's crest. Furrowed the way they
             // grow, mossed on the back, and the sap in their veins gives light.
             if (albedo.b==0. && (mesh==SWEEP || mesh==ARCH)) {
@@ -2328,6 +2325,10 @@ void main() {
                 float beat=.5+.5*cos(6.2832*(abs(P.x-180.)*.10+time*.42+.3*code.r)),run=beat*beat*beat*beat;
                 glow=vec3(.52,.74,.13)*vein*(.09+.80*run)*code.g;
                 height=.055*plate+.012*nap.r-.03*vein; shine=vec3(.03); power=36.; wrap=.12;
+            } else {
+                vec4 bark=texture(mineral,uv*vec2(1.16,.14));
+                height=(bark.r+bark.g*.42)*.071+.014*b.g;
+                base*=.13+1.03*bark.r+.37*bark.g;
             }
         } else if (IS(TORN_MUSCLE) || IS(BARE_FIBRE)) {
             vec3 pos=local*vec3(2.63,1.12,2.33);
