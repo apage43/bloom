@@ -1,0 +1,29 @@
+// One between four of which not all met the same: whether the flesh that one
+// of them met, which has all the others in its list, is on this ray as well. It
+// is looked for a little before and behind where that one met it.
+layout(local_size_x=64) in;
+void edge(uint pixel) {
+    ivec2 at=ivec2(pixel&0x3fffu,pixel>>16),from=(at&~1)+2*ivec2((pixel>>14)&1u,(pixel>>15)&1u);
+    uvec4 q=imageLoad(where,from),w=imageLoad(what,from);
+    Other s=nearest(at);
+    Pelt a=pelts[patches[s.slot].pelt];
+    vec3 ray=mat3(a.x.xyz,a.y.xyz,a.z.xyz)*s.Q+a.p.xyz-eye;
+    Patch k=patches[q.w&0xffffu]; a=pelts[k.pelt];
+    mat3 turned=mat3(a.x.xyz,a.y.xyz,a.z.xyz);
+    float wide=length(a.x.xyz);
+    ray=normalize(ray*turned);
+    vec3 E=(eye-a.p.xyz)*turned/(wide*wide),X=uintBitsToFloat(q.xyz);
+    float far=distance(X,E),px=far*.0011,play=24.*px;
+    X=E+ray*(far-play);
+    uvec2 few=muster(X,ray*2.*play,uvec2(k.first,k.count),BERTH,2.*px);
+    if (!sink(X,ray,px,a.state.x,few,a.span)) return;
+    if (distance(X,E)>far+play) return;
+    imageStore(where,at,uvec4(floatBitsToUint(X),q.w)); 
+    // That one's short list is for its own square; this may be the next.
+    imageStore(what,at,uvec4(k.first,min(k.count,255u)|(w.y&0xffff00u),0,0));
+    imageStore(tried,at,imageLoad(tried,from));
+}
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if (i<asking[1] && pixels[place(true,i)]!=NONE) edge(pixels[place(true,i)]);
+}

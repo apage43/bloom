@@ -1,13 +1,35 @@
 // Everyone who sees a loose square. Those that only dive under a neighbour
 // need no solving and are done.
 layout(local_size_x=8,local_size_y=8) in;
-void main() {
-    uint t=tiles[gl_WorkGroupID.x],wide=uint(textureSize(laid,0).x+31)/32u,part=gl_WorkGroupID.y;
-    ivec2 at=ivec2(t%wide,t/wide)*32+ivec2(part&3u,part>>2)*8+ivec2(gl_LocalInvocationID.xy);
-    if (any(greaterThanEqual(at,textureSize(laid,0)))) return;
-    if (texelFetch(fore,at,0).r==texelFetch(laid,at,0).r) { imageStore(tried,at,vec4(0)); return; }
+// Where a wound is this close, in metres, a pixel is far smaller than anything in
+// it: there only every other one each way is asked at first, and
+// flesh_between.comp sees to the rest.
+const float CLOSE=4.;
+shared uint distant;
+uint ask(ivec2 at) {
+    if (any(greaterThanEqual(at,textureSize(laid,0)))) return NONE;
+    if (texelFetch(fore,at,0).r==texelFetch(laid,at,0).r) { imageStore(tried,at,vec4(0)); return NONE; }
     Other s=nearest(at);
-    bool torn=cut(s.Q,pelts[patches[s.slot].pelt],airy(s));
-    if (!airy(s) && !torn) { leave(s); imageStore(tried,at,vec4(-s.z)); return; }
-    pixels[place(torn,atomicAdd(asking[torn?1:0],1u))]=s.pixel;
+    Pelt a=pelts[patches[s.slot].pelt];
+    bool torn=cut(s.Q,a,airy(s));
+    if (!airy(s) && !torn) { leave(s); imageStore(tried,at,vec4(-s.z)); return NONE; }
+    if (torn) {
+        if (distance(mat3(a.x.xyz,a.y.xyz,a.z.xyz)*s.Q+a.p.xyz,eye)>CLOSE) atomicOr(distant,1u);
+        return s.pixel;
+    }
+    pixels[place(false,atomicAdd(asking[0],1u))]=s.pixel;
+    return NONE;
+}
+void main() {
+    if (gl_LocalInvocationIndex==0u) distant=0u;
+    barrier();
+    ivec2 at=mine(textureSize(laid,0).x);
+    uint pixel=ask(at);
+    barrier();
+    if (distant==0u && ((at.x|at.y)&1)!=0) {
+        // Asked for later.
+        if (pixel!=NONE) imageStore(tried,at,vec4(LATER));
+        pixel=NONE;
+    }
+    hand(pixel);
 }

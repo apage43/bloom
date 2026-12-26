@@ -18,26 +18,46 @@ layout(std430,binding=5) readonly buffer Nears { uint nears[]; };
 // SUNK one that is leaving the surface, which any closed skin outranks;
 // NICKED one that a wound may reach.
 const int CELL=16,LONGEST=30;
+// GIVEN: a list that flesh_mend.comp made for the pixels round about, of all of
+// the animal that is near enough to them, wounds and all.
+const uint GIVEN=0x20000000u;
 const uint WHOLE=0xffu,AIR=0x100u,SUNK=0x200u,NICKED=0x400u,TAIL=0x80000000u;
 // On the page: this pixel was cut, and lies where the shot left it.
 const uint TORN=0x10000u;
 // And it went in below the skin. BEAST: it is part of the dam's own animal.
 // Either costs the skin shader a good deal that nothing else needs (`SHOWS`).
 const uint DEEP=0x20000u,BEAST=0x40000u;
+// What is nearer the eye than this, in metres, is only a red blur: the eye is
+// all but in it. It comes into focus by `CLEAR`.
+const float CALM=.24,CLEAR=.44;
+// NIGH: it is common flesh nearer than `CLEAR`. That costs the shader most of all.
+const uint NIGH=0x80000u;
+// The one copy of the skin shader that draws a block with all these marks in it.
+uint sort(uint marks) { uint k=(marks/DEEP)&3u; return k<2u && (marks&NIGH)!=0u?k+4u:k; }
 #ifdef CELLS
+#ifndef KEEPS
 layout(std430,binding=9) readonly buffer Cells { uint cells[]; };
+#else
+layout(std430,binding=9) buffer Cells { uint cells[]; };
+#endif
 #ifdef CROWD
 // A list made up on the spot, for whoever is about to ask it many times over.
 // See `muster` in flesh_cut.glsl.
 const uint MINE=0x40000000u;
+#ifndef KEEPS
 uint crowd[CROWD];
+#else
+shared uint crowd[CROWD];
+#endif
+// Said along with the name: there is bone in it, or a core as firm.
+const uint FIRM=0x10000u;
 #endif
 uint near(uint at) {
 #ifdef CROWD
-    if ((at&MINE)!=0u) return crowd[at^MINE];
+    if ((at&MINE)!=0u) return crowd[at^MINE]&0xffffu;
 #endif
     if ((at&TAIL)==0u) return nears[at];
-    at^=TAIL;
+    at&=~(TAIL|GIVEN);
     return (cells[at>>1]>>((at&1u)<<4))&0xffffu;
 }
 #else

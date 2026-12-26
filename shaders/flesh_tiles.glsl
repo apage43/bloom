@@ -1,5 +1,5 @@
 // Squares of the screen, 32 pixels each: 1 where skin may be, 2 where
-// flesh_mend.comp found some, and 4, 8, 16, 32 for each sort of skin among it
+// flesh_mend.comp found some, and 4, 8, 16 and so on for each sort of skin among it
 // (`SHOWS` in flesh.frag). Then those of the first kind in a list, headed by
 // how many groups it takes to go over them, for groups of 64 and of 128 pixels
 // (`mark` in native/flesh.c).

@@ -8,7 +8,7 @@ void flesh_init(void);
 void flesh_resize(int w,int h,GLuint depth);
 bool flesh_present(void);
 extern bool flesh_quiet;
-enum { SKINS=4 };
+enum { SKINS=6 };
 extern int shows;
 enum { FLESH_SHADOW, FLESH_VEIL, FLESH_SKIN, FLESH_NEAR, FLESH_SHAPE, FLESH_CELL, FLESH_MEND, FLESH_LOOSE, FLESH_OTHERS, FLESH_MARK };
 GLuint flesh_program(int pass);

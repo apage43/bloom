@@ -1,5 +1,5 @@
-layout(binding=0,rgba32ui) writeonly uniform uimage2D where;
-layout(binding=1,rg32ui) writeonly uniform uimage2D what;
+layout(binding=0,rgba32ui) uniform uimage2D where;
+layout(binding=1,rg32ui) uniform uimage2D what;
 // How near the solved square lies, less than nothing; or how near the one lay
 // that had nothing behind it; or nothing where nobody is loose.
 layout(binding=2,r32f) uniform image2D tried;

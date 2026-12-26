@@ -3,8 +3,9 @@
 layout(local_size_x=64) in;
 layout(binding=3,r32ui) uniform uimage2D won;
 // 0 and 1: the nearest at each pixel, whole or torn. 2: all the others of
-// those that found nothing. 3: whoever of them was nearest has the pixel.
-uniform int kind;
+// those that found nothing; most need no search, and 4 goes on with those that
+// do. 3: whoever of them was nearest has the pixel.
+uniform int kind,late;
 // Neighbours look nearly the same way into the same flesh, so sixty-four of
 // them search a patch's long list of tissues together. Two such searches are
 // made, for the first two patches that come up; whoever looks into a third
@@ -13,7 +14,6 @@ const int LISTS=256;
 struct Look { vec3 X; uint slot; vec3 ray; float px; };
 shared Look looks[64];
 shared uint first[2],strays[2],found[2][LISTS/32];
-const uint NONE=~0u;
 bool part(Look l,uint who) { return who<64u && l.slot==looks[who].slot; }
 // Whether any ray of the group that looks into this patch may touch a tissue:
 // the first one's ray does, or passes no further off than the rest stray from it.
@@ -35,9 +35,27 @@ uvec2 told(int turn,Look l,Patch k) {
         uint id=near(k.first+32u*j+uint(findLSB(bits))); Reach r=reaches[id];
         if (apart(l.X,l.ray*LONGEST_LOOK,r.a.xyz,r.v.xyz)>(r.a.w<0.?2.*l.px-r.a.w:r.a.w)+BERTH) continue;
         if (n==uint(CROWD)) return uvec2(k.first,k.count);
-        crowd[n++]=id;
+        crowd[n++]=id|firm(id);
     }
     return uvec2(MINE,n);
+}
+// The sheet `won`: how near the nearest find lies, but for the last bit, which
+// says that the first one asked never got as far as into the wound.
+uint finds(float z) { return floatBitsToUint(z)&~1u; }
+// Whether the first one asked at this pixel had all of these near it. Then it has
+// been down this very ray through the same flesh already, and met nothing. Both
+// lists are in the order the animal was built.
+bool known(Other s,Patch k,uvec2 few) {
+    if ((imageLoad(won,spot(s)).r&1u)!=0u) return false;
+    Patch f=patches[texelFetch(whose,spot(s),0).w&0xffffu];
+    if (f.pelt!=k.pelt || few.y>uint(CROWD)) return false;
+    uint j=0u;
+    for (uint i=0u;i<few.y;i++) {
+        uint id=near(few.x+i);
+        while (j<f.count && nears[f.first+j]<id) j++;
+        if (j==f.count || nears[f.first+j]!=id) return false;
+    }
+    return true;
 }
 void main() {
     uint i=gl_GlobalInvocationID.x,me=gl_LocalInvocationIndex;
@@ -47,17 +65,18 @@ void main() {
     if (kind==3) {
         if (i>=behind) return;
         Other s=others[i];
-        if (s.z<0. && imageLoad(won,spot(s)).r==floatBitsToUint(-s.z)) { leave(s); imageStore(tried,spot(s),vec4(s.z)); }
+        if (s.z<0. && (imageLoad(won,spot(s)).r&~1u)==finds(-s.z)) { leave(s); imageStore(tried,spot(s),vec4(imageLoad(tried,spot(s)).r>WAITS?s.z-WAITS:s.z)); }
         return;
     }
-    bool asks=i<(kind<2?asking[kind]:behind),met=false,deeper=false;
+    bool asks=i<(kind==2?behind:asking[kind&1]),met=false,deeper=false;
     Other s; Pelt a; float unit;
     if (asks) {
-        if (kind<2) { uint pixel=pixels[place(kind==1,i)]; s=nearest(ivec2(pixel&0xffffu,pixel>>16)); }
+        if (kind<2) { uint pixel=pixels[place(kind==1,i)]; asks=pixel!=NONE; if (asks) s=nearest(ivec2(pixel&0xffffu,pixel>>16)); }
         else {
+            if (kind==4) i=pixels[i];
             s=others[i];
             // One that lies nearer has been met already.
-            if (imageLoad(won,spot(s)).r>floatBitsToUint(s.z)) asks=false;
+            if ((imageLoad(won,spot(s)).r&~1u)>finds(s.z)) asks=false;
         }
     }
     if (asks) {
@@ -67,12 +86,13 @@ void main() {
         if (air || torn) {
             mat3 turned=mat3(a.x.xyz,a.y.xyz,a.z.xyz);
             vec3 there=turned*s.Q+a.p.xyz-eye,ray=normalize(there*turned);
-            float bone,hole,px=length(there)*.0011/length(a.x.xyz);
+            float bone,hole,px=max(CALM,length(there))*.0011/length(a.x.xyz);
             uvec2 list=(s.rest.x&TAIL)!=0u?uvec2(s.rest.x,s.rest.y&255u):uvec2(k.first,k.count);
             met=settle(s.Q,ray,px,(torn?.004:.0095)*unit,unit,list,ivec4(0),bone,hole);
             if (met && torn) {
                 s.slot|=TORN;
                 deeper=opened(s.Q,px,a.span);
+                if (deeper && kind==2 && imageLoad(tried,spot(s)).r>WAITS) deeper=met=false;
                 if (deeper) { looks[me]=Look(s.Q,s.slot&0xffffu,ray,px); s.slot|=DEEP; atomicMin(first[0],me); }
             }
         }
@@ -94,13 +114,15 @@ void main() {
         Look l=looks[me]; Patch k=patches[l.slot];
         if (k.count>uint(LISTS)) turn=2;
         uvec2 few=turn<2?told(turn,l,k):muster(l.X,l.ray*LONGEST_LOOK,uvec2(k.first,k.count),BERTH,2.*l.px);
-        met=sink(s.Q,l.ray,l.px,unit,few,a.span);
+        met=false;
+        if (kind==2) { if (!known(s,k,few)) pixels[atomicAdd(asking[0],1u)]=i; }
+        else met=sink(s.Q,l.ray,l.px,unit,few,a.span);
     }
     if (kind<2) {
         if (met) { leave(s); s.z=-s.z; } else atomicAdd(failed,1u);
-        imageStore(tried,spot(s),vec4(s.z)); imageStore(won,spot(s),uvec4(0));
+        imageStore(tried,spot(s),vec4(late==1 && !met?s.z+WAITS:s.z)); imageStore(won,spot(s),uvec4(deeper?0:1));
     } else if (met) {
-        imageAtomicMax(won,spot(s),floatBitsToUint(s.z));
+        imageAtomicMax(won,spot(s),finds(s.z)|imageLoad(won,spot(s)).r&1u);
         s.z=-s.z; others[i]=s;
     }
 }

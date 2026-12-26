@@ -3,10 +3,11 @@
 #undef in
 #undef flat
 // Which skin this copy draws: 1 that of a wound, 2 the dam's own animal, 3 a
-// wound in that, 0 all other. What the others need is left out of it: code that
-// is only carried slows every point. Two by two pixels go to one copy.
+// wound in that, 0 all other; 4 and 5 are 0 and 1 once more, so near the eye that
+// they blur. What the others need is left out of it: code that is only carried
+// slows every point. Two by two pixels go to one copy.
 #define SHOWS 0
-const bool WOUND=(SHOWS&1)!=0,GRAND=(SHOWS&2)!=0;
+const bool WOUND=(SHOWS&1)!=0,GRAND=(SHOWS&2)!=0,NEARBY=(SHOWS&4)!=0;
 layout(binding=5) uniform usampler2D where;
 layout(binding=6) uniform usampler2D what;
 uniform mat3 cam;
@@ -192,12 +193,26 @@ float corded(Body s,float unit,vec4 broad,vec4 cloud,out float cleft,out float s
     fleck=(1.-fold)*mix(.6,big.w*big.w,rough.x)*mix(.7,.15+1.2*mid2.w*mid2.w,rough.y)*mix(1.,.5+small.w,rough.z);
     return there*mix(.72,mix(mix(.55,body.x,deep.x),mix(.55,body.y,deep.y),part),mix(.25,1.,worn)*(1.-.9*rear));
 }
+// Flesh that all but touches the eye. No grain, no relief, no gloss: from here
+// those are noise, and every fold a flat plate.
+vec3 blurred(vec3 q,Pelt a,bool cut_) {
+    vec4 slow=textureLod(field,(q*9.+.5)/64.,0.),quick=textureLod(field,(q*23.+3.*slow.gbr)/64.,0.);
+    float lies=smoothstep(.36,.68,.7*slow.r+.3*quick.g);
+    vec3 meat=mix(vec3(.050,.0030,.0042),vec3(.31,.022,.019),lies);
+    vec3 hide=mix(a.bruise.rgb*a.bruise.rgb,a.pale.rgb*a.pale.rgb,lies)*vec3(.42,.25,.23);
+    return (cut_?meat:mix(hide,meat,.5))*mix(vec3(.26,.22,.22),vec3(.42,.41,.42),garden);
+}
+float away(uvec4 it) {
+    if (it.w==~0u) return 0.;
+    Pelt a=pelts[patches[it.w&0xffffu].pelt];
+    return distance(mat3(a.x.xyz,a.y.xyz,a.z.xyz)*uintBitsToFloat(it.xyz)+a.p.xyz,eye);
+}
 void main() {
     ivec2 at=ivec2(gl_FragCoord.xy),from=at,aside=ivec2(at.x^1,at.y),above=ivec2(at.x,at.y^1);
     uvec4 me=texelFetch(where,at,0),mx=texelFetch(where,aside,0),my=texelFetch(where,above,0),mz=texelFetch(where,at^1,0);
     const uint NOBODY=~0u;
     uint shows=(me.w!=NOBODY?me.w:0u)|(mx.w!=NOBODY?mx.w:0u)|(my.w!=NOBODY?my.w:0u)|(mz.w!=NOBODY?mz.w:0u);
-    if (((shows/DEEP)&3u)!=uint(SHOWS)) discard;
+    if (sort(shows)!=uint(SHOWS)) discard;
     bool ghost=me.w==NOBODY;
     if (ghost) {
         // Nobody here. It only stands in so that the block has its slopes.
@@ -221,18 +236,22 @@ void main() {
     float px=distance(P,eye)*.0011/length(a.x.xyz),bone=1e3,hole=1e3,depth=0.;
     kin=vec2(!ghost && mx.w!=NOBODY && distance(uintBitsToFloat(mx.xyz),Q)<14.*px,
         !ghost && my.w!=NOBODY && distance(uintBitsToFloat(my.xyz),Q)<14.*px);
+    float blur=!NEARBY?0.:1.-smoothstep(CALM,CLEAR,distance(P,eye)),only=float(blur>=1.);
+    vec3 haze=blur>0.?blurred(Q/unit,a,(me.w&DEEP)!=0u):vec3(0.);
+    // The other three of the block may still need this one for their slopes.
+    if (only>0. && max(away(mx),max(away(my),away(mz)))<=CALM) { if (ghost) discard; color=vec4(haze,1.); return; }
     // Near a wound the short list of a cell will not do (TORN), and only what
     // the wound pass has marked can lie below the skin (DEEP).
     float wound=0.;
     if ((me.w&TORN)!=0u) for (int i=0;i<a.span.w;i++) { Gash g=gashes[a.span.z+i]; if (distance(X,g.p.xyz)<g.p.w*2.) wound=max(wound,g.p.w); }
     bool hurt=WOUND && (me.w&DEEP)!=0u && wound>0.;
     uvec2 all=uvec2(k.first,k.count);
-    uvec2 by=wound>0.?gathered(X,all,max(.06,.06*unit),2.5*wound):list;
-    if (hurt) flayed(X,by.x,by.y,a.span,bone,hole);
+    uvec2 by=wound>0. && (rest.x&(TAIL|GIVEN))!=(TAIL|GIVEN)?gathered(X,all,max(.06,.06*unit),2.5*wound):list;
+    Shot cut_; if (hurt) { cut_=carved(X,by.x,by.y,a.span); bone=cut_.bone; hole=cut_.hole; }
     Body s=dissect(X,by.x,by.y);
     depth=max(0.,-s.d)/unit;
     bool torn=hurt && depth>max(.0022,px*1.5/unit);
-    if (torn) s.g=scooped(X,s.g,by.x,by.y,a.span,s.d,max(.003*unit,px));
+    if (torn) s.g=scooped(X,s.g,cut_,s.d,max(.003*unit,px));
     vec3 n0=normalize(frame*s.g),n=n0;
     vec3 delta=eye-P;
     float dist=length(delta);
@@ -241,7 +260,7 @@ void main() {
 
     // The field itself says how deep a crease is and how thin an edge is.
     float near=.055*unit;
-    float open1=torn?clamp(body(X+s.g*near,by.x,by.y)/near,0.,1.):float(rest.y>>24)/255.;
+    float open1=WOUND && (me.w&DEEP)!=0u?clamp(body(X+s.g*near,by.x,by.y)/near,0.,1.):float(rest.y>>24)/255.;
     float open2=depths.x;
     float crease=1.-open1;
     float ao=mix(.34,1.,open1)*mix(.42,1.,open2);
@@ -443,7 +462,8 @@ void main() {
     float bleed=0.,stain=0.,pit=0.;
     if (a.span.w>0) {
         float r=.1; int within=MUSCLE; float best=1e3;
-        for (int i=0;i<a.span.w;i++) { Gash g=gashes[a.span.z+i]; float c=crater(X,g); if (c<best) { best=c; r=g.p.w; within=int(g.run.z+.5); } }
+        if (hurt) { Gash g=gashes[cut_.deepest]; best=hole; r=g.p.w; within=int(g.run.z+.5); }
+        else for (int i=0;i<a.span.w;i++) { Gash g=gashes[a.span.z+i]; float c=crater(X,g); if (c<best) { best=c; r=g.p.w; within=int(g.run.z+.5); } }
         for (int i=0;i<a.span.w;i++) {
             // It leaves by the lowest lip and finds its own way down.
             Gash g=gashes[a.span.z+i];
@@ -629,5 +649,5 @@ void main() {
     // From across the apron the splits are a few pixels wide; they carry.
     shaded+=heat*(1.+.12*dist);
     if (ghost) discard;
-    color=vec4(air(shaded,-V,dist*(hide>0.?.42:1.)),1.);
+    color=vec4(only>0.?haze:mix(air(shaded,-V,dist*(hide>0.?.42:1.)),haze,blur),1.);
 }

@@ -19,12 +19,13 @@ static GLuint page,slate,sheets[2],busy,laid,ground;
 // The same for the nearest loose square, before anyone has solved it.
 int shows; // the sort of skin in hand: SHOWS in flesh.frag
 static GLuint next,loose[2],fore,tried,won;
-static GLuint picker,rest,gatherer,solver,counter,layer,squares,orders,asking,others,none;
+static GLuint picker,rest,gatherer,between,solver,edger,counter,layer,squares,orders,asking,others,none;
 static GLint screen[2];
 enum { ORDERS=20 }; // as in flesh_round.glsl
 enum { TILE=32 }; // as in flesh_tile.vert
 static GLint starts[BANDS];
 static size_t room;
+enum { LISTS=16384,LIST=32 }; // lists that flesh_mend.comp may make, and words in each, behind the cells
 static uint32_t bands[BANDS+1];
 static size_t indices[BANDS];
 
@@ -41,13 +42,17 @@ void flesh_init(void) {
     picker=assemble(free_,3,first,4);
     const char *also[]={"flesh_cells.glsl","flesh.glsl","flesh_rule.glsl","flesh_round.glsl","flesh_others.frag"};
     rest=assemble(free_,3,also,5);
-    const char *gather[]={"flesh_cells.glsl","flesh.glsl","flesh_rule.glsl","flesh_round.glsl","flesh_loose.glsl","flesh_tiles.glsl","flesh_gather.comp"};
-    gatherer=assemble(gather,7,NULL,0);
+    const char *gather[]={"flesh_cells.glsl","flesh.glsl","flesh_rule.glsl","flesh_round.glsl","flesh_loose.glsl","flesh_tiles.glsl","flesh_hand.glsl","flesh_gather.comp"};
+    gatherer=assemble(gather,8,NULL,0);
+    const char *put_off[]={"flesh.glsl","flesh_round.glsl","flesh_tiles.glsl","flesh_hand.glsl","flesh_between.comp"};
+    between=assemble(put_off,5,NULL,0);
     const char *mark[]={"flesh.glsl","flesh_tiles.glsl","flesh_mark.comp"};
     marker=assemble(mark,3,NULL,0);
     glGenBuffers(1,&marked);
     const char *work[]={"flesh_field.glsl","flesh_cells.glsl","flesh.glsl","flesh_cut.glsl","flesh_rule.glsl","flesh_round.glsl","flesh_loose.glsl","flesh_solve.comp"};
     solver=assemble(work,8,NULL,0);
+    const char *edge[]={"flesh_field.glsl","flesh_cells.glsl","flesh.glsl","flesh_cut.glsl","flesh_round.glsl","flesh_loose.glsl","flesh_edge.comp"};
+    edger=assemble(edge,7,NULL,0);
     const char *count[]={"flesh_round.glsl","flesh_count.comp"};
     counter=assemble(count,2,NULL,0);
     const char *sheet[]={"flesh_tile.vert"},*down[]={"flesh_lay.frag"};
@@ -61,8 +66,8 @@ void flesh_init(void) {
     const char *sort[]={"flesh.glsl","flesh_cell.comp"};
     sorter=assemble(sort,2,NULL,0);
     glGenBuffers(1,&cells);
-    const char *mend[]={"flesh_cells.glsl","flesh.glsl","flesh_tiles.glsl","flesh_mend.comp"};
-    mender=assemble(mend,4,NULL,0);
+    const char *mend[]={"flesh_keep.glsl","flesh_cells.glsl","flesh.glsl","flesh_tiles.glsl","flesh_mend.comp"};
+    mender=assemble(mend,5,NULL,0);
     const char *find[]={"flesh_search.glsl","flesh.glsl","flesh_near.comp"};
     finder=assemble(find,3,NULL,0);
     glGenBuffers(1,&shapes);
@@ -232,8 +237,8 @@ static void loose_squares(GLuint p) {
     glDrawArraysIndirect(GL_TRIANGLES,(void*)(4*sizeof(uint32_t)));
     glDisable(GL_POLYGON_OFFSET_FILL); glDisable(GL_CULL_FACE);
 }
-static void solved(int kind,int group) {
-    put(solver,"kind",kind);
+static void solved(int kind,int group,int late) {
+    ask(solver); put(solver,"kind",kind); put(solver,"late",late); glUniform3fv(glGetUniformLocation(solver,"eye"),1,gaze);
     glDispatchComputeIndirect((GLintptr)((8+4*group)*sizeof(uint32_t)));
 }
 // Closed skin first; it is only copied. Then the loose squares, a little behind
@@ -264,6 +269,12 @@ static void on_tiles(GLuint p,GLuint found) {
     glBindVertexArray(none);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,tiles());
 }
+static void halves(GLuint p,int late) {
+    ask(p); put(p,"late",late); glUniform3fv(glGetUniformLocation(p,"eye"),1,gaze);
+    each_tile(64);
+    glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER,orders);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+}
 static void cover(int pass) {
     glBindFramebuffer(GL_FRAMEBUFFER,page);
     glClearBufferuiv(GL_COLOR,0,nobody);
@@ -273,7 +284,7 @@ static void cover(int pass) {
     keep(ground,laid); keep(ground,fore);
     glBindFramebuffer(GL_FRAMEBUFFER,slate);
     glClearBufferfv(GL_COLOR,0,(const float[4]){0});
-    for (int i=0;i<2;i++) glBindImageTexture(i,sheets[i],0,GL_FALSE,0,GL_WRITE_ONLY,i?GL_RG32UI:GL_RGBA32UI);
+    for (int i=0;i<2;i++) glBindImageTexture(i,sheets[i],0,GL_FALSE,0,GL_READ_WRITE,i?GL_RG32UI:GL_RGBA32UI);
     glBindImageTexture(2,tried,0,GL_FALSE,0,GL_READ_WRITE,GL_R32F);
     glBindImageTexture(3,won,0,GL_FALSE,0,GL_READ_WRITE,GL_R32UI);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER,14,asking);
@@ -287,16 +298,16 @@ static void cover(int pass) {
     glBindFramebuffer(GL_FRAMEBUFFER,next);
     loose_squares(picker);
     lap("v:pick");
-    ask(gatherer);
-    each_tile(64);
-    glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER,orders);
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
-    count(1);
-    lap("v:gather");
-    ask(solver); glUniform3fv(glGetUniformLocation(solver,"eye"),1,gaze);
-    solved(0,0); lap("v:whole"); solved(1,1);
-    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-    lap("v:torn");
+    // Close by, only one pixel in four, and those that lie between them after that.
+    for (int late=0;late<2;late++) {
+        halves(late?between:gatherer,0);
+        count(1);
+        if (!late) solved(0,0,late);
+        solved(1,1,late);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+        lap(late?"v:rest":"v:torn");
+        if (!late) count(4);
+    }
     count(2);
     // Against the closed skin alone, and leaving no mark on it.
     glBindFramebuffer(GL_FRAMEBUFFER,page);
@@ -306,12 +317,23 @@ static void cover(int pass) {
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
     count(3);
     lap("v:others");
-    glUseProgram(solver);
-    solved(2,0);
+    solved(2,0,0);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
-    lap("v:again");
-    solved(3,0);
+    lap("v:known");
+    count(5);
+    solved(4,0,0);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT|GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    count(6);
+    solved(3,0,0);
     glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    lap("v:again");
+    count(4);
+    halves(between,1);
+    count(1);
+    ask(edger); glUniform3fv(glGetUniformLocation(edger,"eye"),1,gaze);
+    glDispatchComputeIndirect(12*sizeof(uint32_t));
+    glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    lap("v:edge");
     glUseProgram(layer);
     glDepthFunc(GL_ALWAYS); on_tiles(layer,1); glDepthFunc(GL_GREATER);
     glColorMask(1,1,1,1);
@@ -323,6 +345,7 @@ static void cover(int pass) {
 static void mend(int pass) {
     glUseProgram(flesh_program(pass));
     glUniform3fv(glGetUniformLocation(flesh_program(pass),"eye"),1,gaze);
+    glUniform1ui(glGetUniformLocation(flesh_program(pass),"spare"),(GLuint)room*16); glUniform1ui(glGetUniformLocation(flesh_program(pass),"most"),LISTS);
     glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,laid);
     glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D,ground); glActiveTexture(GL_TEXTURE0);
     for (int i=0;i<2;i++) glBindImageTexture(i,sheets[i],0,GL_FALSE,0,GL_READ_WRITE,i?GL_RG32UI:GL_RGBA32UI);
@@ -350,7 +373,7 @@ static void make_room(size_t corners) {
     const struct { GLuint buffer; int words; } all[]={{shapes,4},{cells,16},{squares,2}};
     for (int i=0;i<3;i++) {
         glBindBuffer(GL_SHADER_STORAGE_BUFFER,all[i].buffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER,room*all[i].words*sizeof(uint32_t),NULL,GL_DYNAMIC_COPY);
+        glBufferData(GL_SHADER_STORAGE_BUFFER,(room*all[i].words+(i==1?LISTS*LIST:0))*sizeof(uint32_t),NULL,GL_DYNAMIC_COPY);
         // Written to once, or the driver leaves finding the memory to the first animal.
         glClearBufferData(GL_SHADER_STORAGE_BUFFER,GL_R32UI,GL_RED_INTEGER,GL_UNSIGNED_INT,NULL);
     }
@@ -404,14 +427,15 @@ static void wrap(int pass) {
 void flesh_tally(void) {
     GLuint n[ORDERS];
     if (!flesh_present()) return;
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,orders);
     glGetBufferSubData(GL_SHADER_STORAGE_BUFFER,0,sizeof n,n);
     fprintf(stderr,"tally squares %u failed %u behind %u whole %u torn %u worst %u\n",n[0],n[1],n[2],n[16],n[17],n[3]);
 }
 // See rehearse() in render.c: called with a dispatch and a draw of nothing bound.
 void flesh_rehearse(void) {
-    const GLuint sums[]={gatherer,solver,counter,shaper,sorter,finder,mender,marker};
-    for (int i=0;i<8;i++) { glUseProgram(sums[i]); glDispatchComputeIndirect(0); }
+    const GLuint sums[]={gatherer,between,solver,edger,counter,shaper,sorter,finder,mender,marker};
+    for (int i=0;i<10;i++) { glUseProgram(sums[i]); glDispatchComputeIndirect(0); }
     glBindVertexArray(none);
     glBindFramebuffer(GL_FRAMEBUFFER,page);
     glUseProgram(veil); glDrawArraysIndirect(GL_TRIANGLES,NULL);

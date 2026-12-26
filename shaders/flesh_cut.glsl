@@ -23,13 +23,17 @@ float apart(vec3 p,vec3 d,vec3 q,vec3 e) {
     if (t<0. || t>1. || k<1e-9) { t=clamp(t,0.,1.); s=clamp((b*t-c)/a,0.,1.); }
     return distance(p+d*s,q+e*t);
 }
+uint firm(uint id) {
+    int kind=int(strands[id].more.x);
+    return kind!=GROOVE && (kind==BONE || strands[id].more.z>0.)?FIRM:0u;
+}
 uvec2 muster(vec3 p,vec3 way,uvec2 k,float berth,float furrow) {
     uint n=0u;
     for (uint i=0u;i<k.y;i++) {
         uint id=near(k.x+i); Reach r=reaches[id];
         if (apart(p,way,r.a.xyz,r.v.xyz)>(r.a.w<0.?furrow-r.a.w:r.a.w)+berth) continue;
         if (n==uint(CROWD)) return k;
-        crowd[n++]=id;
+        crowd[n++]=id|firm(id);
     }
     return uvec2(MINE,n);
 }
@@ -43,7 +47,7 @@ uvec2 gathered(vec3 p,uvec2 k,float berth,float furrow) {
         float far=(r.a.w<0.?furrow-r.a.w:r.a.w)+berth;
         if (dot(v,v)>far*far) continue;
         if (n==uint(CROWD)) return k;
-        crowd[n++]=id;
+        crowd[n++]=id|firm(id);
     }
     return uvec2(MINE,n);
 }
@@ -52,7 +56,8 @@ uvec2 gathered(vec3 p,uvec2 k,float berth,float furrow) {
 float bared(vec3 p,uint first,uint count,float hole,float r,out float close) {
     float bone=1e3; close=.05;
     for (uint i=0u;i<count;i++) {
-        uint id=near(first+i);
+        uint id;
+        if ((first&MINE)!=0u) { id=crowd[i]; if ((id&FIRM)==0u) continue; id&=0xffffu; } else id=near(first+i);
         if (beyond(id,p,min(bone,.05))) continue;
         int kind=int(strands[id].more.x);
         float core=strands[id].more.z;
@@ -85,42 +90,45 @@ float flayed(vec3 p,uint first,uint count,ivec4 span,out float bone,out float ho
     }
     return min(max(d,-hole),max(bone,d));
 }
-// Which way out is, at a point on what `flayed` describes. `skin` is the way
-// out of the body itself, which whoever asks already has. Only one of the three
-// is met at any place, so only that one is asked: the wall of the hole by
-// feeling round it, a bone by its own shape.
+// What was shot away at one point: the deepest hole, the nearest bone standing in
+// it, and which way that bone faces where the shot has not cut it as well.
+struct Shot { float hole,bone; int deepest; bool sawn; vec3 way; };
 vec3 slope(Lean f,vec3 p) {
     vec3 v=p-f.a.xyz;
     if (f.a.w==0.) return dot(v,f.b.xyz)*f.b.xyz+dot(v,f.c.xyz)*f.c.xyz+dot(v,f.d.xyz)*f.d.xyz;
     float u=axis(f,v);
     return v-u*(f.b.xyz+u*f.c.xyz);
 }
-vec3 scooped(vec3 p,vec3 skin,uint first,uint count,ivec4 span,float d,float e) {
-    float hole=1e3; int deepest=span.z;
-    for (int i=0;i<span.w;i++) { float c=crater(p,gashes[span.z+i]); if (c<hole) { hole=c; deepest=span.z+i; } }
-    Gash g=gashes[deepest];
-    bool wall=true;
-    if (hole<=g.p.w) {
-        float bone=1e3; vec3 out_=skin; bool cut_=false;
-        for (uint i=0u;i<count;i++) {
-            uint id=near(first+i);
-            if (beyond(id,p,min(bone,.05))) continue;
-            int kind=int(strands[id].more.x);
-            float core=strands[id].more.z,left;
-            Lean f=leans[id];
-            if (kind==BONE) left=-hole-.22*g.p.w;
-            else if (core>0. && kind!=GROOVE) {
-                if (f.a.w==0.) { f.b/=core; f.c/=core; f.d/=core; } else { f.a.w*=core; f.b.w*=core; }
-                left=-hole-.62*g.p.w;
-            } else continue;
-            float own=solid(f,p),b=max(own,left);
-            if (b<bone) { bone=b; cut_=left>own; if (!cut_) out_=slope(f,p); }
-        }
-        // As in `flayed`: the nearer of the wall and the bone.
-        if (max(bone,d)<max(d,-hole)) { if (bone<=d) return skin; if (!cut_) return normalize(out_); }
-        else wall=-hole>d;
-    } else wall=false;
-    if (!wall) return skin;
+Shot carved(vec3 p,uint first,uint count,ivec4 span) {
+    Shot s=Shot(1e3,1e3,span.z,false,vec3(0));
+    for (int i=0;i<span.w;i++) { float c=crater(p,gashes[span.z+i]); if (c<s.hole) { s.hole=c; s.deepest=span.z+i; } }
+    float r=gashes[s.deepest].p.w;
+    if (s.hole>r) return s;
+    for (uint i=0u;i<count;i++) {
+        uint id=near(first+i);
+        if (beyond(id,p,min(s.bone,.05))) continue;
+        int kind=int(strands[id].more.x);
+        float core=strands[id].more.z,left;
+        Lean f=leans[id];
+        if (kind==BONE) left=-s.hole-.22*r;
+        else if (core>0. && kind!=GROOVE) {
+            if (f.a.w==0.) { f.b/=core; f.c/=core; f.d/=core; } else { f.a.w*=core; f.b.w*=core; }
+            left=-s.hole-.62*r;
+        } else continue;
+        float own=solid(f,p),b=max(own,left);
+        if (b<s.bone) { s.bone=b; s.sawn=left>own; if (!s.sawn) s.way=slope(f,p); }
+    }
+    return s;
+}
+// Which way out is, there. `skin` is the way out of the body itself, `d` deep in
+// it. Only one of the three is met at any place, so only that one is asked: the
+// wall of the hole by feeling round it, a bone by its own shape.
+vec3 scooped(vec3 p,vec3 skin,Shot s,float d,float e) {
+    Gash g=gashes[s.deepest];
+    if (s.hole>g.p.w) return skin;
+    // As in `flayed`: the nearer of the wall and the bone.
+    if (max(s.bone,d)<max(d,-s.hole)) { if (s.bone<=d) return skin; if (!s.sawn) return normalize(s.way); }
+    else if (-s.hole<=d) return skin;
     const vec2 k=vec2(1,-1);
     return -normalize(k.xyy*crater(p+k.xyy*e,g)+k.yyx*crater(p+k.yyx*e,g)+k.yxy*crater(p+k.yxy*e,g)+k.xxx*crater(p+k.xxx*e,g));
 }
@@ -141,8 +149,15 @@ const float FASTEST=2.;
 // The wall of a hole is rougher than any skin, and may.
 const float STEEPEST=8.;
 bool sink(inout vec3 X,vec3 ray,float px,float unit,uvec2 few,ivec4 span) {
-    float off,hole;
+    float off,hole,last=-1.,gone=0.,per=length(ray);
     if (few.y==0u) return false;
+    // Past the last of them, and past the berth they were asked with, is nothing.
+    for (uint i=0u;i<few.y;i++) {
+        Reach q=reaches[near(few.x+i)];
+        if (q.a.w<0.) continue;
+        vec3 v=q.a.xyz-X;
+        last=max(last,(max(dot(v,ray),dot(v+q.v.xyz,ray))/per+q.a.w+BERTH)/per);
+    }
     // No longer steps than the field allows, and no letting off early: the first
     // leaps over the thin edges a shot leaves, the second flattens the wound.
     // What `flayed` would say, for less. Above the wall of the hole only the skin
@@ -151,11 +166,14 @@ bool sink(inout vec3 X,vec3 ray,float px,float unit,uvec2 few,ivec4 span) {
     // can have come to since it was last asked, `least` the nearest any bone can.
     // While the wall lies between the two nobody need be asked.
     float most=1e3,least=-1e3;
+    // Holes that the ray passes by are no part of this.
+    uint holes=0u;
+    for (int j=0;j<min(span.w,32);j++) { vec4 g=gashes[span.z+j].p; if (apart(X,ray*LONGEST_LOOK,g.xyz,vec3(0))<=2.2*g.w) holes|=1u<<j; }
     for (int i=0;;i++) {
         float r=1.,d=most;
         bool asked=false;
         hole=1e3;
-        for (int j=0;j<span.w;j++) { Gash g=gashes[span.z+j]; float c=crater(X,g); if (c<hole) { hole=c; r=g.p.w; } }
+        for (uint m=holes;m!=0u;m&=m-1u) { Gash g=gashes[span.z+findLSB(m)]; float c=crater(X,g); if (c<hole) { hole=c; r=g.p.w; } }
         if (hole>r || most>-hole) { d=most=body(X,few.x,few.y); asked=true; }
         if (hole>r || d>=-hole) off=d;
         else {
@@ -170,13 +188,13 @@ bool sink(inout vec3 X,vec3 ray,float px,float unit,uvec2 few,ivec4 span) {
         }
         if (i==34 || abs(off)<=px || off>LONGEST_LOOK) break;
         float step=max(off,px*.5);
-        X+=ray*step; most+=FASTEST*step; least-=FASTEST*step;
+        X+=ray*step; gone+=step; if (gone>last) return false; most+=FASTEST*step; least-=FASTEST*step;
         // A leap that ended inside creeps on by half pixels, mostly ever deeper
         // and to the last step. As many as cannot yet lead out again are taken
         // unasked, one by one, and end at the same place but for a pixel here and
         // there where the wall is steeper still.
         if (off<-px) for (int n=min(int((-off-px)/(STEEPEST*step)),34-i)-1;n>0;n--) {
-            X+=ray*step; most+=FASTEST*step; least-=FASTEST*step; i++;
+            X+=ray*step; gone+=step; most+=FASTEST*step; least-=FASTEST*step; i++;
         }
     }
     return off<=max(.012*unit,px*3.);

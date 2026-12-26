@@ -1,0 +1,61 @@
+// The pixels that flesh_gather.comp put off. Between four that were solved and
+// lie on one smooth piece of the same flesh there is nothing to find out. Between
+// four that all looked right through the hole it will do so too, but there may
+// be a sinew. The others are solved like anyone else. Late, when all that is
+// done, what the four met further in is given to those between them.
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0,rgba32ui) uniform uimage2D where;
+layout(binding=1,rg32ui) uniform uimage2D what;
+layout(binding=2,r32f) uniform image2D tried;
+layout(binding=5) uniform sampler2D fore;
+layout(binding=3,r32ui) writeonly uniform uimage2D won;
+uniform vec3 eye;
+uniform int late;
+// How far apart two of the four may lie, and how far from flat, in pixels.
+const float STEEP=32.,BENT=12.;
+bool even(uvec4 q[4],out vec3 X[4]) {
+    uint slot=q[0].w;
+    if ((slot&TORN)==0u) return false;
+    // Two patches of one animal agree wherever they meet.
+    for (int i=1;i<4;i++) if (q[i].w>>16!=slot>>16 || patches[q[i].w&0xffffu].pelt!=patches[slot&0xffffu].pelt) return false;
+    for (int i=0;i<4;i++) X[i]=uintBitsToFloat(q[i].xyz);
+    Pelt p=pelts[patches[slot&0xffffu].pelt];
+    float px=distance(mat3(p.x.xyz,p.y.xyz,p.z.xyz)*X[0]+p.p.xyz,eye)*.0011/length(p.x.xyz);
+    return max(max(distance(X[0],X[1]),distance(X[2],X[3])),max(distance(X[0],X[2]),distance(X[1],X[3])))<=STEEP*px && length(X[0]+X[3]-X[1]-X[2])<=BENT*px;
+}
+uint ask(ivec2 at) {
+    ivec2 far=imageSize(tried);
+    if (any(greaterThanEqual(at,far))) return NONE;
+    float own=imageLoad(tried,at).r;
+    if (late==0?own!=LATER:abs(own)<=WAITS) return NONE;
+    uint pixel=uint(at.x)|uint(at.y)<<16;
+    ivec2 a=at&~1;
+    if (any(greaterThanEqual(a+2,far))) return pixel;
+    // What it found by itself. Only what lies before that is of interest.
+    own=late==1 && own<0.?-own-WAITS:0.;
+    if (late==1) imageStore(tried,at,vec4(-own));
+    float z[4]; uvec4 q[4]; int open=0,held=0,one=0,next=(at.x&1)+2*(at.y&1);
+    for (int i=3;i>=0;i--) {
+        ivec2 to=a+2*ivec2(i&1,i>>1);
+        z[i]=imageLoad(tried,to).r; q[i]=imageLoad(where,to);
+        if (z[i]>0. && z[i]<LATER) open++;
+        if (z[i]<0. && (late==0 || ((q[i].w&DEEP)!=0u && -z[i]>own))) { held++; if (one!=next || held==1) one=i; }
+    }
+    if (open==4) {
+        if (late==0) { imageStore(tried,at,vec4(WAITS+texelFetch(fore,at,0).r)); imageStore(won,at,uvec4(0)); atomicAdd(failed,1u); }
+        return NONE;
+    }
+    vec3 X[4];
+    if (held==4 && even(q,X)) {
+        vec2 w=.5*vec2(at-a);
+        imageStore(where,at,uvec4(floatBitsToUint(mix(mix(X[0],X[1],w.x),mix(X[2],X[3],w.x),w.y)),q[0].w));
+        imageStore(what,at,imageLoad(what,a));
+        imageStore(tried,at,vec4(mix(mix(z[0],z[1],w.x),mix(z[2],z[3],w.x),w.y)));
+        return NONE;
+    }
+    if (late==0) return pixel;
+    // An edge: does it reach as far as here? See flesh_edge.comp, which is told
+    // which of the four to go by.
+    return held>0?pixel|uint(one)<<14:NONE;
+}
+void main() { hand(ask(mine(imageSize(tried).x))); }
