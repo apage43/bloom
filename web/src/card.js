@@ -25,6 +25,11 @@ export async function openCard(options, shaders) {
     const card = { adapter, device, blocks, tissues, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
         timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map(),
         most: Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 16) }; // pixels, 16 bytes each on the animals' page
+    // How many pipelines may be built side by side. NVIDIA's driver on Linux
+    // (620.85) damages its own records when there is more than one: of 20 first
+    // visits 7 lost the card, and none when they were built one after another.
+    const linux = /Linux/.test(navigator.userAgentData?.platform ?? navigator.platform);
+    card.wide = +(options.wide ?? (linux && adapter.info.vendor === 'nvidia' ? 1 : 99));
     device.addEventListener('uncapturederror', e => { console.error('WebGPU: ' + e.error.message); options.fail?.(e.error.message); });
     device.lost.then(why => { if (why.reason !== 'destroyed') options.fail?.('The graphics card was lost: ' + why.message); });
     // One layout for the two blocks of numbers every shader has.

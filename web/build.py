@@ -232,6 +232,11 @@ def convert(name, stage, text, page):
     r = subprocess.run([NAGA, f + '.spv', f + '.wgsl', '--compact'] + (['--keep-coordinate-space'] if page else []), capture_output=True, text=True)
     if r.returncode: return None, 'naga: ' + r.stderr.strip()[:900]
     text = open(f + '.wgsl').read()
+    # naga makes `a%b` of whole numbers a division of broken ones, rounded down,
+    # and a card may hold 37/37 for a hair less than 1. Nothing below nothing is
+    # ever divided so here, and then WebGPU's own `%` is the same, and exact.
+    text = re.sub(r'\(([\w.]+) - \(i32\(floor\(\(f32\(\1\) / f32\((\w+)\)\)\)\) \* \2\)\)', r'(\1 % \2)', text)
+    if re.search(r'floor\(\(f32\([\w.]+\) / f32\(', text): return None, 'a remainder of whole numbers was not recognised'
     # Our shaders ask for slopes inside branches, as OpenGL allows.
     if stage == 'frag': text = 'diagnostic(off,derivative_uniformity);\n' + text
     if stage == 'vert' and 'gl_VertexIndex: u32' in text: text = apart(text)

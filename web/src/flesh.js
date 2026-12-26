@@ -103,6 +103,9 @@ export class Flesh {
         this.bands.set(M.words(ends, BANDS + 1));
         if (!nq) return;
         this.widest = Number(most);
+        // As flesh_mend.comp tells the dam's animal: `pale.w` or `deep.w`.
+        const p = M.floats(pelts, np * 36); this.beast = false;
+        for (let i = 0; i < np; i++) if (p[i * 36 + 19] > 0 || p[i * 36 + 27] > 0) this.beast = true;
         if (nq * this.widest * 4 > this.places.nears[1]) throw new Error('names of the animals: no room for ' + nq * this.widest);
         this.store('strands', strands, ns * 128); this.store('pelts', pelts, np * 144); this.store('patches', patches, nq * 16);
         this.store('gashes', gashes, ng * 64); this.store('reaches', reaches, nr * 32);
@@ -263,7 +266,11 @@ export class Flesh {
         pass.end();
     }
     skin(r, pass) {
-        for (let k = 0; k < SKINS; k++) { this.use(r, pass, `flesh-skin${k}`, { found: 4 << k, layer: 2 }); pass.draw(4, this.tiles); }
+        for (let k = 0; k < SKINS; k++) {
+            if ((k === 2 || k === 3) && !this.beast) continue; // the dam's own
+            if (!r.pipes[`flesh-skin${k}`]) { r.late.push(`flesh-skin${k}`); continue; }
+            this.use(r, pass, `flesh-skin${k}`, { found: 4 << k, layer: 2 }); pass.draw(4, this.tiles);
+        }
         r.pipe = null; r.slot = -1;
     }
 }

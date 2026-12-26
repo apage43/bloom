@@ -111,21 +111,40 @@ export class Renderer {
         const over = { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' };
         helper('wipe', null, over); helper('again', 'again', over, []); helper('smaller', 'smaller', undefined, [{ format: HDR }]);
         jobs.push(['ui', this.letters.wanted((shape, what) => this.group(shape, what))]);
-        // The animals come after the room and are not waited for here: the title has
-        // none. main.js holds the game at the first one that is not ready.
-        const rooms = jobs; jobs = [];
         this.flesh.wanted(make, (key, name, d) => {
             const shape = name && (this.shapes[name] ??= shapeOf(card, name));
             jobs.push([key, { label: key, ...(d ?? { layout: shape.layout, compute: { module: moduleFor(card, card.programs[name].comp.code) } }) }]);
         });
         await Promise.all([...card.modules.values(), module].map(m => m.getCompilationInfo()));
-        const built = (jobs, progress) => {
-            let done = 0;
-            return Promise.all(jobs.map(async ([key, d]) => { this.pipes[key] = await (d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d)); progress?.(++done, jobs.length); }));
+        // In turns, by when they are needed: the title and the first stretch, which
+        // this waits for; the common animals; the middle of the game; its end.
+        const turn = key => /^room1-|^flesh-skin[23]/.test(key) ? 3 : key.startsWith('room0-') ? 2 : key.startsWith('flesh') ? 1 : 0;
+        const turns = [0, 1, 2, 3].map(n => jobs.filter(([key]) => turn(key) === n));
+        const line = this.line = turns.flat(), first = turns[0].length;
+        this.done = 0; this.all = line.length; this.late = [];
+        const promised = new Map(line.map(([key]) => { let yes, no; const all = new Promise((y, n) => { yes = y; no = n; }); all.catch(() => {}); return [key, { all, yes, no }]; }));
+        const one = async () => {
+            while (line.length) {
+                const [key, d] = line.shift();
+                try { this.pipes[key] = await (d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d)); }
+                catch (e) { promised.forEach(p => p.no(e)); return; }
+                promised.get(key).yes();
+                if (++this.done <= first) progress?.(this.done, first);
+            }
         };
-        const first = built(rooms, progress);
-        this.flesh.prepared = built(jobs, (n, all) => { this.flesh.part = `${n} of ${all}`; }).then(() => { this.flesh.ready = true; });
-        await first;
+        const until = this.until = keys => {
+            // What is waited for goes to the head of the line.
+            const now = line.filter(([key]) => keys.includes(key)), rest = line.filter(([key]) => !keys.includes(key));
+            line.splice(0, line.length, ...now, ...rest);
+            return Promise.all(keys.map(key => promised.get(key).all));
+        };
+        const [here, animals] = turns.map(t => t.map(([key]) => key)), whole = line.map(([key]) => key);
+        for (let i = 0; i < Math.min(card.wide, this.all); i++) one();
+        this.flesh.prepared = Promise.all(animals.map(key => promised.get(key).all)).then(() => { this.flesh.ready = true; });
+        this.flesh.hurry = () => until(animals).then(() => this.flesh.prepared);
+        this.everything = Promise.all(whole.map(key => promised.get(key).all));
+        for (const p of [this.flesh.prepared, this.everything]) p.catch(() => {});
+        await Promise.all(here.map(key => promised.get(key).all));
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
     }
     group(shape, what) {
@@ -259,10 +278,13 @@ export class Renderer {
         this.encoder = device.createCommandEncoder();
         this.tally = { batches: 0, draws: 0 };
         const d = { batches: M.words(runsAt, nruns * M.DISPATCH), work: M.words(workAt, ncommands * M.COMMAND), length: nruns };
+        this.late = []; // pipelines this picture wanted and did not have
         const passOf = i => i < d.length ? d.batches[i * M.DISPATCH] : -1, slotOf = i => d.batches[i * M.DISPATCH + 1];
         let cursor = 0;
         const ex = f[A.camera + 9], ez = f[A.camera + 11];
-        const room = ez > -150 && ex > -340 ? 2 : ez < -590 && ((ex < -40 && ez > -850) || ex > 60) ? 1 : 0;
+        let room = ez > -150 && ex > -340 ? 2 : ez < -590 && ((ex < -40 && ez > -850) || ex > 60) ? 1 : 0;
+        const copies = Array.from({ length: KINDS }, (_, k) => `room${room}-${k}`).filter(key => !this.pipes[key]);
+        if (copies.length) { this.late.push(...copies); room = 2; } // for this one picture
 
         if (this.flesh.present()) this.flesh.solve(this);
         // ---- Glows, once

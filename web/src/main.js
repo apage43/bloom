@@ -57,6 +57,7 @@ class Host {
     }
     async poll(at) {
         if (stopped) await new Promise(() => {});
+        if (this.renderer.late.length) await this.hold(this.renderer.until(this.renderer.late));
         await this.next();
         const now = performance.now(), v = M.view(), got = this.input.take();
         const elapsed = this.replay ? 1 / 60 : Math.max(0, now - (this.then ?? now)) * 1e-3;
@@ -83,8 +84,10 @@ class Host {
         const card = this.renderer.present(texture.createView());
         if (options.BLOOM_PROFILE === 'tally' && this.flesh.present()) this.waits.push(this.flesh.tally(say));
         const sent = performance.now(), beat = this.beat;
-        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped && this.flesh.ready) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
+        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped && this.renderer.done === this.renderer.all) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
+        // BLOOM_REPLAY=video: `every=15` keeps one picture in fifteen, two a second.
+        if (snap < 0) { this.film = (this.film ?? -1) + 1; if (this.film % (options.every ?? 1) === 0) await this.photograph(texture, w, h, String(this.film).padStart(4, '0')); }
         if (this.timing) {
             const { sampled, built } = this, tally = this.renderer.tally;
             const told = async () => {
@@ -115,11 +118,12 @@ class Host {
         await end();
         note.textContent = 'Thank you for playing.\nReload the page to play again.'; note.hidden = false;
     }
-    async hold() {
-        const { flesh } = this, told = () => { note.textContent = `Preparing the animals: ${flesh.part ?? ''}`; }, again = setInterval(told, 100), from = performance.now();
+    // Something is to be drawn whose pipelines are still being built.
+    async hold(until) {
+        const { renderer } = this, told = () => { note.textContent = `Preparing ${renderer.done} of ${renderer.all}`; }, again = setInterval(told, 100), from = performance.now();
         told(); note.hidden = false;
-        try { await flesh.prepared; } finally { clearInterval(again); note.hidden = true; }
-        this.then = performance.now(); say(`held for the animals ${(this.then - from).toFixed(0)} ms`);
+        try { await until; } finally { clearInterval(again); note.hidden = true; }
+        this.then = performance.now(); say(`held for ${(this.then - from).toFixed(0)} ms`);
     }
     imports() {
         const { renderer, geometry, flesh, letters, input, sound } = this;
@@ -143,7 +147,7 @@ class Host {
             bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
             bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
             // The first animal waits until its shaders are there, if it comes that early.
-            bl_flesh: new WebAssembly.Suspending((...all) => flesh.ready || !all[5] ? flesh.upload(...all) : this.hold().then(() => flesh.upload(...all))),
+            bl_flesh: new WebAssembly.Suspending((...all) => flesh.ready || !all[5] ? flesh.upload(...all) : this.hold(flesh.hurry()).then(() => flesh.upload(...all))),
             bl_render: (...all) => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); },
             bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),
             bl_audio_open: (mode, audible) => sound.open(mode, audible), bl_audio_decode: new WebAssembly.Suspending((at, n) => sound.decode(at, n)),
@@ -203,8 +207,12 @@ async function start() {
     M.hold(game.exports.memory); sound.game = game.exports; sound.module = await module;
     took.all = performance.now() - t0;
     say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
-    renderer.flesh.prepared.then(() => say(`animals ready after ${(performance.now() - t0).toFixed(0)} ms`)).catch(e => stopped || options.fail(String(e.stack ?? e)));
-    if (options.only === 'prepare') { await renderer.flesh.prepared; return end(); }
+    const told = what => () => say(`${what} ready after ${(performance.now() - t0).toFixed(0)} ms`);
+    renderer.flesh.prepared.then(told('animals')).catch(() => {});
+    const whole = renderer.everything.then(told('everything')).catch(e => stopped || options.fail(String(e.stack ?? e)));
+    // A replay waits for all of it, unless it is asked to go as a player would (eager=1).
+    if (options.BLOOM_REPLAY && !options.eager || options.only === 'prepare') await whole;
+    if (options.only === 'prepare') return end();
     note.hidden = true;
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
