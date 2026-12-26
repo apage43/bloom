@@ -3,7 +3,7 @@ namespace bloom
 struct Launch {
     playback: i64, start: i64 = 0, end: i64 = 0, seed: u64 = 177013,
     lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool, clash: bool,
-    scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false, hold: i64 = 0
+    scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false, hold: i64 = 0, sixty: bool = false
 }
 fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
     let mode = std.sys.Env.var("BLOOM_REPLAY") ?? ""
@@ -15,6 +15,7 @@ fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
         sun:(std.sys.Env.var("BLOOM_CAST") ?? "") == "sunflower",bonus:(std.sys.Env.var("BLOOM_BONUS") ?? "") != "0",
         hide:std.sys.Env.var("BLOOM_NOHUD") is .Some(_),trace:std.sys.Env.var("BLOOM_TRACE") is .Some(_),clash:std.sys.Env.var("BLOOM_CLASH") is .Some(_),
         audit:std.sys.Env.var("BLOOM_AUDIT") is .Some(_),
+        sixty:(std.sys.Env.var("BLOOM_FPS") ?? "") == "60", // films: every step, not every other
         average:false }
     let person = std.sys.Env.var("BLOOM_PILOT") ?? ""
     opts.average = person == "average" || person == "still" || person == "quick" || person == "lost"
