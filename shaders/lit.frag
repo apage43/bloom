@@ -2056,11 +2056,24 @@ void main() {
             shine=vec3(mix(.008,.09,iron)); power=mix(24.,120.,iron*scum);
 #endif
         } else if (IS(HORN_PLATE)) {
-            // Horn as thick as a door: ridged the way it grew, split and filthy.
-            vec4 grew=texture(mineral,local.xz*vec2(.31,.31)+vec2(local.x*.23,local.y*.041)+albedo.rg),dirt=texture(mineral,local.xy*.23+albedo.gb);
-            float ridge2=smoothstep(.3,.72,.7*grew.r+.3*grew.g),seams=1.-smoothstep(.03,.14,grew.g);
-            base*=(.45+.95*ridge2)*(.55+.75*dirt.r)*(1.-.7*seams);
-            height=.028*ridge2-.02*seams; shine=vec3(.030); power=34.;
+            // A tooth. The colour says which one, and how far along it this
+            // piece begins and ends. Dense and dull, laid down in fine rings
+            // across it, never in a grain along it; brown at the neck, thin
+            // enough at the worn end for light to come through, and in at the
+            // root a wet dark gum that has crept up it.
+            vec3 code=sqrt(albedo);
+            float up_=mix(code.g,code.b,local.y),turn=atan(local.z,local.x)*.31831,face=abs(turn);
+            vec4 cloud_=volume(vec3(local.xz*21.,up_*8.+code.r*40.)),pit=volume(vec3(local.xz*74.,up_*31.+code.r*17.));
+            float ring=volume(vec3(face*3.,code.r*23.,up_*64.+3.*cloud_.r)).r,worn_=smoothstep(.70,1.,up_+.14*(cloud_.a-.5));
+            float stain=clamp(smoothstep(.66,.10,up_+.55*(cloud_.r-.5))+.30*smoothstep(.50,.80,cloud_.g),0.,1.);
+            base=mix(vec3(.47,.425,.335),vec3(.150,.090,.050),stain)*(.80+.26*ring+.18*pit.r);
+            base=mix(base,vec3(.50,.495,.455),.75*worn_);
+            base*=1.-.40*smoothstep(.62,.80,pit.a);
+            transmit=.55*worn_; wrap=.12+.22*worn_;
+            shine=vec3(.040); power=46.+60.*worn_; height=.0035*ring+.006*pit.r;
+            float gum=1.-smoothstep(.0,.05,up_-.13-.13*(cloud_.a-.35)-.05*(pit.r-.5));
+            base=mix(base,mix(vec3(.060,.005,.009),vec3(.17,.017,.020),pit.r)*(.7+.6*cloud_.r),gum);
+            height=mix(height,.030+.012*pit.r,gum); power=mix(power,340.,gum); shine=mix(shine,vec3(.075),gum); wet=gum;
         } else if (IS(EYE)) {
             // One wet eye. local is the ball itself, looking down +z.
             float r=length(local.xy)/max(.001,length(local));

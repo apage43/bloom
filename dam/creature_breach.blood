@@ -330,11 +330,17 @@ fn wrist_teeth(shut: f64, wide: f64, lost: f64) needs { Draw } {
             let neck = at.add(way.mul(0.30*reach)).add(bow.mul(0.8))
             let waist = at.add(way.mul(0.68*reach)).add(bow)
             let tip = at.add(way.mul(reach)).add(xyz(0.09*sin(5.0*seed),0.0,0.0))
-            // Brown and swollen where it leaves the gum, dirty bone at the end.
-            sinew(at.sub(way.mul(0.34)),at.sub(way.mul(0.08)),at.add(way.mul(0.12)),0.8*r,1.22*r,7,0x5e2a24,MEMBRANE)
-            sinew(at.sub(way.mul(0.05)),between(at,neck,0.5).add(bow.mul(0.2)),neck,1.04*r,0.95*r,7,0x7a5f41,HORN_PLATE)
-            sinew(neck,between(neck,waist,0.5).add(bow.mul(0.1)),waist,0.95*r,0.72*r,7,0xb59d74,HORN_PLATE)
-            sinew(waist,between(waist,tip,0.5),tip,0.72*r,(if TOOTH_LONG[k] < 0.8 { 0.55 } else { 0.24 })*r,7,0xe0cda4,HORN_PLATE)
+            // The gum it stands in, and the tooth: what it looks like along its
+            // length is up to lit.frag, which is told which piece this is.
+            let hue = (40+13*k.to_i64())*65536
+            sinew(at.sub(way.mul(0.34)),at.sub(way.mul(0.08)),at.add(way.mul(0.12)),0.8*r,1.22*r,9,0x4a1518,MEMBRANE)
+            sinew(at.sub(way.mul(0.05)),between(at,neck,0.5).add(bow.mul(0.2)),neck,1.06*r,0.97*r,12,hue+0x0053,HORN_PLATE)
+            sinew(neck,between(neck,waist,0.5).add(bow.mul(0.1)),waist,0.97*r,0.76*r,12,hue+0x53ad,HORN_PLATE)
+            // It is worn round, or ends where it was snapped.
+            let blunt = if TOOTH_LONG[k] < 0.8 { 0.60 } else { 0.34 }
+            let shy = between(waist,tip,0.86)
+            sinew(waist,between(waist,shy,0.5),shy,0.76*r,blunt*r,12,hue+0xadf0,HORN_PLATE)
+            sinew(shy,between(shy,tip,0.8),tip,blunt*r,0.12*r,12,hue+0xf0ff,HORN_PLATE)
         }
     }
 }
