@@ -8,7 +8,7 @@
 # says how, `own.txt` lists the files this version itself asks for.
 # docs/web/RELEASE.md has the whole way, in order.
 #
-# Every file but the two pages (index.html, credits/) carries a hash of its
+# Every file but the two pages (index.html, licences/) carries a hash of its
 # contents in its name. A server may let browsers keep those for good, and the
 # page, which it must not, names each one: so nobody gets parts of two versions.
 # Somebody who opened the page just before a release still asks for the files of
@@ -48,7 +48,7 @@ for old in $(ls -t releases); do
     [ -f "releases/$old/own.txt" ] || continue
     [ $((n+=1)) -le "$KEEP" ] || break
     while read -r file; do
-        case $file in index.html|credits/index.html) continue;; esac
+        case $file in index.html|licences/index.html) continue;; esac
         [ -e "$new/site/$file" ] || { mkdir -p "$new/site/$(dirname "$file")"; cp -l "releases/$old/site/$file" "$new/site/$file"; }
     done < "releases/$old/own.txt"
     echo "with the files of $old"

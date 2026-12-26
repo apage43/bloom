@@ -37,5 +37,5 @@ const shot = async name => { const r = await call('Page.captureScreenshot', { fo
 const press = async (code, key, n) => { for (const type of ['rawKeyDown', 'keyUp']) { await call('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: n }); await pictures(6); } };
 await press('Enter', 'Enter', 13); await until(() => ask(`document.getElementById('note').hidden && document.getElementById('about').hidden`)); await ask(`document.getElementById('hint').hidden = true`); await pictures(60); await until(() => ask(`document.getElementById('note').hidden`)); await pictures(30); await shot('playing');
 await ask('window.dispatchEvent(new Event("blur"))'); await until(() => ask(`!document.getElementById('about').hidden`)); await pictures(36); await shot('paused');
-await call('Page.navigate', { url: address + 'credits/' }); await until(() => ask(`document.querySelectorAll('details').length === 2`)); await shot('credits');
+await call('Page.navigate', { url: address + 'licences/' }); await until(() => ask(`document.querySelectorAll('pre').length === 2`)); await shot('licences');
 await stop(); process.exit(0);

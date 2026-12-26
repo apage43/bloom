@@ -27,7 +27,7 @@ const get = async name => { const r = await fetch(at + name); return { r, body: 
 const page = await get(''), html = page.body.toString(), version = /data-version="([^"]*)"/.exec(html)?.[1];
 check(page.r.status === 200 && version, 'the page');
 check(!/immutable|max-age=[1-9]/.test(page.kept), `the page may be kept without asking: ${page.kept}`);
-const credits = await get('credits/'); check(credits.r.status === 200 && /AI tools/.test(credits.body), 'the credits');
+const licences = await get('licences/'); check(licences.r.status === 200 && /MIT LICENSE/.test(licences.body), 'the licences');
 const files = JSON.parse(/id="files">([^<]*)</.exec(html)[1]), folder = /page\.\w+/.exec(html)[0];
 let all = 0;
 for (const name of [files.bloom, files.decoder, ...files.packs.map(p => p.url)]) {

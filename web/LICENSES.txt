@@ -1,33 +1,29 @@
-1. stb_vorbis, which reads the sound files
-     Copyright (c) 2017 Sean Barrett. MIT License, in full below.
-     https://github.com/nothings/stb
-
 The game is written in the language Blood. Parts of its library are compiled
 into the game, and with them parts that come from others:
 
-2. Blood
+1. Blood
      Copyright (c) 2026 Anomaly. MIT License.
-3. musl: multiply-add and remainder
+2. musl: multiply-add and remainder
      Copyright (c) 2005-2020 Rich Felker, et al. MIT License.
      https://musl.libc.org/
-4. Zmij: writing numbers as text
+3. Zmij: writing numbers as text
      Copyright (c) 2025 Victor Zverovich. MIT License.
      https://github.com/vitaut/zmij
-5. Dragonbox: writing numbers as text
+4. Dragonbox: writing numbers as text
      Copyright 2020-2025 Junekey Jeon. Apache License 2.0 with LLVM Exceptions.
      https://github.com/jk-jeon/dragonbox
      https://www.apache.org/licenses/LICENSE-2.0
      https://llvm.org/LICENSE.txt
-6. FDLIBM: exponentials and logarithms
+5. FDLIBM: exponentials and logarithms
      Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
      Developed at SunPro, a Sun Microsystems, Inc. business.
      Permission to use, copy, modify, and distribute this software
      is freely granted, provided that this notice is preserved.
      https://www.netlib.org/fdlibm/
-7. Unicode character data
+6. Unicode character data
      Copyright (c) 1991-2026 Unicode, Inc. Unicode License V3, in full below.
 
-MIT LICENSE (1 to 4)
+MIT LICENSE (1 to 3)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software
 and associated documentation files (the "Software"), to deal in the Software without
