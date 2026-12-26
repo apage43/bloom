@@ -1,30 +1,39 @@
-// Mirrors native/ui.c. STAND-IN: the letters are drawn with whatever fonts the
-// browser has. Step 3 bakes them into one picture both versions read.
+// Mirrors native/ui.c. The letters come ready drawn (tools/letters.c), so the
+// page needs no fonts.
 import * as M from './memory.js';
 import { pyramid, shapeOf, moduleFor, Store } from './card.js';
 
-const ATLAS = 2048, EM = 64, PAD = 8, VERTEX = 40;
-const FACES = ['bold 64px "Liberation Sans", Arimo, Arial, sans-serif', '300 64px "Noto Sans", "Open Sans", Arial, sans-serif',
-    'bold 64px "Nimbus Sans Narrow", "Liberation Sans Narrow", "Arial Narrow", sans-serif'];
+const ATLAS = 2048, VERTEX = 40;
+// A PNG as SDL writes it: 8 bits, red green blue alpha, not interlaced. Read
+// here because a canvas may bend the numbers a little to keep out trackers.
+async function pixels(png) {
+    const v = new DataView(png.buffer, png.byteOffset, png.byteLength), parts = [];
+    for (let at = 8; at < png.length; at += 12 + v.getUint32(at)) if (v.getUint32(at + 4) === 0x49444154) parts.push(png.subarray(at + 8, at + 8 + v.getUint32(at)));
+    const [w, h] = [v.getUint32(16), v.getUint32(20)], row = w * 4, out = new Uint8Array(row * h);
+    if (v.getUint32(24) !== 0x08060000) throw new Error('letters.png: not the kind of PNG expected');
+    const lines = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    for (let y = 0; y < h; y++) {
+        const from = y * (row + 1) + 1, way = lines[from - 1], to = y * row;
+        for (let x = 0; x < row; x++) {
+            const a = x > 3 ? out[to + x - 4] : 0, b = y ? out[to + x - row] : 0, c = x > 3 && y ? out[to + x - row - 4] : 0;
+            let guess = 0;
+            if (way === 1) guess = a; else if (way === 2) guess = b; else if (way === 3) guess = (a + b) >> 1;
+            else if (way === 4) { const p = Math.abs(b - c), q = Math.abs(a - c), r = Math.abs(a + b - 2 * c); guess = p <= q && p <= r ? a : q <= r ? b : c; }
+            out[to + x] = lines[from + x] + guess;
+        }
+    }
+    return out;
+}
 export class Letters {
     constructor(card) {
         this.card = card; this.count = 0;
         this.vertices = new Store(card, GPUBufferUsage.VERTEX, VERTEX * 6);
-        const sheet = new OffscreenCanvas(ATLAS, ATLAS), pen = sheet.getContext('2d', { willReadFrequently: true });
         this.table = new Float32Array(3 * 128 * 5);
-        pen.fillStyle = '#fff'; pen.textBaseline = 'alphabetic';
-        FACES.forEach((face, slot) => {
-            pen.font = face;
-            const line = pen.measureText('Mg'), up = Math.ceil(line.fontBoundingBoxAscent), tall = up + Math.ceil(line.fontBoundingBoxDescent);
-            for (let c = 32; c <= 126; c++) {
-                const x = (c - 32) % 16 * 128, y = (slot * 6 + ((c - 32) >> 4)) * 112, text = String.fromCharCode(c);
-                const advance = pen.measureText(text).width, wide = Math.min(Math.ceil(advance) + 2, 128 - 2 * PAD);
-                pen.save(); pen.beginPath(); pen.rect(x, y, 128, 112); pen.clip();
-                pen.fillText(text, x + PAD, y + PAD + up); pen.restore();
-                this.table.set([x, y, wide + 2 * PAD, Math.min(tall + 2 * PAD, 112), Math.round(advance)], (slot * 128 + c) * 5);
-            }
-        });
-        this.atlas = pyramid(card, new Uint8Array(pen.getImageData(0, 0, ATLAS, ATLAS).data.buffer), ATLAS, ATLAS);
+    }
+    async load(png, text) {
+        for (const line of text.split('\n')) if (/^\d/.test(line)) { const [face, c, ...is] = line.split(' ').map(Number); this.table.set(is, (face * 128 + c) * 5); }
+        this.atlas = pyramid(this.card, await pixels(png), ATLAS, ATLAS);
+        return this;
     }
     // What to build, for the renderer to hand over with the rest.
     wanted(group) {

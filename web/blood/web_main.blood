@@ -5,6 +5,8 @@ namespace bloom
 extern service Page {
     // Fills `text` with NAME=VALUE lines from the address of the page.
     fn options(mut text: [u8]) -> i64 = "bl_web_options"
+    // A place in the game's memory where the page may lay what it asks about.
+    fn lend(mut room: [u8]) = "bl_web_room"
 }
 // A browser has no environment. The page's address stands in for it, so
 // every BLOOM_... switch means the same in both versions.
@@ -23,6 +25,8 @@ fn page_options() -> std.sys.EnvMap needs { Page } {
 pub fn main() -> u8 needs { std.sys.Stdio } {
     provide { Page } {
         let map = page_options()
+        let room = Vec.filled<u8>(64*std.mem.size_of<Trigger>(),0)
+        Page.lend(mut room)
         provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, std.sys.SystemFs } {
             let .Some(opts) = launch_options() else { return 1 }
             if opts.playback == 8 { chart() }

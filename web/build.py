@@ -2,15 +2,18 @@
 """Build the browser version into web/dist.
 
     python3 web/build.py            everything
-    python3 web/build.py shaders    only the shaders and the page
+    python3 web/build.py page       only the page and the packs
+    python3 web/build.py shaders    those and the shaders
 
 The game is compiled to WebAssembly from the same Blood files as native, and
 every shader is converted from the GLSL in shaders/, which stays the only
-source. Needs glslangValidator, and naga-cli 31.0.1:
+source. Every file of web/dist but index.html carries a hash of its contents in
+its name: a server may let browsers keep those for good, and must have them ask
+for index.html each time. Needs clang, glslangValidator, and naga-cli 31.0.1:
 
     cargo install naga-cli --version 31.0.1 --locked --root .blood/web/cargo
 """
-import concurrent.futures, json, os, re, shutil, subprocess, sys, time
+import concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = f'{ROOT}/.blood/web'
@@ -40,7 +43,6 @@ def wasm():
     for f in os.listdir(f'{ROOT}/web/blood'):
         shutil.copy(f'{ROOT}/web/blood/{f}', pkg)
     subprocess.run([BLOOD, 'build', 'bloom.main', '--release', '--target', 'wasm32-wasip1', '-o', f'{WORK}/bloom.wasm'], cwd=pkg, check=True)
-    shutil.copy(f'{WORK}/bloom.wasm', f'{DIST}/bloom.wasm')
 
 # ---- The shaders ----------------------------------------------------------
 # WebGPU has no loose uniforms. Everything a frame sets once stands in one
@@ -200,15 +202,53 @@ def shaders():
             code[f'{names[0]}.{job[0]}'] = text
             for name in names: manifest[name][job[0]]['code'] = f'{names[0]}.{job[0]}'
     layout = {title: dict(size=size, members={m['name']: [m['at'], m['type'], m['count']] for m in rows}) for title, (rows, size) in BLOCKS.items()}
-    json.dump(dict(blocks=layout, programs=manifest, code=code), open(f'{DIST}/shaders.json', 'w'))
-    print(f'shaders: {len(code)} stages of {len(manifest)} programs, {os.path.getsize(DIST + "/shaders.json") // 1024} KB')
+    json.dump(dict(blocks=layout, programs=manifest, code=code), open(f'{WORK}/shaders.json', 'w'))
+    print(f'shaders: {len(code)} stages of {len(manifest)} programs, {os.path.getsize(WORK + "/shaders.json") // 1024} KB')
 
+# ---- Sound ----------------------------------------------------------------
+def decoder():
+    """One reader of .ogg files for every browser, instead of each one's own."""
+    d = f'{ROOT}/web/decoder'
+    subprocess.run(['clang', '--target=wasm32', '-O3', '-msimd128', '-mbulk-memory', '-std=gnu11', '-ffreestanding', '-nostdlib', '-w', f'-I{d}',
+        '-Wl,--no-entry', '-Wl,--allow-undefined', '-Wl,-z,stack-size=262144', '-o', f'{WORK}/decoder.wasm', f'{d}/decoder.c'], check=True)
+
+# ---- The page -------------------------------------------------------------
 def page():
-    for f in os.listdir(f'{ROOT}/web/src'): shutil.copy(f'{ROOT}/web/src/{f}', DIST)
+    sys.path.insert(0, f'{ROOT}/tools')
+    import pack
+    shutil.rmtree(DIST, ignore_errors=True)
+    os.makedirs(DIST)
+    name = lambda data: hashlib.sha256(data).hexdigest()[:12]
+    files = {}
+    for one in ('bloom', 'decoder'):
+        data = open(f'{WORK}/{one}.wasm', 'rb').read()
+        files[one] = f'{one}.{name(data)}.wasm'
+        open(f'{DIST}/{files[one]}', 'wb').write(data)
+    told = pack.pack(DIST, {'shaders/*': '', 'shaders.json': f'{WORK}/shaders.json'})
+    os.remove(f'{DIST}/packs.txt') # the page says it itself
+    files['packs'] = [dict(name=n, url=f, bytes=b) for n, f, b, _ in told]
+    # The scripts ask for each other by name, so their folder has the hash.
+    src = {f: open(f'{ROOT}/web/src/{f}', 'rb').read() for f in sorted(os.listdir(f'{ROOT}/web/src'))}
+    html = src.pop('index.html').decode()
+    folder = 'page.' + name(b''.join(f.encode() + b for f, b in src.items()))
+    os.makedirs(f'{DIST}/{folder}')
+    for f, b in src.items(): open(f'{DIST}/{folder}/{f}', 'wb').write(b)
+    early = ''.join(f'<link rel="modulepreload" href="{folder}/{f}">\n' for f in src if f not in ('speaker.js', 'mixer.js', 'decode.js'))
+    assert '<!--files-->' in html and '"main.js"' in html
+    html = html.replace('<!--files-->', early + f'<script type="application/json" id="files">{json.dumps(files)}</script>').replace('"main.js"', f'"{folder}/main.js"')
+    open(f'{DIST}/index.html', 'w').write(html)
+    # What a visitor fetches. Servers pack .wasm, .js and .html on the way.
+    sent = lambda path: len(subprocess.run(['brotli', '-q', '5', '-c', path], capture_output=True, check=True).stdout)
+    small = {'game': sent(f'{DIST}/{files["bloom"]}'), 'decoder': sent(f'{DIST}/{files["decoder"]}'),
+        'page': sent(f'{DIST}/index.html') + sum(sent(f'{DIST}/{folder}/{f}') for f in src), **{n: b for n, _, b, _ in told}}
+    print('to fetch, MB: ' + ', '.join(f'{n} {b / 1e6:.2f}' for n, b in small.items()) +
+        f'; before play {(small["game"] + small["page"] + told[0][2]) / 1e6:.2f}, all {sum(small.values()) / 1e6:.2f}')
 
 if __name__ == '__main__':
-    os.makedirs(DIST, exist_ok=True)
-    start = time.time()
-    page(); shaders()
-    if 'shaders' not in sys.argv[1:]: wasm()
+    os.makedirs(WORK, exist_ok=True)
+    start, only = time.time(), sys.argv[1:]
+    decoder()
+    if 'page' not in only: shaders()
+    if not only: wasm()
+    page()
     print(f'web/dist built in {time.time() - start:.1f} s')

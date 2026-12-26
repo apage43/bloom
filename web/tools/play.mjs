@@ -6,7 +6,9 @@
 // NAME=VALUE goes into the page's address: BLOOM_REPLAY=1, BLOOM_SIZE=1920x1080.
 // Photographs land in OUTDIR as 01.png and so on, the log in OUTDIR/log.txt.
 // Chrome runs in a desktop of its own that has no screen (sway, headless), with
-// a profile of its own, on the real card. --soft draws on the processor
+// a profile of its own, on the real card, and plays into a sound system of its
+// own that has no speaker (PipeWire). sound=at-once lets sound begin without a
+// click; with BLOOM_PROFILE=1 the log then counts its gaps. --soft draws on the processor
 // instead. --keep leaves the profile, to time a second visit.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
@@ -16,7 +18,7 @@ const args = process.argv.slice(2), out = path.resolve(args.shift());
 const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
 const soft = flag('--soft'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 100 : +args.splice(t, 2)[1];
 const dist = process.env.DIST ? path.resolve(process.env.DIST) + '/' : fileURLToPath(new URL('../dist/', import.meta.url));
-fs.mkdirSync(out, { recursive: true });
+fs.mkdirSync(out, { recursive: true }); fs.rmSync(out + '/sound.pcm', { force: true });
 const log = fs.createWriteStream(out + '/log.txt'), profile = out + '/profile';
 const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
 
@@ -29,11 +31,11 @@ function png(file, w, h, rgba) {
     for (let y = 0, o = 0; y < h; y++) { o++; for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) rows[o++] = rgba[(y * w + x) * 4 + c]; }
     fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]));
 }
-let chrome, sway, over = false;
+let chrome, sway, others = [], over = false;
 function stop(code, why) {
     if (over) return; over = true;
     if (why) console.log(why);
-    chrome?.kill(); setTimeout(() => { sway?.kill(); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true }); process.exit(code); }, 900);
+    chrome?.kill(); setTimeout(() => { sway?.kill(); others.forEach(o => o.kill()); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true }); process.exit(code); }, 900);
 }
 process.on('SIGTERM', () => stop(0, 'asked to stop'));
 const server = http.createServer((q, r) => {
@@ -43,6 +45,7 @@ const server = http.createServer((q, r) => {
         q.on('end', () => {
             const body = Buffer.concat(parts), p = url.searchParams; r.end();
             if (url.pathname === '/log') { log.write(body); process.stdout.write(body.toString().split('\n').filter(l => /^(BLOOM|FAILED|ready|starting over|WebGPU|cloth)/.test(l)).map(l => l + '\n').join('')); }
+            if (url.pathname === '/sound') fs.appendFileSync(out + '/sound.pcm', body); // 16 bits, two channels, 48 kHz
             if (url.pathname === '/photo') {
                 const [w, h, row] = ['w', 'h', 'row'].map(k => +p.get(k)), rgba = Buffer.alloc(w * h * 4), turn = p.get('format').startsWith('bgra');
                 for (let y = 0; y < h; y++) body.copy(rgba, y * w * 4, y * row, y * row + w * 4);
@@ -68,12 +71,25 @@ server.listen(0, '127.0.0.1', async () => {
     const env = { ...process.env, __GL_SHADER_DISK_CACHE_PATH: profile + '/driver' }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
     const flags = [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows'];
+    // The name of a socket may be no longer than 108 letters, so not in OUTDIR.
+    room = fs.mkdtempSync(`${process.env.XDG_RUNTIME_DIR}/bw-`);
+    delete env.DBUS_SESSION_BUS_ADDRESS; delete env.PIPEWIRE_REMOTE;
+    Object.assign(env, { XDG_RUNTIME_DIR: room, PULSE_SERVER: `unix:${room}/pulse/native`, ALSA_CONFIG_PATH: '/dev/null' });
+    const module = (name, more = '') => `{ name = libpipewire-module-${name} ${more} }`;
+    fs.writeFileSync(room + '/quiet.conf', `context.properties = { support.dbus = false core.daemon = true core.name = pipewire-0 default.clock.rate = 48000 default.clock.quantum = 256 default.clock.min-quantum = 128 }
+context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+context.modules = [ ${module('rt', 'args = { nice.level = -11 } flags = [ ifexists nofail ]')} ${['protocol-native', 'metadata', 'spa-node-factory', 'client-node', 'client-device', 'access', 'adapter', 'link-factory', 'session-manager'].map(m => module(m)).join(' ')} ]
+context.objects = [ { factory = adapter args = { factory.name = support.null-audio-sink node.name = nowhere media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true } } ]
+`);
+    const quiet = { env: { ...env, XDG_STATE_HOME: room, XDG_CONFIG_HOME: room }, stdio: 'ignore' };
+    others.push(spawn('pipewire', ['-c', room + '/quiet.conf'], quiet)); await new Promise(r => setTimeout(r, 200));
+    others.push(spawn('wireplumber', ['-p', 'policy'], quiet), spawn('pipewire', ['-c', 'pipewire-pulse.conf'], quiet));
+    for (let i = 0; i < 30 && !fs.existsSync(room + '/pulse/native'); i++) await new Promise(r => setTimeout(r, 100));
+    if (args.includes('sound=at-once')) flags.push('--autoplay-policy=no-user-gesture-required');
     if (soft) flags.push('--headless=new', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader');
     else {
-        // The name of a socket may be no longer than 108 letters, so not in OUTDIR.
-        room = fs.mkdtempSync(`${process.env.XDG_RUNTIME_DIR}/bw-`);
         fs.writeFileSync(room + '/config', 'output HEADLESS-1 resolution 3440x1440@60Hz position 0 0\ndefault_border none\nxwayland disable\n');
-        Object.assign(env, { XDG_RUNTIME_DIR: room, WLR_BACKENDS: 'headless', WLR_LIBINPUT_NO_DEVICES: '1' });
+        Object.assign(env, { WLR_BACKENDS: 'headless', WLR_LIBINPUT_NO_DEVICES: '1' });
         sway = spawn('sway', ['--unsupported-gpu', '-c', room + '/config'], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/sway.log', 'w')] });
         for (let i = 0; i < 50 && !env.WAYLAND_DISPLAY; i++) { await new Promise(r => setTimeout(r, 100)); env.WAYLAND_DISPLAY = fs.readdirSync(room).find(n => /^wayland-\d+$/.test(n)); }
         if (!env.WAYLAND_DISPLAY) return stop(1, 'no desktop, see sway.log');

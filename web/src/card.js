@@ -1,6 +1,6 @@
 // The graphics card: the device, the shaders from shaders.json, and the small
 // things every drawing file needs. Nothing here knows about the game.
-export async function openCard(options) {
+export async function openCard(options, shaders) {
     if (!navigator.gpu) throw new Error('This browser has no WebGPU.');
     let adapter;
     // Now and then the browser needs a moment before it has a card to give.
@@ -14,7 +14,7 @@ export async function openCard(options) {
     if (!adapter) throw new Error('WebGPU found no graphics card it can use.');
     const features = ['timestamp-query'].filter(f => adapter.features.has(f));
     const device = await adapter.requestDevice({ requiredFeatures: features });
-    const { blocks, programs, code } = await (await fetch('shaders.json')).json();
+    const { blocks, programs, code } = await shaders;
     const card = { adapter, device, blocks, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
         timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map() };
     device.addEventListener('uncapturederror', e => { console.error('WebGPU: ' + e.error.message); options.fail?.(e.error.message); });

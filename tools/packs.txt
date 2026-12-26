@@ -1,0 +1,26 @@
+# Which pack each of the game's files travels in, and in which order there. The
+# first line that fits a file has it. Read by tools/pack.py.
+order    first start effects score
+
+# Left out: older music, loaded only when BLOOM_TRACK names it, and effects the
+# game no longer asks for.
+-        audio/press.ogg audio/breath.ogg audio/crest.ogg audio/breach.ogg audio/court.ogg
+-        audio/aqueduct.ogg audio/gallery.ogg audio/shoot.ogg audio/bank.ogg
+-        audio/hurt.ogg audio/seed.ogg audio/seed[23].ogg audio/water.ogg
+
+# All it takes to draw the title and the first room. The game waits for this.
+first    shaders.json shaders/* letters/*
+
+# The sound of the title and the first minute, in the order it is wanted. This
+# list is what five replays of 60 s asked for. The game goes on without waiting.
+start    audio/meadow.ogg audio/wind.ogg audio/bud-quiet.ogg
+start    audio/gun*.ogg audio/rack*.ogg audio/step*.ogg audio/scuff*.ogg audio/palm*.ogg audio/skid*.ogg audio/dash*.ogg
+start    audio/meat*.ogg audio/bone*.ogg audio/blunt*.ogg audio/kill*.ogg audio/last*.ogg audio/heal.ogg audio/grit*.ogg audio/scrabble*.ogg
+start    audio/thorn-*.ogg audio/brush*.ogg audio/sprout*.ogg audio/growth*.ogg audio/splinter*.ogg audio/topple*.ogg audio/plank*.ogg audio/locker*.ogg
+start    audio/stone*.ogg audio/slam-stone*.ogg audio/haul-body*.ogg audio/drop.ogg audio/drop[23].ogg audio/ladder*.ogg audio/load-dry*.ogg audio/grip-iron*.ogg
+start    audio/touchdown*.ogg audio/jab*.ogg audio/rush*.ogg audio/breech*.ogg audio/heave*.ogg audio/push*.ogg audio/land*.ogg audio/door*.ogg audio/pluck*.ogg
+start    audio/bolt*.ogg audio/ding*.ogg audio/paddle*.ogg audio/sputter*.ogg audio/gate*.ogg audio/sluice*.ogg audio/iron*.ogg
+start    audio/flow-*.ogg audio/works.ogg audio/bud-in-?.ogg audio/bud.ogg audio/bud-out*.ogg
+
+score    audio/bud*.ogg
+effects  audio/*.ogg

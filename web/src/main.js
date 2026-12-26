@@ -7,10 +7,12 @@ import { Flesh } from './flesh.js';
 import { Letters } from './ui.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
-import { sound } from './sound.js';
+import { Sound } from './sound.js';
+import { stream } from './packs.js';
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
 const canvas = document.getElementById('screen'), note = document.getElementById('note');
+const progress = document.getElementById('progress');
 const report = options.report; // where tools/play.mjs listens, when it runs us
 let stopped = false, log = [], posts = [];
 const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'POST', body }).catch(() => {}); posts.push(p); return p; };
@@ -27,8 +29,8 @@ window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));
 window.addEventListener('unhandledrejection', e => end(String(e.reason?.stack ?? e.reason)));
 
 class Host {
-    constructor(card, renderer, geometry, flesh, letters) {
-        Object.assign(this, { card, renderer, geometry, flesh, letters, input: new Input(canvas), mode: 0, beat: 0, waits: [] });
+    constructor(card, renderer, geometry, flesh, letters, sound) {
+        Object.assign(this, { card, renderer, geometry, flesh, letters, sound, input: new Input(canvas), mode: 0, beat: 0, waits: [] });
         const size = /^(\d+)x(\d+)$/.exec(options.BLOOM_SIZE ?? '');
         this.fixed = size && [+size[1], +size[2]];
         [this.width, this.height] = this.fixed ?? [1440, 810];
@@ -105,14 +107,14 @@ class Host {
         back.unmap(); back.destroy();
     }
     async close() {
-        await Promise.all(this.waits);
+        await Promise.all(this.waits); await this.closing;
         if (this.gaps) say('gaps ' + this.gaps.map(g => g.toFixed(1)).join(' '));
         document.exitPointerLock?.();
         await end();
         note.textContent = 'Thank you for playing.\nReload the page to play again.'; note.hidden = false;
     }
     imports() {
-        const { renderer, geometry, flesh, letters, input } = this;
+        const { renderer, geometry, flesh, letters, input, sound } = this;
         return {
             bl_web_options: (at, n) => {
                 const text = new TextEncoder().encode(Object.entries({ BLOOM_NOSAVE: '1', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
@@ -131,7 +133,9 @@ class Host {
             bl_flesh: (...all) => flesh.upload(...all),
             bl_render: (...all) => { this.built = performance.now(); renderer.render(...all); },
             bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),
-            ...sound,
+            bl_audio_open: (mode, audible) => sound.open(mode, audible), bl_audio_decode: new WebAssembly.Suspending((at, n) => sound.decode(at, n)),
+            bl_audio_start: (...all) => sound.start(...all), bl_audio_listen: at => sound.listen(at), bl_audio_play: at => sound.play(at),
+            bl_audio_mix: dt => sound.mix(dt), bl_audio_close: () => { this.closing = sound.close(); }, bl_web_room: at => { sound.room = at; },
         };
     }
 }
@@ -155,18 +159,34 @@ function system() {
 }
 async function start() {
     if (!WebAssembly.Suspending) throw new Error('This browser cannot run the game yet.\nIt needs Chrome or Edge 137, Firefox 153 or Safari 27.');
-    const t0 = performance.now(), took = {};
-    const module = WebAssembly.compileStreaming(fetch('bloom.wasm'));
-    const card = await openCard(options);
+    const t0 = performance.now(), took = {}, files = JSON.parse(document.getElementById('files').textContent);
+    // A worker counts names from its own folder, so they are made whole here.
+    for (const f of files.packs) f.url = new URL(f.url, location).href;
+    files.decoder = new URL(files.decoder, location).href;
+    const module = WebAssembly.compileStreaming(fetch(files.bloom)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
+    module.catch(() => {});
+    const opening = openCard(options, new Promise(yes => { files.shaders = yes; }));
+    opening.catch(() => {}); // told below, once there is room for it
+    for await (const { got, name, bytes } of stream(first)) {
+        if (name) { have.set(name, bytes); if (name === 'shaders.json') files.shaders(JSON.parse(text(name))); }
+        else note.textContent = `Loading ${Math.floor(100 * got / first.bytes)}%`;
+    }
+    took.pack = performance.now() - t0;
+    const sound = new Sound({ options, files, say, post: report && post,
+        sounds: new Map(text('sounds.txt').trim().split('\n').map(l => l.split(' ')).map(([name, frames, channels]) => [name, { frames: +frames, channels: +channels }])),
+        progress: (part, failed) => { progress.hidden = part >= 1; progress.textContent = failed ? 'Some sounds could not be loaded.' : `Loading sound ${Math.floor(100 * part)}%`; } });
+    if (!options.BLOOM_REPLAY || options.BLOOM_AUDIO_OUT) sound.fetch();
+    const card = await opening;
     const i = card.adapter.info; say(`BLOOM | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
-    took.card = performance.now() - t0;
-    const geometry = new Geometry(card), flesh = new Flesh(card), letters = new Letters(card), renderer = new Renderer(card, geometry, flesh, letters);
+    took.card = performance.now() - t0 - took.pack;
+    const geometry = new Geometry(card), flesh = new Flesh(card), letters = await new Letters(card).load(have.get('letters/letters.png'), text('letters/letters.txt')), renderer = new Renderer(card, geometry, flesh, letters);
     await renderer.prepare((n, all) => { note.textContent = `Preparing ${n} of ${all}`; });
-    took.shaders = performance.now() - t0 - took.card;
-    const host = new Host(card, renderer, geometry, flesh, letters), imports = host.imports();
+    took.shaders = performance.now() - t0 - took.pack - took.card;
+    have.clear();
+    const host = new Host(card, renderer, geometry, flesh, letters, sound), imports = host.imports();
     const env = new Proxy(imports, { get: (o, k) => k in o ? o[k] : k === 'getentropy' ? (at, n) => { crypto.getRandomValues(M.bytes(at, n)); return 0; } : () => -1 });
     const game = await WebAssembly.instantiate(await module, { env, wasi_snapshot_preview1: system() });
-    M.hold(game.exports.memory);
+    M.hold(game.exports.memory); sound.game = game.exports; sound.module = await module;
     took.all = performance.now() - t0;
     say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
     if (options.only === 'prepare') return end();
