@@ -216,7 +216,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             made = wanted
             if wanted.2 {
                 Host.pace(mut pace)
-                hold.hear(pace,high,input.elapsed)
+                hold.hear(pace,high,input.elapsed*(if movie { 2.0 } else { 1.0 }))
                 part = part_of(hold.step)
             }
         }

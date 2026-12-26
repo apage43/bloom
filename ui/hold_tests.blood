@@ -69,7 +69,8 @@ test "a load near a limit is not seen to breathe" {
         assert c.moves <= 2
     }
     // One that swells and fades every two seconds: it waits for the end of it.
-    let c = card(14.0)
+    let c = card(12.0)
+    c.run(1.0)
     for i in 0..30 { c.load = 19.0; c.run(1.0); c.load = 12.0; c.run(1.0) }
     assert c.moves <= 4 && c.over < 20
     // Every five seconds: it learns not to hope.

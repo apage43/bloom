@@ -32,7 +32,7 @@ const MOST_PATIENCE: f64 = 10.0
 const CLIMB: f64 = 1.0    // and between one step and the next
 @derive(Copy)
 struct Hold {
-    step: i64 = 0, turn: i64 = 0,
+    step: i64 = 0, turn: i64 = 0, heard: i64 = 0,
     load: f64 = 0.0,    // milliseconds the whole picture would have taken, one frame earlier
     calm: f64 = 0.0, patience: f64 = 2.0,
     risen: f64 = 1.0e9, // seconds since the last step back up
@@ -48,8 +48,9 @@ fn Hold.hear(mut h: Hold, p: Pace, high: i32, dt: f64) {
     if p.turn == h.turn || p.high <= 0 || p.card <= 0.0 { return }
     let gone = h.passed.min(0.1)
     h.passed = 0.0
-    let first = h.turn == 0
+    let first = h.heard == 0
     h.turn = p.turn
+    h.heard = h.heard+1
     let now = p.card/effort((p.high.to_f64()/high.to_f64()).min(1.0))
     let before = if first { now } else { h.load }
     h.load = now
@@ -57,7 +58,8 @@ fn Hold.hear(mut h: Hold, p: Pace, high: i32, dt: f64) {
     // second is slower the third will be slower still.
     let sure = now.min(before)
     let load = sure+(0.5*(now-before)).max(0.0).min(0.15*sure)
-    if first { return }
+    // The first few are slow for reasons of their own.
+    if h.heard < 20 { return }
     let limit = p.limit()
     if load*effort(part_of(h.step)) > 1.03*ROOM*limit && h.step < SMALLEST {
         // Straight to what fits.
