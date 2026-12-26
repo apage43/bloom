@@ -17,6 +17,15 @@ fn Card.frame(mut c: Card) {
     c.rows.push(shrunk(1440,part).to_i64())
     if took > 1000.0/c.rate.min(60.0) { c.over = c.over+1 }
 }
+// `add` milliseconds from some other program for `on` frames, then none for `off`.
+fn Card.bursts(mut c: Card, base: f64, add: f64, on: i64, off: i64, times: i64) {
+    for i in 0..times {
+        c.load = base+add
+        for j in 0..on { c.frame() }
+        c.load = base
+        for j in 0..off { c.frame() }
+    }
+}
 fn Card.run(mut c: Card, seconds: f64) { for i in 0..(seconds*60.0).round().to_i64() { c.frame() } }
 
 test "a card that keeps up always draws the whole picture" {
@@ -82,18 +91,90 @@ test "after a hard stretch with a false end it is soon whole again" {
     let c = card(9.0)
     c.run(3.0)
     for i in 0..3 { c.load = 26.0; c.run(1.0); c.load = 9.0; c.run(3.5) }
-    c.run(4.0)
+    c.run(6.0)
     assert c.h.step == 0
+}
+test "a load that rises slowly is followed down, and hardly a frame is late" {
+    let c = card(9.0)
+    c.run(2.0)
+    for i in 0..1200i64 { c.load = 9.0+15.0*i.to_f64()/1200.0; c.frame() }
+    assert c.over == 0 && c.moves >= 3 && c.moves <= SMALLEST && c.h.step > 2
+}
+test "a card that never keeps up gets the smallest size and keeps it" {
+    for load in [40.0f64,60.0,200.0] {
+        let c = card(load)
+        c.run(120.0)
+        assert c.h.step == SMALLEST && c.moves == 1
+    }
+}
+test "another program's hiccups are followed once or twice, then let pass" {
+    for (on,off) in [(2i64,60i64),(2,180),(2,600),(3,120),(5,180),(5,300),(6,600)] {
+        let c = card(9.0)
+        c.run(2.0)
+        // Two minutes of it.
+        c.bursts(9.0,12.0,on,off,7200/(on+off))
+        assert c.moves <= 12
+        let settled = c.moves
+        c.bursts(9.0,12.0,on,off,7200/(on+off))
+        assert c.moves == settled && c.h.step == 0
+        // It still sees a real load, at most eight frames and the news of them later.
+        c.over = 0
+        c.load = 22.0
+        c.run(2.0)
+        assert c.h.step > 0 && c.over <= MOST_SURE+2
+    }
+}
+test "another program's longer spells don't make it climb and fall for ever" {
+    for (on,off) in [(60i64,60i64),(60,180),(60,300),(180,180),(180,300),(60,600),(180,600)] {
+        let c = card(9.0)
+        c.run(2.0)
+        c.bursts(9.0,12.0,on,off,18000/(on+off))
+        // The third to the fifth minute: it has settled on a size that always fits.
+        c.moves = 0
+        c.over = 0
+        c.bursts(9.0,12.0,on,off,7200/(on+off))
+        assert c.moves == 0 && c.over == 0
+        // And once they are gone the whole picture is back.
+        c.load = 9.0
+        c.run(25.0)
+        assert c.h.step == 0
+    }
+}
+test "it forgets the hiccups, and is quick again" {
+    let c = card(9.0)
+    c.run(2.0)
+    c.bursts(9.0,12.0,2,60,20)
+    assert c.h.sure > SURE
+    c.run(3.0*FORGIVEN)
+    assert c.h.sure == SURE
+    c.over = 0
+    c.load = 22.0
+    c.run(1.0)
+    assert c.over <= 4
+}
+test "never coarser than the coarsest resolution the player could choose" {
+    assert lowest_step(1440,1440) == SMALLEST && lowest_step(1080,1080) == SMALLEST
+    for resolution in [100i64,95,90,85,80,75,70,65,60,55,50] {
+        let s = Settings { resolution:resolution }
+        let high = s.drawn(1440)
+        let c = card(200.0)
+        c.h.lowest = lowest_step(high,1440)
+        c.run(5.0)
+        assert c.h.step == c.h.lowest && shrunk(high,part_of(c.h.step)) >= 720
+        if resolution == 50 { assert c.moves == 0 }
+    }
 }
 test "the screen's own rate is what counts, but never more than sixty" {
     // 18 ms: too slow for sixty a second, in time for fifty.
-    for (rate,moves) in [(50.0f64,false),(60.0,true),(144.0,true),(0.0,true),(59.94,true)] {
+    for (rate,moves) in [(50.0f64,false),(60.0,true),(75.0,true),(144.0,true),(0.0,true),(59.94,true)] {
         let c = card(17.0)
         c.rate = rate
         c.run(3.0)
         assert (c.moves > 0) == moves
     }
-    assert Pace { rate:144.0 }.limit() == Pace {}.limit()
+    assert Pace { rate:144.0 }.limit() == Pace {}.limit() && Pace { rate:75.0 }.limit() == Pace {}.limit()
+    // Fast enough for sixty, not for the screen: left alone.
+    for rate in [75.0f64,144.0] { let c = card(12.0); c.rate = rate; c.run(10.0); assert c.moves == 0 }
     assert Pace { rate:30.0 }.limit() > 33.0
 }
 test "without news, or with nonsense, nothing moves" {

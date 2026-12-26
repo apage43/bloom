@@ -211,7 +211,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             let wanted = (wide,high,if playback == 0 && !opts.script { g.prefs.hold } else { opts.hold == 1 })
             if wanted != made && (wanted.2 || made.2) {
                 if wanted.2 { Host.ready(hold_sizes(wide,high)) } else { Host.ready([wide,high]) }
-                hold = Hold {}
+                hold = Hold { lowest:lowest_step(high,height) }
             }
             made = wanted
             if wanted.2 {
