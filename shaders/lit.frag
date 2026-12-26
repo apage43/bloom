@@ -2315,7 +2315,7 @@ void main() {
             if (albedo.b==0. && (mesh==SWEEP || mesh==ARCH)) {
                 vec2 code=sqrt(albedo.rg);
                 float thick=max(radius,.12),s=P.x+.45*P.y,coil=atan(local.z,local.x)*.15915+.021*s*sign(code.r-.5)+code.r*7.;
-                vec4 broad=texture(mineral,vec2(coil*2.,s*.052)),grain=texture(mineral,vec2(coil*5.+.24*broad.a,s*.13+code.r)),nap=texture(mineral,vec2(coil*17.+.3*grain.r,s*.71));
+                vec4 broad=texture(mineral,vec2(coil*2.,s*.052)),grain=texture(mineral,vec2(coil*8.+.30*broad.a,s*.24+code.r)),nap=grain.barg;
                 float plate=smoothstep(.30,.66,.52*grain.r+.30*broad.a+.18*nap.r);
                 base=mix(vec3(.018,.011,.007),mix(vec3(.105,.066,.036),vec3(.23,.175,.115),nap.r),plate)*(.62+.7*broad.r);
                 float moss=smoothstep(.35,.95,n.y)*smoothstep(.40,.62,broad.g+.35*(nap.g-.5));

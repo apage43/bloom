@@ -142,26 +142,13 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
         }
     }
     let side = LAKE_ROWS.to_u64()
-    for i in 0..LAKE_COLS-1 {
-        for j in 0..LAKE_ROWS-1 {
-            let at = (i*LAKE_ROWS+j).to_u64()
-            let (a,b,c,d) = (grid[at],grid[at+1],grid[at+side],grid[at+side+1])
-            if a.sub(b).len()+c.sub(d).len() < 0.05 || a.y.max(b.y).max(c.y.max(d.y)) < 0.04 { continue }
-            if e.p.add(between(a,d,0.5)).sub(eye).len() < 4.0 { continue }
-            let lead = j < LAKE_ROWS-2 && b.y.max(d.y) > 0.1 && grid[at+2].sub(b).len().min(grid[at+side+2].sub(d).len()) < 0.05
-            // Blue tells lit.frag which column it is and green which row, so that
-            // the fall runs down the sheet even where the sheet turns side on. In
-            // with the row goes how full it is, in thirteen steps.
-            let place = 256*(13*j+(12.0*full*(0.76+0.12*mass+(0.24-0.12*mass)*lake_tongue(lake_x(i)+1.5).z)).to_i64())+0xc8+i
-            web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },FALLING_WATER)
-        }
-    }
     // The ten falls themselves, over the sheet and clear of it: each in one broad
-    // skin, torn down both edges, and a narrow one that is thrown further.
+    // skin, torn down both edges, and a narrow one that is thrown further. The
+    // nearest is drawn first, so that what it hides is never lit.
     for i in 0..GREAT_FALLS {
         let f = great_fall(i)
         let n = i.to_f64()
-        for k in 0..2i64 {
+        for k in [1i64,0] {
             let first = if k == 0 { 0 } else { 1+i%3 }
             let last = if k == 0 { LAKE_ROWS-2 } else { 7+(3*i)%7 }
             for j in first..last {
@@ -182,6 +169,20 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
                 if p[0].sub(p[2]).len()+p[1].sub(p[3]).len() < 0.05 || p[2].y.max(p[3].y) < 0.3 || between(p[0],p[3],0.5).sub(eye).len() < 5.0 { continue }
                 web(p[0],p[2],p[1],p[3],0.16*f.half,0xffffff,FALLING_WATER)
             }
+        }
+    }
+    for i in 0..LAKE_COLS-1 {
+        for j in 0..LAKE_ROWS-1 {
+            let at = (i*LAKE_ROWS+j).to_u64()
+            let (a,b,c,d) = (grid[at],grid[at+1],grid[at+side],grid[at+side+1])
+            if a.sub(b).len()+c.sub(d).len() < 0.05 || a.y.max(b.y).max(c.y.max(d.y)) < 0.04 { continue }
+            if e.p.add(between(a,d,0.5)).sub(eye).len() < 4.0 { continue }
+            let lead = j < LAKE_ROWS-2 && b.y.max(d.y) > 0.1 && grid[at+2].sub(b).len().min(grid[at+side+2].sub(d).len()) < 0.05
+            // Blue tells lit.frag which column it is and green which row, so that
+            // the fall runs down the sheet even where the sheet turns side on. In
+            // with the row goes how full it is, in thirteen steps.
+            let place = 256*(13*j+(12.0*full*(0.76+0.12*mass+(0.24-0.12*mass)*lake_tongue(lake_x(i)+1.5).z)).to_i64())+0xc8+i
+            web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },FALLING_WATER)
         }
     }
     // Where it goes in: thin drops thrown up all along the foot of it.
