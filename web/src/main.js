@@ -83,16 +83,17 @@ class Host {
         const card = this.renderer.present(texture.createView());
         if (options.BLOOM_PROFILE === 'tally' && this.flesh.present()) this.waits.push(this.flesh.tally(say));
         const sent = performance.now(), beat = this.beat;
+        if (this.replay && this.renderer.pacing && !this.timing) say(`rows ${this.renderer.h}`); // for films under BLOOM_HOLD=1
         if (!this.first) { this.first = sent; say(`first picture after ${sent.toFixed(0)} ms`); }
         if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped && this.renderer.done === this.renderer.all) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
         // BLOOM_REPLAY=video: `every=15` keeps one picture in fifteen, two a second.
         if (snap < 0) { this.film = (this.film ?? -1) + 1; if (this.film % (options.every ?? 1) === 0) await this.photograph(texture, w, h, String(this.film).padStart(4, '0')); }
         if (this.timing) {
-            const { sampled, built } = this, tally = this.renderer.tally;
+            const { sampled, built } = this, tally = this.renderer.tally, rows = this.renderer.h;
             const told = async () => {
                 const c = await card, whole = performance.now() - sampled;
-                say(`frame ${beat} ${whole.toFixed(4)} build ${(built - sampled).toFixed(2)} submit ${(sent - built).toFixed(2)} card ${(c?.card ?? 0).toFixed(2)}`);
+                say(`frame ${beat} ${whole.toFixed(4)} build ${(built - sampled).toFixed(2)} submit ${(sent - built).toFixed(2)} card ${(c?.card ?? 0).toFixed(2)} rows ${rows} pace ${(c?.pace ?? 0).toFixed(2)}`);
                 if (c && options.BLOOM_PROFILE === 'pass') say('laps ' + Object.entries(c.laps).map(([n, t]) => `${n} ${t.toFixed(2)}`).join(' ') + ` batches ${tally.batches} draws ${tally.draws}`);
             };
             // Uncapped, one frame at a time, as native's glFinish has it.
@@ -127,7 +128,7 @@ class Host {
         this.then = performance.now(); say(`held for ${(this.then - from).toFixed(0)} ms: ${keys.join(' ')}`);
     }
     imports() {
-        const { renderer, geometry, flesh, letters, input, sound } = this;
+        const { card, renderer, geometry, flesh, letters, input, sound } = this;
         return {
             bl_web_options: (at, n) => {
                 const text = new TextEncoder().encode(Object.entries({ BLOOM_SETTINGS: '/kept/settings.txt', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
@@ -147,8 +148,16 @@ class Host {
             bl_materials: (pixels, _n, data) => renderer.materials(pixels, data),
             bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
             bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
-            // The first animal waits until its shaders are there, if it comes that early.
-bl_flesh: (...all) => flesh.upload(...all),
+            // The rule in ui/hold.blood. A card or a browser that has no clock of its own
+            // to read never brings news, and then all of the picture is drawn: how long
+            // things take in the page says more about the rest of the computer.
+            bl_ready: (at, words) => { [renderer.wide, renderer.high] = [this.width, this.height]; const s = M.ints(at, words); renderer.ready(Array.from({ length: words >> 1 }, (_, i) => [s[2 * i], s[2 * i + 1]])); },
+            bl_pace: at => {
+                if (!renderer.pacing) { renderer.pacing = true; if (!card.clock) say('This card does not say how long its work takes: always the whole picture.'); }
+                const v = M.view(), { card: ms, high, turn } = renderer.pace; at >>>= 0;
+                v.setFloat64(at, ms, true); v.setFloat64(at + 8, 0, true); v.setBigInt64(at + 16, BigInt(high), true); v.setBigInt64(at + 24, BigInt(turn), true);
+            },
+            bl_flesh: (...all) => flesh.upload(...all),
             bl_render: new WebAssembly.Suspending((...all) => {
                 const draw = () => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); };
                 const missing = renderer.missing(all[0], all[5], all[6]);

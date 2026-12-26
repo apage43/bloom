@@ -23,7 +23,7 @@ export async function openCard(options, shaders) {
     const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
     const { blocks, tissues, programs, code } = await shaders;
     const card = { adapter, device, blocks, tissues, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
-        timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map(),
+        clock: device.features.has('timestamp-query'), timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), corner: !!options.corner, shapes: new Map(),
         most: Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 16) }; // pixels, 16 bytes each on the animals' page
     // How many pipelines may be built side by side. NVIDIA's driver on Linux
     // (620.85) damages its own records when there is more than one: of 20 first
