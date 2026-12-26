@@ -104,17 +104,17 @@ fn meadow_stool(x: f64, z: f64, h: f64, mut rng: u64) needs { Draw } {
     let yaw = rand01(mut rng)*6.283
     let green = rand01(mut rng)*0.31
     Draw.push(x,-0.04,z,yaw,0.0,0.0,h)
-    Draw.shape(9,0.0,0.26,0.0,0.97,0.58,0.67,yaw,0.19,0.07,groveGreen(green),6)
+    Draw.shape(SPRIG,0.0,0.26,0.0,0.97,0.58,0.67,yaw,0.19,0.07,groveGreen(green),FOLIAGE)
     for j in 0..3i64 {
         let a = 2.4*j.to_f64()
         let y = 0.49+rand01(mut rng)*0.54
         let r = 1.1-y*0.55
         let dx = r*sin(a)
         let dz = r*cos(a)
-        Draw.rod(0.0,0.0,0.0,dx,y,dz,0.052,0.012,0x615038,12)
-        Draw.shape(9,dx,y,dz,r*0.97,0.53,r*0.88,a,0.63,0.26,groveGreen(green+y*0.31),6)
+        Draw.rod(0.0,0.0,0.0,dx,y,dz,0.052,0.012,0x615038,BARK)
+        Draw.shape(SPRIG,dx,y,dz,r*0.97,0.53,r*0.88,a,0.63,0.26,groveGreen(green+y*0.31),FOLIAGE)
         if j == 0 {
-            Draw.shape(9,dx*1.13,y+0.18,dz*1.13,0.35,0.28,0.4,a,0.24,0.25,groveGreen(green+0.46),6)
+            Draw.shape(SPRIG,dx*1.13,y+0.18,dz*1.13,0.35,0.28,0.4,a,0.24,0.25,groveGreen(green+0.46),FOLIAGE)
         }
     }
     Draw.pop()
@@ -139,9 +139,9 @@ fn meadow_standard(tree: TreeSite, mut rng: u64) needs { Draw } {
     let fork = 1.3+rand01(mut rng)*2.08
     let fan = (16.7/height).min(1.0)
     Draw.push(x,tree.p.y-0.08,z,yaw,0.0,0.0,tree.size)
-    Draw.rod(0.0,-0.13,0.0,bend*0.29,0.74,0.0,w*2.09,w*1.31,bark,12)
-    Draw.rod(bend*0.25,0.54,0.0,bend,fork,0.04,w*1.41,w,bark,12)
-    Draw.rod(bend,fork-0.12,0.04,-0.08,7.86,0.0,w,0.048,bark,12)
+    Draw.rod(0.0,-0.13,0.0,bend*0.29,0.74,0.0,w*2.09,w*1.31,bark,BARK)
+    Draw.rod(bend*0.25,0.54,0.0,bend,fork,0.04,w*1.41,w,bark,BARK)
+    Draw.rod(bend,fork-0.12,0.04,-0.08,7.86,0.0,w,0.048,bark,BARK)
     let forks: i64 = if pale { 5 } else if near { 7 } else { 5 }
     for j in 0..forks {
         let u = j.to_f64()/forks.to_f64()
@@ -158,19 +158,19 @@ fn meadow_standard(tree: TreeSite, mut rng: u64) needs { Draw } {
         let mz = pz*0.54-0.26*sin(a)
         let tint = if u < 0.23 { p.low } else if u < 0.69 { p.mid } else { p.high }
         let base = if u < 0.48 { p.shade } else { p.low }
-        Draw.rod(ax,ay,0.0,mx,my,mz,w*0.74,w*0.43,bark,12)
-        Draw.rod(mx,my,mz,px,h,pz,w*0.47,0.026,bark,12)
-        Draw.shape(2,mix(ax,px,0.67),h,pz*0.69,spread*r*0.81,1.22,spread*r*1.04,a,0.42,0.15,base,6)
-        Draw.shape(9,px,h+0.16,pz,r*spread,1.19,1.36,a,0.22,-0.13,tint,6)
-        Draw.shape(9,mx,h+1.01,mz,r*spread,1.18,1.4*spread,a+1.31,0.36,0.41,tint,6)
+        Draw.rod(ax,ay,0.0,mx,my,mz,w*0.74,w*0.43,bark,BARK)
+        Draw.rod(mx,my,mz,px,h,pz,w*0.47,0.026,bark,BARK)
+        Draw.shape(BOULDER,mix(ax,px,0.67),h,pz*0.69,spread*r*0.81,1.22,spread*r*1.04,a,0.42,0.15,base,FOLIAGE)
+        Draw.shape(SPRIG,px,h+0.16,pz,r*spread,1.19,1.36,a,0.22,-0.13,tint,FOLIAGE)
+        Draw.shape(SPRIG,mx,h+1.01,mz,r*spread,1.18,1.4*spread,a+1.31,0.36,0.41,tint,FOLIAGE)
         if near {
             let dy = 0.45+0.64*rand01(mut rng)
             let dx = 1.21*spread*cos(a)
             let dz = -1.21*spread*sin(a)
-            Draw.rod(mx,my,mz,px+dx,h+dy,pz+dz,w*0.33,0.018,bark,12)
-            Draw.shape(9,px+dx,h+dy,pz+dz,1.18*fan,0.93*fan,1.43*fan,a,0.14,0.26,tint,6)
-            Draw.shape(9,px-dx*0.73,h+0.74,pz-dz*0.73,1.09*fan,0.77*fan,1.35*fan,a,0.18,-0.42,if j%3 == 0 { p.high } else { p.mid },6)
-            Draw.shape(9,px+0.31*dx,h+1.19,pz+0.31*dz,0.86*fan,0.52*fan,1.07*fan,a,0.38,0.27,if u > 0.67 { p.tip } else { tint },6)
+            Draw.rod(mx,my,mz,px+dx,h+dy,pz+dz,w*0.33,0.018,bark,BARK)
+            Draw.shape(SPRIG,px+dx,h+dy,pz+dz,1.18*fan,0.93*fan,1.43*fan,a,0.14,0.26,tint,FOLIAGE)
+            Draw.shape(SPRIG,px-dx*0.73,h+0.74,pz-dz*0.73,1.09*fan,0.77*fan,1.35*fan,a,0.18,-0.42,if j%3 == 0 { p.high } else { p.mid },FOLIAGE)
+            Draw.shape(SPRIG,px+0.31*dx,h+1.19,pz+0.31*dz,0.86*fan,0.52*fan,1.07*fan,a,0.38,0.27,if u > 0.67 { p.tip } else { tint },FOLIAGE)
         }
     }
     Draw.pop()
@@ -235,8 +235,8 @@ fn meadow_plan(land: Land) -> Vec<TreeSite> {
     // The first two trees take the places of the wrists. Two unlike
     // crowns lean over the pool beyond the boxes, then a broken second
     // storey leads the eye back to the arch, not to a wall of foliage.
-    meadow_river_site(land,mut trees,brace_organ(1).flat(),2.54,SILVER_PEAR,2)
-    meadow_river_site(land,mut trees,brace_organ(2).flat(),2.86,RIVER_WILLOW,2)
+    meadow_river_site(land,mut trees,brace_organ(LEFT_WRIST).flat(),2.54,SILVER_PEAR,2)
+    meadow_river_site(land,mut trees,brace_organ(RIGHT_WRIST).flat(),2.86,RIVER_WILLOW,2)
     meadow_river_site(land,mut trees,floor_at(169.4,-773.45),1.97,WILD_CHERRY,2)
     meadow_river_site(land,mut trees,floor_at(191.0,-774.37),2.04,RIVER_WILLOW,2)
     meadow_river_site(land,mut trees,floor_at(160.3,-753.4),2.37,RIVER_WILLOW,1)
@@ -321,19 +321,19 @@ fn river_roots(tree: TreeSite, p: GroveColors, mut rng: u64) needs { Draw } {
         let knee = axis.mul(0.54+0.09*rand01(mut rng)).up(0.19)
         let toe = axis.mul(reach).up(-0.058)
         let bend = between(knee,toe,0.41).add(cross.mul(0.21*sin(3.0*a))).up(0.042)
-        sinew(root,axis.mul(0.34).up(0.64),knee,w*0.38,w,9,p.bark,12)
-        sinew(knee,bend,toe,w,0.019,9,p.bark,12)
+        sinew(root,axis.mul(0.34).up(0.64),knee,w*0.38,w,9,p.bark,BARK)
+        sinew(knee,bend,toe,w,0.019,9,p.bark,BARK)
         let fork = arch_point(knee,bend,toe,0.38)
-        sinew(fork,fork.add(cross.mul(0.23)),facing(a-0.36).mul(reach*0.92).up(-0.06),w*0.43,0.014,5,p.ridge,12)
-        Draw.shape(9,knee.x,0.2,knee.z,0.17,0.23,0.33,a,0.39,0.19,p.shade,6)
-        Draw.shape(22,fork.x,0.04,fork.z,0.89,0.52,0.68,a,0.54,0.61,0x5e9561,6)
+        sinew(fork,fork.add(cross.mul(0.23)),facing(a-0.36).mul(reach*0.92).up(-0.06),w*0.43,0.014,5,p.ridge,BARK)
+        Draw.shape(SPRIG,knee.x,0.2,knee.z,0.17,0.23,0.33,a,0.39,0.19,p.shade,FOLIAGE)
+        Draw.shape(FROND,fork.x,0.04,fork.z,0.89,0.52,0.68,a,0.54,0.61,0x5e9561,FOLIAGE)
         if i%3 == 1 { continue }
         let foot = axis.mul((reach-0.42).max(0.48))
         let head = foot.up(0.42+0.63*rand01(mut rng)).add(cross.mul(0.16))
-        stem(foot,head,0.036,0.008,p.ridge,12)
-        Draw.shape(9,foot.x,0.21,foot.z,0.45,0.35,0.4,a,0.0,0.26,p.low,6)
-        Draw.shape(9,head.x,head.y*0.77,head.z,0.38,0.39,0.31,a,0.45,-0.21,0x518858,6)
-        Draw.shape(9,head.x,head.y,head.z,0.21,0.16,0.24,a,0.17,0.26,if i%2 == 0 { 0xffced5 } else { 0xae91e6 },7)
+        stem(foot,head,0.036,0.008,p.ridge,BARK)
+        Draw.shape(SPRIG,foot.x,0.21,foot.z,0.45,0.35,0.4,a,0.0,0.26,p.low,FOLIAGE)
+        Draw.shape(SPRIG,head.x,head.y*0.77,head.z,0.38,0.39,0.31,a,0.45,-0.21,0x518858,FOLIAGE)
+        Draw.shape(SPRIG,head.x,head.y,head.z,0.21,0.16,0.24,a,0.17,0.26,if i%2 == 0 { 0xffced5 } else { 0xae91e6 },PETAL)
     }
 }
 
@@ -348,19 +348,19 @@ fn river_spray(a: V3, b: V3, yaw: f64, w: f64, p: GroveColors, bloom: bool, brig
     let wing = between(fork,b,0.68).add(side.mul(0.87)).up((0.25-0.34*turn)*w)
     let rise = if bloom { 0.46+0.36*turn } else { 0.11+0.42*turn }
     let tip = b.add(along.mul(0.68*w)).sub(side.mul(0.41)).up(rise*w)
-    sinew(a,elbow,b,0.079*w,0.019,5,p.bark,12)
-    stem(fork,wing,0.037*w,0.007,p.bark,12)
-    stem(b,tip,0.021,0.004,p.ridge,12)
-    let mat: i64 = if bloom { 7 } else { 6 }
-    Draw.shape(9,fork.x,fork.y-0.13*w,fork.z,w*0.97,w*0.64,w*1.06,yaw,0.25,-0.21,p.shade,6)
-    Draw.shape(9,b.x,b.y-0.24*w,b.z,w*1.13,w*0.77,w*0.94,yaw,-0.23,0.37,p.low,6)
-    Draw.shape(9,b.x,b.y+0.14*w,b.z,w*0.92,w*0.81,w*1.05,yaw+0.52,0.33,0.17,p.mid,mat)
-    Draw.shape(9,wing.x,wing.y,wing.z,w*0.84,w*0.51,w*0.86,yaw,0.27,turn,if bright { p.high } else { p.mid },mat)
-    Draw.shape(9,tip.x,tip.y,tip.z,w*0.68,w*0.49,w*0.79,yaw-0.72,rise,0.13,if bright { p.tip } else { p.high },mat)
+    sinew(a,elbow,b,0.079*w,0.019,5,p.bark,BARK)
+    stem(fork,wing,0.037*w,0.007,p.bark,BARK)
+    stem(b,tip,0.021,0.004,p.ridge,BARK)
+    let mat: i64 = if bloom { PETAL } else { FOLIAGE }
+    Draw.shape(SPRIG,fork.x,fork.y-0.13*w,fork.z,w*0.97,w*0.64,w*1.06,yaw,0.25,-0.21,p.shade,FOLIAGE)
+    Draw.shape(SPRIG,b.x,b.y-0.24*w,b.z,w*1.13,w*0.77,w*0.94,yaw,-0.23,0.37,p.low,FOLIAGE)
+    Draw.shape(SPRIG,b.x,b.y+0.14*w,b.z,w*0.92,w*0.81,w*1.05,yaw+0.52,0.33,0.17,p.mid,mat)
+    Draw.shape(SPRIG,wing.x,wing.y,wing.z,w*0.84,w*0.51,w*0.86,yaw,0.27,turn,if bright { p.high } else { p.mid },mat)
+    Draw.shape(SPRIG,tip.x,tip.y,tip.z,w*0.68,w*0.49,w*0.79,yaw-0.72,rise,0.13,if bright { p.tip } else { p.high },mat)
     if detail > 0 {
         let spur = b.sub(side.mul(0.79)).up((0.53-0.29*turn)*w)
-        stem(arch_point(a,elbow,b,0.79),spur,0.022,0.004,p.ridge,12)
-        Draw.shape(9,spur.x,spur.y,spur.z,w*0.56,w*0.4,w*0.64,yaw,0.43,-0.32,p.high,mat)
+        stem(arch_point(a,elbow,b,0.79),spur,0.022,0.004,p.ridge,BARK)
+        Draw.shape(SPRIG,spur.x,spur.y,spur.z,w*0.56,w*0.4,w*0.64,yaw,0.43,-0.32,p.high,mat)
     }
 }
 
@@ -377,7 +377,7 @@ fn river_drop(tree: TreeSite, start: V3, yaw: f64, p: GroveColors, mut rng: u64)
     if h < 0.4 { return }
     let bend = start.add(facing(yaw).mul(0.48)).up(-0.21*h)
     let end = start.add(facing(yaw+0.61).mul(0.29)).up(-h)
-    sinew(start,bend,end,0.019,0.004,6,p.low,6)
+    sinew(start,bend,end,0.019,0.004,6,p.low,FOLIAGE)
     let n: i64 = if willow { 8 } else { 5 }
     for i in 0..n {
         let u = (i.to_f64()+0.62)/n.to_f64()
@@ -386,21 +386,21 @@ fn river_drop(tree: TreeSite, start: V3, yaw: f64, p: GroveColors, mut rng: u64)
         let w = (0.31-0.18*u)*(0.73+0.42*rand01(mut rng))
         if willow {
             let color = if i < 2 { p.low } else if u < 0.73 { p.mid } else { p.high }
-            Draw.shape(9,b.x,b.y,b.z,w*0.86,h*0.18,w*0.68,a,0.13,-0.21,color,6)
-            if i%4 == 0 { Draw.shape(22,b.x,b.y,b.z,0.59,h*0.23,0.43,a,0.12,2.86,p.low,6) }
+            Draw.shape(SPRIG,b.x,b.y,b.z,w*0.86,h*0.18,w*0.68,a,0.13,-0.21,color,FOLIAGE)
+            if i%4 == 0 { Draw.shape(FROND,b.x,b.y,b.z,0.59,h*0.23,0.43,a,0.12,2.86,p.low,FOLIAGE) }
         } else {
             let bud = b.add(facing(a).mul(w*0.91)).up(-w*0.47)
-            stem(b,bud,0.012,0.003,p.low,6)
+            stem(b,bud,0.012,0.003,p.low,FOLIAGE)
             if i == 3 {
                 groveFloret(bud,a,1.96,0.86,p)
             } else {
-                Draw.shape(9,bud.x,bud.y,bud.z,w,w*0.81,w*0.87,a,0.27,0.46,
-                    if i == 0 { p.low } else if i == 1 { p.mid } else { p.high },if i == 0 { 6 } else { 7 })
+                Draw.shape(SPRIG,bud.x,bud.y,bud.z,w,w*0.81,w*0.87,a,0.27,0.46,
+                    if i == 0 { p.low } else if i == 1 { p.mid } else { p.high },if i == 0 { FOLIAGE } else { PETAL })
             }
         }
     }
     if willow {
-        Draw.shape(3,end.x,end.y-0.061,end.z,0.044,0.123,0.018,yaw,0.46,0.37,p.tip,6)
+        Draw.shape(LEAF,end.x,end.y-0.061,end.z,0.044,0.123,0.018,yaw,0.46,0.37,p.tip,FOLIAGE)
     } else {
         groveFloret(end,yaw,2.41,1.09,p)
     }
@@ -425,11 +425,11 @@ fn river_bark(tree: TreeSite, p: GroveColors, base: V3, hip: V3, crotch: V3, mut
             let foot = river_skin(base,hip,crotch,t,a)
             let mid = river_skin(base,hip,crotch,(t+end)*0.5,a+0.12*sin(a))
             let tip = river_skin(base,hip,crotch,end,a+0.27*sin(a))
-            ridge(foot,mid,tip,0.029+0.13*w,0.008,if k%2 == 0 { p.ridge } else { p.bark },12)
+            ridge(foot,mid,tip,0.029+0.13*w,0.008,if k%2 == 0 { p.ridge } else { p.bark },BARK)
         } else {
             let scar = river_skin(base,hip,crotch,u,a)
             let lip = river_skin(base,hip,crotch,u+0.016*sin(7.0*a),a+0.2+w)
-            stem(scar,lip,0.013+0.07*w,0.004,p.ridge,12)
+            stem(scar,lip,0.013+0.07*w,0.004,p.ridge,BARK)
         }
     }
 }
@@ -446,9 +446,9 @@ fn river_tree(tree: TreeSite, mut rng: u64) needs { Draw } {
     let crown = xyz(0.11*inward,6.91,-0.38)
     let bow = xyz(-0.08*inward,3.64,0.41)
     let crook = xyz(0.71*inward,5.67,-0.54)
-    sinew(base,hip,crotch,0.63,0.34,10,p.bark,12)
-    sinew(crotch,bow,split,0.36,0.239,10,p.bark,12)
-    sinew(split,crook,crown,0.25,0.069,10,p.bark,12)
+    sinew(base,hip,crotch,0.63,0.34,10,p.bark,BARK)
+    sinew(crotch,bow,split,0.36,0.239,10,p.bark,BARK)
+    sinew(split,crook,crown,0.25,0.069,10,p.bark,BARK)
     river_roots(tree,p,mut rng)
     river_bark(tree,p,base,hip,crotch,mut rng)
 
@@ -474,17 +474,17 @@ fn river_tree(tree: TreeSite, mut rng: u64) needs { Draw } {
         let wrist = between(elbow,tip,0.62).add(side.mul(-0.35)).up(-0.46)
         let r = 0.254-0.152*u
         let rings: i64 = if i < 4 && tree.detail > 0 { 9 } else { 6 }
-        sinew(start,knuckle,elbow,r,r*0.62,rings,p.bark,12)
-        sinew(elbow,wrist,tip,r*0.65,0.036,rings,p.bark,12)
+        sinew(start,knuckle,elbow,r,r*0.62,rings,p.bark,BARK)
+        sinew(elbow,wrist,tip,r*0.65,0.036,rings,p.bark,BARK)
         if i < 4 && tree.detail > 0 {
             let heel = start.up(-1.76*r)
             let seat = arch_point(start,knuckle,elbow,0.39)
-            sinew(heel,start.add(axis.mul(0.65*r)),seat,r*0.89,r*0.52,6,p.bark,12)
+            sinew(heel,start.add(axis.mul(0.65*r)),seat,r*0.89,r*0.52,6,p.bark,BARK)
             let socket = arch_point(start,knuckle,elbow,0.65+0.19*gesture)
             let lateral = side.mul(if i%2 == 0 { 1.0 } else { -1.0 })
             groveSpur(socket,axis,lateral,0.37+0.57*gesture,p,bloom)
         }
-        Draw.shape(5,elbow.x,elbow.y,elbow.z,r*0.71,r*0.65,r*0.69,a,0.38,0.31,p.bark,12)
+        Draw.shape(PEBBLE,elbow.x,elbow.y,elbow.z,r*0.71,r*0.65,r*0.69,a,0.38,0.31,p.bark,BARK)
         let sprays = 2+tree.detail
         for k in 0..sprays {
             let v = (k.to_f64()+0.16)/sprays.to_f64()
@@ -530,11 +530,11 @@ fn meadow_tuft(p: V3, h: f64, tone: f64, palette: i64, mut rng: u64) needs { Dra
     let a = rand01(mut rng)*6.283
     let w = 0.86+rand01(mut rng)*0.66
     if bankside(p).clear < 0.14 { if palette >= 0 { let _ = rand01(mut rng) }; return }
-    Draw.shape(10,p.x,p.y-0.026,p.z,w,h,w*0.77,a,0.0,0.0,groveGreen(tone),13)
+    Draw.shape(SWARD,p.x,p.y-0.026,p.z,w,h,w*0.77,a,0.0,0.0,groveGreen(tone),GRASS_BLADE)
     if palette < 0 { return }
-    Draw.shape(9,p.x,p.y+h*0.51,p.z,0.32,h*0.48,0.25,a,0.0,0.0,groveGreen(tone-0.17),6)
+    Draw.shape(SPRIG,p.x,p.y+h*0.51,p.z,0.32,h*0.48,0.25,a,0.0,0.0,groveGreen(tone-0.17),FOLIAGE)
     let color = groveFlowerColor(palette,rand01(mut rng))
-    Draw.shape(9,p.x,p.y+h*0.88,p.z,0.23,h*0.16,0.18,a,0.24,-0.16,color,7)
+    Draw.shape(SPRIG,p.x,p.y+h*0.88,p.z,0.23,h*0.16,0.18,a,0.24,-0.16,color,PETAL)
 }
 fn meadow_banks(mut rng: u64) needs { Draw } {
     for side in [-1.0f64,1.0f64] {
@@ -549,8 +549,8 @@ fn meadow_banks(mut rng: u64) needs { Draw } {
             let palette: i64 = if pulse+rand01(mut rng) > 0.37 && wet > 0.18 { 1 } else if j%9 == 1 { 3 } else { -1 }
             meadow_tuft(floor_at(x,z),h,0.32+0.5*wet,palette,mut rng)
             if wet < 0.17 && pulse > -0.34 {
-                Draw.rod(x,0.0,z,x+0.12,h+0.48,z,0.015,0.009,0x838941,6)
-                Draw.shape(5,x+0.12,h+0.43,z,0.024,0.126,0.024,0.0,0.0,-0.12,0x75472a,12)
+                Draw.rod(x,0.0,z,x+0.12,h+0.48,z,0.015,0.009,0x838941,FOLIAGE)
+                Draw.shape(PEBBLE,x+0.12,h+0.43,z,0.024,0.126,0.024,0.0,0.0,-0.12,0x75472a,BARK)
             }
             if j%3 == 0 {
                 let reach = 2.64+rand01(mut rng)*4.19+1.66*sin(z*0.24)
@@ -578,10 +578,10 @@ fn meadow_banks(mut rng: u64) needs { Draw } {
                 meadow_tuft(floor_at(px,pz),h,tone+0.09*u,palette,mut rng)
             } else {
                 let width = 1.16+0.93*rand01(mut rng)
-                Draw.shape(10,px,-0.02,pz,width,h,width*0.73,angle+u*0.91,0.0,0.0,groveGreen(tone+0.18*u),13)
+                Draw.shape(SWARD,px,-0.02,pz,width,h,width*0.73,angle+u*0.91,0.0,0.0,groveGreen(tone+0.18*u),GRASS_BLADE)
             }
             if k%6 == 0 && j%3 == 1 {
-                Draw.shape(9,px,h*0.27,pz,1.11,h*0.62,0.73,angle+u*0.74,0.17,0.08,groveGreen(tone-0.26),6)
+                Draw.shape(SPRIG,px,h*0.27,pz,1.11,h*0.62,0.73,angle+u*0.74,0.17,0.08,groveGreen(tone-0.26),FOLIAGE)
             }
         }
     }

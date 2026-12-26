@@ -19,21 +19,21 @@ fn Game.put_state(mut g: Game, state: i64) {
     g.intake = 0
     if state > 3 {
         g.put_state(0)
-        g.opened = if state == 6 { 6 } else { 14 }
+        g.opened = if state == 6 { UP_TO_PLATES } else { 14 }
         g.intake = if state == 5 { 2 } else { 0 }
         return
     }
     let t: f64 = if state == 0 { 0.0 } else if state == 3 { 0.5 } else { 1.0 }
     g.opened = if state == 0 { 0 } else if state == 2 { 65535 } else { 4095|(1i64<<STRAY) }
     g.valves = 0
-    g.door_id = if state == 3 { 7 } else { 0 }
+    g.door_id = if state == 3 { SHUTTERS } else { 0 }
     g.door_lift = t
     g.seal = t
     g.collapse = t
     g.scour = if state == 0 { Scour {} } else { Scour { cut:if state == 3 { 1.8 } else { 3.15 },part:t } }
     g.land.set_bridge(t)
     g.land.part_tray(t)
-    g.stage = if state == 2 { 6 } else { 0 }
+    g.stage = if state == 2 { RESTORED } else { UPPER_ROAD }
     g.victory = if state == 2 { 60.0 } else { 0.0 }
     g.flood = if state == 2 { flood_length(FLOOD_MARKS) } else if state == 0 { 0.0 } else { flood_length(FLOOD_MARKS) }
     g.land.stirred.clear()
@@ -41,7 +41,7 @@ fn Game.put_state(mut g: Game, state: i64) {
 fn Game.herd(mut g: Game, ahead: f64) {
     let at = g.player
     let slot: f64 = -1.5
-    for kind in [0i64,1,2,HINGE] {
+    for kind in [SHOULDER,BELLOWS,TRIP,HINGE] {
         let p = at.p.add(right(at.yaw).mul(slot*(1.7+0.045*ahead))).add(facing(at.yaw).mul(ahead))
         // Along the ground from the eye, up and down the grades between.
         let far = 1+ahead.to_i64()
@@ -74,7 +74,7 @@ fn tour(opts: Launch) needs { Host, Draw, Screen, std.sys.Stdio, std.sys.Env } {
         g.put_state(v[0].to_i64())
         g.enemies.clear()
         g.player = Player { p:xyz(v[1],v[2],v[3]),yaw:v[4],pitch:v[5],health:0 }
-        g.stage = if v[0] == 2.0 { 6 } else { std.num.min(district(nearest_mark(g.player.p)),4) }
+        g.stage = if v[0] == 2.0 { RESTORED } else { std.num.min(district(nearest_mark(g.player.p)),CROWN) }
         g.zone = g.stage
         g.clock = 20.0
         if v[6] > 0.0 { g.herd(v[6]) }

@@ -14,7 +14,7 @@ const OUT_B: u64 = 5
 const TURN: u64 = 6     // only stands in if the low one is missing
 const TURN_LOW: u64 = 7 // victory, every time
 const LOW: u64 = 8      // the fight, sample for sample, with the lead resting
-const DAM: u64 = 9      // the wall awake: both wrists
+const DAM_PART: u64 = 9      // the wall awake: both wrists
 const GATE: u64 = 10    // the gate torn open, to the last shot
 const PARTS: u64 = 11
 // The four arrangements a fight can be played on.
@@ -47,7 +47,7 @@ fn score_part(i: u64) -> Part {
     // The Big mix, fight and doors, measures half a dB under the one it replaced.
     if is_band(i) || i >= IN_A && i <= OUT_B { p.gain = p.gain*1.059 }
     if is_band(i) || i == CALM { p.loop_in = 365714; p.loop_out = 4205714 }
-    if i == DAM { p.loop_out = 2925714 }
+    if i == DAM_PART { p.loop_out = 2925714 }
     if i == GATE { p.loop_out = 2285714 }
     if i == IN_A { p.over = 91429 }
     if i == IN_B { p.over = 45714 }
@@ -239,7 +239,7 @@ fn Deck.sounding(k: Deck, now: i64) -> bool { k.live && k.start <= now && k.stop
 // one ambush after another of the same sort, has the band without its lead.
 // A missing file leaves the fight as it was.
 fn Director.band(d: Director) -> u64 {
-    if d.cue == ARRIVAL && d.parts[DAM].ok() { return DAM }
+    if d.cue == ARRIVAL && d.parts[DAM_PART].ok() { return DAM_PART }
     if d.cue == HOLE && d.parts[GATE].ok() { return GATE }
     if d.lean && d.parts[LOW].ok() { LOW } else { FIGHT }
 }
@@ -445,7 +445,7 @@ fn Director.listen(mut d: Director, before: Ear, ear: Ear) {
 fn Director.decide(mut d: Director, ear: Ear, n: i64) {
     if ear.mode != PLAY { return }
     let fight = ear.fight != 0
-    d.lean = ear.stage == 1
+    d.lean = ear.stage == QUARRY
     if d.state == SILENT {
         if d.hush < 0 { return }
         if fight && !d.held {

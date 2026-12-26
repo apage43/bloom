@@ -3,38 +3,38 @@ namespace bloom
 // The interlock lives in the machinery. 'next', 'branch' and 'circuit' are
 // only a suggested line, never a prerequisite for a hit or a boss entrance.
 fn lock_station(id: i64) -> i64 {
-    match id { 1 => 1, 2 => 8, 3 => 17, 4 => 21, 5 => 27, 6 => 31, 7 => 42, 8 => 53, 10 => 51, _ => 55 }
+    match id { LATCH => 1, PLATES_LOCK => 8, CLUTCH => 17, SOUTH_CUT => 21, RED_GATE => 27, GASKET => 31, SHUTTERS => 42, CRANE_LINE => 53, SCOUR => 51, _ => 55 }
 }
 fn Game.live_lock(g: Game) -> i64 {
-    for id in 1..=7i64 { if !button(g.opened,1i64<<id) { return id } }
+    for id in LATCH..=SHUTTERS { if !button(g.opened,1i64<<id) { return id } }
     if !button(g.opened,DRAINED) { return SCOUR }
-    if !button(g.opened,256) { return 8 }
+    if !button(g.opened,CRANE_OPEN) { return CRANE_LINE }
     0
 }
-fn valve_count(id: i64) -> i64 { match id { 2 => 2, 3 => 2, 5 => 0, 7 => 2, _ => 1 } }
+fn valve_count(id: i64) -> i64 { match id { PLATES_LOCK => 2, CLUTCH => 2, RED_GATE => 0, SHUTTERS => 2, _ => 1 } }
 fn valve_point(id: i64, slot: i64) -> V3 {
     let side: f64 = if slot == 0 { -1.0 } else { 1.0 }
     match id {
         // High on the upper rail: nothing aimed at the first animal goes near it.
-        1 => xyz(0.0,53.67,-9.1),
-        2 => xyz(-240.12,28.4,-90.0+side*6.0),
-        3 => winch(slot,false),
-        5 => xyz(-174.0,2.6,-669.8),
-        6 => seal_point().add(xyz(1.12,0.0,2.46)),
-        7 => xyz(-85.0+side*4.7,57.2,-775.84),
-        10 => scab(),
+        LATCH => xyz(0.0,53.67,-9.1),
+        PLATES_LOCK => xyz(-240.12,28.4,-90.0+side*6.0),
+        CLUTCH => winch(slot,false),
+        RED_GATE => xyz(-174.0,2.6,-669.8),
+        GASKET => seal_point().add(xyz(1.12,0.0,2.46)),
+        SHUTTERS => xyz(-85.0+side*4.7,57.2,-775.84),
+        SCOUR => scab(),
         _ => guyline_pin()
     }
 }
-fn double_sided(id: i64) -> bool { id == 2 || id == 3 }
+fn double_sided(id: i64) -> bool { id == PLATES_LOCK || id == CLUTCH }
 fn pressure_point(id: i64, slot: i64, low: bool) -> V3 {
     if low {
-        if id == 2 { return valve_point(id,slot).up(-26.0) }
-        if id == 3 { return winch(slot,true) }
+        if id == PLATES_LOCK { return valve_point(id,slot).up(-26.0) }
+        if id == CLUTCH { return winch(slot,true) }
     }
     valve_point(id,slot)
 }
-fn valve_radius(id: i64) -> f64 { match id { 6 => 1.68, 10 => 1.47, _ => 1.06 } }
+fn valve_radius(id: i64) -> f64 { match id { GASKET => 1.68, SCOUR => 1.47, _ => 1.06 } }
 fn Game.port(g: Game, id: i64, slot: i64) -> V3 {
     let p = g.player.eye()
     let a = valve_point(id,slot)
@@ -43,15 +43,15 @@ fn Game.port(g: Game, id: i64, slot: i64) -> V3 {
 }
 fn Game.route_goal(g: Game) -> V3 {
     let p = g.player.p
-    if g.next == 2 && g.stage == 0 { return xyz(-1.71,48.0,-42.7) }
+    if g.next == 2 && g.stage == UPPER_ROAD { return xyz(-1.71,48.0,-42.7) }
     // The road goes left at the pump yard, and so do the flowers: across the
     // corner, not up to the far wall and round.
-    if g.next == 6 && g.stage == 0 && p.z < -57.0 { return xyz(-156.8,35.8,-87.6) }
-    if g.next == 9 && g.stage == 1 && g.branch == 0 {
+    if g.next == 6 && g.stage == UPPER_ROAD && p.z < -57.0 { return xyz(-156.8,35.8,-87.6) }
+    if g.next == 9 && g.stage == QUARRY && g.branch == 0 {
         return kiln_goal(p)
     }
     if g.chute > 0 { return catch_step(g.chute) }
-    if g.stage == 6 && g.branch == 5 {
+    if g.stage == RESTORED && g.branch == 5 {
         if p.x > -186.0 { return wheel_stop(1) }
         if p.x > west_foot().x+1.24 { return west_foot() }
     }
@@ -60,24 +60,24 @@ fn Game.route_goal(g: Game) -> V3 {
         if p.x < -149.2 { return floor_at(-146.0,-343.8) }
         return floor_at(-145.0,-372.0)
     }
-    if g.stage == 1 && g.next == 14 && (on_trough(p) || (p.x < -204.0 && p.y > 18.2)) { return wheel_entry(p) }
+    if g.stage == QUARRY && g.next == 14 && (on_trough(p) || (p.x < -204.0 && p.y > 18.2)) { return wheel_entry(p) }
     if g.above_screen() { return wing_jet().base }
-    if g.stage < 6 && g.next == 42 && p.x < -90.0 && p.z > -759.0 { return waypoint(41) }
+    if g.stage < RESTORED && g.next == 42 && p.x < -90.0 && p.z > -759.0 { return waypoint(41) }
     if g.branch != 0 { return culvert(g.branch) }
-    if g.stage == 2 && g.next == 25 && cleft_side(p) {
+    if g.stage == BASIN && g.next == 25 && cleft_side(p) {
         return if p.z > -519.0 { cleft_goal(p) } else { floor_at(-178.0,-586.0) }
     }
-    if g.stage == 4 && g.next == 53 && under_guyline(p) { return guyline_goal(p,button(g.opened,256)) }
-    if g.stage == 2 && g.next == 17 && button(g.opened,8) && p.x < -75.0 { return cleft_goal(p) }
+    if g.stage == CROWN && g.next == 53 && under_guyline(p) { return guyline_goal(p,button(g.opened,CRANE_OPEN)) }
+    if g.stage == BASIN && g.next == 17 && button(g.opened,CLUTCH_OPEN) && p.x < -75.0 { return cleft_goal(p) }
     if g.circuit != 0 { return g.bypass_goal() }
-    if g.stage == 6 && g.next >= HOME_TURN && g.next < 55 { return home_mark(g.next) }
-    if g.next == 51 && g.stage == 4 { return g.scour_goal() }
-    if g.stage == 3 && g.pressure_lift() { return relief_jet(19).base }
-    if g.next == 31 && g.stage == 3 && p.y < 3.5 { return g.dry_side() }
+    if g.stage == RESTORED && g.next >= HOME_TURN && g.next < 55 { return home_mark(g.next) }
+    if g.next == 51 && g.stage == CROWN { return g.scour_goal() }
+    if g.stage == GALLERIES && g.pressure_lift() { return relief_jet(19).base }
+    if g.next == 31 && g.stage == GALLERIES && p.y < 3.5 { return g.dry_side() }
     // Round the corner of the deck, not down the bypass stair beside it.
-    if g.next == 31 && g.stage == 3 && p.x > -188.0 && p.z > -752.5 { return xyz(-187.6,4.0,-756.0) }
-    if g.stage == 2 && g.next == 18 && p.x < -113.0 { return floor_at(-109.0,-426.0) }
-    if g.stage == 6 {
+    if g.next == 31 && g.stage == GALLERIES && p.x > -188.0 && p.z > -752.5 { return xyz(-187.6,4.0,-756.0) }
+    if g.stage == BASIN && g.next == 18 && p.x < -113.0 { return floor_at(-109.0,-426.0) }
+    if g.stage == RESTORED {
         if g.next == 17 && p.x > -91.0 && p.z > -500.0 { return floor_at(-94.0,-406.0) }
         if g.next == 17 || g.next == 24 { return cleft_return(p) }
         if g.next == 13 && p.z < -310.9 { return if p.z < -351.5 { fork_toe() } else { fork_head() } }
@@ -88,8 +88,8 @@ fn Game.open_gate(mut g: Game, id: i64, pos: V3) {
     g.opened = g.opened | (1i64<<id)
     // Both clutches and the brake hang on one shaft. Letting it go opens the
     // south cut at this end and the old headrace, already draining, at that.
-    if id == 3 {
-        g.opened = g.opened | 16
+    if id == CLUTCH {
+        g.opened = g.opened | SOUTH_OPEN
         g.shake = 1.1
         g.cue(FX_CLUTCH,overshot().up(-6.0),1.2)
         // The first liquid reaches the channel after dropping from the rim.
@@ -97,14 +97,14 @@ fn Game.open_gate(mut g: Game, id: i64, pos: V3) {
     }
     g.door_id = id
     // Let the last drop reach the bud before the teeth leave the floor.
-    g.door_lift = if id == 5 { -0.79 } else { 0.0 }
+    g.door_lift = if id == RED_GATE { -0.79 } else { 0.0 }
     g.valves = 0
-    if id != 6 && id != 5 { g.gate_goes(id,pos,1.0) }
+    if id != GASKET && id != RED_GATE { g.gate_goes(id,pos,1.0) }
 }
 fn Game.relieve(mut g: Game, id: i64, slot: i64) {
     let bit = 1i64<<slot
     if id != g.live_lock() || slot >= valve_count(id) || button(g.valves,bit) { return }
-    let pos = if id == 6 { seal_point().add(g.tear) }
+    let pos = if id == GASKET { seal_point().add(g.tear) }
         else { g.port(id,slot) }
     g.valves = g.valves | bit
     g.socket_age = 0.0
@@ -113,17 +113,17 @@ fn Game.relieve(mut g: Game, id: i64, slot: i64) {
     g.shake = 0.66
     g.player.hitmark = 1.0
     if id == SCOUR { g.washout() }
-    else if id == 6 {
+    else if id == GASKET {
         g.seal = 0.001
         g.fx.jet(pos,g.player.eye(),1.7)
         g.fx.spray(pos,45,1.15)
-        g.cue(12,pos,0.9)
+        g.cue(FX_SEAL,pos,0.9)
         g.cue(FX_SLAB,xyz(-207.0,4.0,-762.0),1.15)
     } else {
         g.fx.sparks(pos,51,0xffb138)
         g.cue(FX_DING,pos,1.12)
     }
-    if id == 3 || g.valves == (1i64<<valve_count(id))-1 { g.open_gate(id,pos) }
+    if id == CLUTCH || g.valves == (1i64<<valve_count(id))-1 { g.open_gate(id,pos) }
 }
 fn Game.store(mut g: Game) {
     let p = if g.next == 17 && g.player.p.x < -179.0 {
@@ -138,7 +138,7 @@ fn Game.store(mut g: Game) {
     let goal = if g.next == 17 && p.x < -179.0 { wheel_stop(2).flat().up(p.y) }
         else if g.next == 17 { wheel_stop(1) } else if g.next == 51 { if button(g.opened,DRAINED) { flood_mark(1) } else { tray() } }
         else if g.next == 9 { waypoint(9) }
-        else if g.next == 25 { valve_point(5,0) }
+        else if g.next == 25 { valve_point(RED_GATE,0) }
         else if g.next == 53 { guyline_pin() }
         else { waypoint(g.next) }
     let player = Player { p, yaw:towards(goal.sub(p)), pitch:-0.04, grace:1.0 }
@@ -180,7 +180,7 @@ fn Game.retry(mut g: Game) {
     g.land.stirred.clear()
 }
 fn Game.rejoin(mut g: Game) {
-    if g.stage != 6 { g.retry(); return }
+    if g.stage != RESTORED { g.retry(); return }
     let destination = g.route_goal()
     let look = if g.next == 0 { plug().up(27.0) } else if g.branch > 0 { culvert(g.branch-1) } else { waypoint(g.next-1) }
     g.wakes = Wakes {}
@@ -196,7 +196,7 @@ fn Game.lock_marker(mut g: Game, id: i64) {
         if d < best { best = d; g.marker = p }
     }
     g.locked = true
-    g.hint = match id { 3 => 11, 6 => 3, 8 => 18, _ => 2 }
+    g.hint = match id { CLUTCH => 11, GASKET => 3, CRANE_LINE => 18, _ => 2 }
 }
 fn on_run(p: V3, a: V3, b: V3, width: f64) -> bool {
     let run = b.sub(a).flat()
@@ -212,7 +212,7 @@ fn Game.at_bend(g: Game, goal: V3, reach: f64) -> bool {
     let to = if g.branch == 6 || (g.branch == 0 && g.next == 16) { wheel_stop(1) }
         else if g.branch > 0 { culvert(g.branch+1) }
         else { waypoint(g.next+1) }
-    let width = if g.stage == 2 { reach } else if g.branch > 0 || g.next == 16 { 4.4 } else { half_width(g.next).min(3.14) }
+    let width = if g.stage == BASIN { reach } else if g.branch > 0 || g.next == 16 { 4.4 } else { half_width(g.next).min(3.14) }
     on_run(p,goal,to,width)
 }
 fn Game.homeward(mut g: Game, p: V3) {
@@ -272,7 +272,7 @@ fn Game.reacquire(mut g: Game, required: i64) {
     // The pump throws a rider straight onto the loaded corner below the
     // shutters. The four crossed galleries remain a climb, not a toll.
     // A valve seen from the air is not a landing: the save waits for feet.
-    if required == 7 && g.next < 42 {
+    if required == SHUTTERS && g.next < 42 {
         if p.x > -98.0 && p.x < -73.0 && p.y >= 54.9 && p.z > -777.0 && p.z < -737.0 && g.player.grounded { g.arrive(42); g.store() }
         return
     }
@@ -280,7 +280,7 @@ fn Game.reacquire(mut g: Game, required: i64) {
         for slot in 0..std.num.max(valve_count(required),1) {
             let face = g.port(required,slot)
             let offset = face.sub(g.player.eye())
-            if (offset.y.abs() < 6.2 || required == 6) && offset.len() < 51.0 &&
+            if (offset.y.abs() < 6.2 || required == GASKET) && offset.len() < 51.0 &&
                 g.wall(g.player.eye(),offset.unit(),offset.len()) >= offset.len()-valve_radius(required) {
                 g.arrive(stop)
                 return
@@ -289,29 +289,29 @@ fn Game.reacquire(mut g: Game, required: i64) {
     }
     if required == SCOUR && p.x > -60.0 && p.x < 139.0 && p.z < -629.0 && p.z > -762.0 &&
         (p.y < 27.0 || (p.x < 22.5 && p.y < 38.1)) { g.arrive(51); return }
-    if required == 2 && p.y < 24.0 && p.x < -188.0 { g.arrive(8); return }
-    if required == 3 && g.next < 9 && p.x < -262.4 && p.z > -144.31 { g.arrive(9); return }
+    if required == PLATES_LOCK && p.y < 24.0 && p.x < -188.0 { g.arrive(8); return }
+    if required == CLUTCH && g.next < 9 && p.x < -262.4 && p.z > -144.31 { g.arrive(9); return }
     // The arcade has three elevations. Below even the hanging culvert a
     // player can still run the old riverbed all the way to its far end.
-    if required == 3 && p.y < 2.0 && p.x < -221.0 && p.z <= -283.0 && p.z > -354.0 && g.branch < 5 {
+    if required == CLUTCH && p.y < 2.0 && p.x < -221.0 && p.z <= -283.0 && p.z > -354.0 && g.branch < 5 {
         g.arrive(9)
         g.branch = 5
         g.lower = true
         return
     }
-    if required == 3 && on_trough(p) {
+    if required == CLUTCH && on_trough(p) {
         if p.z <= -347.0 { g.arrive(17) }
         else if g.next != 14 { g.arrive(14) }
         return
     }
-    if required == 3 && g.branch == 6 && p.x < -163.0 && p.z < -350.0 {
+    if required == CLUTCH && g.branch == 6 && p.x < -163.0 && p.z < -350.0 {
         g.arrive(17)
         return
     }
-    if required == 3 && p.z < -369.0 && p.y < 21.0 { g.arrive(17); return }
-    if required == 5 && g.next == 25 && p.x > -75.0 && p.z > -500.0 { g.arrive(18); return }
-    if required == 5 && p.z < -610.0 && p.x < -139.0 { g.arrive(27); return }
-    if required == 8 && p.x > 96.0 && (p.z > -655.0 || under_guyline(p)) && p.y < 21.0 { g.arrive(53); return }
+    if required == CLUTCH && p.z < -369.0 && p.y < 21.0 { g.arrive(17); return }
+    if required == RED_GATE && g.next == 25 && p.x > -75.0 && p.z > -500.0 { g.arrive(18); return }
+    if required == RED_GATE && p.z < -610.0 && p.x < -139.0 { g.arrive(27); return }
+    if required == CRANE_LINE && p.x > 96.0 && (p.z > -655.0 || under_guyline(p)) && p.y < 21.0 { g.arrive(53); return }
     if g.circuit != 0 || g.branch != 0 || g.chute != 0 || g.next+1 >= stop { return }
     // A projection onto a later leg recovers the local suggestion even
     // across a whole courtyard. Compare height, not just the plan view.
@@ -335,16 +335,16 @@ fn Game.at_apron(mut g: Game, dt: f64) {
             return
         }
         g.timer = 0.0
-        g.summon(3,plug(),0.0)
+        g.summon(DAM,plug(),0.0)
         g.engaged = true
         g.arrive_breach()
     }
-    g.hint = if g.owned != g.cast { 7 } else if g.braces != g.owned { 6 } else if g.cast == 3 { 8 } else { 5 }
-    let next_bit: i64 = if button(g.braces,1) && !button(g.owned,1) { 1 }
-        else if button(g.braces,2) && !button(g.owned,2) { 2 }
-        else if button(g.owned,1) { 2 } else { 1 }
+    g.hint = if g.owned != g.cast { 7 } else if g.braces != g.owned { 6 } else if g.cast == BOTH { 8 } else { 5 }
+    let next_bit: i64 = if button(g.braces,LEFT_WRIST) && !button(g.owned,BINDWEED) { LEFT_WRIST }
+        else if button(g.braces,RIGHT_WRIST) && !button(g.owned,SUNFLOWER) { RIGHT_WRIST }
+        else if button(g.owned,BINDWEED) { RIGHT_WRIST } else { LEFT_WRIST }
     g.apron(dt)
-    if g.cast == 3 || g.cast != g.owned { g.marker = g.enemies[0].organ() }
+    if g.cast == BOTH || g.cast != g.owned { g.marker = g.enemies[0].organ() }
     else if button(g.braces,next_bit) { g.marker = shrine(next_bit).up(1.3) }
     else if behind_hock(g.player.p) { g.marker = heel_tooth(g.closest_hock()) }
     else if g.enemies[0].grip.bare() { g.marker = g.enemies[0].grip.eye() }
@@ -354,7 +354,7 @@ fn Game.progress(mut g: Game, dt: f64) {
     if g.door_lift < 1.0 {
         let last = g.door_lift
         g.door_lift = (g.door_lift+dt*1.37).min(1.0)
-        if last < 0.0 && g.door_lift >= 0.0 { g.gate_goes(5,valve_point(5,0),1.1) }
+        if last < 0.0 && g.door_lift >= 0.0 { g.gate_goes(RED_GATE,valve_point(RED_GATE,0),1.1) }
     }
     g.scour_drive(dt)
     g.flood_run(dt)
@@ -365,33 +365,33 @@ fn Game.progress(mut g: Game, dt: f64) {
         if last < 0.645 && g.seal >= 0.645 { g.cue(FX_SLAB_STOP,xyz(-207.0,4.0,-762.0),1.15); g.shake = 0.84 }
     }
     let p = g.player.p
-    if g.stage == 6 { g.homeward(p); return }
+    if g.stage == RESTORED { g.homeward(p); return }
     g.locked = false
     g.shards = 0
     if g.service_doors() { return }
     let required = g.live_lock()
     let last = g.marker
     let shown = g.hint
-    if required == 0 && inside_apron(p) && g.stage != 5 { g.arrive(55) }
-    if g.stage == 5 && required == 0 { g.at_apron(dt); return }
+    if required == 0 && inside_apron(p) && g.stage != AT_DAM { g.arrive(55) }
+    if g.stage == AT_DAM && required == 0 { g.at_apron(dt); return }
     g.reacquire(required)
     g.rooms_nearby(dt)
     // The vent back to the wheel gate stands this side of the slope: keep
     // pointing at it until it is underfoot.
-    let back = required == 8 && p.x > 130.0 && p.z < -655.0 && p.y < 4.0
+    let back = required == CRANE_LINE && p.x > 130.0 && p.z < -655.0 && p.y < 4.0
     if back || (required > 0 && p.x > 140.0 && p.z < -687.0 && p.y < 29.0) {
-        if required == 8 {
+        if required == CRANE_LINE {
             g.marker = relief_jet(12).base.up(1.4)
             g.hint = 17
         } else {
             if required == SCOUR { g.marker = xyz(111.0,1.1,-716.0) }
-            else if required == 5 { g.marker = valve_point(5,0) }
+            else if required == RED_GATE { g.marker = valve_point(RED_GATE,0) }
             else { g.lock_marker(required) }
             g.hint = 19
         }
         return
     }
-    if required == 2 && p.y < 22.0 && p.x > -188.0 {
+    if required == PLATES_LOCK && p.y < 22.0 && p.x > -188.0 {
         // A fall into the bed is a route, not a wrong turn. The lower pair
         // of ports are on this floor too. Don't point back at the high walk.
         // Once a mark has moved on it stays there, or somebody on the line
@@ -406,7 +406,7 @@ fn Game.progress(mut g: Game, dt: f64) {
         g.hint = 20
         return
     }
-    if required == 2 && p.y > 40.6 && p.x > -67.0 && p.z < -56.0 {
+    if required == PLATES_LOCK && p.y > 40.6 && p.x > -67.0 && p.z < -56.0 {
         g.marker = if p.x > -59.0 { xyz(-63.0,44.7,-69.0) } else { xyz(-63.0,46.7,-45.0) }
         g.hint = 21
         return
@@ -415,13 +415,13 @@ fn Game.progress(mut g: Game, dt: f64) {
         g.in_scour()
         return
     }
-    if required == 8 && p.y < 8.0 && p.z < -573.0 && p.x > -60.0 {
+    if required == CRANE_LINE && p.y < 8.0 && p.z < -573.0 && p.x > -60.0 {
         g.marker = relief_jet(if p.z < -653.0 { 9 } else { 10 }).base.up(1.4)
         g.hint = 22
         return
     }
     let bed = shown == 25    // told to go through the culvert, they are told so until they are at it
-    if required == 3 && p.y < (if bed { 4.2 } else { 3.2 }) && p.x < -211.0 && p.z > (if bed { -290.0 } else { -283.0 }) {
+    if required == CLUTCH && p.y < (if bed { 4.2 } else { 3.2 }) && p.x < -211.0 && p.z > (if bed { -290.0 } else { -283.0 }) {
         if p.z > -119.0 || p.x < -319.0 {
             g.marker = relief_jet(west_vent(p)).base.up(1.32)
             g.hint = 24
@@ -432,7 +432,7 @@ fn Game.progress(mut g: Game, dt: f64) {
         }
         return
     }
-    if (required == 7 || required == SCOUR || required == 8) && p.y < 1.0 && p.x < -69.0 && p.z < -688.0 {
+    if (required == SHUTTERS || required == SCOUR || required == CRANE_LINE) && p.y < 1.0 && p.x < -69.0 && p.z < -688.0 {
         // Every fall in the works comes back up at the landing.
         let vent: i64 = if p.x < -226.0 || (p.x < -215.0 && p.z < -754.0) { 18 }
             else if p.x < -177.0 { 6 } else if p.z < -743.0 { 13 } else { 7 }
@@ -440,7 +440,7 @@ fn Game.progress(mut g: Game, dt: f64) {
         g.hint = 26
         return
     }
-    if required == 7 && g.pressure_lift() {
+    if required == SHUTTERS && g.pressure_lift() {
         if g.next == 31 && p.x < -228.0 { g.arrive(32) }
         g.marker = relief_jet(19).base.up(1.26)
         g.hint = 26
@@ -478,29 +478,29 @@ fn Game.progress(mut g: Game, dt: f64) {
         return
     }
     // The crest ends at the wind. There is nothing further along it.
-    if g.stage == 4 && g.next > 44 && g.next < 51 { g.next = 44 }
+    if g.stage == CROWN && g.next > 44 && g.next < 51 { g.next = 44 }
     let goal = g.route_goal()
     let bend = if g.branch == 0 { waypoint(g.next) } else { culvert(g.branch) }
-    let reach = if g.next == 20 { 5.74 } else if g.stage == 2 { 12.3 } else if g.branch > 0 { 4.3 } else { 3.03 }
+    let reach = if g.next == 20 { 5.74 } else if g.stage == BASIN { 12.3 } else if g.branch > 0 { 4.3 } else { 3.03 }
     g.hint = if goal.y > p.y+3.5 { 4 } else { 1 }
     g.marker = goal.up(1.15)
     if g.next == lock_station(required) {
-        if required == 5 { g.marker = valve_point(5,0); g.hint = 16 }
+        if required == RED_GATE { g.marker = valve_point(RED_GATE,0); g.hint = 16 }
         else if required != 0 { g.lock_marker(required) }
     } else if g.next != 44 && g.at_bend(bend,reach) { g.advance() }
     // Out of the tunnel the pump is in sight. Nobody owes the bulkhead a visit.
-    if g.next == 30 && g.stage == 3 && p.z < -736.5 && p.y > 3.5 { g.arrive(31) }
+    if g.next == 30 && g.stage == GALLERIES && p.z < -736.5 && p.y > 3.5 { g.arrive(31) }
     if g.next == 49 && (p.z+743.0).abs() < 11.0 && p.y > 47.0 { g.hint = 12 }
     if g.next == 49 && p.y >= 42.0 && p.y < 47.0 && p.x < 108.0 && (p.z+733.0).abs() < 8.5 {
         g.hint = 23
     }
-    if g.next == 31 && p.y < 2.0 && required != 6 { g.hint = 4 }
+    if g.next == 31 && p.y < 2.0 && required != GASKET { g.hint = 4 }
     if g.next == 35 && p.z < -740.0 { g.taken = g.taken | 1 }
     if g.next == 12 && g.branch == 0 && p.z < -265.0 && g.collapse < 1.0 {
         if g.collapse == 0.0 {
             let span = waypoint(11).add(waypoint(12)).mul(0.5)
             g.cue(FX_SPAN_TEAR,span,1.0)
-            g.later(11,span,0.72,0.18)
+            g.later(FX_CLANG,span,0.72,0.18)
             g.shake = 0.87
         }
         g.collapse = sat(g.collapse+dt*0.95)

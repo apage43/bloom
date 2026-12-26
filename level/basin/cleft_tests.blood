@@ -2,8 +2,8 @@ namespace bloom
 
 fn at_cleft(p: V3) -> Game {
     let g = new_game()
-    g.opened = 30
-    g.stage = 2
+    g.opened = UP_TO_SOUTH
+    g.stage = BASIN
     g.next = 17
     g.player = Player { p,yaw:towards(floor_at(0.0,-1.0)) }
     g
@@ -22,20 +22,20 @@ test "the direct route wins through the south cut, the long lift and the drained
             simulate(mut g,input)
             g.sounds.clear()
             let p = g.player.p
-            if g.stage == 2 && in_cleft(p) && p.z < -470.0 && p.z > -485.0 {
+            if g.stage == BASIN && in_cleft(p) && p.z < -470.0 && p.z > -485.0 {
                 cut = if lower { p.y < 0.5 } else { p.y > 8.0 }
             }
-            if g.stage == 3 && g.next == 42 && p.x < -76.0 && p.y > 54.0 { lift = true }
-            if g.stage == 4 && g.next == 51 && p.x > 55.0 && p.x < 70.0 && p.z < -668.6 { spill = true }
-            if g.stage == 6 && in_cleft(p) && p.y > 8.0 { home = true }
-            assert g.next < 18 || g.next > 24 || g.stage == 6
-            if g.player.health == 0 || (g.stage == 6 && g.next == 0 && p.z > 7.3) { break }
+            if g.stage == GALLERIES && g.next == 42 && p.x < -76.0 && p.y > 54.0 { lift = true }
+            if g.stage == CROWN && g.next == 51 && p.x > 55.0 && p.x < 70.0 && p.z < -668.6 { spill = true }
+            if g.stage == RESTORED && in_cleft(p) && p.y > 8.0 { home = true }
+            assert g.next < 18 || g.next > 24 || g.stage == RESTORED
+            if g.player.health == 0 || (g.stage == RESTORED && g.next == 0 && p.z > 7.3) { break }
         }
         assert cut
         assert lift
         assert spill
         assert home
-        assert g.stage == 6 && g.garden() == 1.0 && g.player.p.z > 7.3 && g.player.p.y >= 47.9
+        assert g.stage == RESTORED && g.garden() == 1.0 && g.player.p.z > 7.3 && g.player.p.y >= 47.9
     }
 }
 
@@ -46,7 +46,7 @@ test "the south cut carries a runner down either lane and leaves a halt or a cli
         let ticks: i64 = 0
         while g.player.p.z > -521.0 && ticks < 900 {
             let old = g.player.p
-            g.walk(Input { bits:2 },0.01)
+            g.walk(Input { bits:KEY_FORWARD },0.01)
             assert g.player.grounded && old.distance(g.player.p) < 0.25
             ticks = ticks+1
         }
@@ -60,7 +60,7 @@ test "the south cut carries a runner down either lane and leaves a halt or a cli
         still.player.yaw = towards(floor_at(0.0,1.0))
         for i in 0..620 {
             if still.player.p.z > -440.0 { break }
-            still.walk(Input { bits:2 },0.01)
+            still.walk(Input { bits:KEY_FORWARD },0.01)
             assert still.player.grounded
         }
         assert still.player.p.z > -441.0 && (still.player.p.y-start.y).abs() < 0.1
@@ -79,7 +79,7 @@ test "a fall from either side of the high flume reaches the salt and walks out b
             if g.next == 25 { break }
             let goal = g.route_goal()
             let dir = approach(g,goal).sub(g.player.p)
-            g.walk(Input { bits:2,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
+            g.walk(Input { bits:KEY_FORWARD,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
             g.progress(0.01)
         }
         assert g.next == 25 && g.player.p.y < 5.2
@@ -92,15 +92,15 @@ test "a death after each shortcut returns to its landing with the way on still o
     assert g.next == 25 && g.save.next == 25
     g.player.health = 0
     g.retry()
-    assert g.live_lock() == 5 && g.player.p.distance(floor_at(-180.4,-530.0)) < 0.1
-    let gate = valve_point(5,0).sub(g.player.eye())
+    assert g.live_lock() == RED_GATE && g.player.p.distance(floor_at(-180.4,-530.0)) < 0.1
+    let gate = valve_point(RED_GATE,0).sub(g.player.eye())
     assert facing(g.player.yaw).dot(gate.flat().unit()) > 0.999
     g.progress(0.01)
     assert g.next == 25 && g.marker.z < -580.0 && g.marker.x > -181.0
 
     let lift = at_cleft(relief_jet(19).to)
-    lift.opened = 126
-    lift.stage = 3
+    lift.opened = UP_TO_PUMP
+    lift.stage = GALLERIES
     lift.next = 32
     lift.seal = 1.0
     lift.player.grounded = true
@@ -109,29 +109,29 @@ test "a death after each shortcut returns to its landing with the way on still o
     assert lift.next == 42 && lift.save.next == 42
     lift.player.health = 0
     lift.retry()
-    assert lift.player.p.distance(waypoint(41)) < 0.1 && lift.live_lock() == 7 && lift.seal == 1.0
+    assert lift.player.p.distance(waypoint(41)) < 0.1 && lift.live_lock() == SHUTTERS && lift.seal == 1.0
 
     let crane = at_cleft(xyz(97.5,16.0,-670.0))
-    crane.opened = 254|DRAINED|(1i64<<DAYLIGHT)
-    crane.stage = 4
+    crane.opened = UP_TO_SHUTTERS|DRAINED|(1i64<<DAYLIGHT)
+    crane.stage = CROWN
     crane.next = 51
     crane.progress(0.01)
     assert crane.next == 53 && crane.save.next == 53
     crane.player.health = 0
     crane.retry()
-    assert crane.player.p.distance(xyz(98.6,16.0,-673.3)) < 0.1 && crane.live_lock() == 8
+    assert crane.player.p.distance(xyz(98.6,16.0,-673.3)) < 0.1 && crane.live_lock() == CRANE_LINE
 }
 
 test "a rider who overshoots the shutter landing is caught by real rock and can drop to a working vent" {
     let g = at_cleft(floor_at(-70.5,-748.0))
-    g.opened = 126
-    g.stage = 3
+    g.opened = UP_TO_PUMP
+    g.stage = GALLERIES
     g.next = 32
     g.seal = 1.0
     g.player = Player { p:xyz(-70.5,56.0,-748.0),yaw:towards(floor_at(-1.0,0.0)) }
     for i in 0..200 { g.walk(Input {},0.01) }
     assert g.player.grounded && g.player.p.y > 39.0 && g.player.p.y < 40.0
-    for i in 0..420 { g.walk(Input { bits:2 },0.01) }
+    for i in 0..420 { g.walk(Input { bits:KEY_FORWARD },0.01) }
     assert g.player.grounded && g.player.p.y < 1.0
     g.progress(0.01)
     assert g.hint == 26 && g.marker.y < 2.0
@@ -142,11 +142,11 @@ test "the drained shaft opens the glazed gallery to the crane; before that both 
     let mouth = xyz(36.0,34.6,-673.3)
     assert g.wall(mouth,floor_at(1.0,0.0),9.0) < 4.0
     sight(mut g,scab())
-    assert g.live_lock() == 8 && g.wall(mouth,floor_at(1.0,0.0),6.0) > 5.9
+    assert g.live_lock() == CRANE_LINE && g.wall(mouth,floor_at(1.0,0.0),6.0) > 5.9
     g.player = Player { p:xyz(37.0,33.0,-673.3),yaw:towards(floor_at(1.0,0.0)) }
     for i in 0..460 {
         if g.player.p.x > 97.0 { break }
-        g.walk(Input { bits:2 },0.01)
+        g.walk(Input { bits:KEY_FORWARD },0.01)
         assert g.player.grounded
     }
     assert g.player.p.x > 97.0 && g.player.p.y < 16.1

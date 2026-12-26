@@ -78,64 +78,64 @@ fn headrace_detail() needs { Draw } {
     // The copper drawbar leaves the top cylinder and runs directly down
     // to the weighted lintel. Its jaws share a single vertical guideway.
     Draw.push(p.x,0.0,p.z,0.0,0.0,0.0,1.0)
-    block(0.0,11.0,-1.08,4.92,22.0,0.4,0x2e2525,1)
+    block(0.0,11.0,-1.08,4.92,22.0,0.4,0x2e2525,IRON)
     for s in [-1.0f64,1.0] {
-        block(s*2.21,11.0,-0.69,0.42,22.8,0.61,0x93603a,2)
+        block(s*2.21,11.0,-0.69,0.42,22.8,0.61,0x93603a,BRASS)
         for k in 0..7 {
             let y = 0.91+3.26*k.to_f64()
-            block(s*2.21,y,-0.51,0.76,0.35,0.92,0x4e3931,1)
-            Draw.rod(s*2.21,y,-0.05,s*2.21,y,0.12,0.106,0.1,0xcf9151,2)
+            block(s*2.21,y,-0.51,0.76,0.35,0.92,0x4e3931,IRON)
+            Draw.rod(s*2.21,y,-0.05,s*2.21,y,0.12,0.106,0.1,0xcf9151,BRASS)
         }
-        Draw.rod(s*1.44,18.9,-1.43,s*1.44,24.8,-1.43,0.59,0.57,0x332827,1)
-        Draw.rod(s*1.44,23.35,-1.43,s*1.44,23.86,-1.43,0.74,0.74,0xb4773c,2)
+        Draw.rod(s*1.44,18.9,-1.43,s*1.44,24.8,-1.43,0.59,0.57,0x332827,IRON)
+        Draw.rod(s*1.44,23.35,-1.43,s*1.44,23.86,-1.43,0.74,0.74,0xb4773c,BRASS)
     }
     Draw.pop()
     for s in [-1.0f64,1.0] {
         let x = 15.5+s*8.45
         Draw.sweep(p.x+s*1.44,24.7,p.z-1.43,-14.6+s*6.8,28.0,-467.7,x,18.67,-472.65,
-            0.24,0.31,17,0x986143,2)
-        Draw.rod(x,9.4,-472.65,x,18.9,-472.65,0.77,0.72,0x392927,1)
-        for y in [10.2f64,15.3,18.3] { block(x,y,-472.67,2.14,0.57,1.68,0x95603a,2) }
-        ashBeam(x,17.6,15.5,10.0,-472.78,0.65,0.74,0x503930,1)
+            0.24,0.31,17,0x986143,BRASS)
+        Draw.rod(x,9.4,-472.65,x,18.9,-472.65,0.77,0.72,0x392927,IRON)
+        for y in [10.2f64,15.3,18.3] { block(x,y,-472.67,2.14,0.57,1.68,0x95603a,BRASS) }
+        ashBeam(x,17.6,15.5,10.0,-472.78,0.65,0.74,0x503930,IRON)
     }
     let runs = headrace_flumes()
     for i in 0..runs.len() { flume_bed(runs[i],knit(runs,i)) }
 }
 
 fn headrace_beam(g: Game, time: f64) needs { Draw } {
-    let charged = button(g.opened,8)
-    let spent = button(g.opened,16)
+    let charged = button(g.opened,CLUTCH_OPEN)
+    let spent = button(g.opened,SOUTH_OPEN)
     let p = headrace_contact(true)
-    let stroke = g.gate_travel(4)/7.448
+    let stroke = g.gate_travel(SOUTH_CUT)/7.448
     let snap = beat_in(stroke,0.0,0.13)
     let kick = snap-beat_in(stroke,0.13,0.61)
     let tilt = -0.18*snap-0.042*kick
     Draw.push(p.x,10.3,p.z,0.0,0.0,tilt,1.0)
-    block(0.0,0.0,-0.59,0.78,18.5,0.53,0x845533,2)
-    block(0.0,0.0,-0.29,0.24,16.4,0.12,0xc58443,2)
-    Draw.rod(0.0,0.0,-0.91,0.0,0.0,0.17,1.28,1.18,0x49352b,1)
-    Draw.rod(0.0,0.0,0.17,0.0,0.0,0.36,0.71,0.6,0xb88650,2)
+    block(0.0,0.0,-0.59,0.78,18.5,0.53,0x845533,BRASS)
+    block(0.0,0.0,-0.29,0.24,16.4,0.12,0xc58443,BRASS)
+    Draw.rod(0.0,0.0,-0.91,0.0,0.0,0.17,1.28,1.18,0x49352b,IRON)
+    Draw.rod(0.0,0.0,0.17,0.0,0.0,0.36,0.71,0.6,0xb88650,BRASS)
     for sign in [-1.0f64,1.0] {
         let y = sign*8.0
-        block(0.0,y,-0.38,2.73,2.66,0.3,0x1c1919,1)
+        block(0.0,y,-0.38,2.73,2.66,0.3,0x1c1919,IRON)
         for s in [-1.0f64,1.0] {
-            block(s*1.16,y,-0.09,0.36,2.71,0.66,0xaa713b,2)
-            block(0.0,y+s*1.16,-0.04,2.26,0.35,0.49,0x664537,1)
+            block(s*1.16,y,-0.09,0.36,2.71,0.66,0xaa713b,BRASS)
+            block(0.0,y+s*1.16,-0.04,2.26,0.35,0.49,0x664537,IRON)
         }
         if !charged {
-            block(0.0,y,0.08,1.9,2.03,0.31,0x493a35,1)
+            block(0.0,y,0.08,1.9,2.03,0.31,0x493a35,IRON)
             continue
         }
         // A flat luminous rectangle reads like the pier lamps from below.
         // Put the same retracting collet as the kiln in both exposed jaws.
         let height = 0.24-0.12*snap
         for s in [-1.0f64,1.0] {
-            block(0.0,y+s*(0.9-0.5*height),0.0,1.4,height,0.44,0xa86532,2)
+            block(0.0,y+s*(0.9-0.5*height),0.0,1.4,height,0.44,0xa86532,BRASS)
         }
         Draw.push(0.0,y,0.017,0.0,0.0,0.0,0.994)
         trip_iris(time,!spent,snap,0.56,g.player.p.distance(p) < 64.0)
         if !spent {
-            ashRing(0.0,0.0,0.135,0.674,0.086,0.044,20,0xffb839,5)
+            ashRing(0.0,0.0,0.135,0.674,0.086,0.044,20,0xffb839,GLOWING)
             light(xyz(0.0,0.0,0.79),0xff8c1c,5.2,1.61+0.51*sin(time*3.27))
         } else if stroke > 0.14 {
             Draw.push(0.0,-0.31,0.139,0.0,0.0,0.22*sign,beat_in(stroke,0.14,0.69))
@@ -151,14 +151,14 @@ fn headrace_motion(g: Game, time: f64) needs { Draw } {
     let eye = g.player.p
     if eye.x < -159.0 || eye.x > 154.0 || eye.z > -304.0 || eye.z < -635.0 { return }
     if eye.distance(headrace_contact(true)) < 132.0 { headrace_beam(g,time) }
-    let stroke = g.gate_travel(4)/7.448
+    let stroke = g.gate_travel(SOUTH_CUT)/7.448
     for s in [-1.0f64,1.0] {
         let x = 15.5+s*8.45
         let top = 17.0-5.6*stroke
-        Draw.rod(x,top,-471.85,x,top+1.63,-471.85,1.1,1.02,0xb57136,2)
-        block(x,top+0.42,-470.87,1.51,0.21,0.1,0xffb249,5)
+        Draw.rod(x,top,-471.85,x,top+1.63,-471.85,1.1,1.02,0xb57136,BRASS)
+        block(x,top+0.42,-470.87,1.51,0.21,0.1,0xffb249,GLOWING)
     }
-    if !button(g.opened,16) { return }
+    if !button(g.opened,SOUTH_OPEN) { return }
     let runs = headrace_flumes()
     for i in 0..runs.len() {
         if eye.distance(between(runs[i].a,runs[i].b,0.5)) > 91.0 { continue }

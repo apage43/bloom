@@ -9,7 +9,7 @@ fn Game.apron(mut g: Game, dt: f64) {
             let t = 0.16+i.to_f64()*0.21
             if g.timer >= t && g.timer-dt < t {
                 let jaw = plug().add(xyz(11.2*i.to_f64()-22.4,18.0+i.to_f64()*1.8,12.6))
-                g.cue(8,jaw,1.23)
+                g.cue(FX_CLACK,jaw,1.23)
                 g.shake = 0.34
             }
         }
@@ -24,7 +24,7 @@ fn Game.apron(mut g: Game, dt: f64) {
     }
 }
 
-fn Mob.pulling(e: Mob) -> i64 { if e.target.x < e.p.x { 1 } else { 2 } }
+fn Mob.pulling(e: Mob) -> i64 { if e.target.x < e.p.x { LEFT_WRIST } else { RIGHT_WRIST } }
 fn Game.counter_hammer(mut g: Game, e: Mob) {
     let side = e.pulling()
     if button(g.braces,side) || e.target.distance(g.player.p) >= 5.7 { return }
@@ -34,7 +34,7 @@ fn Game.counter_hammer(mut g: Game, e: Mob) {
     g.enemies[0].connected = true
     g.wound(0,440,bearing.up(0.26).add(floor_at(0.0,1.84)),true,side)
     g.fx.spray(g.player.p.up(0.41),38,1.08)
-    g.cue(6,g.player.p,1.29)
+    g.cue(FX_SKID,g.player.p,1.29)
     g.blocked = 0.0
 }
 fn Game.release(mut g: Game, kind: i64) {
@@ -42,7 +42,7 @@ fn Game.release(mut g: Game, kind: i64) {
     let organ = brace_organ(kind)
     g.cue(FX_WRIST,organ,1.0)
     // The right shoulder tears whichever wrist was second.
-    if g.braces == 3 { g.cue(FX_SHOULDER_TEAR,plug().add(xyz(24.0,37.0,8.6)),1.0) }
+    if g.braces == BOTH { g.cue(FX_SHOULDER_TEAR,plug().add(xyz(24.0,37.0,8.6)),1.0) }
     g.cue(FX_GROWTH,base.up(0.6),1.5)
     g.fx.spray(organ,160,1.85)
     g.fx.plant(base,2.45)
@@ -51,17 +51,17 @@ fn Game.release(mut g: Game, kind: i64) {
     g.charge = 1.16
     g.last_brace = kind
     g.drill.reel = REEL
-    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let side = if kind == BINDWEED { -1.0 } else { 1.0 }
     // One hunts on the apron and one guards the upper return. Using the
     // new power breaks the charge and flowers both immediately.
-    let hunter: i64 = if kind == 1 { 2 } else { 0 }
+    let hunter: i64 = if kind == BINDWEED { TRIP } else { SHOULDER }
     let low = xyz(180.0+side*24.2,0.0,-768.7)
     let high = xyz(base.x,3.8,-766.1)
     g.enter(hunter,low,0.51,g.door_for(hunter,low))
-    g.enter(1,high,0.81,g.door_for(1,high))
-    if g.braces == 3 {
+    g.enter(BELLOWS,high,0.81,g.door_for(BELLOWS,high))
+    if g.braces == BOTH {
         let third = xyz(180.0-side*12.53,0.0,-790.0)
-        g.enter(0,third,0.53,g.door_for(0,third))
+        g.enter(SHOULDER,third,0.53,g.door_for(SHOULDER,third))
     }
 }
 // Each landing is a folded sheet pouring down three banks. The first
@@ -95,13 +95,13 @@ fn Land.return_heel(mut land: Land, side: f64) {
         for end in [-1.0f64,1.0] {
             let corner = xyz(crest+edge*r,1.9,if end < 0.0 { BANK_BACK+r } else { BANK_FRONT-r })
             land.add(Slab { p:corner,axis,side:floor_at(0.0,-end),half:r,run:r,rise:3.8/BANK_RUN,
-                depth:0.52,mat:23,color:0x89756a,station:55,hip:true })
+                depth:0.52,mat:TREAD_PLATE,color:0x89756a,station:55,hip:true })
         }
     }
 }
 
 fn heel_ramp(kind: i64, t: f64) -> V3 {
-    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let side = if kind == BINDWEED { -1.0 } else { 1.0 }
     bank_point(side,15.0+14.0*t,-787.0+8.0*t)
 }
 fn stolon(kind: i64, t: f64) -> V3 {
@@ -119,7 +119,7 @@ fn stolon(kind: i64, t: f64) -> V3 {
 // A severed side leaks around the outside of the hand, crosses the low
 // landing and joins the same living seam as the forward approach.
 fn heel_sprout(kind: i64, t: f64) -> V3 {
-    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let side = if kind == BINDWEED { -1.0 } else { 1.0 }
     if t < 0.24 {
         let lip = brace_organ(kind).add(xyz(side*1.22,-1.68,1.74))
         let ankle = lip.add(xyz(1.41*side,-1.33,0.69))
@@ -135,7 +135,7 @@ fn heel_sprout(kind: i64, t: f64) -> V3 {
 fn back_root(kind: i64, reach: f64, tint: i64, time: f64, taken: bool) needs { Draw } {
     let along = sat(reach*1.19)
     let last = heel_sprout(kind,0.0)
-    let side = if kind == 1 { -1.0 } else { 1.0 }
+    let side = if kind == BINDWEED { -1.0 } else { 1.0 }
     let t = 0.0
     for i in 1..=52i64 {
         if t >= along { break }
@@ -145,13 +145,13 @@ fn back_root(kind: i64, reach: f64, tint: i64, time: f64, taken: bool) needs { D
         let a = t*28.1+side
         let q = heel_sprout(kind,t).up(0.126+0.057*sin(1.78*a)).add(facing(1.16*a).mul(0.17))
         let r = 0.111+0.038*sin(2.31*a)
-        stem(last,q,r*0.88,r,0x405c22,6)
+        stem(last,q,r*0.88,r,0x405c22,FOLIAGE)
         let k = time*0.83-t+2.3
         let beat = sat(1.0-5.1*(k-k.floor()))
-        if !taken { stem(last.up(r),q.up(r),0.014+beat*0.043,0.022,tint,5) }
+        if !taken { stem(last.up(r),q.up(r),0.014+beat*0.043,0.022,tint,GLOWING) }
         if bud > 0.0 && i%2 == 1 {
             let tip = q.add(facing(a).mul(0.29*bud)).up((0.13+0.18*beat)*bud)
-            Draw.shape(3,tip.x,tip.y,tip.z,0.156*bud,0.49*bud,0.081*bud,a,1.14-0.36*beat,side*0.16,0x7a983a,6)
+            Draw.shape(LEAF,tip.x,tip.y,tip.z,0.156*bud,0.49*bud,0.081*bud,a,1.14-0.36*beat,side*0.16,0x7a983a,FOLIAGE)
             if i%8 == 3 { wildflower(tip.x,tip.y-0.19,tip.z,bud*0.63,tint,a) }
         }
         last = q
@@ -161,7 +161,7 @@ fn back_root(kind: i64, reach: f64, tint: i64, time: f64, taken: bool) needs { D
 fn root_thread(g: Game, kind: i64, time: f64) needs { Draw } {
     let seed = button(g.owned,kind)
     let reach = if g.last_brace == kind { sat(1.0-g.charge/1.16) } else { 1.0 }
-    let tint: i64 = if kind == 1 { 0x91ff9a } else { 0xffcd29 }
+    let tint: i64 = if kind == BINDWEED { 0x91ff9a } else { 0xffcd29 }
     back_root(kind,reach,tint,time,seed)
     let last = brace_organ(kind)
     let t = 0.0
@@ -171,13 +171,13 @@ fn root_thread(g: Game, kind: i64, time: f64) needs { Draw } {
         let a = t*51.3
         let q = stolon(kind,t).up(0.14+0.054*cos(a)).add(facing(a*0.43).mul(0.18))
         let r = (0.147-0.07*t)*(0.89+0.09*sin(4.4*a))
-        stem(last,q,r,r*0.92,0x4a752d,6)
-        if !seed { stem(last.up(r),q.up(r),r*0.23,r*0.17,tint,5) }
+        stem(last,q,r,r*0.92,0x4a752d,FOLIAGE)
+        if !seed { stem(last.up(r),q.up(r),r*0.23,r*0.17,tint,GLOWING) }
         let bud = sat(24.0*(reach-t))
         if i%2 == 0 && bud > 0.0 {
             let f = q.add(facing(a).mul(bud*0.38)).up(0.25*bud)
-            stem(q,f,0.038,0.015,0x548f31,6)
-            Draw.shape(3,f.x,f.y,f.z,0.16*bud,0.47*bud,0.051*bud,a,1.2+0.11*sin(2.8*time+a),0.24,0x7eac2f,6)
+            stem(q,f,0.038,0.015,0x548f31,FOLIAGE)
+            Draw.shape(LEAF,f.x,f.y,f.z,0.16*bud,0.47*bud,0.051*bud,a,1.2+0.11*sin(2.8*time+a),0.24,0x7eac2f,FOLIAGE)
             if i%6 == 0 { wildflower(f.x,f.y-0.12,f.z,bud*0.64,tint,a) }
         }
         last = q
@@ -202,14 +202,14 @@ fn apron_pressure(g: Game, time: f64) needs { Draw } {
             let y = h+1.6*age-8.9*age*age
             if y < -0.3 { continue }
             let q = plug().add(xyz(x,y,depth+1.74*age))
-            Draw.shape(10,q.x,q.y,q.z,r*1.61,r*2.07,r,age*3.41,x+age*6.13,x*2.93,0xffdbc3,20)
+            Draw.shape(SWARD,q.x,q.y,q.z,r*1.61,r*2.07,r,age*3.41,x+age*6.13,x*2.93,0xffdbc3,SALT_CRUST)
         }
     }
     if g.fracture > 0.0 { light(brace_organ(g.last_brace),0xf2210e,8.0,g.fracture*3.6) }
     if g.hammer > 0.0 {
         for m in g.enemies {
             let e = m
-            if e.kind != 3 { continue }
+            if e.kind != DAM { continue }
             if e.connected { hammer_return(e,(0.85-g.hammer)/0.85) }
             e.target = e.fell
             dam_thrown(e,(0.85-g.hammer)/0.85,g.player.eye())

@@ -95,7 +95,7 @@ fn Game.surge_plant(mut g: Game) {
         q.y = support(g.land,q,s.head.y+0.45,0.0)
         if (q.y-s.head.y).abs() > 0.45 || wound_afloat(q) { continue }
         // Wet earth, not a splash: nothing bled here.
-        g.fx.imprint(q,(tall*swell).max(0.24),0x2c0f0d,2,6.28318*g.fx.rand())
+        g.fx.imprint(q,(tall*swell).max(0.24),0x2c0f0d,SHOOT,6.28318*g.fx.rand())
         let last = g.fx.ground.len()-1
         g.fx.ground[last].born = g.fx.time-0.1
     }
@@ -103,14 +103,14 @@ fn Game.surge_plant(mut g: Game) {
     if s.past {
         let v = s.dir.mul(3.0+4.0*g.fx.rand()).add(across.mul(5.0*(g.fx.rand()-0.5))).up(2.6+2.8*g.fx.rand())
         let tone = wound_silk(g.fx.rand())
-        g.fx.flying.push(Fleck { p:s.head.add(across.mul(4.0*(g.fx.rand()-0.5))).up(0.5),v,size:0.05+0.05*g.fx.rand(),spin:g.fx.rand()*6.28,kind:1,color:tone,counted:true })
+        g.fx.flying.push(Fleck { p:s.head.add(across.mul(4.0*(g.fx.rand()-0.5))).up(0.5),v,size:0.05+0.05*g.fx.rand(),spin:g.fx.rand()*6.28,kind:FLYING_PETAL,color:tone,counted:true })
     }
 }
 fn Game.run_surge(mut g: Game, dt: f64) {
     if !g.surge.on { return }
     // Something alive: it stops where it is, and hush.blood lays it down.
     g.surge.age = g.surge.age+dt
-    if g.hush.quiet == 0.0 || g.surge.age > 14.0 || g.surge.ran > SURGE_RUN || g.stage > 4 { g.surge.on = false; return }
+    if g.hush.quiet == 0.0 || g.surge.age > 14.0 || g.surge.ran > SURGE_RUN || g.stage > CROWN { g.surge.on = false; return }
     g.surge.wait = decay(g.surge.wait,dt)
     if g.surge.wait > 0.0 { return }
     let p = g.player.p

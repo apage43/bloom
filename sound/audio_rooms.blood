@@ -7,13 +7,13 @@ struct District {
 }
 fn audio_district(section: i64) -> District {
     match section {
-        0 => District { works:0.11, wind:0.035, right:12.0, forward:10.0, reflection:0.24 },
-        1 => District { works:0.06, wind:0.135, right: -25.0, forward:21.0, reflection:0.25 },
-        2 => District { works:0.17, wind:0.080, right:32.0, forward:36.0, reflection:0.35 },
-        3 => District { works:0.26, right: -9.0, forward:7.0, reflection:0.31 },
-        4 => District { works:0.06, wind:0.155, right:41.0, forward:45.0, reflection:0.19 },
-        5 => District { works:0.21, wind:0.055, right: -18.0, forward:21.0, reflection:0.27 },
-        7 => District { works:0.10 },
+        UPPER_ROAD => District { works:0.11, wind:0.035, right:12.0, forward:10.0, reflection:0.24 },
+        QUARRY => District { works:0.06, wind:0.135, right: -25.0, forward:21.0, reflection:0.25 },
+        BASIN => District { works:0.17, wind:0.080, right:32.0, forward:36.0, reflection:0.35 },
+        GALLERIES => District { works:0.26, right: -9.0, forward:7.0, reflection:0.31 },
+        CROWN => District { works:0.06, wind:0.155, right:41.0, forward:45.0, reflection:0.19 },
+        AT_DAM => District { works:0.21, wind:0.055, right: -18.0, forward:21.0, reflection:0.27 },
+        MENU => District { works:0.10 },
         _ => District {}
     }
 }
@@ -31,7 +31,7 @@ fn Bed.mix(mut b: Bed, bank: [AudioBank], id: u64, ear: Ear, gain: f32, side: f3
     let dl = (target.l-b.level.l)/n.to_f32()
     let dr = (target.r-b.level.r)/n.to_f32()
     let s = bank[id].takes[0]
-    let overlap = std.num.min(s.frames/4,if id >= PRESS { 2*RATE } else { RATE })
+    let overlap = std.num.min(s.frames/4,if SOUNDS[id].plays == .Music { 2*RATE } else { RATE })
     let join = s.frames-overlap
     for i in 0..n.to_u64() {
         let a = s.read(data,b.pos)

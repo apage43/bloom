@@ -41,7 +41,7 @@ fn Land.add(mut land: Land, item: Slab) {
     land.slabs.push(item)
 }
 fn Land.drum_hull(mut land: Land, p: V3, r: f64, height: f64) {
-    let s = slab(p.x,p.y+height,p.z,2.0*r,height+0.06,2.0*r,0,0)
+    let s = slab(p.x,p.y+height,p.z,2.0*r,height+0.06,2.0*r,0,DARK_STONE)
     s.visible = false
     s.station = -6
     land.add(s)
@@ -51,13 +51,13 @@ fn slab(x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, color: i64, mat: i64) ->
         half: w*0.5, run: d*0.5, rise: 0.0, depth: h, mat, color }
 }
 fn Land.wall(mut land: Land, x: f64, top: f64, z: f64, w: f64, h: f64, d: f64) {
-    land.add(slab(x,top,z,w,h,d,0x716a64,22))
+    land.add(slab(x,top,z,w,h,d,0x716a64,CAST_CONCRETE))
 }
 fn Land.cover(mut land: Land, x: f64, base: f64, z: f64, w: f64, h: f64, d: f64) {
-    land.add(slab(x,base+h,z,w,h,d,0x695147,1))
+    land.add(slab(x,base+h,z,w,h,d,0x695147,IRON))
 }
 fn Land.physical(mut land: Land, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64) {
-    let s = slab(x,y,z,w,h,d,0,0)
+    let s = slab(x,y,z,w,h,d,0,DARK_STONE)
     s.visible = false
     land.add(s)
 }
@@ -70,7 +70,7 @@ fn Land.runway(mut land: Land, a: V3, b: V3, half: f64, i: i64) {
     let depth = if metal { 0.52 } else { 0.93 }
     let pad = if grade != 0.0 { 0.05 } else if i == 0 { 0.0 } else { 0.012 }
     land.add(Slab { p: a.add(delta.mul(0.5)), axis, side: floor_at(axis.z,-axis.x),
-        half, run: length*0.5+pad, rise: grade, depth, mat: if metal { 23 } else { 14 },
+        half, run: length*0.5+pad, rise: grade, depth, mat: if metal { TREAD_PLATE } else { FLAGSTONE },
         color: if metal { 0x89756a } else { 0x927d72 }, station: i })
 }
 fn Land.deck(mut land: Land, a: V3, b: V3, half: f64, i: i64) {
@@ -94,12 +94,12 @@ fn Land.deck(mut land: Land, a: V3, b: V3, half: f64, i: i64) {
 fn Land.landing(mut land: Land, point: V3, half: f64, i: i64) {
     let metal = i >= 27
     let piece = slab(point.x,point.y+0.018,point.z,2.0*half,if metal { 0.56 } else { 0.96 },2.0*half,
-        if metal { 0x8a7364 } else { 0x927d72 }, if metal { 23 } else { 14 })
+        if metal { 0x8a7364 } else { 0x927d72 }, if metal { TREAD_PLATE } else { FLAGSTONE })
     piece.station = i
     land.add(piece)
 }
 fn Land.door(mut land: Land, id: i64, x: f64, y: f64, z: f64, w: f64, d: f64) {
-    let s = slab(x,y+8.5,z,w,8.65,d,0x867168,1)
+    let s = slab(x,y+8.5,z,w,8.65,d,0x867168,IRON)
     s.visible = false
     s.gate = id
     land.add(s)
@@ -298,7 +298,7 @@ fn deck_height(land: Land, p: V3) -> f64 {
 // The grille telescopes into its header. The pump intake has a full
 // storey above the lintel, so its bars (and all five stems) stay in view.
 fn Game.gate_travel(g: Game, id: i64) -> f64 {
-    if !button(g.opened,1i64<<id) { return if ((id == DAYLIGHT || (id >= 2 && id <= 4)) && button(g.opened,1i64<<STRAY)) || (id == STRAY && button(g.opened,1i64<<THAW)) { 7.448 } else { 0.0 } }
+    if !button(g.opened,1i64<<id) { return if ((id == DAYLIGHT || (id >= PLATES_LOCK && id <= SOUTH_CUT)) && button(g.opened,1i64<<STRAY)) || (id == STRAY && button(g.opened,1i64<<THAW)) { 7.448 } else { 0.0 } }
     if g.door_id != id { return 7.448 }
     let t = g.door_lift.max(0.0)
     if t <= 0.8 { 9.31*t*t } else { 7.448-37.24*(1.0-t)*(1.0-t) }

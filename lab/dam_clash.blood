@@ -77,7 +77,7 @@ fn daylight(e: Mob, a: i64, b: i64) -> f64 {
     if lo == 10 && hi == 11 { return -99.0 }
     if hi > 11 { return -99.0 }
     if hi >= 10 { return room+0.2 }
-    let hammer = e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0)
+    let hammer = e.action%3 == HAMMER && (e.wind > 0.0 || e.lunge > 0.0)
     let arm: i64 = if e.target.x < e.p.x { 4 } else { 5 }
     let hand: i64 = if e.grip.side() < 0.0 { 4 } else { 5 }
     if hammer && (lo == arm || hi == arm) || (e.grip.live() || e.grip.pinned()) && (lo == hand || hi == hand) { room+0.2 } else { room }
@@ -139,7 +139,7 @@ fn DamClash.load(mut s: DamClash, c: Carcass, e: Mob, p: Breach, when: f64) {
     let h = dam_head(e,p)
     let slabs = Vec.with_capacity<V3>(400)
     let owner = Vec.with_capacity<i64>(400)
-    for id in [FACE,KEEL,ROAD,SHOULDER] {
+    for id in [FACE,KEEL,ROAD,SHOULDER_SLAB] {
         let cast = slab_cast(id)
         let left = cast.low[0].x
         let right = cast.low[cast.low.len()-1].x

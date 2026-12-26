@@ -88,10 +88,10 @@ fn Carcass.build(mut c: Carcass, mut seed: u64) {
 // Where an old injury can be: broad places on the main members.
 fn old_place(kind: i64, i: i64) -> (i64,i64) {
     match kind {
-        0 => match i { 0 => (1,0), 1 => (1,4), 2 => (1,5), 3 => (3,2), 4 => (2,0), _ => (1,1) },
-        1 => match i { 0 => (2,0), 1 => (3,0), 2 => (1,2), 3 => (3,2), 4 => (2,2), _ => (1,3) },
-        2 => match i { 0 => (2,0), 1 => (3,0), 2 => (2,2), 3 => (3,2), 4 => (3,7), _ => (2,7) },
-        3 => match i { 0 => (1,0), 1 => (1,3), 2 => (3,2), 3 => (5,0), 4 => (1,5), _ => (4,2) },
+        SHOULDER => match i { 0 => (1,0), 1 => (1,4), 2 => (1,5), 3 => (3,2), 4 => (2,0), _ => (1,1) },
+        BELLOWS => match i { 0 => (2,0), 1 => (3,0), 2 => (1,2), 3 => (3,2), 4 => (2,2), _ => (1,3) },
+        TRIP => match i { 0 => (2,0), 1 => (3,0), 2 => (2,2), 3 => (3,2), 4 => (3,7), _ => (2,7) },
+        DAM => match i { 0 => (1,0), 1 => (1,3), 2 => (3,2), 3 => (5,0), 4 => (1,5), _ => (4,2) },
         _ => match i { 0 => (1,2), 1 => (1,3), 2 => (1,4), 3 => (2,1), 4 => (4,1), _ => (3,3) }
     }
 }
@@ -99,7 +99,7 @@ fn old_place(kind: i64, i: i64) -> (i64,i64) {
 // Healed: tight, pale, hairless. Nothing here is wet and nothing glows, so
 // none of it can be taken for a weak point or a fresh hole.
 fn Carcass.history(mut c: Carcass, kind: i64, unit: f64, mut seed: u64) {
-    let many: i64 = if kind == 3 || rand01(mut seed) < 0.55 { 2 } else { 1 }
+    let many: i64 = if kind == DAM || rand01(mut seed) < 0.55 { 2 } else { 1 }
     let first = (6.0*rand01(mut seed)).to_i64()
     let what = (3.0*rand01(mut seed)).to_i64()
     let own = c.parts.len()
@@ -113,9 +113,9 @@ fn Carcass.history(mut c: Carcass, kind: i64, unit: f64, mut seed: u64) {
             let r = unit*big*(if f.r == 0.0 { 0.42*f.b.x.min(f.b.y).min(f.b.z)/unit } else { 0.85*f.thickness(u)/unit }).min(0.16)
             let n = if f.r == 0.0 {
                 let y = 0.9*(u-0.35)
-                f.latitude(y,if kind == 3 { 0.5*sin(angle) } else { angle }).sub(f.a).unit()
+                f.latitude(y,if kind == DAM { 0.5*sin(angle) } else { angle }).sub(f.a).unit()
             } else { f.meridian(u,angle).sub(f.at(u)).unit() }
-            let from = if f.r == 0.0 { f.latitude(0.9*(u-0.35),if kind == 3 { 0.5*sin(angle) } else { angle }) } else { f.meridian(u,angle) }
+            let from = if f.r == 0.0 { f.latitude(0.9*(u-0.35),if kind == DAM { 0.5*sin(angle) } else { angle }) } else { f.meridian(u,angle) }
             let p = c.surface(group,from,n)
             let side = n.cross(if n.y.abs() < 0.8 { xyz(0.0,1.0,0.0) } else { xyz(1.0,0.0,0.0) }).unit()
             let up = side.cross(n)
@@ -193,10 +193,10 @@ fn Carcass.growths(mut c: Carcass, bed: [Tissue], p: V3, n: V3, along: V3, over:
 }
 fn birth_mark(e: Mob) -> u64 { (e.phase.abs()*9176543.0).to_u64()%2147483629+e.kind.to_u64()*7331+17 }
 fn Carcass.live(mut c: Carcass, e: Mob) {
-    let unit = if e.kind == 3 { 8.5 } else { 1.0 }
+    let unit = if e.kind == DAM { 8.5 } else { 1.0 }
     let seed = birth_mark(e)
-    if e.kind != 3 { c.build(mut seed) }
-    c.swing(e.stance.sway,unit,if e.kind == 3 { xyz(0.0,30.0,0.0) } else { xyz(0.0,1.2,0.0) })
+    if e.kind != DAM { c.build(mut seed) }
+    c.swing(e.stance.sway,unit,if e.kind == DAM { xyz(0.0,30.0,0.0) } else { xyz(0.0,1.2,0.0) })
 }
 // Same species, different animal: how much fat, how much blood, how old.
 fn tinted(rgb: i64, light: f64, warm: f64) -> i64 {
@@ -206,7 +206,7 @@ fn tinted(rgb: i64, light: f64, warm: f64) -> i64 {
     (r<<16)|(g<<8)|b
 }
 fn Coat.own(a: Coat, e: Mob) -> Coat {
-    if e.kind == 3 { return a }
+    if e.kind == DAM { return a }
     let seed = birth_mark(e)+4001
     let light = 1.0+0.09*(2.0*rand01(mut seed)-1.0)
     let warm = 2.0*rand01(mut seed)-1.0

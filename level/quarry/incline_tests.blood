@@ -3,15 +3,15 @@ namespace bloom
 test "either pair of aqueduct ports clears both switch house grilles before the return" {
     for low in [false,true] {
         let g = new_game()
-        g.opened = 2
+        g.opened = LATCH_OPEN
         g.arrive(8)
         g.player = Player { p:xyz(-234.0,if low { 0.0 } else { 26.0 },-90.0) }
         let north = floor_at(0.0,-1.0)
         let start = waypoint(8).up(1.6)
         let end = waypoint(9).up(1.6)
-        g.relieve(2,0)
+        g.relieve(PLATES_LOCK,0)
         assert g.wall(start,north,48.0) < 16.3 && g.wall(end,north.mul(-1.0),48.0) < 16.3
-        g.relieve(2,1)
+        g.relieve(PLATES_LOCK,1)
         for frame in 0..76 { g.progress(0.01) }
         assert g.wall(start.up(4.0),north,48.0) == 48.0
         g.enemies.clear()
@@ -20,7 +20,7 @@ test "either pair of aqueduct ports clears both switch house grilles before the 
         for frame in 0..620 {
             let p = g.player.p
             let dir = g.route_goal().sub(p)
-            g.walk(Input { bits:2,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
+            g.walk(Input { bits:KEY_FORWARD,mx:(g.player.yaw-towards(dir))/0.0021 },0.01)
             assert g.player.grounded && g.player.p.y >= 25.98
             g.over_the_kiln()
             if g.next == 10 { break }
@@ -28,7 +28,7 @@ test "either pair of aqueduct ports clears both switch house grilles before the 
         }
         assert g.save.next == 10 && g.player.p.z < -129.9
         g.player.yaw = towards(waypoint(8).sub(g.player.p))
-        for frame in 0..450 { g.walk(Input { bits:2 },0.01) }
+        for frame in 0..450 { g.walk(Input { bits:KEY_FORWARD },0.01) }
         assert g.player.p.z > -91.8 && g.player.p.y > 25.93
     }
 }

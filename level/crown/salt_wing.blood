@@ -55,7 +55,7 @@ fn wing_lip(a: V3, b: V3, half: f64) -> Slab {
     let axis = line.flat().unit()
     let span = line.flat().len()
     Slab { p:between(a,b,0.5),axis,side:floor_at(axis.z,-axis.x),half,run:span*0.5,
-        rise:line.y/span,depth:1.91,mat:20,color:0xf0e0c5,visible:false }
+        rise:line.y/span,depth:1.91,mat:SALT_CRUST,color:0xf0e0c5,visible:false }
 }
 fn wing_banks() -> [Slab;5] {
     let a = xyz(-38.3,wing_grade(-38.3),-828.5)
@@ -69,8 +69,8 @@ fn wing_banks() -> [Slab;5] {
 fn Land.wing_frame(mut land: Land) {
     // Cast seats through the grating; the last bracket bears on the existing
     // upright of the dam truss. The two low diagonal cheeks shelter the lee.
-    land.add(slab(-19.75,78.44,-830.95,38.62,4.02,2.08,0x746254,22))
-    land.add(slab(-0.75,74.51,-829.6,0.92,0.85,3.62,0x433633,22))
+    land.add(slab(-19.75,78.44,-830.95,38.62,4.02,2.08,0x746254,CAST_CONCRETE))
+    land.add(slab(-0.75,74.51,-829.6,0.92,0.85,3.62,0x433633,CAST_CONCRETE))
     for s in wing_banks() { land.add(s) }
     let ribs = wing_ribs()
     for i in 0..ribs.len() {
@@ -87,49 +87,49 @@ fn WingBar.frame(b: WingBar) needs { Draw } {
 }
 fn WingRib.iron(r: WingRib) needs { Draw } {
     let p = r.foot
-    block(p.x,p.y+0.071,p.z,0.82,0.18,0.95,0x3e3531,1)
+    block(p.x,p.y+0.071,p.z,0.82,0.18,0.95,0x3e3531,IRON)
     for side in [-1.0f64,1.0] {
         let x = p.x+side*0.314
-        Draw.rod(x,p.y+0.103,p.z+0.32,x,p.y+0.24,p.z+0.32,0.068,0.062,0x99714b,2)
+        Draw.rod(x,p.y+0.103,p.z+0.32,x,p.y+0.24,p.z+0.32,0.068,0.062,0x99714b,BRASS)
     }
     for j in 0..r.holes {
         let s = r.link(j)
         s.frame()
-        block(0.0,0.0,0.0,s.span*0.53,s.depth,s.length,0x593e32,1)
+        block(0.0,0.0,0.0,s.span*0.53,s.depth,s.length,0x593e32,IRON)
         for k in [-1.0f64,1.0] {
-            block(0.0,k*s.depth*0.43,0.0,s.span,s.depth*0.16,s.length,0x393233,1)
+            block(0.0,k*s.depth*0.43,0.0,s.span,s.depth*0.16,s.length,0x393233,IRON)
         }
         let x = s.span*0.62
         let radius = s.depth*0.42
-        Draw.rod(-x,0.0,0.0,x,0.0,0.0,radius,radius,0x8d5632,1)
-        Draw.rod(-x-0.046,0.0,0.0,x+0.046,0.0,0.0,radius*0.66,radius*0.66,0xcc9456,2)
+        Draw.rod(-x,0.0,0.0,x,0.0,0.0,radius,radius,0x8d5632,IRON)
+        Draw.rod(-x-0.046,0.0,0.0,x+0.046,0.0,0.0,radius*0.66,radius*0.66,0xcc9456,BRASS)
         Draw.pop()
     }
     let tip = r.pin(r.holes)
-    Draw.rod(tip.x-0.23,tip.y,tip.z,tip.x+0.23,tip.y,tip.z,0.18,0.18,0x7c4c31,1)
+    Draw.rod(tip.x-0.23,tip.y,tip.z,tip.x+0.23,tip.y,tip.z,0.18,0.18,0x7c4c31,IRON)
 }
 fn WingBar.ceramic(s: WingBar, j: i64) needs { Draw } {
     s.frame()
     let z = s.length*0.5
     let w = s.span*0.5
     let glaze: i64 = if j%4 == 1 { 0x517d80 } else if j%3 == 0 { 0xc6bc9e } else { 0xe5dbc2 }
-    block(0.0,0.0,0.0,s.span,s.depth,s.length,glaze,11)
+    block(0.0,0.0,0.0,s.span,s.depth,s.length,glaze,ENAMEL)
     // Salt packs along the upturned return. The enamel remains visible in
     // a narrow blue lip when the mineral band greens over in the spring.
-    block(0.0,0.0,z-0.096,s.span+0.009,0.195,0.191,0x34606a,11)
+    block(0.0,0.0,z-0.096,s.span+0.009,0.195,0.191,0x34606a,ENAMEL)
     for side in [-1.0f64,1.0] {
-        block(0.0,0.079*side,z-0.321,s.span-0.055,0.055,0.283,0xffeccf,20)
-        block(0.0,0.078*side,-z+0.073,s.span,0.036,0.085,0x9b673a,2)
+        block(0.0,0.079*side,z-0.321,s.span-0.055,0.055,0.283,0xffeccf,SALT_CRUST)
+        block(0.0,0.078*side,-z+0.073,s.span,0.036,0.085,0x9b673a,BRASS)
     }
     let n = 1+(s.span/2.24).to_i64()
     for k in 1..n {
         let x = s.span*k.to_f64()/n.to_f64()-w
-        block(x,0.0,0.0,0.049,0.202,s.length+0.012,0x5b4640,1)
+        block(x,0.0,0.0,0.049,0.202,s.length+0.012,0x5b4640,IRON)
     }
     for side in [-1.0f64,1.0] {
         let x = side*(w-0.32)
-        block(x,0.0,0.0,0.161,0.23,0.73,0x62412e,1)
-        Draw.rod(x,-0.142,0.0,x,0.142,0.0,0.078,0.078,0xc28e51,2)
+        block(x,0.0,0.0,0.161,0.23,0.73,0x62412e,IRON)
+        Draw.rod(x,-0.142,0.0,x,0.142,0.0,0.078,0.078,0xc28e51,BRASS)
     }
     if s.tear != 0.0 {
         // The wire armature outlasted the clay. Only the unseated end
@@ -139,8 +139,8 @@ fn WingBar.ceramic(s: WingBar, j: i64) needs { Draw } {
             let h = k.to_f64()
             let reach = 0.116+0.095*cos(s.p.x+2.18*h)
             let u = (h-1.0)*0.293
-            Draw.shape(0,side*(w+reach*0.42),0.0,u,reach,0.119,0.296,0.17*sin(h+s.p.y),0.0,0.0,0xb59175,15)
-            Draw.rod(side*w,0.0,u,side*(w+reach+0.252),-0.094,0.078+u,0.022,0.016,0x5d3926,1)
+            Draw.shape(BOX,side*(w+reach*0.42),0.0,u,reach,0.119,0.296,0.17*sin(h+s.p.y),0.0,0.0,0xb59175,ROCK)
+            Draw.rod(side*w,0.0,u,side*(w+reach+0.252),-0.094,0.078+u,0.022,0.016,0x5d3926,IRON)
         }
     }
     Draw.pop()
@@ -158,32 +158,32 @@ fn wing_crust(s: Slab) needs { Draw } {
         let v = b.add(s.side.mul(w*side))
         let foot = xyz(u.x,wing_grade(u.x)-0.11,u.z)
         let toe = xyz(v.x,wing_grade(v.x)-0.11,v.z)
-        web(foot,toe,u,v,0.0,if broad { 0xc6ae94 } else { 0x6a8580 },if broad { 20 } else { 11 })
-        stem(u.up(-0.112),v.up(-0.112),0.061,0.061,0x5c4538,1)
+        web(foot,toe,u,v,0.0,if broad { 0xc6ae94 } else { 0x6a8580 },if broad { SALT_CRUST } else { ENAMEL })
+        stem(u.up(-0.112),v.up(-0.112),0.061,0.061,0x5c4538,IRON)
         if !broad {
             let q = if side < 0.0 { b } else { a }
             let e = q.add(s.side.mul(w))
             let f = q.sub(s.side.mul(w))
-            web(e,f,xyz(e.x,wing_grade(e.x)-0.11,e.z),xyz(f.x,wing_grade(f.x)-0.11,f.z),0.0,0x574239,1)
-            stem(q.add(s.side.mul(w)),q.sub(s.side.mul(w)),0.084,0.084,0xb6773f,2)
+            web(e,f,xyz(e.x,wing_grade(e.x)-0.11,e.z),xyz(f.x,wing_grade(f.x)-0.11,f.z),0.0,0x574239,IRON)
+            stem(q.add(s.side.mul(w)),q.sub(s.side.mul(w)),0.084,0.084,0xb6773f,BRASS)
         }
     }
     let length = b.sub(a).len()
     Draw.push(s.p.x,s.p.y,s.p.z,(-s.axis.z).atan2(s.axis.x),0.0,s.rise.atan2(1.0),1.0)
     block(0.0,-0.054,0.0,length,0.108,w*2.0,s.color,s.mat)
     if broad {
-        block(0.0,-0.026,w-0.097,length,0.079,0.148,0x698888,11)
+        block(0.0,-0.026,w-0.097,length,0.079,0.148,0x698888,ENAMEL)
         // Striations thin out toward the running edge, leaving the main tread clear.
         for i in 0..17i64 {
             let k = i.to_f64()
             let x = (k-8.0)*length/18.0
             let d = 0.54+0.37*sin(x*7.53+s.p.x)
-            Draw.shape(2,x,0.002,-w+d,0.231,0.042,1.25*d,0.32,0.0,0.0,0xe7d5bf,20)
+            Draw.shape(BOULDER,x,0.002,-w+d,0.231,0.042,1.25*d,0.32,0.0,0.0,0xe7d5bf,SALT_CRUST)
         }
     } else {
         for i in 0..4i64 {
             let x = (i.to_f64()-1.5)*length*0.26
-            block(x,-0.051,0.0,0.137,0.137,2.0*w+0.014,0x604636,1)
+            block(x,-0.051,0.0,0.137,0.137,2.0*w+0.014,0x604636,IRON)
         }
     }
     Draw.pop()
@@ -209,13 +209,13 @@ fn wing_wash(x: f64, z: f64, width: f64, reach: f64) needs { Draw } {
     for i in 1..=6i64 {
         let b = drift_edge(x,z,width,reach,i.to_f64()/6.0)
         for j in 0..12u64 {
-            web(a[j],b[j],a[j+1],b[j+1],0.0,if i == 1 { 0xc3ab94 } else { 0xe4d8c5 },20)
+            web(a[j],b[j],a[j+1],b[j+1],0.0,if i == 1 { 0xc3ab94 } else { 0xe4d8c5 },SALT_CRUST)
             if i == 6 {
                 let p = b[j]
                 let n = j.to_f64()
                 let u = p.x+0.13*sin(n+z)
                 let w = 0.046+0.026*sin(x+n*3.7)
-                Draw.shape(5,u,wing_grade(u)+0.024,p.z+0.14+0.12*cos(n*5.4),w,w*0.59,1.57*w,n,n*1.07,0.27,0xf3e5d2,20)
+                Draw.shape(PEBBLE,u,wing_grade(u)+0.024,p.z+0.14+0.12*cos(n*5.4),w,w*0.59,1.57*w,n,n*1.07,0.27,0xf3e5d2,SALT_CRUST)
             }
         }
         a = b
@@ -235,11 +235,11 @@ fn salt_wing() needs { Draw } {
         let span = b.foot.x-a.foot.x
         let p = a.foot.add(floor_at(0.5*span,0.0))
         let w: f64 = 1.04
-        block(p.x,p.y-0.064,p.z,span,0.164,2.0*w+0.048,0x50372a,1)
+        block(p.x,p.y-0.064,p.z,span,0.164,2.0*w+0.048,0x50372a,IRON)
         for side in [-1.0f64,1.0] {
             let z = p.z+side*w
-            block(p.x,p.y-0.227,z,span,0.106,0.088,0xbc7642,2)
-            block(p.x,p.y-0.512,z,span,0.413,0.044,0xd1bfa1,20)
+            block(p.x,p.y-0.227,z,span,0.106,0.088,0xbc7642,BRASS)
+            block(p.x,p.y-0.512,z,span,0.413,0.044,0xd1bfa1,SALT_CRUST)
         }
     }
     for s in wing_banks() { wing_crust(s) }
@@ -262,7 +262,7 @@ fn wing_streamer(p: V3, time: f64, green: bool, size: f64) needs { Draw } {
         let b = p.add(xyz(1.32*t+0.24*t*cos(wave),-1.45*t*t+0.48*t*sin(wave),4.62*t).mul(size))
         let v = (0.212-0.16*t)*size
         web(a.up(w),a.up(-w),b.up(v),b.up(-v),0.097*size*cos(wave),
-            if green { 0x8cb544 } else { 0xad6237 },if green { 6 } else { 11 })
+            if green { 0x8cb544 } else { 0xad6237 },if green { FOLIAGE } else { ENAMEL })
         a = b
         w = v
     }
@@ -273,7 +273,7 @@ fn wing_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     let distance = eye.sub(focus).len()
     let fade = sat((64.0-distance)/16.0)
     if fade <= 0.0 { return }
-    let green = g.stage == 6
+    let green = g.stage == RESTORED
     let ribs = wing_ribs()
     let tip = ribs[3]
     wing_streamer(tip.pin(tip.holes),time,green,fade)
@@ -300,10 +300,10 @@ fn wing_motion(g: Game, eye: V3, time: f64) needs { Draw } {
         if scale < 0.03 { continue }
         if green {
             let tint: i64 = if i%5 == 0 { 0xffdda1 } else if i%3 == 0 { 0xf66875 } else { 0xf34526 }
-            Draw.shape(11,x,y,z,0.071*scale,0.113*scale,0.032*scale,turn,turn*1.91,n+t*6.29,tint,7)
+            Draw.shape(FINE_LEAF,x,y,z,0.071*scale,0.113*scale,0.032*scale,turn,turn*1.91,n+t*6.29,tint,PETAL)
         } else {
             let size = scale*(0.027+0.014*sin(n*1.47))
-            Draw.shape(5,x,y,z,size,size*0.67,size*(if high { 4.31 } else { 6.41 }),0.29,0.12*cos(turn),turn,0xe8dac4,27)
+            Draw.shape(PEBBLE,x,y,z,size,size*0.67,size*(if high { 4.31 } else { 6.41 }),0.29,0.12*cos(turn),turn,0xe8dac4,WATER_MIST)
         }
     }
 }

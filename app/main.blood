@@ -16,22 +16,22 @@ fn simulate(mut g: Game, controls: Input) {
     let dt = clamp(controls.elapsed,0.00001,0.066667)
     let steps = (dt*100.0).ceil().to_i64()
     let input = g.prefs.steer(controls)
-    g.guide = button(input.bits,4194304)
+    g.guide = button(input.bits,KEY_GUIDE)
     input.mx = input.mx/steps.to_f64()
     input.my = input.my/steps.to_f64()
     for i in 0..steps {
         g.tick(input,dt/steps.to_f64())
         // Space, dash, reload, switch and cast are edges. Movement and fire are held.
-        input.bits = input.bits & 98366
+        input.bits = input.bits & KEYS_THAT_STAY
     }
 }
 fn Game.volume_keys(mut g: Game, keys: i64, dt: f64) {
     g.volume_time = decay(g.volume_time,dt)
-    if button(keys,524288) {
+    if button(keys,KEY_MUTE) {
         g.prefs.mute()
         g.volume_time = 1.76
-    } else if button(keys,393216) {
-        if button(keys,131072) { g.prefs.quieter() } else { g.prefs.louder() }
+    } else if button(keys,KEYS_FOR_VOLUME) {
+        if button(keys,KEY_QUIETER) { g.prefs.quieter() } else { g.prefs.louder() }
         g.volume_time = 1.76
     }
 }
@@ -97,7 +97,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         let width = input.width
         let height = input.height
         let keys = input.bits
-        if button(keys,1) || (button(keys,4096) && mode == 1 && g.player.health == 0) { break }
+        if button(keys,KEY_CLOSE) || (button(keys,KEY_LEAVE) && mode == 1 && g.player.health == 0) { break }
         g.volume_keys(keys,input.elapsed)
         if replay && frame >= 90 {
             mode = 1
@@ -112,21 +112,21 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             let did = menu.step(mut g.prefs,input,mode == 0)
             if did == QUIT_ITEM { break }
             menu.look(mut g.player,input,g.prefs)
-            if menu.fires() { g.cue(GUN.to_i64(),g.player.eye(),1.0) }
+            if menu.fires() { g.cue(FX_GUN,g.player.eye(),1.0) }
             if did == RETRY_ITEM { g.rejoin() }
             if did != NO_ITEM { mode = 1; input = Input { elapsed:input.elapsed,aspect,width,height } }
-        } else if g.player.health <= 0 || (g.stage == 6 && g.victory > 3.0 && button(keys,2048)) {
-            if button(keys,2048) {
-                if g.stage == 6 {
+        } else if g.player.health <= 0 || (g.stage == RESTORED && g.victory > 3.0 && button(keys,KEY_ENTER)) {
+            if button(keys,KEY_ENTER) {
+                if g.stage == RESTORED {
                     let prefs = g.prefs
                     g = new_game()
                     g.prefs = prefs
                     g.shells = opts.bonus
                 } else { g.retry() }
                 input.bits = 0
-            } else if button(keys,1024) { break }
-        } else if button(keys,17408) { mode = 2; menu.open(false,keys) }
-        if button(keys,8192) { hide = !hide }
+            } else if button(keys,KEY_ESCAPE) { break }
+        } else if button(keys,KEYS_THAT_PAUSE) { mode = 2; menu.open(false,keys) }
+        if button(keys,KEY_HIDE) { hide = !hide }
         if !replay { Host.capture_mouse(if (mode == 1 && g.player.health > 0) || (mode != 1 && menu.looking) { 1 } else { 0 }) }
         // To disk only from a page, once its sliders are left alone, never in play.
         if mode != 1 && menu.page != SETTINGS_PAGE && g.prefs != kept { kept = g.prefs; save_settings(opts.settings,kept) }
@@ -143,7 +143,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             if replay && opts.average {
                 person.score(g,last_life)
                 if opts.trace && frame%6 == 0 { person.trace(g) }
-                if opts.scene == "dam" && g.stage == 6 { person.trace(g); return }
+                if opts.scene == "dam" && g.stage == RESTORED { person.trace(g); return }
                 if person.deaths > 60 || person.time > 1500.0 || person.time-person.moved > 200.0 { return }
             }
             if opts.audit { watch.look(g) }
@@ -165,12 +165,12 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             // The breach ends play. Stills, inspection runs and explicit
             // ranges can continue on foot to photograph the whole garden.
             if g.victory > 38.5 && !driver.scenic && end == 0 && (movie || realtime || playback == 3) {
-                assert g.cast == 3 && g.garden() == 1.0
+                assert g.cast == BOTH && g.garden() == 1.0
                 log_run(g,30)
                 break
             }
-            if g.stage == 6 && g.next == 0 && g.player.p.z > 7.4 && last == 36 {
-                assert g.cast == 3 && g.garden() == 1.0
+            if g.stage == RESTORED && g.next == 0 && g.player.p.z > 7.4 && last == 36 {
+                assert g.cast == BOTH && g.garden() == 1.0
                 log_run(g,36)
                 break
             }
@@ -194,9 +194,9 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         // A scripted player only needs the frames it photographs.
         if opts.script && !button(input.hand.edges,PHOTOGRAPH) { continue }
         let after = g.victory
-        if g.failing() { g.stage = 5; g.victory = 0.0 }
+        if g.failing() { g.stage = AT_DAM; g.victory = 0.0 }
         scene(g,time,mode == 0 && !menu.looking,aspect,mut meadow)
-        if after < 0.0 { g.stage = 6; g.victory = after }
+        if after < 0.0 { g.stage = RESTORED; g.victory = after }
         if mode == 1 { hud(g,time,aspect,hide) } else { menu.draw(g,time,aspect,mode == 0,hide) }
         Screen.finish()
         let wide = g.prefs.drawn(width)

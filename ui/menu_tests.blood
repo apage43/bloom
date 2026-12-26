@@ -26,8 +26,6 @@ fn Desk.click(mut d: Desk) -> i64 {
     d.hand.edges = LEFT_UP
     d.frame(0)
 }
-const ENTER: i64 = 2048
-const ESCAPE: i64 = 1024
 
 test "Settings and Controls open from both pages and come back to the same row" {
     for title in [true,false] {
@@ -35,28 +33,28 @@ test "Settings and Controls open from both pages and come back to the same row" 
             let d = desk(title)
             for i in 0..row { d.arrow(2) }
             assert d.m.row == row
-            assert d.frame(ENTER) == NO_ITEM
+            assert d.frame(KEY_ENTER) == NO_ITEM
             assert d.m.page == (if row == 1 { SETTINGS_PAGE } else { CONTROLS_PAGE })
-            assert d.frame(ESCAPE) == NO_ITEM && d.m.page == ROOT_PAGE && d.m.row == row
+            assert d.frame(KEY_ESCAPE) == NO_ITEM && d.m.page == ROOT_PAGE && d.m.row == row
             // And by the word Back.
-            let _ = d.frame(ENTER)
+            let _ = d.frame(KEY_ENTER)
             d.arrow(1)
-            let _ = d.frame(ENTER)
+            let _ = d.frame(KEY_ENTER)
             assert d.m.page == ROOT_PAGE && d.m.row == row
         }
     }
 }
 test "the keys that worked on the title and the pause page still do" {
     let t = desk(true)
-    assert t.frame(ENTER) == GO_ITEM
+    assert t.frame(KEY_ENTER) == GO_ITEM
     t = desk(true)
-    assert t.frame(4096) == QUIT_ITEM && t.frame(ESCAPE) == NO_ITEM && t.frame(8388608) == NO_ITEM
+    assert t.frame(KEY_LEAVE) == QUIT_ITEM && t.frame(KEY_ESCAPE) == NO_ITEM && t.frame(KEY_RETRY) == NO_ITEM
     let p = desk(false)
-    assert p.frame(ENTER) == GO_ITEM && p.frame(ESCAPE) == GO_ITEM
-    assert p.frame(8388608) == RETRY_ITEM && p.frame(4096) == QUIT_ITEM
+    assert p.frame(KEY_ENTER) == GO_ITEM && p.frame(KEY_ESCAPE) == GO_ITEM
+    assert p.frame(KEY_RETRY) == RETRY_ITEM && p.frame(KEY_LEAVE) == QUIT_ITEM
     // A page deeper they can't end the game or lose ground by accident.
     p.m.turn(false,SETTINGS_PAGE,p.s)
-    assert p.frame(4096) == NO_ITEM && p.frame(8388608) == NO_ITEM && p.m.page == SETTINGS_PAGE
+    assert p.frame(KEY_LEAVE) == NO_ITEM && p.frame(KEY_RETRY) == NO_ITEM && p.m.page == SETTINGS_PAGE
 }
 test "every row can be changed by keys alone, wrapping at both ends" {
     let d = desk(false)
@@ -70,7 +68,7 @@ test "every row can be changed by keys alone, wrapping at both ends" {
     d.arrow(2); d.arrow(3)
     assert d.s.sensitivity == 0.98
     d.arrow(2)
-    let _ = d.frame(ENTER)
+    let _ = d.frame(KEY_ENTER)
     assert d.s.invert
     d.arrow(4)
     assert !d.s.invert
@@ -88,7 +86,7 @@ test "every row can be changed by keys alone, wrapping at both ends" {
     let _ = d.frame(ENTER)
     assert !d.s.hold
     d.arrow(2)
-    let _ = d.frame(ENTER)
+    let _ = d.frame(KEY_ENTER)
     assert d.s == Settings {} && d.m.page == SETTINGS_PAGE
     d.arrow(2); d.arrow(2)
     assert d.m.row == 0
@@ -99,20 +97,20 @@ test "a held arrow repeats, a key held since before the page opened does nothing
     let d = desk(false)
     d.m.turn(false,SETTINGS_PAGE,d.s)
     d.hand.edges = ARROW_DOWN<<2
-    for i in 0..18 { let _ = d.frame(32768) }
+    for i in 0..18 { let _ = d.frame(KEY_TURN_LEFT) }
     assert d.s.master == 85
-    for i in 0..60 { let _ = d.frame(32768) }
+    for i in 0..60 { let _ = d.frame(KEY_TURN_LEFT) }
     assert d.s.master < 30
     // Walking forward when the pause came.
     let m = Menu {}
     m.open(false,2)
     let p = Desk { m,s:Settings {},title:false,hand:Hand {} }
-    for i in 0..90 { let _ = p.frame(2) }
+    for i in 0..90 { let _ = p.frame(KEY_FORWARD) }
     assert p.m.row == 0
     d.idle(2)
     // Coming back to the forward key after a tap of another is no new press.
     p.arrow(2)
-    for i in 0..90 { let _ = p.frame(2) }
+    for i in 0..90 { let _ = p.frame(KEY_FORWARD) }
     assert p.m.row == 1
 }
 test "at every size the pointer finds each row, drags each slider and clicks each button" {
@@ -231,7 +229,7 @@ test "a pointer lying where a row appears doesn't choose it" {
     let p = sheet(16.0/9.0)
     let d = desk(false)
     d.point(p.x+20.0,menu_y(false,ROOT_PAGE,4))
-    assert d.m.row == 0 && d.frame(ENTER) == GO_ITEM
+    assert d.m.row == 0 && d.frame(KEY_ENTER) == GO_ITEM
 }
 test "moving the master or the effects is heard, and no more than twice a second" {
     let d = desk(false)

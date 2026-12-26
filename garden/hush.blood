@@ -22,7 +22,7 @@ fn Game.settle_garden(mut g: Game, dt: f64) {
     let h = g.hush
     let p = g.player.p
     let best: f64 = 1.0e9
-    if g.stage < 5 {
+    if g.stage < AT_DAM {
         for e in g.enemies {
             if !e.prowls(p) { continue }
             let r = e.p.distance(p)
@@ -75,9 +75,9 @@ fn Sights.add(mut s: Sights, eye: V3, p: V3, chest: V3, k: f64, body: f64) {
 }
 fn Game.sights(g: Game, eye: V3) -> Sights {
     let s = Sights { hush:g.hush,me:g.player.p }
-    if g.stage < 5 {
+    if g.stage < AT_DAM {
         for e in g.enemies {
-            if e.kind == 3 || !e.shows() || (e.p.y-g.player.p.y).abs() > 14.0 { continue }
+            if e.kind == DAM || !e.shows() || (e.p.y-g.player.p.y).abs() > 14.0 { continue }
             let k = if e.hp > 0 { 1.0 } else { 1.0-beat_in(e.fallen(),0.3,0.9) }
             s.add(eye,e.p,e.chest(),k,if e.hp > 0 { e.size } else { 0.0 })
         }

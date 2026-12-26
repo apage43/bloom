@@ -229,7 +229,7 @@ fn shot_from(g: Game, p: V3, target: V3) -> bool {
 fn Navigator.posts_ahead(mut n: Navigator, g: Game) {
     n.home = true
     n.broad = true
-    let back = g.stage == 6
+    let back = g.stage == RESTORED
     let first: i64 = if back { g.next } else { 0 }
     let last: i64 = if back { 55 } else { std.num.min(55,g.next) }
     // Behind a closed line the marker is already the nearest way out. From
@@ -306,7 +306,7 @@ fn Navigator.shorten(mut n: Navigator, g: Game, cost: f64) {
 // Or, on the way back up from a fall, a leap onto the road from any ground
 // close by, whichever way the long trail sets out.
 fn Navigator.back_onto(mut n: Navigator, g: Game, cost: f64) -> bool {
-    if !n.home || cost < 120.0 || g.stage == 6 { return false }
+    if !n.home || cost < 120.0 || g.stage == RESTORED { return false }
     let best: u64 = 0
     let onto = V3 {}
     let kind: i64 = 0
@@ -695,7 +695,7 @@ fn crosswind(trail: Scent, start: V3, meadow: bool, time: f64, gust: f64) needs 
             let luminous = crest > 0.61
             let tint: i64 = if luminous { if meadow { 0x6affda } else { 0xffac3a } }
                 else if j%3 == 1 { 0xffecdd } else { 0xff2841 }
-            Draw.shape(3,spot.x,spot.y,spot.z,size*0.62,size,size*0.21,flutter,1.24+0.55*sin(flutter),a*0.71,tint,if luminous { 5 } else { 7 })
+            Draw.shape(LEAF,spot.x,spot.y,spot.z,size*0.62,size,size*0.21,flutter,1.24+0.55*sin(flutter),a*0.71,tint,if luminous { GLOWING } else { PETAL })
         }
         from = to
         along = along+span

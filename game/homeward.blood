@@ -3,7 +3,6 @@ namespace bloom
 // Home goes back up through the garden the flood left, drops through the
 // empty chamber, and leaves by a passage under its west wall. The flooded
 // works open on the pool. One changed place after another and no galleries.
-const THAW: i64 = 14
 const PASSAGE_Z: f64 = -715.0
 const HOME_TURN: i64 = 41
 fn home_mark(i: i64) -> V3 {
@@ -27,7 +26,7 @@ fn Game.home_again(mut g: Game, p: V3) {
         break
     }
     if g.next > 46 && p.y < 3.2 && in_winding_house(p) && g.player.grounded { g.next = 46 }
-    g.zone = if g.next > 44 { 4 } else { 3 }
+    g.zone = if g.next > 44 { CROWN } else { GALLERIES }
 }
 // Cut a doorway through whatever stands in a north-south wall, leaving
 // its lintel. Only level blocks whose length runs with z are touched.

@@ -22,7 +22,7 @@ fn torrent(a: V3, b: V3, across: V3, wide: f64, next: f64, k: f64, s: f64, lead:
         let v = next*(0.8+0.15*sin(0.9*to-7.0*time+2.0*n))*(1.0-0.24*i.to_f64())
         let p = a.add(out.mul(i.to_f64()))
         let q = b.add(out.mul(i.to_f64()))
-        web(p.add(across.mul(x-u)),q.add(across.mul(y-v)),p.add(across.mul(x+u)),q.add(across.mul(y+v)),0.12*sin(n+2.0*time),if lead { 0xffff90 } else { 0xffffff },24)
+        web(p.add(across.mul(x-u)),q.add(across.mul(y-v)),p.add(across.mul(x+u)),q.add(across.mul(y+v)),0.12*sin(n+2.0*time),if lead { 0xffff90 } else { 0xffffff },FALLING_WATER)
     }
 }
 // One bank of spray: it leaves p, goes the way it is thrown, and is gone.
@@ -32,7 +32,7 @@ fn spray(p: V3, way: V3, size: f64, on: f64, n: f64, clock: f64, tint: i64, eye:
     let r = size*(0.55+0.75*v)*on*sat(5.0*v)*sat(2.2*(1.0-v))*(0.75+0.35*sin(7.0*n))
     let q = p.add(way.mul(v))
     if r < 0.1 || q.sub(eye).len() < 1.4*r+1.5 { return }
-    Draw.shape(2,q.x,q.y,q.z,1.5*r,0.8*r,r,n,0.3*sin(n),0.0,tint,27)
+    Draw.shape(BOULDER,q.x,q.y,q.z,1.5*r,0.8*r,r,n,0.3*sin(n),0.0,tint,WATER_MIST)
 }
 fn dam_flood(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
     let t = p.fall.t
@@ -73,7 +73,7 @@ fn dam_flood(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
             let n = i.to_f64()
             let u = 0.618034*n-(0.618034*n).floor()
             let x = -34.0+62.0*u
-            let q = load.point(p.slip(if x < -9.0 { FACE } else if x < 14.6 { KEEL } else { SHOULDER }).point(xyz(x,(if x < -9.0 { edge_low(FACE,x) } else if x < 14.6 { edge_low(KEEL,x) } else { edge_low(SHOULDER,x) }),11.0)))
+            let q = load.point(p.slip(if x < -9.0 { FACE } else if x < 14.6 { KEEL } else { SHOULDER_SLAB }).point(xyz(x,(if x < -9.0 { edge_low(FACE,x) } else if x < 14.6 { edge_low(KEEL,x) } else { edge_low(SHOULDER_SLAB,x) }),11.0)))
             spray(e.p.add(xyz(q.x,mix(q.y,9.0,0.75),q.z+4.6)),xyz(1.6*sin(3.7*n),2.6,2.4),4.4,gone*beat_in(t,2.8+0.25*u,3.6+0.25*u),n+0.75,0.5*time,MIST_TINT,eye)
         }
         for i in 0..26i64 {
@@ -147,7 +147,7 @@ fn dam_garden(e: Mob, p: Breach, time: f64) needs { Draw } {
     }
 }
 fn dam_tuft(q: V3, out: V3, n: f64, grow: f64, time: f64) needs { Draw } {
-    Draw.shape(10,q.x,q.y,q.z,1.5*grow,1.2*grow,1.5*grow,n,0.5*out.z,-0.5*out.x,if sin(3.0*n) > 0.0 { 0x3d5a26 } else { 0x567a30 },6)
+    Draw.shape(SWARD,q.x,q.y,q.z,1.5*grow,1.2*grow,1.5*grow,n,0.5*out.z,-0.5*out.x,if sin(3.0*n) > 0.0 { 0x3d5a26 } else { 0x567a30 },FOLIAGE)
     let kind = (n%5.0).to_i64()
     let tip = q.add(out.mul(0.6*grow)).up(0.5*grow)
     if kind == 1 || kind == 3 { wildflower(tip.x,tip.y-0.4,tip.z,(1.6+0.8*sin(2.0*n).abs())*grow,if kind == 1 { 0xf2331f } else { 0xfff0dc },n) }

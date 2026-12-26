@@ -160,7 +160,7 @@ fn Outlook.lod(o: Outlook, cell: MeshCell, layer_id: u64, k: u64, cascade: i64, 
             }
         }
     }
-    let grass = k == 4 || k == 10
+    let grass = k == TUFT || k == SWARD
     let pixels = 0.0f32
     if cascade >= 0 {
         // Written out: this runs for every cell of the level in every pass, and
@@ -173,8 +173,8 @@ fn Outlook.lod(o: Outlook, cell: MeshCell, layer_id: u64, k: u64, cascade: i64, 
         let v = dx*o.frame.sun.b.x+dy*o.frame.sun.b.y+dz*o.frame.sun.b.z-crop.v
         if v.abs() > crop.height*0.5+(e.x*o.sy.x+e.y*o.sy.y+e.z*o.sy.z) { return -1 }
         pixels = cell.scale*(crop.w.to_f32()/crop.width)
-        if pixels < (if k == 9 { 2.1f32 } else { 1.05f32 }) { return -1 }
-        if k == 16 && cascade == 0 {
+        if pixels < (if k == SPRIG { 2.1f32 } else { 1.05f32 }) { return -1 }
+        if k == BLUFF && cascade == 0 {
             // The two cuts of a rock differ by more than the shadow's bias: the
             // one that is seen has to be the one that casts, or it streaks.
             let gx = ((c.x-o.eye.x).abs()-e.x).max(0.0)
@@ -182,7 +182,7 @@ fn Outlook.lod(o: Outlook, cell: MeshCell, layer_id: u64, k: u64, cascade: i64, 
             let gz = ((c.z-o.eye.z).abs()-e.z).max(0.0)
             pixels = cell.scale*o.ppm/(gx*gx+gy*gy+gz*gz).max(0.01).sqrt()
         }
-        if k == 9 || grass || k == 22 || (k == 16 && cascade >= 1) { return 1 }
+        if k == SPRIG || grass || k == FROND || (k == BLUFF && cascade >= 1) { return 1 }
     } else {
         let dx = c.x-o.eye.x
         let dy = c.y-o.eye.y
@@ -198,10 +198,10 @@ fn Outlook.lod(o: Outlook, cell: MeshCell, layer_id: u64, k: u64, cascade: i64, 
         let d2 = gx*gx+gy*gy+gz*gz
         if grass && d2 >= 6400.0 { return -1 }
         pixels = cell.scale*o.ppm/d2.max(0.01).sqrt()
-        if pixels < (if k == 9 || k == 3 || k == 11 { 1.1f32 } else { 0.52f32 }) { return -1 }
+        if pixels < (if k == SPRIG || k == LEAF || k == FINE_LEAF { 1.1f32 } else { 0.52f32 }) { return -1 }
     }
-    let threshold: f32 = if k == 16 { 221.0 } else if k == 19 { 96.0 } else if k == 22 { 57.0 }
-        else if k == 11 { 55.0 } else if k == 9 { 52.0 } else if k == ROD { 12.0 } else if k == DRUM { 40.0 } else if grass { 43.0 } else { 26.0 }
+    let threshold: f32 = if k == BLUFF { 221.0 } else if k == CUT_BLOCK { 96.0 } else if k == FROND { 57.0 }
+        else if k == FINE_LEAF { 55.0 } else if k == SPRIG { 52.0 } else if k == ROD { 12.0 } else if k == DRUM { 40.0 } else if grass { 43.0 } else { 26.0 }
     if pixels < threshold || cascade >= 2 { 1 } else { 0 }
 }
 struct WorkList { batches: Vec<Dispatch>, work: Vec<Indirect> }
@@ -216,13 +216,13 @@ fn WorkList.schedule(mut list: WorkList, o: Outlook, layers: [Plate], sizes: [Co
     let clip = clips[if glow_pass(pass) { (pass-2).to_u64() } else if shadow { pass.to_u64() } else { 0 }]
     for k in 0..mesh_count() {
         if (k == MIST) != (pass == 5) { continue }
-        if cascade > 0 && (k == 4 || k == 10) { continue }
+        if cascade > 0 && (k == TUFT || k == SWARD) { continue }
         let size = layers[id].streams[k].size
         if size == 0 { continue }
         let first = list.work.len().to_u32()
         let kind = if id == LEAVES { PLANTS } else { ANYTHING }
         if id == VIEWMODEL || id == WORLD || id == LEAVES {
-            let rough = shadow && (k == 3 || k == 4 || k == 10 || k == 11 || k == 22 || cascade > 0)
+            let rough = shadow && (k == LEAF || k == TUFT || k == SWARD || k == FINE_LEAF || k == FROND || cascade > 0)
             let detail: i64 = if rough { 1 } else { 0 }
             let groups = layers[id].streams[k].groups.len()
             if pass == 4 {

@@ -11,7 +11,7 @@ fn SiteFrame.at(f: SiteFrame, x: f64, y: f64, z: f64) -> V3 {
 }
 fn Land.soffit(mut land: Land, p: V3, axis: V3, length: f64, width: f64, depth: f64, rise: f64) {
     land.add(Slab { p,axis,side:floor_at(axis.z,-axis.x),run:length*0.5,half:width*0.5,
-        depth,rise,mat:0,color:0,visible:false })
+        depth,rise,mat:DARK_STONE,color:0,visible:false })
 }
 fn Land.cast_block(mut land: Land, f: SiteFrame, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64) {
     land.soffit(f.at(x,y+h*0.5,z),f.z,d,w,h,0.0)
@@ -176,7 +176,7 @@ fn Crag.turn(c: Crag, q: V3) -> V3 {
     let s = sin(c.roll)
     a.mul(r).add(b.mul(s)).mul(q.x*c.size.x).add(b.mul(r).sub(a.mul(s)).mul(q.y*c.size.y)).add(d.mul(q.z*c.size.z)).add(c.p)
 }
-// A point of the unit block after weathering: mesh 16 in shaders/mesh.vert.
+// A point of the unit block after weathering: BLUFF in shaders/mesh.vert.
 fn Crag.worn(c: Crag, q: V3) -> V3 {
     let p = c.turn(q)
     let at = xyz(p.x*0.12,p.y*0.065,p.z*0.12)

@@ -48,7 +48,7 @@ fn Tree.reached(t: Tree, p: F3) -> f32 {
     at+best.sqrt()
 }
 fn Tree.lay(mut t: Tree, k: u64, f: Basis, taper: f32) -> f32 {
-    let wood = k == ROD || k == DRUM || k == TENDON || k == ARCH
+    let wood = k == ROD || k == DRUM || k == SWEEP || k == ARCH
     let at: f32 = 0.0
     if t.shoots.is_empty() {
         // What lies about under a tree before it is drawn comes down last.

@@ -14,22 +14,22 @@ fn at_pump(o: Opening) -> bool { o.mount == PANEL && o.p.distance(standpipe()) <
 const PUMP_LIFT: f64 = 2.46
 fn pump_housing() needs { Draw } {
     // The dark of the casing, and the seat the plate comes down on.
-    block(0.0,1.35,0.42,3.1,2.75,0.5,0x0c0807,IRON)
-    for x in [-0.62f64,0.58] { Draw.rod(x,0.2,0.2,x,2.7,0.2,0.27,0.27,0x2a2220,IRON); Draw.rod(x,1.3,0.2,x,1.52,0.2,0.33,0.33,0x33291f,IRON) }
-    block(0.0,0.06,-0.16,3.5,0.3,0.62,IRON_WORN,IRON)
-    block(0.0,0.215,-0.13,2.74,0.03,0.2,0x120d0c,28)
+    block(0.0,1.35,0.42,3.1,2.75,0.5,0x0c0807,DULL_IRON)
+    for x in [-0.62f64,0.58] { Draw.rod(x,0.2,0.2,x,2.7,0.2,0.27,0.27,0x2a2220,DULL_IRON); Draw.rod(x,1.3,0.2,x,1.52,0.2,0.33,0.33,0x33291f,DULL_IRON) }
+    block(0.0,0.06,-0.16,3.5,0.3,0.62,IRON_WORN,DULL_IRON)
+    block(0.0,0.215,-0.13,2.74,0.03,0.2,0x120d0c,WET_BLACK)
     for side in [-1.0f64,1.0] {
         // A channel open towards its neighbour: back, and two lips.
-        block(side*1.56,2.62,-0.13,0.18,5.24,0.5,BLACK_IRON,IRON)
-        block(side*1.45,2.62,-0.32,0.3,5.24,0.1,WORN_IRON,IRON)
-        block(side*1.45,2.62,0.06,0.3,5.24,0.1,BLACK_IRON,IRON)
+        block(side*1.56,2.62,-0.13,0.18,5.24,0.5,BLACK_IRON,DULL_IRON)
+        block(side*1.45,2.62,-0.32,0.3,5.24,0.1,WORN_IRON,DULL_IRON)
+        block(side*1.45,2.62,0.06,0.3,5.24,0.1,BLACK_IRON,DULL_IRON)
         // The ram stands outside it, on a foot of its own.
-        block(side*1.92,0.14,-0.13,0.5,0.28,0.56,BLACK_IRON,IRON)
-        Draw.rod(side*1.92,0.24,-0.13,side*1.92,2.72,-0.13,0.17,0.17,0x4a3730,IRON)
-        for y in [0.42f64,2.6] { Draw.rod(side*1.92,y-0.09,-0.13,side*1.92,y+0.09,-0.13,0.23,0.23,WORN_IRON,IRON) }
+        block(side*1.92,0.14,-0.13,0.5,0.28,0.56,BLACK_IRON,DULL_IRON)
+        Draw.rod(side*1.92,0.24,-0.13,side*1.92,2.72,-0.13,0.17,0.17,0x4a3730,DULL_IRON)
+        for y in [0.42f64,2.6] { Draw.rod(side*1.92,y-0.09,-0.13,side*1.92,y+0.09,-0.13,0.23,0.23,WORN_IRON,DULL_IRON) }
     }
     // The stop it comes up against, tied back to the casing.
-    block(0.0,5.32,-0.05,3.5,0.26,0.62,BLACK_IRON,IRON)
+    block(0.0,5.32,-0.05,3.5,0.26,0.62,BLACK_IRON,DULL_IRON)
 }
 struct GateMotion { t: f64 = 0.0, up: f64 = 0.0, ring: f64 = 0.0, knock: f64 = 0.0 }
 fn plate_motion(w: Wear, time: f64) -> GateMotion {
@@ -51,18 +51,18 @@ fn pump_gate(w: Wear, time: f64) needs { Draw } {
     let up = m.up
     let ring = m.ring
     Draw.push(0.0,up,-0.13+0.35*ring,0.0,-0.03*m.knock,0.0,1.0)
-    block(0.0,1.46,0.0,2.72,2.44,0.13,0x3a302c,IRON)
-    for y in [0.9f64,1.75] { block(0.0,y,-0.11,2.5,0.17,0.1,BLACK_IRON,IRON) }
+    block(0.0,1.46,0.0,2.72,2.44,0.13,0x3a302c,DULL_IRON)
+    for y in [0.9f64,1.75] { block(0.0,y,-0.11,2.5,0.17,0.1,BLACK_IRON,DULL_IRON) }
     // The edge that seats, worn bright, and the head bar both rams push on.
-    block(0.0,0.28,-0.01,2.72,0.17,0.17,0x8a7f74,IRON)
-    block(0.0,2.76,0.0,4.16,0.26,0.24,WORN_IRON,IRON)
+    block(0.0,0.28,-0.01,2.72,0.17,0.17,0x8a7f74,DULL_IRON)
+    block(0.0,2.76,0.0,4.16,0.26,0.24,WORN_IRON,DULL_IRON)
     // Scored up and down, the way it runs.
     for i in 0..7i64 {
         let x = 0.37*(i.to_f64()-3.0)+0.09*sin(i.to_f64()*4.7)
-        block(x,1.42+0.16*sin(i.to_f64()*2.9),-0.071,0.026,1.5+0.5*sin(i.to_f64()*3.7),0.008,0x7d736a,IRON)
+        block(x,1.42+0.16*sin(i.to_f64()*2.9),-0.071,0.026,1.5+0.5*sin(i.to_f64()*3.7),0.008,0x7d736a,DULL_IRON)
     }
     Draw.pop()
-    for side in [-1.0f64,1.0] { Draw.rod(side*1.92,2.4,-0.13,side*1.92,2.72+up,-0.13,0.075,0.075,0xa39a90,IRON) }
+    for side in [-1.0f64,1.0] { Draw.rod(side*1.92,2.4,-0.13,side*1.92,2.72+up,-0.13,0.075,0.075,0xa39a90,DULL_IRON) }
     if t < 0.0 { return }
     // What stood behind it comes over the seat in one sheet and is gone.
     // The seat stays wet.
@@ -70,11 +70,11 @@ fn pump_gate(w: Wear, time: f64) needs { Draw } {
     if flow > 0.02 {
         let far = 0.5+1.5*flow
         let half = 1.24*(0.6+0.4*flow)
-        web(xyz(-half,0.24+0.5*flow,-0.1),xyz(half,0.24+0.5*flow,-0.1),xyz(-1.15*half,0.02,-0.4-far),xyz(1.15*half,0.02,-0.4-far),0.34*flow,0xa01019,17)
+        web(xyz(-half,0.24+0.5*flow,-0.1),xyz(half,0.24+0.5*flow,-0.1),xyz(-1.15*half,0.02,-0.4-far),xyz(1.15*half,0.02,-0.4-far),0.34*flow,0xa01019,POOLED_BLOOD)
     }
     let spread = beat_in(t,0.05,1.8)
-    Draw.rod(0.2,0.008,-1.0,0.2,0.02,-1.0,1.5*spread,1.42*spread,0x4a070b,17)
-    block(0.0,0.213,-0.36,2.5*spread,0.012,0.22,0x5a080d,17)
+    Draw.rod(0.2,0.008,-1.0,0.2,0.02,-1.0,1.5*spread,1.42*spread,0x4a070b,POOLED_BLOOD)
+    block(0.0,0.213,-0.36,2.5*spread,0.012,0.22,0x5a080d,POOLED_BLOOD)
 }
 
 // ---- the pipe that is missing ------------------------------------------------------
@@ -84,23 +84,23 @@ fn pump_riser() needs { Draw } {
     let e = riser_end()
     let d = e.flat().unit()
     let knee = d.mul(0.5).up(11.9)
-    stem(xyz(0.0,6.2,0.0),knee,0.94,0.86,BLACK_IRON,IRON)
-    stem(knee.up(-0.5),knee.up(0.35),1.16,1.16,RUST_IRON,IRON)
-    stem(knee,e,0.82,0.8,BLACK_IRON,IRON)
+    stem(xyz(0.0,6.2,0.0),knee,0.94,0.86,BLACK_IRON,DULL_IRON)
+    stem(knee.up(-0.5),knee.up(0.35),1.16,1.16,RUST_IRON,DULL_IRON)
+    stem(knee,e,0.82,0.8,BLACK_IRON,DULL_IRON)
     broken_pipe(e,e.sub(knee).unit(),0.8)
 }
 // Open, torn unevenly, and dark inside.
 fn broken_pipe(p: V3, d: V3, r: f64) needs { Draw } {
     let side = floor_at(-d.z,d.x).unit()
     let top = V3 { x:side.y*d.z-side.z*d.y,y:side.z*d.x-side.x*d.z,z:side.x*d.y-side.y*d.x }
-    stem(p.sub(d.mul(0.5)),p.sub(d.mul(0.3)),1.16*r,1.16*r,WORN_IRON,IRON)
-    stem(p,p.add(d.mul(0.02)),0.86*r,0.86*r,0x0a0706,IRON)
+    stem(p.sub(d.mul(0.5)),p.sub(d.mul(0.3)),1.16*r,1.16*r,WORN_IRON,DULL_IRON)
+    stem(p,p.add(d.mul(0.02)),0.86*r,0.86*r,0x0a0706,DULL_IRON)
     for i in 0..11i64 {
         let a = std.f64.TAU*i.to_f64()/11.0
         let out = side.mul(sin(a)).add(top.mul(cos(a)))
         let long = 0.12+0.5*(0.5+0.5*sin(i.to_f64()*3.9))
         let foot = p.add(out.mul(0.92*r)).sub(d.mul(0.05))
-        stem(foot,foot.add(d.mul(long)).add(out.mul(0.12*long)),0.24*r,0.05*r,if i%2 == 0 { BLACK_IRON } else { 0x4a3730 },IRON)
+        stem(foot,foot.add(d.mul(long)).add(out.mul(0.12*long)),0.24*r,0.05*r,if i%2 == 0 { BLACK_IRON } else { 0x4a3730 },DULL_IRON)
     }
 }
 fn feed_tank() -> V3 { xyz(-138.5,36.0,-55.1) }
@@ -112,13 +112,13 @@ fn pump_inlet() needs { Draw } {
     let rim = c.add(to.mul(6.3)).up(12.95)
     let inner = c.add(to.mul(3.2)).up(12.95)
     let end = c.add(to.mul(9.0)).up(13.2)
-    stem(inner.up(-1.2),inner,0.8,0.8,BLACK_IRON,IRON)
-    stem(inner.sub(to.mul(0.3)),rim,0.82,0.82,BLACK_IRON,IRON)
-    stem(rim,end,0.82,0.8,BLACK_IRON,IRON)
+    stem(inner.up(-1.2),inner,0.8,0.8,BLACK_IRON,DULL_IRON)
+    stem(inner.sub(to.mul(0.3)),rim,0.82,0.82,BLACK_IRON,DULL_IRON)
+    stem(rim,end,0.82,0.8,BLACK_IRON,DULL_IRON)
     broken_pipe(end,end.sub(rim).unit(),0.8)
     // Its saddle, on the rim.
-    for s in [-1.0f64,1.0] { stem(rim.add(side.mul(1.15*s)).up(-1.1),rim.add(side.mul(0.5*s)).up(-0.55),0.16,0.16,WORN_IRON,IRON) }
-    stem(rim.sub(to.mul(0.22)),rim.add(to.mul(0.22)),0.98,0.98,WORN_IRON,IRON)
+    for s in [-1.0f64,1.0] { stem(rim.add(side.mul(1.15*s)).up(-1.1),rim.add(side.mul(0.5*s)).up(-0.55),0.16,0.16,WORN_IRON,DULL_IRON) }
+    stem(rim.sub(to.mul(0.22)),rim.add(to.mul(0.22)),0.98,0.98,WORN_IRON,DULL_IRON)
     // What it has spilled for years: one stripe, from under the pipe to the foot.
     for i in 0..5i64 {
         let u = 0.42*(i.to_f64()-2.0)
@@ -126,13 +126,13 @@ fn pump_inlet() needs { Draw } {
         let out = to.mul(cos(a)).add(side.mul(sin(a)))
         let low = 1.0+3.4*(0.5+0.5*sin(i.to_f64()*2.3+0.7))*(if i == 2 { 0.0 } else { 1.0 })
         let q = c.add(out.mul(6.66))
-        web(q.add(side.mul(-0.22)).up(11.5),q.add(side.mul(0.22)).up(11.5),q.add(side.mul(-0.05)).up(low),q.add(side.mul(0.05)).up(low),0.0,if i%2 == 0 { 0x451612 } else { 0x3b1512 },IRON)
+        web(q.add(side.mul(-0.22)).up(11.5),q.add(side.mul(0.22)).up(11.5),q.add(side.mul(-0.05)).up(low),q.add(side.mul(0.05)).up(low),0.0,if i%2 == 0 { 0x451612 } else { 0x3b1512 },DULL_IRON)
     }
     // How much is in it: a glass as tall as the tank, red to a hand's breadth.
     let g = c.add(to.mul(cos(0.42)).add(side.mul(sin(0.42))).mul(6.92))
-    stem(g.up(1.5),g.up(10.6),0.13,0.13,0x3f4a4a,IRON)
-    stem(g.up(1.5),g.up(2.7),0.15,0.15,0xc0261c,5)
-    for y in [1.4f64,3.7,6.0,8.3,10.6] { stem(g.up(y-0.11),g.up(y+0.11),0.22,0.22,BRONZE,IRON); stem(g.up(y),g.up(y).sub(to.mul(0.5)),0.09,0.09,BRONZE,IRON) }
+    stem(g.up(1.5),g.up(10.6),0.13,0.13,0x3f4a4a,DULL_IRON)
+    stem(g.up(1.5),g.up(2.7),0.15,0.15,0xc0261c,GLOWING)
+    for y in [1.4f64,3.7,6.0,8.3,10.6] { stem(g.up(y-0.11),g.up(y+0.11),0.22,0.22,BRONZE,DULL_IRON); stem(g.up(y),g.up(y).sub(to.mul(0.5)),0.09,0.09,BRONZE,DULL_IRON) }
 }
 
 // ---- the haul road over the hump ---------------------------------------------------
@@ -144,7 +144,7 @@ fn haul_hump() needs { Draw } {
     let long = head.sub(foot).len()
     let mid = between(foot,head,0.5)
     Draw.push(mid.x,mid.y,mid.z,0.0,rot,0.0,1.0)
-    for side in [-1.0f64,1.0] { block(side*0.72,0.025,0.0,0.17,0.07,long,WORN_IRON,IRON); block(side*3.36,0.03,0.0,0.3,0.1,long,BLACK_IRON,IRON) }
+    for side in [-1.0f64,1.0] { block(side*0.72,0.025,0.0,0.17,0.07,long,WORN_IRON,DULL_IRON); block(side*3.36,0.03,0.0,0.3,0.1,long,BLACK_IRON,DULL_IRON) }
     Draw.pop()
     // The chain: both its strands down the near side, the sprocket that
     // drives it at the top and the idler it goes round at the foot.
@@ -166,20 +166,20 @@ fn haul_hump() needs { Draw } {
             let u = (i.to_f64()+0.5)/count.to_f64()
             let p = between(from,to,u).up(if s < 0.0 { -0.5*u*(1.0-u) } else { 0.0 })
             let v = to.sub(from)
-            Draw.shape(0,p.x,p.y,p.z,if i%2 == 0 { 0.1 } else { 0.2 },0.15,0.44,0.0,(-v.y).atan2(-v.z)*-1.0,0.0,if i%2 == 0 { WORN_IRON } else { BLACK_IRON },IRON)
+            Draw.shape(BOX,p.x,p.y,p.z,if i%2 == 0 { 0.1 } else { 0.2 },0.15,0.44,0.0,(-v.y).atan2(-v.z)*-1.0,0.0,if i%2 == 0 { WORN_IRON } else { BLACK_IRON },DULL_IRON)
         }
     }
     // The engine for it hangs under the landing, on its shaft.
-    block(-119.7,40.75,-60.9,1.9,1.3,2.0,RUST_IRON,IRON)
-    for z in [-61.7f64,-60.1] { block(-119.7,41.45,z,2.1,0.24,0.24,BLACK_IRON,IRON) }
-    Draw.rod(-120.0,41.35,-60.6,-118.0,41.35,-60.6,0.2,0.2,WORN_IRON,IRON)
+    block(-119.7,40.75,-60.9,1.9,1.3,2.0,RUST_IRON,DULL_IRON)
+    for z in [-61.7f64,-60.1] { block(-119.7,41.45,z,2.1,0.24,0.24,BLACK_IRON,DULL_IRON) }
+    Draw.rod(-120.0,41.35,-60.6,-118.0,41.35,-60.6,0.2,0.2,WORN_IRON,DULL_IRON)
 }
 fn chain_wheel(p: V3, r: f64, teeth: i64) needs { Draw } {
-    Draw.rod(p.x-0.08,p.y,p.z,p.x+0.08,p.y,p.z,0.86*r,0.86*r,RUST_IRON,IRON)
-    Draw.rod(p.x-0.2,p.y,p.z,p.x+0.2,p.y,p.z,0.3*r,0.3*r,WORN_IRON,IRON)
+    Draw.rod(p.x-0.08,p.y,p.z,p.x+0.08,p.y,p.z,0.86*r,0.86*r,RUST_IRON,DULL_IRON)
+    Draw.rod(p.x-0.2,p.y,p.z,p.x+0.2,p.y,p.z,0.3*r,0.3*r,WORN_IRON,DULL_IRON)
     for i in 0..teeth {
         let a = std.f64.TAU*i.to_f64()/teeth.to_f64()
-        Draw.shape(0,p.x,p.y+r*0.93*cos(a),p.z+r*0.93*sin(a),0.12,0.2*r+0.06,0.13*r+0.05,0.0,a,0.0,WORN_IRON,IRON)
+        Draw.shape(BOX,p.x,p.y+r*0.93*cos(a),p.z+r*0.93*sin(a),0.12,0.2*r+0.06,0.13*r+0.05,0.0,a,0.0,WORN_IRON,DULL_IRON)
     }
 }
 // One of the tubs that ran on it, full, off the rails and out of the way.
@@ -191,16 +191,16 @@ fn charge_tub(s: Slab) needs { Draw } {
     Draw.push(s.p.x,s.p.y-h,s.p.z,turn,0.0,0.0,1.0)
     let base = 0.56
     let top = h-0.28
-    block(0.0,0.5*(base+top),0.0,wide-0.2,top-base,deep-0.2,0x3b2f2b,IRON)
-    block(0.0,top-0.08,0.0,wide,0.24,deep,WORN_IRON,IRON)
-    block(0.0,base+0.06,0.0,wide,0.26,deep-0.1,BLACK_IRON,IRON)
-    for x in [-1.0f64,-0.34,0.34,1.0] { for z in [-1.0f64,1.0] { block(x*(0.5*wide-0.12),0.5*(base+top),z*(0.5*deep-0.05),0.2,top-base,0.12,BLACK_IRON,IRON) } }
+    block(0.0,0.5*(base+top),0.0,wide-0.2,top-base,deep-0.2,0x3b2f2b,DULL_IRON)
+    block(0.0,top-0.08,0.0,wide,0.24,deep,WORN_IRON,DULL_IRON)
+    block(0.0,base+0.06,0.0,wide,0.26,deep-0.1,BLACK_IRON,DULL_IRON)
+    for x in [-1.0f64,-0.34,0.34,1.0] { for z in [-1.0f64,1.0] { block(x*(0.5*wide-0.12),0.5*(base+top),z*(0.5*deep-0.05),0.2,top-base,0.12,BLACK_IRON,DULL_IRON) } }
     for side in [-1.0f64,1.0] {
         for x in [-0.95f64,0.95] {
-            Draw.rod(x,0.46,side*(0.5*deep-0.42),x,0.46,side*(0.5*deep-0.2),0.46,0.46,WORN_IRON,IRON)
-            Draw.rod(x,0.46,side*(0.5*deep-0.2),x,0.46,side*(0.5*deep-0.12),0.17,0.17,BLACK_IRON,IRON)
+            Draw.rod(x,0.46,side*(0.5*deep-0.42),x,0.46,side*(0.5*deep-0.2),0.46,0.46,WORN_IRON,DULL_IRON)
+            Draw.rod(x,0.46,side*(0.5*deep-0.2),x,0.46,side*(0.5*deep-0.12),0.17,0.17,BLACK_IRON,DULL_IRON)
         }
-        block(side*(0.5*wide-0.02),base+0.1,0.0,0.16,0.3,0.7,WORN_IRON,IRON)
+        block(side*(0.5*wide-0.02),base+0.1,0.0,0.16,0.3,0.7,WORN_IRON,DULL_IRON)
     }
     // Coke, heaped to the rim.
     for i in 0..5i64 {
@@ -209,7 +209,7 @@ fn charge_tub(s: Slab) needs { Draw } {
             let x = (i.to_f64()-2.0)*0.6+0.2*(g-0.5)
             let z = (j.to_f64()-1.5)*0.6+0.2*(0.5-g)
             let r = 0.42+0.1*g
-            Draw.shape(0,x,top-0.02+0.08*g,z,r*1.3,0.34+0.1*g,r*1.2,6.0*g,0.5*(g-0.5),0.4*(0.5-g),if g > 0.6 { 0x2b2523 } else { 0x1b1716 },BASALT)
+            Draw.shape(BOX,x,top-0.02+0.08*g,z,r*1.3,0.34+0.1*g,r*1.2,6.0*g,0.5*(g-0.5),0.4*(0.5-g),if g > 0.6 { 0x2b2523 } else { 0x1b1716 },BASALT)
         }
     }
     Draw.pop()
@@ -227,17 +227,17 @@ fn bell_seat() needs { Draw } {
         // the lip drops into, scorched, and inside it the rail it lands on,
         // which is the only bright thing here because it is hit every time.
         let on = if i%3 == 0 { 0x3d322c } else { 0x332a26 }
-        Draw.shape(0,p.x,36.05,p.z,1.24,0.09,2.1,a,0.0,0.0,on,IRON)
-        Draw.shape(0,p.x,36.092,p.z,1.24,0.012,0.5,a,0.0,0.0,0x0a0706,IRON)
+        Draw.shape(BOX,p.x,36.05,p.z,1.24,0.09,2.1,a,0.0,0.0,on,DULL_IRON)
+        Draw.shape(BOX,p.x,36.092,p.z,1.24,0.012,0.5,a,0.0,0.0,0x0a0706,DULL_IRON)
         let rail = c.add(facing(a).mul(8.5))
-        Draw.shape(0,rail.x,36.105,rail.z,1.14,0.05,0.24,a,0.0,0.0,if i%5 == 2 { 0x96806a } else { 0xc9b297 },IRON)
+        Draw.shape(BOX,rail.x,36.105,rail.z,1.14,0.05,0.24,a,0.0,0.0,if i%5 == 2 { 0x96806a } else { 0xc9b297 },DULL_IRON)
         let bolt = c.add(facing(a).mul(9.82))
-        if i%2 == 0 { Draw.rod(bolt.x,36.08,bolt.z,bolt.x,36.14,bolt.z,0.1,0.09,0x8a7258,IRON) }
+        if i%2 == 0 { Draw.rod(bolt.x,36.08,bolt.z,bolt.x,36.14,bolt.z,0.1,0.09,0x8a7258,DULL_IRON) }
         // Horns to centre it as it comes down, bright where the lip has rubbed.
         if i%4 == 0 {
             let q = c.add(facing(a).mul(9.72))
-            Draw.shape(0,q.x,36.1,q.z,0.62,0.24,0.5,a,0.0,0.0,BLACK_IRON,IRON)
-            Draw.shape(0,q.x,36.235,q.z,0.5,0.03,0.4,a,0.0,0.0,0xb7a48f,IRON)
+            Draw.shape(BOX,q.x,36.1,q.z,0.62,0.24,0.5,a,0.0,0.0,BLACK_IRON,DULL_IRON)
+            Draw.shape(BOX,q.x,36.235,q.z,0.5,0.03,0.4,a,0.0,0.0,0xb7a48f,DULL_IRON)
         }
     }
 }
@@ -247,12 +247,12 @@ fn bell_seat() needs { Draw } {
 fn corner_lamp() -> V3 { xyz(-165.6,42.6,-92.9) }
 fn corner_iron() needs { Draw } {
     let p = corner_lamp()
-    block(-167.0,43.35,-93.2,3.2,0.24,0.24,BLACK_IRON,IRON)
-    ashBeam(-167.4,41.6,-165.9,43.2,-93.2,0.16,0.16,BLACK_IRON,IRON)
+    block(-167.0,43.35,-93.2,3.2,0.24,0.24,BLACK_IRON,DULL_IRON)
+    ashBeam(-167.4,41.6,-165.9,43.2,-93.2,0.16,0.16,BLACK_IRON,DULL_IRON)
     Draw.push(p.x,p.y,p.z,0.7,0.0,0.0,1.0)
-    Draw.rod(0.0,0.75,0.0,0.0,0.2,0.0,0.24,0.62,BLACK_IRON,IRON)
-    Draw.rod(0.0,0.2,0.0,0.0,0.12,0.0,0.66,0.66,WORN_IRON,IRON)
-    Draw.rod(0.0,0.13,0.0,0.0,-0.02,0.0,0.52,0.44,0xffd08a,5)
+    Draw.rod(0.0,0.75,0.0,0.0,0.2,0.0,0.24,0.62,BLACK_IRON,DULL_IRON)
+    Draw.rod(0.0,0.2,0.0,0.0,0.12,0.0,0.66,0.66,WORN_IRON,DULL_IRON)
+    Draw.rod(0.0,0.13,0.0,0.0,-0.02,0.0,0.52,0.44,0xffd08a,GLOWING)
     Draw.pop()
 }
 fn corner_light(eye: V3) needs { Draw } {

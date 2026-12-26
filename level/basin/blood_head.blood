@@ -36,12 +36,12 @@ fn Land.head_bank(mut land: Land, a: V3, b: V3, sign: f64) {
     let toe = mid.sub(side.mul(sign*(heel-1.04-0.64*fault)))
     let wet = HEAD_BED+0.62+0.39*wash
     land.add(Slab { p:toe.up(wet),axis,side,half:heel,run:delta.len()*0.5+1.06,
-        rise:0.0,depth:wet+0.6,color:if fault > 0.0 { 0x784534 } else { 0x61413b },mat:0 })
+        rise:0.0,depth:wet+0.6,color:if fault > 0.0 { 0x784534 } else { 0x61413b },mat:DARK_STONE })
     let width = (6.2+1.8*fault)*mix(0.47,1.0,beat_in(-a.z,140.0,157.0))
     let high = HEAD_BED+2.77+0.94*fault+0.73*wash
     let cap = mid.sub(side.mul(sign*(width+0.86+1.17*wash)))
     land.add(Slab { p:cap.up(high),axis,side,half:width,run:delta.len()*0.5+2.11,
-        rise:0.0,depth:high+0.8,color:0x795145,mat:29,station:-2 })
+        rise:0.0,depth:high+0.8,color:0x795145,mat:CLIFF,station:-2 })
 }
 fn Land.blood_head(mut land: Land) {
     // Continuous rock all the way to the salt, even under the wet notch.
@@ -49,7 +49,7 @@ fn Land.blood_head(mut land: Land) {
     // half-height step in the falls gives the floor a stair around gate 2.
     let lip = head_pin(0)
     let source = head_pin(12)
-    land.add(slab(-19.5,HEAD_BED,(lip.z+source.z)*0.5,99.0,HEAD_BED+0.8,lip.z-source.z,0x936d5c,20))
+    land.add(slab(-19.5,HEAD_BED,(lip.z+source.z)*0.5,99.0,HEAD_BED+0.8,lip.z-source.z,0x936d5c,SALT_CRUST))
     land.cut(-86.0,-134.0,-43.0,-141.0,23.0,25.6,20.3)
     land.cut(-47.0,-140.0,-28.0,-136.8,15.8,21.1,17.7)
     land.cut(51.0,-129.0,14.0,-136.0,19.0,23.5,19.1)
@@ -64,12 +64,12 @@ fn Land.blood_head(mut land: Land) {
     }
     // The intake is mortised into its own back wall. A wide broken tooth
     // on the west catches part of the curtain before the second plunge.
-    land.add(slab(source.x,18.73,source.z-1.0,35.4,19.4,5.0,0x643f36,29))
+    land.add(slab(source.x,18.73,source.z-1.0,35.4,19.4,5.0,0x643f36,CLIFF))
     let m = head_inlet()
     land.physical(m.lip.x,m.lip.y+1.675,m.lip.z-0.24,m.width+1.76,2.73,1.23)
     land.physical(m.lip.x,m.lip.y+1.55,m.lip.z+0.37,m.width+1.39,0.38,0.56)
-    land.add(slab(-24.3,8.21,lip.z+2.9,9.6,9.0,7.2,0x6d3b2f,29))
-    land.add(slab(-28.7,5.78,lip.z+5.1,4.94,6.31,6.8,0x54372f,0))
+    land.add(slab(-24.3,8.21,lip.z+2.9,9.6,9.0,7.2,0x6d3b2f,CLIFF))
+    land.add(slab(-28.7,5.78,lip.z+5.1,4.94,6.31,6.8,0x54372f,DARK_STONE))
 }
 fn head_inlet() -> RaceMouth {
     let source = head_pin(12)
@@ -105,14 +105,14 @@ fn head_water() needs { Draw } {
         let i = 12-j
         let b = head_pin(i)
         let end = if i == 0 { a.grade(b) } else { a.grade(head_pin(i-1)) }
-        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.137,0x720914,21)
+        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.137,0x720914,RIVER)
         a = b
         slope = end
     }
     Draw.pop()
     // The first sheet spreads over the tooth before it leaves the second lip.
     Draw.push(0.0,8.21,0.0,0.0,0.0,0.0,1.0)
-    Draw.ribbon(-23.56,a.z+3.02,7.42,7.9,0.11,3.48,0.02,0.0,0.137,0x870913,21)
+    Draw.ribbon(-23.56,a.z+3.02,7.42,7.9,0.11,3.48,0.02,0.0,0.137,0x870913,RIVER)
     Draw.pop()
     // The impact scours a deep scallop; the slack side eddies out around
     // the still. Only inches of water stand over the traversable salt here.
@@ -121,7 +121,7 @@ fn head_water() needs { Draw } {
     for j in 1..=14i64 {
         let b = head_pool(j)
         let end = a.grade(b)
-        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.087,0x7d0a18,21)
+        Draw.ribbon(a.x,a.z,a.half*2.0,b.half*2.0,b.x-a.x,b.z-a.z,slope,end,0.087,0x7d0a18,RIVER)
         a = b
         slope = end
     }
@@ -163,7 +163,7 @@ fn FallRail.at(r: FallRail, t: f64) -> V3 {
 // Fast water riding over a slower fold opens out, turns edge on, then
 // fans back into the foot. Leave air between the fold and this torn veil.
 fn plunge(a: V3, width: f64, bed: f64, run: f64, drift: f64, phase: f64, garden: bool) needs { Draw } {
-    let mat = if garden { 24 } else { 30 }
+    let mat = if garden { FALLING_WATER } else { FALLING_BLOOD }
     let color = if garden { 0xb8e5eb } else { 0x9e0b18 }
     let twist = sin(phase)
     let p = a
@@ -203,7 +203,7 @@ fn FallRail.roll(r: FallRail) -> FallRoll {
     FallRoll { crown,nose,tuck,wash }
 }
 fn head_cascade(garden: bool) needs { Draw } {
-    let mat = if garden { 24 } else { 30 }
+    let mat = if garden { FALLING_WATER } else { FALLING_BLOOD }
     let color = if garden { 0x84bfce } else { 0x710513 }
     let froth = if garden { 0xe5f8f7 } else { 0xcd5849 }
     for tier in 0..3i64 {
@@ -238,8 +238,8 @@ fn head_cascade(garden: bool) needs { Draw } {
             // the turbulent water; the silhouette is the folded sheet.
             let mist = between(left.crown,right.crown,0.47)
             let scale = if tier == 0 { 0.62 } else { 1.0 }
-            Draw.shape(2,mist.x,mist.y+0.36*scale,mist.z,1.36+0.57*pressure,
-                scale*(1.12+1.59*a.rush),1.43*scale,0.38*b.fold,-0.29,0.36*a.fold,froth,27)
+            Draw.shape(BOULDER,mist.x,mist.y+0.36*scale,mist.z,1.36+0.57*pressure,
+                scale*(1.12+1.59*a.rush),1.43*scale,0.38*b.fold,-0.29,0.36*a.fold,froth,WATER_MIST)
             a = b
             left = right
         }

@@ -27,10 +27,10 @@ fn clears_its_fitting(part: i64) {
     for id in 0..FITS {
         if id%8 != part || id/32 > BOUTS+1 || id%32 >= fit_count(id/32) || id == (BOUTS+1)*32+9 { continue }
         let f = fit_opening(id)
-        for kind in 0..3i64 {
+        for kind in [SHOULDER,BELLOWS,TRIP] {
             if !f.entry().suits(kind) { continue }
             let g = new_game()
-            let walks = strolls(g,f.p,1.08*(if kind == 2 { 1.31 } else if kind == 0 { 0.91 } else { 0.73 }))
+            let walks = strolls(g,f.p,1.08*(if kind == TRIP { 1.31 } else if kind == SHOULDER { 0.91 } else { 0.73 }))
             for side in 0..6i64 {
                 let way = facing(1.0472*side.to_f64())
                 let best: f64 = 8.0
@@ -76,7 +76,7 @@ fn shot_through_openings() {
     for id in 0..FITS {
         if id/32 > BOUTS+1 || id%32 >= fit_count(id/32) || id == (BOUTS+1)*32+9 { continue }
         let f = fit_opening(id)
-        for kind in 0..3i64 {
+        for kind in [SHOULDER,BELLOWS,TRIP] {
             if !f.entry().suits(kind) { continue }
             let g = new_game()
             let e0 = f.entry()
@@ -155,7 +155,7 @@ fn load_shows(kind: i64, way: i64, style: i64) {
     let load = quiet.contact_beats().load
     assert at >= load && at < load+0.02
     // The hand it is heard on is moving down until then and still after.
-    if kind != 0 { return }
+    if kind != SHOULDER { return }
     let ys: [f64;3] = [0.0;3]
     for i in 0..3u64 {
         let e = quiet
@@ -167,20 +167,20 @@ fn load_shows(kind: i64, way: i64, style: i64) {
 }
 test "the nearest body is heard once, on the frame it takes its own weight" {
     for style in 0..2i64 {
-        for way in [WAY_WALL,WAY_FLOOR,WAY_LEDGE,WAY_WATER] { load_shows(0,way,style) }
-        for way in [WAY_PIPE,WAY_FLOOR,WAY_WATER] { load_shows(1,way,style) }
+        for way in [WAY_WALL,WAY_FLOOR,WAY_LEDGE,WAY_WATER] { load_shows(SHOULDER,way,style) }
+        for way in [WAY_PIPE,WAY_FLOOR,WAY_WATER] { load_shows(BELLOWS,way,style) }
     }
 }
 test "stone falling round a body steps back for it, and the gun does not" {
     let m = Mixer { music:1.0, effects:1.0 }
-    for id in [GUN,FX_BREAK.to_u64(),FX_LOAD.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
+    for id in [FX_GUN.to_u64(),FX_BREAK.to_u64(),FX_LOAD.to_u64()] { m.bank[id].count = 1; m.bank[id].takes[0] = Take { frames:100000, channels:1 } }
     let ear = Ear { mode:PLAY, volume:1.0, cue:2 }
-    m.accept(ear,[Trigger { gain:1.0, id:GUN },Trigger { gain:1.0, id:FX_BREAK.to_u64(), z:-5.0 }])
+    m.accept(ear,[Trigger { gain:1.0, id:FX_GUN.to_u64() },Trigger { gain:1.0, id:FX_BREAK.to_u64(), z:-5.0 }])
     m.accept(ear,[Trigger { gain:1.0, id:FX_LOAD.to_u64(), z:-4.0 }])
     let stone: i64 = 0
     for i in 0..m.count {
         let v = m.voices[i].source
-        if v.id == GUN && v.gain >= 1.0 { stone = stone+1 }
+        if v.id == FX_GUN.to_u64() && v.gain >= 1.0 { stone = stone+1 }
         if v.id == FX_BREAK.to_u64() { assert v.gain < 0.5; stone = stone+1 }
     }
     assert stone >= 2

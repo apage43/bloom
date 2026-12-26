@@ -54,7 +54,7 @@ fn Land.guyline(mut land: Land) {
     land.slabs[land.slabs.len()-1].color = 0x827470
     let leaf = f.at(124.0,24.5,-656.0)
     land.add(Slab { p:leaf,axis:f.z,side:f.x,half:1.72,run:5.76,rise:0.0,depth:8.65,
-        mat:1,color:0x867168,visible:false,gate:8 })
+        mat:IRON,color:0x867168,visible:false,gate:8 })
     // The gate supplies its own bearing and two concrete piers. Only the
     // rear guides and axle are extra; keep the two jet arcs outboard clear.
     for side in [-1.0f64,1.0] {
@@ -70,13 +70,13 @@ fn Land.guyline(mut land: Land) {
 // flush in the deck before a runner can get through the depth of the grille.
 fn striker_top(lift: f64) -> f64 { 16.035+7.35*(1.0-sat(lift/2.94)) }
 fn Game.guyline_shear(mut g: Game) {
-    let top = striker_top(g.gate_travel(8))
+    let top = striker_top(g.gate_travel(CRANE_LINE))
     if top > 19.57 { return }
     let f = crane_site()
     if top <= 16.04 {
         let q = f.at(126.85,16.08,-656.0)
         if g.wake(124,q,64.0,14.0) {
-            g.cue(6,q,1.33)
+            g.cue(FX_SKID,q,1.33)
             g.shake = g.shake.max(0.75*sat(1.0-q.distance(g.player.p)/66.0))
             for side in [-1.0f64,1.0] { g.fx.sparks(q.add(f.x.mul(-1.03)).add(f.z.mul(side*4.97)),29,0xffaf45) }
         }
@@ -84,7 +84,7 @@ fn Game.guyline_shear(mut g: Game) {
     }
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || !e.shows() || e.kind == 3 || e.sling > 0.0 { continue }
+        if e.hp <= 0 || !e.shows() || e.kind == DAM || e.sling > 0.0 { continue }
         let r = e.clearance()*0.68
         let at = f.local(e.p)
         if (at.x-126.85).abs() > 1.1+r || (at.z+656.0).abs() > 5.21+r || e.p.y > top { continue }
@@ -97,17 +97,17 @@ fn Game.guyline_shear(mut g: Game) {
 }
 fn Game.guyline_fights(mut g: Game) {
     let p = g.player.p
-    if g.door_id == 8 && g.door_lift < 1.0 { g.guyline_shear() }
+    if g.door_id == CRANE_LINE && g.door_lift < 1.0 { g.guyline_shear() }
     let f = crane_site()
     let at = f.local(p)
     if p.y < 10.8 || p.x < 95.0 || (at.z+656.0).abs() > 11.6 || at.x > 165.0 { return }
-    if !button(g.opened,256) {
+    if !button(g.opened,CRANE_OPEN) {
         // Two shoulders crowd the *back* of the grille. The weight hits
         // whoever is still under it, not a pair of scripted enemy indices.
         if at.x < 124.0 && g.wake(121,f.at(126.85,16.0,-656.0),64.0,6.1) {
-            g.emerge(0,f.at(126.88,16.0,-658.13),0.0)
+            g.emerge(SHOULDER,f.at(126.88,16.0,-658.13),0.0)
             g.promptly()
-            g.emerge(0,f.at(126.88,16.0,-653.87),0.13)
+            g.emerge(SHOULDER,f.at(126.88,16.0,-653.87),0.13)
             g.promptly()
         }
         return
@@ -118,12 +118,12 @@ fn Game.guyline_fights(mut g: Game) {
 // goes down through a grate and not up against a plate.
 fn runnel_drain(p: V3, yaw: f64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,yaw,0.0,0.0,1.0)
-    block(0.0,0.03,0.0,1.5,0.1,2.0*FLUME_HALF+0.5,0x070505,IRON)
+    block(0.0,0.03,0.0,1.5,0.1,2.0*FLUME_HALF+0.5,0x070505,DULL_IRON)
     for side in [-1.0f64,1.0] {
-        block(side*0.86,0.1,0.0,0.36,0.24,2.0*FLUME_HALF+1.5,IRON_DARK,IRON)
-        block(0.0,0.1,side*(FLUME_HALF+0.45),1.9,0.24,0.6,IRON_DARK,IRON)
+        block(side*0.86,0.1,0.0,0.36,0.24,2.0*FLUME_HALF+1.5,IRON_DARK,DULL_IRON)
+        block(0.0,0.1,side*(FLUME_HALF+0.45),1.9,0.24,0.6,IRON_DARK,DULL_IRON)
     }
-    for i in -4i64..=4i64 { block(0.0,0.11,i.to_f64()*0.51,1.5,0.1,0.15,IRON_WORN,IRON) }
+    for i in -4i64..=4i64 { block(0.0,0.11,i.to_f64()*0.51,1.5,0.1,0.15,IRON_WORN,DULL_IRON) }
     Draw.pop()
 }
 // What the flood carried down lies in two beds, between the channel and the
@@ -138,9 +138,9 @@ fn crane_beds() needs { Draw } {
     let n = 0.5*(BED_IN+BED_OUT)
     Draw.push(mid.x,mid.y,mid.z,v.x.atan2(v.z),(-v.y).atan2(v.flat().len()),0.0,1.0)
     for side in [-1.0f64,1.0] {
-        block(side*n,-0.01,0.0,BED_OUT-BED_IN,0.09,v.len(),0x4a3527,12)
-        block(side*(BED_OUT+0.09),0.03,0.0,0.18,0.24,v.len(),IRON_DARK,IRON)
-        for end in [-0.5f64,0.5] { block(side*n,0.03,end*v.len(),BED_OUT-BED_IN+0.3,0.24,0.18,IRON_DARK,IRON) }
+        block(side*n,-0.01,0.0,BED_OUT-BED_IN,0.09,v.len(),0x4a3527,BARK)
+        block(side*(BED_OUT+0.09),0.03,0.0,0.18,0.24,v.len(),IRON_DARK,DULL_IRON)
+        for end in [-0.5f64,0.5] { block(side*n,0.03,end*v.len(),BED_OUT-BED_IN+0.3,0.24,0.18,IRON_DARK,DULL_IRON) }
     }
     Draw.pop()
 }
@@ -154,42 +154,42 @@ fn guyline_iron(land: Land) needs { Draw } {
     Draw.push(f.p.x,0.0,f.p.z,CRANE_YAW,0.0,0.0,1.0)
     for side in [-1.0f64,1.0] {
         let z = -656.0+side*5.58
-        block(126.85,20.36,z,2.43,9.02,0.69,0x402c28,1)
+        block(126.85,20.36,z,2.43,9.02,0.69,0x402c28,IRON)
         for x in [125.81f64,127.89] {
-            block(x,20.36,z,0.34,9.02,0.89,0x8d5231,1)
-            block(x,20.36,z-side*0.46,0.13,9.02,0.08,0xb77a41,2)
+            block(x,20.36,z,0.34,9.02,0.89,0x8d5231,IRON)
+            block(x,20.36,z-side*0.46,0.13,9.02,0.08,0xb77a41,BRASS)
         }
         let u = -656.0+side*5.99
-        block(123.81,27.51,u,2.36,5.66,1.02,0x503731,1)
-        ashBeam(123.78,30.04,127.79,25.48,u,0.64,0.72,0x966039,1)
+        block(123.81,27.51,u,2.36,5.66,1.02,0x503731,IRON)
+        ashBeam(123.78,30.04,127.79,25.48,u,0.64,0.72,0x966039,IRON)
         for y in [25.61f64,27.43,29.52] {
-            Draw.rod(122.72,y,u,122.42,y,u,0.31,0.23,0xae6b37,2)
+            Draw.rod(122.72,y,u,122.42,y,u,0.31,0.23,0xae6b37,BRASS)
         }
         // The two opposed sockets take the severed ends back into their jaws.
         let y = 19.54+side*2.5
-        block(122.93,y,u,1.67,1.88,1.42,0x482f27,1)
-        Draw.rod(122.66,y,u,121.81,y,u,0.81,0.76,0x905435,1)
-        Draw.rod(121.81,y,u,121.67,y,u,0.48,0.44,0x3e2824,1)
+        block(122.93,y,u,1.67,1.88,1.42,0x482f27,IRON)
+        Draw.rod(122.66,y,u,121.81,y,u,0.81,0.76,0x905435,IRON)
+        Draw.rod(121.81,y,u,121.67,y,u,0.48,0.44,0x3e2824,IRON)
     }
-    block(126.85,25.2,-656.0,2.64,1.24,11.96,0x643a2c,1)
-    block(124.66,29.36,-656.0,1.27,1.46,12.83,0x3f322e,1)
+    block(126.85,25.2,-656.0,2.64,1.24,11.96,0x643a2c,IRON)
+    block(124.66,29.36,-656.0,1.27,1.46,12.83,0x3f322e,IRON)
     // The three existing lines from the boss hood bend over this fairlead.
-    Draw.rod(121.48,30.68,-651.0,124.52,30.68,-651.0,0.61,0.61,0x4a3430,1)
+    Draw.rod(121.48,30.68,-651.0,124.52,30.68,-651.0,0.61,0.61,0x4a3430,IRON)
     for i in -1i64..=1i64 {
         let x = 123.0+i.to_f64()*1.11
-        Draw.rod(x-0.34,30.68,-651.0,x+0.34,30.68,-651.0,0.75,0.75,0xa56839,2)
+        Draw.rod(x-0.34,30.68,-651.0,x+0.34,30.68,-651.0,0.75,0.75,0xa56839,BRASS)
     }
     Draw.push(123.0,29.36,-656.0,-1.57079633,0.0,0.0,1.0)
     for z in [-0.63f64,0.63] {
-        ashRing(0.0,0.0,z,4.82,0.61,0.35,36,0x472f28,1)
-        ashRing(0.0,0.0,z,5.14,0.11,0.42,36,0xaa6530,2)
+        ashRing(0.0,0.0,z,4.82,0.61,0.35,36,0x472f28,IRON)
+        ashRing(0.0,0.0,z,5.14,0.11,0.42,36,0xaa6530,BRASS)
     }
-    ashRing(0.0,0.0,0.0,4.64,0.49,1.19,36,0x70432c,1)
-    Draw.rod(0.0,0.0,-2.07,0.0,0.0,2.07,1.29,1.29,0x3d302d,1)
-    Draw.rod(0.0,0.0,2.06,0.0,0.0,2.21,0.86,0.71,0xaa6b38,2)
+    ashRing(0.0,0.0,0.0,4.64,0.49,1.19,36,0x70432c,IRON)
+    Draw.rod(0.0,0.0,-2.07,0.0,0.0,2.07,1.29,1.29,0x3d302d,IRON)
+    Draw.rod(0.0,0.0,2.06,0.0,0.0,2.21,0.86,0.71,0xaa6b38,BRASS)
     for side in [-1.0f64,1.0] {
-        ashBeam(side*5.87,-4.42,side*1.08,0.2,-1.24,0.73,0.84,0x795035,1)
-        Draw.rod(side*4.83,0.0,0.0,side*4.83,-5.21,0.0,0.18,0.18,0x312323,1)
+        ashBeam(side*5.87,-4.42,side*1.08,0.2,-1.24,0.73,0.84,0x795035,IRON)
+        Draw.rod(side*4.83,0.0,0.0,side*4.83,-5.21,0.0,0.18,0.18,0x312323,IRON)
     }
     Draw.pop()
     Draw.pop()
@@ -207,18 +207,18 @@ fn guyline_swage(lift: f64, live: bool, time: f64) needs { Draw } {
         let x = side*(k+0.93)
         if k < 4.62 {
             let a = side*(k+1.81)
-            Draw.rod(a,0.0,0.0,side*6.53,0.0,0.0,0.195,0.195,0x352423,1)
+            Draw.rod(a,0.0,0.0,side*6.53,0.0,0.0,0.195,0.195,0x352423,IRON)
             for h in [-0.085f64,0.085] {
-                Draw.rod(a,h,0.15,side*6.53,h,0.15,0.062,0.062,0xb76932,2)
+                Draw.rod(a,h,0.15,side*6.53,h,0.15,0.062,0.062,0xb76932,BRASS)
             }
         }
-        block(x,0.0,0.0,1.86,1.38,0.74,skin,1)
-        block(x,0.0,0.385,1.57,0.61,0.072,0x432020,1)
-        block(x,0.0,0.43,1.46,0.29,0.063,0x935133,1)
+        block(x,0.0,0.0,1.86,1.38,0.74,skin,IRON)
+        block(x,0.0,0.385,1.57,0.61,0.072,0x432020,IRON)
+        block(x,0.0,0.43,1.46,0.29,0.063,0x935133,IRON)
         for u in [1.63f64,1.89] {
             let b = side*(k+u)
-            block(b,0.0,0.0,0.16,1.54,0.93,0x633422,1)
-            block(b,0.0,0.49,0.091,1.41,0.081,0xe2a453,2)
+            block(b,0.0,0.0,0.16,1.54,0.93,0x633422,IRON)
+            block(b,0.0,0.49,0.091,1.41,0.081,0xe2a453,BRASS)
         }
     }
     if hot {
@@ -234,36 +234,36 @@ fn guyline_swage(lift: f64, live: bool, time: f64) needs { Draw } {
 fn guyline_drive(g: Game, time: f64) needs { Draw } {
     let d = g.player.p.sub(guyline_pin())
     if d.dot(d) > 192.0*192.0 { return }
-    let lift = g.gate_travel(8)
+    let lift = g.gate_travel(CRANE_LINE)
     Draw.kit(true)
     let f = crane_site()
     Draw.push(f.p.x,0.0,f.p.z,CRANE_YAW,0.0,0.0,1.0)
-    guyline_swage(lift,g.live_lock() == 8,time)
+    guyline_swage(lift,g.live_lock() == CRANE_LINE,time)
     // Inclined spokes run ahead of the hub. One enamelled spoke makes the
     // payout readable even at speed, without a separate signal or dial.
     Draw.push(123.0,29.36,-656.0,-1.57079633,0.0,0.21-lift*0.53,1.0)
     for i in 0..9i64 {
         let a = i.to_f64()*0.6981317
         Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-        ashBeam(-0.58,0.98,0.68,4.59,0.0,0.49,0.84,0x73442d,1)
-        ashBeam(-0.58,0.98,0.68,4.59,0.43,0.14,0.094,if i == 0 { 0xffcf78 } else { 0xb07a4e },2)
-        Draw.rod(0.65,4.39,0.0,0.65,4.39,0.59,0.31,0.26,0x4f3025,1)
+        ashBeam(-0.58,0.98,0.68,4.59,0.0,0.49,0.84,0x73442d,IRON)
+        ashBeam(-0.58,0.98,0.68,4.59,0.43,0.14,0.094,if i == 0 { 0xffcf78 } else { 0xb07a4e },BRASS)
+        Draw.rod(0.65,4.39,0.0,0.65,4.39,0.59,0.31,0.26,0x4f3025,IRON)
         Draw.pop()
     }
     Draw.pop()
     let toe = 15.97+lift
-    block(124.0,toe+0.42,-656.0,3.44,0.84,11.49,0x432b26,1)
-    block(122.27,toe+0.23,-656.0,0.09,0.19,11.42,0xc48846,2)
+    block(124.0,toe+0.42,-656.0,3.44,0.84,11.49,0x432b26,IRON)
+    block(122.27,toe+0.23,-656.0,0.09,0.19,11.42,0xc48846,BRASS)
     let top = striker_top(lift)
-    block(126.85,top-0.68,-656.0,2.2,1.36,10.42,0x50302a,1)
-    block(126.85,top-0.137,-656.0,2.25,0.274,10.46,0xb25a27,2)
+    block(126.85,top-0.68,-656.0,2.2,1.36,10.42,0x50302a,IRON)
+    block(126.85,top-0.137,-656.0,2.25,0.274,10.46,0xb25a27,BRASS)
     for side in [-1.0f64,1.0] {
         let z = -656.0+side*5.13
-        Draw.rod(126.85,top-0.37,z,126.85,24.87,z,0.18,0.18,0x362421,1)
+        Draw.rod(126.85,top-0.37,z,126.85,24.87,z,0.18,0.18,0x362421,IRON)
     }
     for i in -5i64..=5i64 {
         let z = -656.0+0.91*i.to_f64()
-        Draw.shape(0,126.85,top+0.012,z,2.21,0.034,0.31,0.27,0.0,0.0,0x372725,1)
+        Draw.shape(BOX,126.85,top+0.012,z,2.21,0.034,0.31,0.27,0.0,0.0,0x372725,IRON)
     }
     Draw.pop()
     Draw.kit(false)

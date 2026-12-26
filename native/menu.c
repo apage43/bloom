@@ -1,4 +1,5 @@
 #include "host.h"
+#include "keys.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -126,7 +127,8 @@ void menu_script(SDL_Window *window) {
     else if (sscanf(step,"hold %63s %d",name,&k)==2) {
         SDL_Scancode c=named(name);
         key(c,true); key(c,false); holding=k-1;
-        held_bits=c==SDL_SCANCODE_UP ? 2 : c==SDL_SCANCODE_DOWN ? 4 : c==SDL_SCANCODE_LEFT ? 32768 : c==SDL_SCANCODE_RIGHT ? 65536 : 0;
+        held_bits=c==SDL_SCANCODE_UP ? KEY_FORWARD : c==SDL_SCANCODE_DOWN ? KEY_BACK
+            : c==SDL_SCANCODE_LEFT ? KEY_TURN_LEFT : c==SDL_SCANCODE_RIGHT ? KEY_TURN_RIGHT : 0;
     }
     else if (sscanf(step,"move %f %f",&x,&y)==2) { float dx=x*w-mouse_x, dy=y*h-mouse_y; mouse_x=x*w; mouse_y=y*h; push_motion(window,dx,dy); }
     else if (sscanf(step,"down %63s",name)==1) push_button(window,name,true);

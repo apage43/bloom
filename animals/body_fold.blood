@@ -19,9 +19,9 @@ fn Mob.packed(e: Mob, rank: i64) -> f64 {
 // come third, and are part of group 1. The dam has `rise` for this.
 fn Mob.limb_order(e: Mob) -> [i64;4] {
     match e.kind {
-        0 => [2i64,3,4,5],
-        1 => if e.temper.lane < 0.0 { [2i64,3,1,1] } else { [3i64,2,1,1] },
-        2 => if e.temper.lane > 0.12 { [3i64,3,2,2] } else { [2i64,2,3,3] },
+        SHOULDER => [2i64,3,4,5],
+        BELLOWS => if e.temper.lane < 0.0 { [2i64,3,1,1] } else { [3i64,2,1,1] },
+        TRIP => if e.temper.lane > 0.12 { [3i64,3,2,2] } else { [2i64,2,3,3] },
         _ => [5i64,2,3,4]
     }
 }

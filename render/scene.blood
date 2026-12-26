@@ -42,42 +42,42 @@ fn build_level(land: Land, seed: u64) needs { Draw } {
     Draw.bake()
 }
 fn relic(kind: i64, time: f64) needs { Draw } {
-    let c: i64 = if kind == 1 { 0x38ff9d } else { 0xffc337 }
+    let c: i64 = if kind == BINDWEED { 0x38ff9d } else { 0xffc337 }
     let p = shrine(kind)
     let center = p.up(1.44+0.087*sin(time*2.6))
     light(center,c,4.7,2.32)
-    ring(p.up(0.09),1.31,0.024,c,5,32)
-    ring(p.up(0.12),1.16,0.018,0xe8dfa2,5,32)
+    ring(p.up(0.09),1.31,0.024,c,GLOWING,32)
+    ring(p.up(0.12),1.16,0.018,0xe8dfa2,GLOWING,32)
     for i in 0..12i64 {
         let a = i.to_f64()*0.523599
         let root = p.add(facing(a).mul(0.85))
         wildflower(root.x,p.y,root.z,0.48+0.12*cos(a*4.0),c,a)
         let q = center.add(facing(a+time).mul(0.84))
         let tip = q.up(0.4*sin(time*2.3+a*3.0))
-        Draw.shape(3,tip.x,tip.y,tip.z,0.028,0.09,0.026,a+time,0.63,0.2,c,5)
+        Draw.shape(LEAF,tip.x,tip.y,tip.z,0.028,0.09,0.026,a+time,0.63,0.2,c,GLOWING)
         let mote = p.add(facing(a-time*0.47).mul(1.07)).up(1.9+1.8*sin(a+time))
-        sphere(mote,0.032,c,5)
+        sphere(mote,0.032,c,GLOWING)
     }
     let stalk = p
     for k in 1..=17i64 {
         let t = k.to_f64()/17.0
         let q = p.add(facing(6.6*t+time).mul(0.16*sin(t*3.14159))).up((center.y-p.y)*t)
-        stem(stalk,q,0.049,0.047,0x427e37,6)
+        stem(stalk,q,0.049,0.047,0x427e37,FOLIAGE)
         if k%3 == 1 {
             let a = 2.4*k.to_f64()+time
-            Draw.shape(3,q.x,q.y,q.z,0.13,0.39,0.064,a,1.1,0.18,0x6e9835,6)
+            Draw.shape(LEAF,q.x,q.y,q.z,0.13,0.39,0.064,a,1.1,0.18,0x6e9835,FOLIAGE)
         }
         stalk = q
     }
     // The player can tell the two flowers apart even without the color cue:
     // a fused, spiralling bell and a disc of florets with two ranks of rays.
     Draw.push(center.x,center.y,center.z,0.51*sin(time*1.7),-0.37,0.12*sin(time),1.0)
-    if kind == 1 {
+    if kind == BINDWEED {
         for i in 0..5i64 {
             let a = i.to_f64()*1.25664+time*0.51
             Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-            Draw.shape(11,0.0,0.36,0.0,0.41,0.45,0.16,0.33,0.52,0.0,0x78ffb8,7)
-            stem(xyz(0.0,0.0,-0.05),xyz(0.0,0.59,0.19),0.016,0.003,c,5)
+            Draw.shape(FINE_LEAF,0.0,0.36,0.0,0.41,0.45,0.16,0.33,0.52,0.0,0x78ffb8,PETAL)
+            stem(xyz(0.0,0.0,-0.05),xyz(0.0,0.59,0.19),0.016,0.003,c,GLOWING)
             Draw.pop()
         }
     } else {
@@ -85,16 +85,16 @@ fn relic(kind: i64, time: f64) needs { Draw } {
             let a = i.to_f64()*2.39996
             let curl = 0.15+0.32*sin(a*5.0+time)
             Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-            Draw.shape(3,0.0,0.48,0.0,0.086,0.36,0.097,0.0,curl,0.0,if i%3 == 0 { 0xff9917 } else { 0xffd648 },7)
+            Draw.shape(LEAF,0.0,0.48,0.0,0.086,0.36,0.097,0.0,curl,0.0,if i%3 == 0 { 0xff9917 } else { 0xffd648 },PETAL)
             Draw.pop()
         }
-        orb(0.0,0.0,0.0,0.302,0.302,0.12,0x502715,12)
+        orb(0.0,0.0,0.0,0.302,0.302,0.12,0x502715,BARK)
     }
     for k in 0..84i64 {
         let a = k.to_f64()*2.39996
-        let r = k.to_f64().sqrt()*(if kind == 1 { 0.014 } else { 0.031 })
+        let r = k.to_f64().sqrt()*(if kind == BINDWEED { 0.014 } else { 0.031 })
         let depth = 0.21-0.35*r
-        orb(sin(a)*r,cos(a)*r,depth,0.021,0.022,0.034,c,if k%4 == 0 { 5 } else { 7 })
+        orb(sin(a)*r,cos(a)*r,depth,0.021,0.022,0.034,c,if k%4 == 0 { GLOWING } else { PETAL })
     }
     Draw.pop()
 }
@@ -114,11 +114,11 @@ fn aftermath(g: Game) needs { Draw } {
             let head = core.add(d.mul(r+(3.1+1.46*sin(a))*s))
             let color: i64 = if i%3 == 0 { 0xff5109 } else { 0xffb640 }
             if trail.distance(g.player.p) < 7.0 { continue }
-            stem(trail,head,0.039*s,0.0,color,5)
+            stem(trail,head,0.039*s,0.0,color,GLOWING)
             if i%2 == 0 {
                 let stretch = open*s*(0.82+0.61*sin(a*2.6))
-                Draw.shape(11,trail.x,trail.y,trail.z,0.41*stretch,1.35*stretch,0.19*stretch,
-                    a,t+a*7.0,t*2.0+a,petal_color(i),7)
+                Draw.shape(FINE_LEAF,trail.x,trail.y,trail.z,0.41*stretch,1.35*stretch,0.19*stretch,
+                    a,t+a*7.0,t*2.0+a,petal_color(i),PETAL)
             }
         }
     }
@@ -142,20 +142,20 @@ fn aftermath(g: Game) needs { Draw } {
             h = h*past
             if past < 0.05 { continue }
             let color: i64 = if i < 12 { 0xff2112 } else { 0xfbecc9 }
-            Draw.shape(2,q.x,q.y,q.z,b*0.54,h,2.4,0.23,0.21,0.12,if i < 12 { 0xf0d2c8 } else { color },27)
+            Draw.shape(BOULDER,q.x,q.y,q.z,b*0.54,h,2.4,0.23,0.21,0.12,if i < 12 { 0xf0d2c8 } else { color },WATER_MIST)
             if i == 0 || i == 4 { flood_front(z,h*(if i == 0 { 0.42 } else { 0.6 }),t) }
             for k in 0..4i64 {
                 let u = a+1.57*k.to_f64()+t*1.42
                 let s = 0.21+0.26*(1.0+sin(3.71*u))
                 let y = q.y+0.83+sin(u*3.1)*h
                 if xyz(q.x+b*cos(u)*0.67,y,q.z).distance(g.player.p) < 6.0 { continue }
-                Draw.shape(if range > 35.0 { 3 } else { 11 },q.x+b*cos(u)*0.67,y,q.z+2.44*sin(u),s,s*1.6,0.39*s,u,2.4*u,u+t,color,7)
+                Draw.shape(if range > 35.0 { LEAF } else { FINE_LEAF },q.x+b*cos(u)*0.67,y,q.z+2.44*sin(u),s,s*1.6,0.39*s,u,2.4*u,u+t,color,PETAL)
             }
         }
     }
 }
 fn render_mob(g: Game, e: Mob) needs { Draw } {
-    if e.death >= 1.0 && e.kind != 3 { return }
+    if e.death >= 1.0 && e.kind != DAM { return }
     let range = e.p.sub(g.player.p).len()
     if !e.shows() { return }
     if e.toss != 0.0 || e.entering() || e.snare.bent() {
@@ -170,22 +170,22 @@ fn render_mob(g: Game, e: Mob) needs { Draw } {
     Draw.pop()
     if e.entering() { arrival_dress(e,g.openings) }
     if e.wind > 0.0 && e.hp > 0 {
-        if e.kind == 3 && e.action%3 == 0 {
+        if e.kind == DAM && e.action%3 == HAMMER {
             dam_heave(e,g.player.eye(),g.clock)
-        } else if e.kind == 1 && e.spit { warning_breath(e) }
+        } else if e.kind == BELLOWS && e.spit { warning_breath(e) }
         else if e.kind == HINGE { light(e.business_end().up(0.108),0xff611d,2.71,1.96*e.wind) }
         else { tell_light(e,g.player.eye()) }
     }
 }
 fn broken_span(g: Game) needs { Draw } {
     let p = waypoint(11).add(waypoint(12)).mul(0.5)
-    if g.player.p.distance(p) > 162.0 || g.collapse == 1.0 || g.stage == 6 { return }
+    if g.player.p.distance(p) > 162.0 || g.collapse == 1.0 || g.stage == RESTORED { return }
     for k in -5i64..=5i64 {
         let x = k.to_f64()*0.96
         let c = sat(g.collapse*(1.4+0.31*cos(x))-0.11*sin(0.52*x)*g.collapse)
         let q = p.add(xyz(x,-0.44-23.0*c*c,-0.91*c))
-        Draw.shape(0,q.x,q.y,q.z,0.97,0.88,4.15,c*0.7,1.26*c,c*x,0x857067,14)
-        if c > 0.0 { stem(q.up(0.5),q.up(1.15+c),0.051,0.008,0xfdb36b,5) }
+        Draw.shape(BOX,q.x,q.y,q.z,0.97,0.88,4.15,c*0.7,1.26*c,c*x,0x857067,FLAGSTONE)
+        if c > 0.0 { stem(q.up(0.5),q.up(1.15+c),0.051,0.008,0xfdb36b,GLOWING) }
     }
 }
 fn flower_pickup(p: V3, time: f64, life: f64) needs { Draw } {
@@ -193,7 +193,7 @@ fn flower_pickup(p: V3, time: f64, life: f64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
     wildflower(0.0,0.0,0.0,0.97+rise*0.45,0xffbd22,1.3)
     let q = xyz(0.0,1.2+rise*0.35+0.08*cos(time*5.7),0.0)
-    sphere(q,rise*0.083,0xffcf36,5)
+    sphere(q,rise*0.083,0xffcf36,GLOWING)
     light(q,0xff8314,2.16,1.45*rise)
     Draw.pop()
 }
@@ -204,7 +204,7 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     let rush = sat(player.dash/0.13)
     let title_pan = if title { 0.045*sin(time*0.27) } else { 0.0 }
     let pitch = if title { 0.159 } else { player.pitch+player.climb()+cos(time*102.0)*tremor }
-    let lift = if g.stage == 5 && g.engaged { breach_lift(g.enemies[0].rise) } else { 0.0 }
+    let lift = if g.stage == AT_DAM && g.engaged { breach_lift(g.enemies[0].rise) } else { 0.0 }
     Draw.view_at(eye,player.yaw+title_pan+tremor*sin(time*81.0),pitch,
         player.lean+tremor*cos(time*97.0)-sat(g.dead_time)*0.36,1.185+0.165*rush,time,g.garden(),
         g.center,lift,player.hurt,g.flash,rush,g.victory,g.land.nursed(),title)
@@ -219,8 +219,8 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     draw_stirs(g,time,eye)
     flood_growth(g,time)
     basin_water(g,time)
-    if !title && g.stage < 6 { bell_fire(time,eye); stove_lamps(eye); landing_lights(time,eye) }
-    if !title { weir_lights(eye,time,g.stage == 6) }
+    if !title && g.stage < RESTORED { bell_fire(time,eye); stove_lamps(eye); landing_lights(time,eye) }
+    if !title { weir_lights(eye,time,g.stage == RESTORED) }
     if g.pour > 0.0 { draw_quench(POUR_TIME-g.pour,eye) }
     swallow_motion(g,eye,time)
     lantern_motion(g,eye,time)
@@ -233,26 +233,26 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     spillrun_motion(g,time)
     overshot_motion(g,time)
     guyline_drive(g,time)
-    if eye.x < -214.0 && eye.z > -308.0 { conehouse_live(eye,time,g.stage == 6) }
+    if eye.x < -214.0 && eye.z > -308.0 { conehouse_live(eye,time,g.stage == RESTORED) }
     if !title { updrafts(g,time) }
     if !title && g.blown() && g.scent.count > 0 {
-        crosswind(g.scent,player.p,g.stage == 6,time,if g.guide { 0.0 } else { g.bearings.gust })
+        crosswind(g.scent,player.p,g.stage == RESTORED,time,if g.guide { 0.0 } else { g.bearings.gust })
     }
     broken_span(g)
-    if g.stage >= 5 { flower_walk(g,time) }
-    if !title && g.stage < 6 {
+    if g.stage >= AT_DAM { flower_walk(g,time) }
+    if !title && g.stage < RESTORED {
         thorn_art(g,time)
         if !g.engaged && player.p.distance(plug()) < 264.0 {
             // Before the first knock the animal is the dam. No active
             // opponent, combat UI or damage can be triggered from the crest.
-            render_mob(g,Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:0.0 })
+            render_mob(g,Mob { kind:DAM,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:0.0 })
         }
         for e in g.enemies { render_mob(g,e); landing_mark(g,e,time) }
         for f in g.hands { fallen_hand(f) }
         for s in g.seeds { flower_pickup(s.p,time,s.life) }
     }
     near_meadow(g,time,aspect,mut meadow)
-    if g.stage == 6 {
+    if g.stage == RESTORED {
         crossbill(time,g.victory,eye)
         birds(g,time)
     }
@@ -263,28 +263,28 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
             if !b.sheet { ground_wave(b,time); continue }
             let v = b.vel.unit()
             let u = floor_at(-v.z,v.x).mul(0.55)
-            stem(b.p.sub(u),b.p.add(u),0.092,0.082,0xffb766,5)
+            stem(b.p.sub(u),b.p.add(u),0.092,0.082,0xffb766,GLOWING)
             for k in 0..10i64 {
                 let n = k.to_f64()
                 let q = b.p.add(u.mul(cos(n*3.81))).sub(v.mul(0.2+0.161*n)).up(0.27*sin(n*4.37+time*14.0))
-                Draw.shape(5,q.x,q.y,q.z,0.09,0.066,0.163,towards(v),n,time,0xedd7c1,20)
+                Draw.shape(PEBBLE,q.x,q.y,q.z,0.09,0.066,0.163,towards(v),n,time,0xedd7c1,SALT_CRUST)
             }
             continue
         }
         if b.slag { slag_drawing(b,time,eye); if slag%3 == 0 { light(b.p,0xff5a14,4.6,5.0) }; slag = slag+1; continue }
-        sphere(b.p,b.size,0xff6c10,5)
+        sphere(b.p,b.size,0xff6c10,GLOWING)
         light(b.p,0xff3404,3.8,7.0)
-        stem(b.p,b.p.sub(b.vel.mul(0.14)),b.size,0.0,0xff2407,5)
+        stem(b.p,b.p.sub(b.vel.mul(0.14)),b.size,0.0,0xff2407,GLOWING)
         for i in 0..7i64 {
             let a = i.to_f64()*0.8976+time*9.0
             let q = b.p.add(facing(a).up(sin(a*3.0)).mul(b.size*1.3))
-            stem(q,q.sub(b.vel.mul(0.07)),b.size*0.24,0.0,0xffb819,5)
+            stem(q,q.sub(b.vel.mul(0.07)),b.size*0.24,0.0,0xffb819,GLOWING)
         }
     }
     if player.kick > 0.63 {
         light(eye.add(facing(player.yaw)),0xffae63,5.7,4.81*beat_in(player.kick,0.63,1.0))
     }
-    if g.stage == 5 && g.engaged {
+    if g.stage == AT_DAM && g.engaged {
         for kind in 1..=2i64 {
             if button(g.braces,kind) {
                 root_thread(g,kind,time)
@@ -301,15 +301,15 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
         if g.spell_time > 0.0 { spell_art(g) }
         if g.wave > 0.0 { boiling_front(g,g.wave) }
         if g.echo > 0.0 { boiling_front(g,g.echo) }
-        if g.spell_time > 0.0 && g.spell == 1 { yoke(g,2.35-g.spell_time) }
-        if g.spell_time > 0.0 && g.spell == 2 { sunfall(g,2.35-g.spell_time) }
-        furnace_tell(g.enemies[0],eye,time,g.land.slabs[g.land.cradle_slot+1].p.y/4.65)
+        if g.spell_time > 0.0 && g.spell == BINDWEED { yoke(g,2.35-g.spell_time) }
+        if g.spell_time > 0.0 && g.spell == SUNFLOWER { sunfall(g,2.35-g.spell_time) }
+        furnace_tell(g.enemies[0],eye,time,g.land.slabs[g.land.cradle_slot+1].p.y/4.65,g.drill.first)
         dam_failure(g.enemies[0],time,eye)
         if g.enemies[0].death > 0.0 { outrush(g,g.enemies[0].death*FAILING,time,eye) }
     }
-    if g.stage == 6 {
+    if g.stage == RESTORED {
         aftermath(g)
-        if !g.enemies.is_empty() && g.enemies[0].kind == 3 {
+        if !g.enemies.is_empty() && g.enemies[0].kind == DAM {
             // It lies there until there is only water to be seen (dam_lake).
             if g.victory < LAKE_COVERS {
                 thorn_art(g,time)
@@ -333,7 +333,7 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
     Draw.bake()
     Draw.layer(3)
     if title { frontispiece(time,aspect) }
-    if !title && g.stage != 6 && player.health > 0 && !g.bare {
+    if !title && g.stage != RESTORED && player.health > 0 && !g.bare {
         let power = if g.owned != g.cast || g.spell_time > 0.0 { 1.0 } else { 0.0 }
         // Both hands go down for balance on the way back (dam_ride).
         let low = soft((g.ride.t-0.08)/0.5)

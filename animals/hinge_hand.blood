@@ -5,17 +5,17 @@ fn hinge_arm(a: HookArm) -> [Tissue;23] {
     let s = a.scale
     let n = a.normal
     let out = a.elbow.sub(between(a.base,a.wrist,0.5)).unit()
-    let cap = mass(a.base,xyz(0.213*s,0.239*s,0.211*s),-0.38*a.side,0x946e60,16)
+    let cap = mass(a.base,xyz(0.213*s,0.239*s,0.211*s),-0.38*a.side,0x946e60,MEMBRANE)
     let t = [cap;23]
     let fold = 0.053*s*sin(a.seed)
     t[1] = bundle(a.base,between(a.base,a.elbow,0.52).add(out.mul(fold)).up(-0.047*s),a.elbow,
-        0.174*s,0.119*s,0x81564e,4)
-    t[2] = mass(a.elbow.add(out.mul(0.017*s)),xyz(0.142*s,0.151*s,0.14*s),a.side*0.43,0x865d51,16)
+        0.174*s,0.119*s,0x81564e,SINEW)
+    t[2] = mass(a.elbow.add(out.mul(0.017*s)),xyz(0.142*s,0.151*s,0.14*s),a.side*0.43,0x865d51,MEMBRANE)
     t[3] = bundle(a.elbow,between(a.elbow,a.wrist,0.39).add(out.mul(0.061*s)).up(fold),a.wrist,
-        0.141*s,0.098*s,0x997364,16)
-    let wrist = mass(a.wrist,xyz(0.13*s,0.125*s,0.127*s),0.0,0x805449,16)
+        0.141*s,0.098*s,0x997364,MEMBRANE)
+    let wrist = mass(a.wrist,xyz(0.13*s,0.125*s,0.127*s),0.0,0x805449,MEMBRANE)
     if a.loose {
-        t[4] = Tissue { tint:0xb50918,mat:31,..wrist }
+        t[4] = Tissue { tint:0xb50918,mat:TORN_MUSCLE,..wrist }
         return t
     }
     let part = 2+a.index
@@ -25,13 +25,13 @@ fn hinge_arm(a: HookArm) -> [Tissue;23] {
     let heel = between(a.wrist,a.palm,0.29)
     let cleft = 0.018*a.cast+0.009*a.tuck
     t[5] = vital(bundle(a.wrist,heel.add(n.mul(0.053*s)),a.palm.add(y.mul((0.093-cleft)*s)),
-        0.11*s,0.089*s,0x885852,16),part)
+        0.11*s,0.089*s,0x885852,MEMBRANE),part)
     for k in 0..2u64 {
         let side = if k == 0 { -1.0 } else { 1.0 }
         let start = heel.add(x.mul(0.048*side*s))
         let pad = a.palm.add(x.mul(side*(0.119+cleft)*s)).add(n.mul(0.044*s))
         let end = a.palm.add(x.mul(side*(0.107+cleft)*s)).add(y.mul((0.127-0.016*side)*s))
-        t[6+k] = vital(bundle(start,pad,end,(0.092-0.008*side)*s,0.081*s,if k == 0 { 0x996e5a } else { 0x936259 },16),part)
+        t[6+k] = vital(bundle(start,pad,end,(0.092-0.008*side)*s,0.081*s,if k == 0 { 0x996e5a } else { 0x936259 },MEMBRANE),part)
     }
     for j in 0..5u64 {
         // The thumb emerges behind the other four, almost at right angles.
@@ -64,10 +64,10 @@ fn hinge_arm(a: HookArm) -> [Tissue;23] {
         let hook = tip.add(distal.mul((1.13+0.15*pitch)*r)).sub(back.mul((0.32+0.39*bend)*r))
         let i = 8+3*j
         t[i] = vital(bundle(root,between(root,knuckle,0.53).sub(n.mul(0.41*r)),knuckle,
-            1.14*r,0.934*r,0xa37866,16),part)
-        t[i+1] = vital(bundle(hinge,bow,tip,0.973*r,0.78*r,0x89584e,16),part)
+            1.14*r,0.934*r,0xa37866,MEMBRANE),part)
+        t[i+1] = vital(bundle(hinge,bow,tip,0.973*r,0.78*r,0x89584e,MEMBRANE),part)
         t[i+2] = vital(bundle(bed,tip.add(back.mul(0.887*r)).add(distal.mul(0.68*r)),hook,
-            0.673*r,0.217*r,0x241b23,28),part)
+            0.673*r,0.217*r,0x241b23,WET_BLACK),part)
     }
     t
 }

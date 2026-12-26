@@ -10,20 +10,20 @@ fn bud(i: i64) -> V3 {
     xyz(-174.0+side*3.8,3.95+0.52*side.abs(),-669.8)
 }
 fn Game.root_food(mut g: Game, p: V3) {
-    if g.stage > 5 { return }
+    if g.stage > AT_DAM { return }
     g.fill_bud(p.up(0.9))
-    if g.live_lock() != 5 || g.intake >= 5 { return }
-    let gate = valve_point(5,0)
+    if g.live_lock() != RED_GATE || g.intake >= 5 { return }
+    let gate = valve_point(RED_GATE,0)
     if !button(g.bouts.begun,1i64<<RED_POOL) || !arena(RED_POOL).holds(p) { return }
     g.bouts.fed = g.bouts.fed+1
     if pool_buds(g.bouts.fed) <= g.intake { return }
     let here = bud(g.intake)
     g.feeds[g.intake.to_u64()] = RootFeed { source:p.up(0.91), start:g.clock }
     g.intake = g.intake+1
-    g.cue(13,here,1.8)
+    g.cue(FX_SPROUT,here,1.8)
     g.fx.spray(here,52,1.2)
     if g.intake == 5 {
-        g.open_gate(5,gate)
+        g.open_gate(RED_GATE,gate)
         g.shake = 0.93
         for side in [-1.0f64,1.0] { g.fx.plant(gate.flat().add(floor_at(11.1*side,1.56)),2.27) }
     }
@@ -41,10 +41,10 @@ fn intake_drop(source: V3, target: V3, slot: f64, age: f64, travel: f64) needs {
     let tail = source.add(run.mul(b)).add(bow.mul(2.0*b*(1.0-b)))
     let mid = head.add(tail).mul(0.5).add(bow.mul(0.5*span*span))
     let r = 0.125*sat(span*8.0)
-    Draw.sweep(head.x,head.y,head.z,mid.x,mid.y,mid.z,tail.x,tail.y,tail.z,r,0.006,12,0xc61519,5)
+    Draw.sweep(head.x,head.y,head.z,mid.x,mid.y,mid.z,tail.x,tail.y,tail.z,r,0.006,12,0xc61519,GLOWING)
     let axis = head.sub(mid)
     let neck = head.sub(axis.mul((1.32/axis.len().max(0.001)).min(0.72)))
-    stem(head,neck,1.53*r,0.02*r,0xff8140,5)
+    stem(head,neck,1.53*r,0.02*r,0xff8140,GLOWING)
     light(head,0xff4923,4.7,18.0*r)
 }
 
@@ -57,11 +57,11 @@ fn root_flower(base: V3, slot: f64, open: f64, time: f64) needs { Draw } {
     let height = -0.89+0.96*cos(angle)
     let husk = 1.0-open
     if husk > 0.0 {
-        Draw.shape(5,0.0,0.0,0.37,0.66*husk,1.08*husk,0.54*husk,0.0,0.11,0.0,0x637239,6)
+        Draw.shape(PEBBLE,0.0,0.0,0.37,0.66*husk,1.08*husk,0.54*husk,0.0,0.11,0.0,0x637239,FOLIAGE)
     }
     for s in [-1.0f64,1.0] {
-        Draw.shape(3,s*side,height,0.84-0.54*open,0.47,1.16,0.21,s*0.21,0.08,-s*angle,
-            if s > 0.0 { 0xb5c567 } else { 0x8caa4b },6)
+        Draw.shape(LEAF,s*side,height,0.84-0.54*open,0.47,1.16,0.21,s*0.21,0.08,-s*angle,
+            if s > 0.0 { 0xb5c567 } else { 0x8caa4b },FOLIAGE)
     }
     if open > 0.0 {
         // Turn the very same poppy that grows from a kill out towards the room.
@@ -83,21 +83,21 @@ fn latch(base: V3, rise: f64, open: f64) needs { Draw } {
     let run = 2.9*open
     let tail = base.y-0.9+run
     let head = 10.4+rise+run
-    block(base.x,0.5*(tail+head),z,0.62,head-tail,0.26,IRON_WORN,IRON)
-    block(base.x,head-0.2,z,1.0,0.7,0.5,IRON_DARK,IRON)
-    Draw.rod(base.x,head,z,base.x,38.3,z,0.11,0.11,IRON_DARK,IRON)
+    block(base.x,0.5*(tail+head),z,0.62,head-tail,0.26,IRON_WORN,DULL_IRON)
+    block(base.x,head-0.2,z,1.0,0.7,0.5,IRON_DARK,DULL_IRON)
+    Draw.rod(base.x,head,z,base.x,38.3,z,0.11,0.11,IRON_DARK,DULL_IRON)
     // The weight: a cast block as tall as two men, a strap round it, an eye.
     let w = 24.9-2.0*run
     let q = -666.85
     let cast = 0x6a4f42
     block(base.x,w,q,2.0,5.6,1.8,cast,LIME)
-    Draw.shape(6,base.x,w-3.65,q,1.42,1.7,1.35,0.0,0.0,3.14159265,cast,LIME)
-    for y in [-1.9f64,1.9] { block(base.x,w+y,q,2.14,0.4,1.94,IRON_DARK,IRON) }
-    block(base.x,w+3.0,q,1.2,0.44,1.0,IRON_DARK,IRON)
-    Draw.rod(base.x,w+3.1,q,base.x,38.3,q,0.13,0.13,IRON_DARK,IRON)
+    Draw.shape(WEDGE,base.x,w-3.65,q,1.42,1.7,1.35,0.0,0.0,3.14159265,cast,LIME)
+    for y in [-1.9f64,1.9] { block(base.x,w+y,q,2.14,0.4,1.94,IRON_DARK,DULL_IRON) }
+    block(base.x,w+3.0,q,1.2,0.44,1.0,IRON_DARK,DULL_IRON)
+    Draw.rod(base.x,w+3.1,q,base.x,38.3,q,0.13,0.13,IRON_DARK,DULL_IRON)
     // The staple and its keeper stay on the gate.
-    for side in [-1.0f64,1.0] { block(base.x+side*0.56,8.15+rise,z-0.1,0.42,1.25,0.7,IRON_DARK,IRON) }
-    block(base.x,8.15+rise,z+0.26,1.6,0.5,0.18,IRON_TONE,IRON)
+    for side in [-1.0f64,1.0] { block(base.x+side*0.56,8.15+rise,z-0.1,0.42,1.25,0.7,IRON_DARK,DULL_IRON) }
+    block(base.x,8.15+rise,z+0.26,1.6,0.5,0.18,IRON_TONE,DULL_IRON)
 }
 // One old root across the whole gate, as thick as a man, held at both ends in
 // iron shoes that slide in the guides, and strapped where each bolt goes in.
@@ -109,33 +109,33 @@ fn intake_root(rise: f64) needs { Draw } {
         let n = i.to_f64()
         let q = xyz(-187.3+26.6*(n+1.0)/7.0,6.75+rise+0.26*sin(n*2.3+0.6),z+0.1*cos(n*1.7))
         let mid = between(last,q,0.5).up(0.2*cos(n*2.9))
-        Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.6-0.05*cos(n*2.0),0.6-0.05*cos(n*2.0+2.0),12,0x5a4430,12)
+        Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.6-0.05*cos(n*2.0),0.6-0.05*cos(n*2.0+2.0),12,0x5a4430,BARK)
         // A younger stem wound about it.
         let r = xyz(q.x,q.y+0.52*cos(n*2.6+2.6),q.z+0.5*sin(n*2.6+2.6).abs())
         let turn = between(thin,r,0.5).up(-0.5*cos(n*2.6)).add(xyz(0.0,0.0,0.34))
-        Draw.sweep(thin.x,thin.y,thin.z,turn.x,turn.y,turn.z,r.x,r.y,r.z,0.2,0.19,12,0x5f5233,12)
+        Draw.sweep(thin.x,thin.y,thin.z,turn.x,turn.y,turn.z,r.x,r.y,r.z,0.2,0.19,12,0x5f5233,BARK)
         last = q
         thin = r
     }
     for side in [-1.0f64,1.0] {
         let x = -174.0+side*13.2
-        Draw.rod(x-side*0.75,6.75+rise,z,x+side*0.55,6.75+rise,z,0.98,0.98,IRON_TONE,IRON)
-        Draw.rod(x-side*0.95,6.75+rise,z,x-side*0.6,6.75+rise,z,1.16,1.16,IRON_DARK,IRON)
-        block(x+side*0.9,6.75+rise,z+0.9,1.3,1.7,2.6,IRON_DARK,IRON)
+        Draw.rod(x-side*0.75,6.75+rise,z,x+side*0.55,6.75+rise,z,0.98,0.98,IRON_TONE,DULL_IRON)
+        Draw.rod(x-side*0.95,6.75+rise,z,x-side*0.6,6.75+rise,z,1.16,1.16,IRON_DARK,DULL_IRON)
+        block(x+side*0.9,6.75+rise,z+0.9,1.3,1.7,2.6,IRON_DARK,DULL_IRON)
     }
     for i in 0..5i64 {
         let b = bud(i).up(rise)
         let y = 6.75+rise
-        block(b.x,y,z+0.62,0.66,1.5,0.16,IRON_TONE,IRON)
-        for s in [-1.0f64,1.0] { block(b.x,y+s*0.72,z+0.1,0.66,0.16,1.2,IRON_TONE,IRON) }
-        Draw.sweep(b.x+0.3,y-0.5,z+0.3,b.x+0.62,b.y+1.2,z+0.1,b.x,b.y+0.35,b.z+0.2,0.22,0.15,10,0x4f4a2b,12)
+        block(b.x,y,z+0.62,0.66,1.5,0.16,IRON_TONE,DULL_IRON)
+        for s in [-1.0f64,1.0] { block(b.x,y+s*0.72,z+0.1,0.66,0.16,1.2,IRON_TONE,DULL_IRON) }
+        Draw.sweep(b.x+0.3,y-0.5,z+0.3,b.x+0.62,b.y+1.2,z+0.1,b.x,b.y+0.35,b.z+0.2,0.22,0.15,10,0x4f4a2b,BARK)
     }
 }
 
 fn intake_growth(g: Game, time: f64) needs { Draw } {
-    let origin = valve_point(5,0)
+    let origin = valve_point(RED_GATE,0)
     if origin.distance(g.player.p) > 131.0 { return }
-    let rise = g.gate_travel(5)
+    let rise = g.gate_travel(RED_GATE)
     for i in 0..5i64 {
         let slot = i.to_f64()
         let base = bud(i).up(rise)
@@ -193,7 +193,7 @@ fn brier_node(base: V3, yaw: f64, grow: f64, phase: f64, eye: V3, flower: bool) 
     let h = 0.57+0.16*cos(phase*3.31)
     let knee = xyz(0.151,h*0.68,-0.274)
     let head = xyz(0.083,h,-0.491)
-    ridge(V3 {},knee,head,0.044,0.011,0x69802f,6)
+    ridge(V3 {},knee,head,0.044,0.011,0x69802f,FOLIAGE)
     for s in [-1.0f64,1.0] {
         let foot = arch_point(V3 {},knee,head,0.37+0.14*s)
         let fold = 0.48+s*(1.72-1.17*grow)
@@ -202,7 +202,7 @@ fn brier_node(base: V3, yaw: f64, grow: f64, phase: f64, eye: V3, flower: bool) 
             if s > 0.0 { 0x94aa3c } else { 0x507427 },if near { 1 } else { 0 })
         Draw.pop()
         let spur = xyz(s*0.14,0.263,0.027)
-        ridge(V3 {},xyz(s*0.24,0.18,0.161),spur,0.092,0.001,0xb73c20,3)
+        ridge(V3 {},xyz(s*0.24,0.18,0.161),spur,0.092,0.001,0xb73c20,PALE_BONE)
     }
     if flower {
         Draw.push(head.x,head.y,head.z,phase,-0.79,0.27*cos(phase),1.66+0.41*grow)

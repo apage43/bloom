@@ -4,13 +4,13 @@ test "a raised valve can fire off its own ledge without shooting through new cov
     for mode in 0..3i64 {
         let g = new_game()
         g.land.physical(0.0,52.0,0.5,4.1,4.0,2.64)
-        g.summon(1,xyz(0.0,52.0,0.5),0.0)
+        g.summon(BELLOWS,xyz(0.0,52.0,0.5),0.0)
         g.enemies[0].timer = 0.0
         g.think(0.01)
         assert g.enemies[0].spit && g.enemies[0].wind > 0.0
         for i in 0..155 {
             if mode == 1 && i == 46 { g.land.physical(0.0,54.0,5.5,8.0,6.0,0.28) }
-            if mode == 2 && i >= 64 && i < 117 { g.walk(Input { bits:8 },0.01) }
+            if mode == 2 && i >= 64 && i < 117 { g.walk(Input { bits:KEY_LEFT },0.01) }
             g.clock = g.clock+0.01
             g.think(0.01)
             g.fly(0.01)
@@ -24,7 +24,7 @@ test "a raised valve can fire off its own ledge without shooting through new cov
 test "tearing one pressure sac removes that side of both attacks, even after a subsequent leg hit" {
     for side in [-1.0f64,1.0] {
         let g = new_game()
-        g.summon(1,xyz(0.0,48.0,-1.7),0.0)
+        g.summon(BELLOWS,xyz(0.0,48.0,-1.7),0.0)
         let start = g.enemies[0]
         let pose = bellows_pose(start)
         let hole = alveolus(pose,side).latitude(0.25,1.5*side)

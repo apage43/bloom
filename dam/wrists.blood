@@ -5,14 +5,14 @@ namespace bloom
 // wrists, and the seed packed behind their teeth lights with the strain. The
 // lamps go out with the wrist they belong to.
 fn wrist_strain(g: Game, kind: i64) -> f64 {
-    if g.stage != 5 || !g.engaged || button(g.braces,kind) { return 0.0 }
+    if g.stage != AT_DAM || !g.engaged || button(g.braces,kind) { return 0.0 }
     beat_in(g.timer,0.55+0.38*kind.to_f64(),1.35+0.38*kind.to_f64())
 }
 fn wrist_lamps(g: Game, time: f64) needs { Draw } {
     for kind in 1..=2i64 {
         let lit = wrist_strain(g,kind)
         if lit <= 0.0 { continue }
-        let side = if kind == 1 { -1.0 } else { 1.0 }
+        let side = if kind == LEFT_WRIST { -1.0 } else { 1.0 }
         let p = brace_organ(kind)
         let beat = 0.5+0.5*sin(time*4.4+kind.to_f64()*1.7)
         let arrival = 1.0+1.1*beat_in(g.timer,0.9,1.4)*(1.0-beat_in(g.timer,1.9,3.1))

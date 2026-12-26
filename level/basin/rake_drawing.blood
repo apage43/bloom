@@ -4,23 +4,23 @@ namespace bloom
 // the one in the shovel must sit nearly flush under a runner's boot.
 fn trip_iris(time: f64, live: bool, stroke: f64, relief: f64, detail: bool) needs { Draw } {
     let load = if live { 0.5+0.5*cos(time*3.27) } else { 0.0 }
-    let heat: i64 = if live { 5 } else { 2 }
-    Draw.rod(0.0,0.0,-0.22*relief,0.0,0.0,0.146*relief,0.809,0.764,0x352827,1)
+    let heat: i64 = if live { GLOWING } else { BRASS }
+    Draw.rod(0.0,0.0,-0.22*relief,0.0,0.0,0.146*relief,0.809,0.764,0x352827,IRON)
     Draw.rod(0.0,0.0,0.138*relief,0.0,0.0,0.193*relief,0.689,0.669,if live { 0xe58024 } else { 0x815334 },heat)
-    Draw.rod(0.0,0.0,0.188*relief,0.0,0.0,0.224*relief,0.583,0.561,0x140f12,1)
+    Draw.rod(0.0,0.0,0.188*relief,0.0,0.0,0.224*relief,0.583,0.561,0x140f12,IRON)
     if detail {
         let reach = 0.46-0.064*load+0.149*stroke
         for i in 0..8i64 {
             let a = i.to_f64()*0.785398
             let b = a+0.219*load-0.35*stroke
-            Draw.shape(0,0.711*sin(a),0.711*cos(a),0.176*relief,0.124,0.151,0.126*relief,0.0,0.0,-a,0x865238,1)
-            Draw.shape(0,reach*sin(b),reach*cos(b),0.236*relief,0.153,0.266,0.078*relief,0.0,0.0,0.46-b,if live { 0xd3974d } else { 0x664431 },2)
+            Draw.shape(BOX,0.711*sin(a),0.711*cos(a),0.176*relief,0.124,0.151,0.126*relief,0.0,0.0,-a,0x865238,IRON)
+            Draw.shape(BOX,reach*sin(b),reach*cos(b),0.236*relief,0.153,0.266,0.078*relief,0.0,0.0,0.46-b,if live { 0xd3974d } else { 0x664431 },BRASS)
         }
     }
     // Sink behind the black bore rather than dimming a fixed bullseye.
     let end = 0.339+0.057*load-0.182*stroke
     if end+0.047 <= 0.224 { return }
     Draw.rod(0.0,0.0,0.159*relief,0.0,0.0,end*relief,0.341,0.294,if live { 0xffa51c } else { 0x8e5f39 },heat)
-    Draw.rod(0.0,0.0,(end-0.01)*relief,0.0,0.0,(end+0.018)*relief,0.222,0.212,0x271b19,1)
+    Draw.rod(0.0,0.0,(end-0.01)*relief,0.0,0.0,(end+0.018)*relief,0.222,0.212,0x271b19,IRON)
     Draw.rod(0.0,0.0,(end+0.01)*relief,0.0,0.0,(end+0.047)*relief,0.147,0.127,if live { 0xffed9f } else { 0x644531 },heat)
 }

@@ -7,14 +7,88 @@
 // be seen into, so this copy leaves them out altogether. The rooms' copy in
 // turn leaves out what the basalt, rock and burnt timber up here need close to.
 #define UPLAND 0
+// What a thing is made of (`mat`), as in render/material_list.blood, which says
+// more of each. matched_tests.blood holds these numbers to those.
+#define DARK_STONE 0
+#define IRON 1
+#define BRASS 2
+#define PALE_BONE 3
+#define SINEW 4
+#define GLOWING 5
+#define FOLIAGE 6
+#define PETAL 7
+#define BLOOD 8
+#define LAVA 9
+#define BLOCKWORK 10
+#define ENAMEL 11
+#define BARK 12
+#define GRASS_BLADE 13
+#define FLAGSTONE 14
+#define ROCK 15
+#define MEMBRANE 16
+#define POOLED_BLOOD 17
+#define FLYING_BLOOD 18
+#define VEINED 19
+#define SALT_CRUST 20
+#define RIVER 21
+#define CAST_CONCRETE 22
+#define TREAD_PLATE 23
+#define FALLING_WATER 24
+#define DAM_HIDE 25
+#define TIDE_CONCRETE 26
+#define WATER_MIST 27
+#define WET_BLACK 28
+#define CLIFF 29
+#define FALLING_BLOOD 30
+#define TORN_MUSCLE 31
+#define BARE_FIBRE 32
+#define SHEET_WATER 34
+#define THIN_POUR 35
+#define FALLING_SLAG 36
+#define FAR_VALLEY 37
+#define CURRENT 38
+#define DAM_CONCRETE 39
+#define STEEL 40
+#define EYE 41
+#define THROAT 42
+#define HORN_PLATE 43
+#define GROWN 44
+#define MOLTEN 45
+#define LIME 56
+#define FLAG 57
+#define PLATING 58
+#define DULL_IRON 59
+#define SALTBED 60
+#define BASALT 61
+#define CRAGS 62
+// The shapes (`mesh`), from shape_list.blood and dam_stone.blood.
+#define BOX 0
+#define BOULDER 2
+#define LEAF 3
+#define PEBBLE 5
+#define SPRIG 9
+#define SWARD 10
+#define FINE_LEAF 11
+#define SWEEP 12
+#define ARCH 13
+#define RIBBON 14
+#define CURTAIN 15
+#define BLUFF 16
+#define TALL_BLUFF 17
+#define CUT_BLOCK 19
+#define SCOOP 20
+#define PATCH 21
+#define FROND 22
+#define DRUM 23
+#define BROW 30
 // Which things this copy draws: 1 plants alone, 2 the masonry of the
-// waterworks and the rim, 3 standing water and blood, 4 bare metal, 5 thorns,
-// 0 whatever is left. Code a copy only carries and never runs still slows
+// waterworks and the rim, 3 standing water and blood, 4 bare metal, 5 the
+// dam's own concrete, 0 whatever is left. Code a copy only carries and never runs still slows
 // every point it draws, so each is built without what the others are for.
 // The same list stands in clusters.blood (`Instance.kind`); they must agree.
 #define KIND 0
-#define OWNS(n) (KIND==1?(n==6 || n==7 || n==13):KIND==2?n>55:KIND==3?(n==21 || n==34):KIND==4?(n==1 || n==2 || n==11 || n==40):KIND==5?n==39: \
-    !(n==6 || n==7 || n==13 || n>55 || n==21 || n==34 || n==1 || n==2 || n==11 || n==40 || n==39))
+#define OWNS(n) (KIND==1?(n==FOLIAGE || n==PETAL || n==GRASS_BLADE):KIND==2?n>=LIME:KIND==3?(n==RIVER || n==SHEET_WATER):KIND==4?(n==IRON || n==BRASS || n==ENAMEL || n==STEEL):KIND==5?n==DAM_CONCRETE: \
+    !(n==FOLIAGE || n==PETAL || n==GRASS_BLADE || n>=LIME || n==RIVER || n==SHEET_WATER || n==IRON || n==BRASS || n==ENAMEL || n==STEEL || n==DAM_CONCRETE))
 // Whether this is material n: settled when the copy is built, if it never can be.
 #define IS(n) (OWNS(n) && mat==n)
 layout(binding=0) uniform sampler2D mineral;
@@ -138,7 +212,7 @@ float shadow(float cosine) {
     float bias=.23+.64*(1.-max(0.,cosine));
     // The plain stone and salt have no grain to hide a stepped shadow in, so
     // there the bias follows the slope of the face to the sun.
-    if (KIND==2 || IS(20)) bias+=.42*min(4.,sqrt(max(0.,1.-cosine*cosine))/max(.05,cosine));
+    if (KIND==2 || IS(SALT_CRUST)) bias+=.42*min(4.,sqrt(max(0.,1.-cosine*cosine))/max(.05,cosine));
     float vis=0.,remaining=1.;
     for (int i=0;i<3;i++) {
         vec4 crop=windowUV[i];
@@ -494,7 +568,7 @@ void upland(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inou
     vec4 wear=texture(mineral,at*.097+.04*broad.ra);
     vec4 sand=texture(mineral,at*1.37);
     float near_=1.-smoothstep(12.,42.,dist);
-    if (IS(61)) {
+    if (IS(BASALT)) {
         // Long blocks in courses of two hands, no two cut to one length, each
         // with a drafted margin and a face left rough from the pick.
         vec2 size=flat_?vec2(2.7,1.7):vec2(2.5,1.05);
@@ -517,7 +591,7 @@ void upland(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inou
         else base=mix(base,vec3(.118,.098,.092),.45*smoothstep(.45,.72,.6*wear.a+.4*broad.a));
         base=mix(base,base*vec3(1.30,.86,.70),.5*smoothstep(.56,.76,.6*wear.b+.4*broad.a));
         shine=vec3(.030); power=16.+30.*key*face;
-    } else if (IS(62)) {
+    } else if (IS(CRAGS)) {
         // One set of beds runs through every outcrop, dipping a little, and
         // one set of joints down through the beds; so the pieces are a hill.
         bool red=albedo.r>2.2*albedo.b;
@@ -572,7 +646,7 @@ void upland(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inou
         shine=vec3(.050); power=26.;
         }
     }
-    if (living>0. && IS(61)) {
+    if (living>0. && IS(BASALT)) {
         float moss=living*smoothstep(.46,.74,.5*broad.a+.35*grit.r+(flat_?.12:0.));
         base=mix(base,vec3(.077,.118,.026)*(.5+grit.r),moss*.75);
     }
@@ -594,13 +668,13 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
     // A soffit is laid out on plan; mapped like a wall it drew out into planks.
     bool small_=false;
     bool soffit=g.y<-.72 && (indoors>0. || forebay(P)>0.);
-    if (IS(56) || IS(60)) {
+    if (IS(LIME) || IS(SALTBED)) {
         // A face is laid out from its own middle, so the grain neither swims
         // on a wall far from the origin nor smears round a rubbed corner.
         vec2 T=normalize(vec2(-g.z,g.x)+vec2(1e-6));
         vec3 edge=.5*span-abs(local);
         vec2 at=flat_ || soffit?P.xz:vec2((span.x>0.?(edge.x<edge.z?local.z:local.x):dot(P.xz-seat.xz,T)+7.*floor(8.*T.x+.5))+40.*hash1(floor(seat.xz)*.1),P.y);
-        if (mesh==23 && !flat_) {
+        if (mesh==DRUM && !flat_) {
             // Round a drum, by the arc, and with no tear where it closes.
             float turn=atan(local.z,local.x)*.15915494,back=fract(turn);
             at.x=(fwidth(turn)<=fwidth(back)+1e-5?turn:back)*6.2831853*radius;
@@ -612,7 +686,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
         float near_=1.-smoothstep(14.,46.,dist);
         float tone=.50+.40*broad.r+.40*wear.r+.20*grit.r;
         float rust=0.,salt=0.,broke=0.;
-        if (IS(56)) {
+        if (IS(LIME)) {
             if (flat_) {
                 // A trowelled top, crazed and dusty.
                 float some=smoothstep(.50,.66,broad.a*.6+wear.a*.4);
@@ -763,7 +837,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
                 ring*=.62+.38*smoothstep(.36,.52,crust.a*.5+grit.a*.5)*step(-.2,d)+.0;
                 ring*=mix(1.,.42,smoothstep(-.2,-.5,d));
                 ring=max(ring,.22*max(0.,low)*smoothstep(.35,.6,broad.r+.2*grit.r));
-                base=mix(base,mix(vec3(.66,.565,.47),vec3(.86,.80,.72),pool_)*(.62+.55*grit.r),ring*(IS(56)?mix(.86,.97,pool_):.6));
+                base=mix(base,mix(vec3(.66,.565,.47),vec3(.86,.80,.72),pool_)*(.62+.55*grit.r),ring*(IS(LIME)?mix(.86,.97,pool_):.6));
                 high+=.03*ring*grit.r;
             }
             // Rain off the coping keeps to a few dark tongues.
@@ -779,7 +853,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
             float moss=living*smoothstep(.52,.8,.5*broad.a+.3*grit.r+.3*smoothstep(6.,0.,P.y));
             base=mix(base,vec3(.077,.118,.026)*(.5+grit.r),moss*.7);
         }
-        if (pool_>0. && IS(56)) {
+        if (pool_>0. && IS(LIME)) {
             // Two banks: this one pale and dry, that one black with water. It
             // comes down from the main in sheets and the stone shines in them.
             float run2=textureLod(mineral,vec2(at.x*.093+.6,P.y*.0061),max(0.,log2(max(1e-4,foot*47.6)))).r;
@@ -799,7 +873,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
         bounce=mix(bounce,bounce*vec3(.72,.86,.98),pool_*(1.-garden));
         // A housing stands on open grating, lit from under as well as above.
         if (small_) bounce*=1.+1.2*indoors;
-    } else if (IS(57)) {
+    } else if (IS(FLAG)) {
         // Broad dry flags across the way, half a bond to each course.
         vec2 at=g.y>.6?local.xz:vec2(local.x+local.z,P.y);
         vec2 size=vec2(2.9,1.9);
@@ -846,7 +920,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
         }
         shine=vec3(.013); power=9.;
         bounce=mix(vec3(.030,.018,.013),vec3(.03),garden);
-    } else if (IS(58)) {
+    } else if (IS(PLATING)) {
         // Rolled deck plate, worn to a dull brown, one seam to a frame.
         vec2 at=g.y>.6?local.xz:P.xy;
         vec2 size=vec2(3.1,5.2);
@@ -1006,7 +1080,7 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
             bounce=vec3(.010,.012,.016);
         }
     }
-    if (indoors>.5 && (IS(58) || IS(59))) glare=.6; else if (flat_ || IS(57) || IS(58)) glare=.08; else if (IS(59)) glare=black_;
+    if (indoors>.5 && (IS(PLATING) || IS(DULL_IRON))) glare=.6; else if (flat_ || IS(FLAG) || IS(PLATING)) glare=.08; else if (IS(DULL_IRON)) glare=black_;
     n=relief(n,high*(1.-smoothstep(20.,60.,dist)));
 }
 #if ROOMS
@@ -1133,7 +1207,7 @@ vec3 skin(Stream q,vec3 V,float vis,float dist,float living) {
 void main() {
     // Worked out before anything else is held, and kept folded small.
 #if ROOMS && KIND!=1
-    if ((IS(20) || (IS(56) && N.y>.5 && P.y<5.)) && P.x>96. && P.z<-640.) laid=packUnorm4x8(apron(P,max(fwidth(P.x),fwidth(P.z)),distance(P,eye))*vec4(.5,1.,1.,1.));
+    if ((IS(SALT_CRUST) || (IS(LIME) && N.y>.5 && P.y<5.)) && P.x>96. && P.z<-640.) laid=packUnorm4x8(apron(P,max(fwidth(P.x),fwidth(P.z)),distance(P,eye))*vec4(.5,1.,1.,1.));
 #endif
     float lip=0.;
 #if KIND==0
@@ -1157,9 +1231,9 @@ void main() {
     vec3 delta=(gun?vec3(0.):eye)-P;
     float dist=length(delta);
     vec3 V=delta/max(.001,dist),n=normalize(N);
-    if (mesh==21 && dot(n,V)<0.) n=-n;
+    if (mesh==PATCH && dot(n,V)<0.) n=-n;
 #if KIND==0
-    if (IS(18)) {
+    if (IS(FLYING_BLOOD)) {
         // Preserve the exact curved normal in the two dark channels;
         // the largest encoded value is still below the glow threshold.
         // The signed half-chord distinguishes this from water and tissue.
@@ -1171,22 +1245,22 @@ void main() {
         return;
     }
 #endif
-    if (mesh==2 || mesh==5 || mesh==15 || mesh==16 || mesh==17 || mesh==19) {
+    if (mesh==BOULDER || mesh==PEBBLE || mesh==CURTAIN || mesh==BLUFF || mesh==TALL_BLUFF || mesh==CUT_BLOCK) {
         vec3 flatN=normalize(cross(dFdx(P),dFdy(P)));
         if (dot(flatN,n)<0.) flatN=-flatN;
-        n=normalize(mix(n,flatN,mesh==2 && !IS(6)?.82:mesh==5?.55:mesh==15?.29:mesh==19?.8:.21));
+        n=normalize(mix(n,flatN,mesh==BOULDER && !IS(FOLIAGE)?.82:mesh==PEBBLE?.55:mesh==CURTAIN?.29:mesh==CUT_BLOCK?.8:.21));
     }
     vec3 base=albedo;
 #if KIND==0
-    if (IS(5)) {
+    if (IS(GLOWING)) {
         vec3 emission=base*(gun?2.35:4.85)+base*base*.32;
         color=vec4(gun?emission:air(emission,-V,dist),1.); return;
     }
-    if (IS(37) && n.y>.5) {
+    if (IS(FAR_VALLEY) && n.y>.5) {
         color=vec4(headwater(V,dist),1.);
         return;
     }
-    if (IS(36)) {
+    if (IS(FALLING_SLAG)) {
         // The honeycomb of cold flakes stretches with the accelerating
         // sheet. Heat shines through the seams and out of its thin edges.
         float fall=sqrt(max(.03,52.-P.y));
@@ -1206,13 +1280,13 @@ void main() {
 #endif
     vec3 weight=abs(n);
     vec2 uv=weight.y>max(weight.x,weight.z)?P.xz:weight.x>weight.z?P.zy:P.xy;
-    if (IS(39) || IS(40)) uv=leafUV; // it moves: painted in its own metres
+    if (IS(DAM_CONCRETE) || IS(STEEL)) uv=leafUV; // it moves: painted in its own metres
     vec3 shine=vec3(.038),glow=vec3(0.);
     float power=18.,work=ao,wrap=.04;
     float oil=0.,crust=0.,wet=0.,transmit=0.;
     float living=growth();
 #if KIND==0
-    bool hide=IS(16) || IS(25);
+    bool hide=IS(MEMBRANE) || IS(DAM_HIDE);
     const bool plant=false;
 #else
     const bool hide=false,plant=KIND==1;
@@ -1223,12 +1297,12 @@ void main() {
     Stream flow;
 #if !ROOMS
     // Basalt is cold and nearly black; only the light on it is warm.
-    if ((IS(61) || IS(62) || IS(57)) && P.z>-120. && albedo.r<1.6*albedo.b) base*=mix(vec3(.70,.78,.92),vec3(1.),garden);
+    if ((IS(BASALT) || IS(CRAGS) || IS(FLAG)) && P.z>-120. && albedo.r<1.6*albedo.b) base*=mix(vec3(.70,.78,.92),vec3(1.),garden);
 #endif
 #if KIND!=2
     if (false) {
 #else
-    if (mat>60) {
+    if (mat>SALTBED) {
         upland(n,base,shine,power,bounce,dist,living);
 #if KIND==2
     } else {
@@ -1239,10 +1313,10 @@ void main() {
 #endif
 #if KIND!=2
     } else if (plant) {
-        wrap=IS(7)?.44:.28;
+        wrap=IS(PETAL)?.44:.28;
         if (dot(n,V)<0.) n=-n;
         shine=vec3(.027); power=43.;
-        if (mesh==3 || mesh==9 || mesh==11 || mesh==10 || mesh==22) {
+        if (mesh==LEAF || mesh==SPRIG || mesh==FINE_LEAF || mesh==SWARD || mesh==FROND) {
             vec2 st=leafUV;
             float midrib=1.-smoothstep(.01,.048,abs(st.x));
             float veinPhase=st.y*5.9-2.7*abs(st.x)-.66*st.x*st.x;
@@ -1250,9 +1324,9 @@ void main() {
             float veins=midrib+.54*(1.-smoothstep(.016,.074,secondary))*(1.-smoothstep(.22,.56,fwidth(veinPhase)));
             float ridges=texture(mineral,st*vec2(.91,.125)).r;
             base*=.85+.28*st.y+.29*ridges;
-            if (IS(6) || IS(13)) {
+            if (IS(FOLIAGE) || IS(GRASS_BLADE)) {
                 base*=.73+veins*.46;
-                if (mesh==9) {
+                if (mesh==SPRIG) {
                     float lace=texture(mineral,st*vec2(.41,.62)).a;
                     base*=mix(vec3(.48,.58,.45),vec3(1.38,1.28,.88),lace);
                     float rim=smoothstep(.55,1.,abs(st.x)+abs(st.y));
@@ -1267,7 +1341,7 @@ void main() {
                 transmit=.61+.35*edge+.22*ridges;
                 shine=vec3(.019);
                 n=relief(n,(ridges+.12*striae)*.00054);
-                if (mesh==11) {
+                if (mesh==FINE_LEAF) {
                     float radial=atan(st.x,.64+st.y);
                     float floss=texture(mineral,vec2(radial*1.42,st.y*.061)+.016*ridges).r;
                     float center=1.-smoothstep(-.42,-.13,st.y+.42*st.x*st.x+.21*floss);
@@ -1279,10 +1353,10 @@ void main() {
                 }
             }
         }
-        if (IS(7)) glow=base*(mesh==11?.12:.067);
+        if (IS(PETAL)) glow=base*(mesh==FINE_LEAF?.12:.067);
         else {
             base*=.58+.65*texture(mineral,uv*.48).r;
-            transmit=IS(13)?.81:.64;
+            transmit=IS(GRASS_BLADE)?.81:.64;
         }
 #if KIND!=1 && KIND!=2
     } else {
@@ -1290,7 +1364,7 @@ void main() {
         vec4 b=texture(mineral,uv*.913+vec2(.41,.74));
         float grains=texture(noiseMap,uv*.49).r;
         float height=0.;
-        if (IS(29)) {
+        if (IS(CLIFF)) {
             vec2 along=vec2(.817*P.x+.62*P.z,P.y-.019*P.x+.04*P.z);
             vec4 fold=texture(mineral,along*vec2(.007,.024));
             vec4 split=texture(mineral,along*vec2(.086,.013)+fold.ar*.095);
@@ -1334,7 +1408,7 @@ void main() {
             base=mix(base,vec3(.40,.31,.255)*(.55+.55*b.r+.25*fault),far_*smoothstep(.25,.75,n.y)*smoothstep(26.,16.,P.y));
 #endif
             shine=vec3(.021+.061*wet); power=19.+144.*wet;
-        } else if (IS(15) && (mesh==16 || mesh==17)) {
+        } else if (IS(ROCK) && (mesh==BLUFF || mesh==TALL_BLUFF)) {
             // A coherent dipping seam across outcrops with smaller cross-joints,
             // rust wash and pale weathering where a face catches the rain.
             vec2 wall=vec2(.76*P.x+.64*P.z,P.y+.083*P.x-.047*P.z);
@@ -1350,7 +1424,7 @@ void main() {
             base=mix(base,vec3(.071,.109,.021)*(.44+wash.a),grass);
             height=.63*fracture+.49*strata+.93*joint.r+.43*wash.r+.05*a.r;
             shine=vec3(.018); power=9.;
-        } else if (IS(0) || IS(10) || IS(14) || IS(15)) {
+        } else if (IS(DARK_STONE) || IS(BLOCKWORK) || IS(FLAGSTONE) || IS(ROCK)) {
             float split=smoothstep(.014,.125,a.g);
             float detail=a.r*.55+b.r*.42+.03*grains;
             float facet=(.5+.83*a.b)*(.68+.48*a.a);
@@ -1360,8 +1434,8 @@ void main() {
             base*=facet*(.22+1.38*detail)*(.26+.74*split)*(.64+.37*smoothstep(.015,.09,b.g));
             base*=mix(vec3(.22,.24,.32),vec3(.67,.59,.58),flakes);
             shine=vec3(.029)*(.35+1.75*b.b); power=12.+43.*a.a;
-            if (IS(14) || IS(10)) {
-                vec2 tile=uv/(IS(14)?vec2(1.19,.82):vec2(1.4,.66));
+            if (IS(FLAGSTONE) || IS(BLOCKWORK)) {
+                vec2 tile=uv/(IS(FLAGSTONE)?vec2(1.19,.82):vec2(1.4,.66));
                 tile.x+=mod(floor(tile.y),2.)*.5;
                 vec2 edge=abs(fract(tile)-.5);
                 float seam=.5-max(edge.x,edge.y)+.055*(b.r-.5)+.026*(a.r-.48);
@@ -1370,7 +1444,7 @@ void main() {
                 float chip=smoothstep(.036,.1,seam+.026*a.b);
                 base*=mix(.092,.64+.71*stone,slab)*(.74+.26*chip);
                 height+=.024*slab+.011*chip;
-                if (IS(14)) {
+                if (IS(FLAGSTONE)) {
                     vec4 patina=texture(mineral,uv*.037);
                     float damp=smoothstep(.38,.74,.61*patina.a+.26*patina.r+.17*a.r);
                     base*=mix(vec3(.92,.91,.91),vec3(.45,.52,.63),damp);
@@ -1383,7 +1457,7 @@ void main() {
                     shine*=1.-.84*moss;
                 }
             }
-        } else if (IS(20)) {
+        } else if (IS(SALT_CRUST)) {
             // On the spillway the salt is one broad dry floor: a drift of tone,
             // a hairline where a pan has shrunk, and nothing to look at.
             float calm=smoothstep(-112.,-126.,P.z)*smoothstep(-712.,-690.,P.z)*smoothstep(-46.,-68.,P.x);
@@ -1503,7 +1577,7 @@ void main() {
                 height=mix(height,(a.r+.31*straw.r+.16*b.r)*.082,living);
                 shine*=1.-.82*living;
             }
-        } else if (IS(35)) {
+        } else if (IS(THIN_POUR)) {
             // The parabolic lip's horizontal velocity is constant. A second
             // phase tied to fall height stretches fine bubbles as they drop.
             bool intake=P.y>14.;
@@ -1516,7 +1590,7 @@ void main() {
             float froth=smoothstep(.42,.79,rill.a*.57+mist.r*.47+.18*veil.a);
             float head=smoothstep(.34,1.47,P.y);
             float streak=mix(.16+.71*froth,.14*smoothstep(.26,.81,rill.r)+.58*froth*froth,head);
-            if (mesh!=21 && mesh!=12 && mesh!=13) streak=.62*froth+.45*albedo.r;
+            if (mesh!=PATCH && mesh!=SWEEP && mesh!=ARCH) streak=.62*froth+.45*albedo.r;
             float air=0.;
             if (intake) {
                 air=smoothstep(.37,.96,sqrt(albedo.r));
@@ -1537,15 +1611,15 @@ void main() {
             wet=1.; shine=vec3(.065); power=412.; wrap=.31;
             glow=mix(vec3(.09,.001,.002),vec3(.009,.067,.069),living)+base*.12*froth;
             if (intake) glow*=.15+.63*air;
-        } else if (IS(21) || IS(34)) {
-            vec2 dir=mesh==14?normalize(local.yz):vec2(.03,1.);
-            bool crossflow=IS(21) && mesh==14 && dir.y<0.;
+        } else if (IS(RIVER) || IS(SHEET_WATER)) {
+            vec2 dir=mesh==RIBBON?normalize(local.yz):vec2(.03,1.);
+            bool crossflow=IS(RIVER) && mesh==RIBBON && dir.y<0.;
             if (crossflow) {
                 float curve=smoothstep(455.,463.,-P.z);
                 dir=normalize(mix(dir,vec2(1.,-.013),curve))*mix(3.87,1.12,living);
             }
-            float bank=mesh==14?smoothstep(.30,.5,abs(local.x)):0.;
-            if (IS(34)) {
+            float bank=mesh==RIBBON?smoothstep(.30,.5,abs(local.x)):0.;
+            if (IS(SHEET_WATER)) {
                 // A low dish: water catches in the contraction cracks
                 // before it covers their shoulders. Keep the shoreline fixed.
                 vec2 spill=local.xz*2.;
@@ -1575,7 +1649,7 @@ void main() {
             slopes+=vec2(.021,-.037)*curl*(1.-smoothstep(28.,62.,dist));
             // The last fan still hits the water hard. Behind it, sheltered
             // by the two retaining walls, long ripples replace the chop.
-            river_=IS(21) && !crossflow ? max(smoothstep(-712.,-690.,P.z),(1.-living)*max(forebay(P),basin(P))) : 0.;
+            river_=IS(RIVER) && !crossflow ? max(smoothstep(-712.,-690.,P.z),(1.-living)*max(forebay(P),basin(P))) : 0.;
             float still=living*smoothstep(711.,746.,-P.z)*smoothstep(-806.,-789.,P.z);
             slopes=mix(slopes,.29*slopes+.011*vec2(sin(.93*P.y+P.x+1.9*time),sin(2.6*P.z+time)),still);
             n=normalize(vec3(slopes.x,1.,slopes.y));
@@ -1627,15 +1701,15 @@ void main() {
                 // The river between its shelves: the same liquid, broad and slow.
                 heavy=true;
                 vec3 T=vec3(dir.x,0.,dir.y),S=vec3(dir.y,0.,-dir.x);
-                float across=mesh==14?local.x*radius:P.x;
-                float e=mesh==14?(.5-abs(local.x))*radius:9.;
+                float across=mesh==RIBBON?local.x*radius:P.x;
+                float e=mesh==RIBBON?(.5-abs(local.x))*radius:9.;
                 flow=stream(vec2(across*.55,P.z*1.15),T,S,2.4,1.-smoothstep(0.,1.3,e),plunge,living);
                 n=normalize(mix(n,flow.n,river_));
                 base=mix(base,flow.body,river_);
                 glow*=1.-river_;
                 work=1.-.5*river_*(1.-smoothstep(0.,.8,e));
             }
-            if (IS(34)) {
+            if (IS(SHEET_WATER)) {
                 float mud=smoothstep(.41,.84,a.r*.39+a.a*.4+b.r*.27);
                 float rim=smoothstep(.44,1.02,bank+.18*a.b);
                 vec3 silt=mix(vec3(.042,.021,.015),vec3(.157,.096,.051),mud);
@@ -1668,13 +1742,13 @@ void main() {
                     flow.froth=max(flow.froth,s.z);
                 }
             }
-        } else if (IS(38)) {
+        } else if (IS(CURRENT)) {
             // The liquid in the cut channels; see current.blood. Every
             // pattern here is carried along the run at the speed the
             // current pushes a player, except what stands where it is made.
             vec3 T=normalize(vec3(leafUV.x,radius,leafUV.y)),S=normalize(cross(n,T));
             vec3 code=floor(albedo*255.+.5);
-            bool strip=mesh==21;
+            bool strip=mesh==PATCH;
             // Only its face shows; the ends butt against the next run.
             if (!strip && N.y<.5) discard;
             float slam=strip?0.:step(128.,code.r);
@@ -1774,7 +1848,7 @@ void main() {
                 work=strip?1.:.35+.65*smoothstep(0.,.42,e);
                 wet=1.-flow.froth;
             }
-        } else if (IS(22) || IS(26)) {
+        } else if (IS(CAST_CONCRETE) || IS(TIDE_CONCRETE)) {
             // Cast panels, form-tie recesses and dark vertical rain tracks.
             vec2 at=vec2(uv.x,weight.y>.7?uv.y:P.y);
             vec4 weather=texture(mineral,at*vec2(.033,.009));
@@ -1806,11 +1880,11 @@ void main() {
             shine=vec3(.033+.069*wet); power=32.+370.*wet;
             float moss=living*smoothstep(.49,.79,.48*run.a+.37*weather.r+.18*b.r+.19*(1.-joint));
             base=mix(base,vec3(.079,.129,.024)*(.44+run.a),moss);
-        } else if (IS(39)) {
+        } else if (IS(DAM_CONCRETE)) {
             // The road the Breach carries (dam_stone.blood): the wall's own
             // panels and rain tracks, in the metres of the piece itself, so
             // nothing slides over it when it stands up.
-            bool chip=mesh==30;
+            bool chip=mesh==BROW;
             float broke=chip?step(100.,uv.x):1.-smoothstep(.55,.86,abs(N.z));
             vec4 weather=texture(mineral,uv*vec2(.033,.009));
             vec4 run=texture(mineral,uv*vec2(.29,.019)+.016*weather.r);
@@ -1881,7 +1955,7 @@ void main() {
             base*=1.-.30*below*(1.-chalk);
             wet=.5*stain*(1.-chalk)*(1.-broke);
             shine=vec3(.024+.034*wet); power=20.+200.*wet;
-        } else if (IS(42)) {
+        } else if (IS(THROAT)) {
             // The bore of the furnace, seen through a lid the size of its mouth
             // and nine metres deep: iron, then dark, then the fire at the end.
             vec3 z=normalize(abs(N.y)>.9*length(N)?vec3(N.x,0.,1.):N),y=normalize(vec3(0.,1.,0.)-z*z.y),x=cross(y,z);
@@ -1908,7 +1982,7 @@ void main() {
             glow=flame*burn*burn*heart*(.16+1.7*heat)*(1.-albedo.b);
             shine=vec3(.02); power=30.; work=.4*exp(-.9*deep);
 #if ROOMS
-        } else if (IS(44)) {
+        } else if (IS(GROWN)) {
             // The way through the fire (safe_road): leaf, root and bell, lit from
             // inside. Light runs down the veins, away from the gate.
             vec3 code=sqrt(albedo);
@@ -1954,7 +2028,7 @@ void main() {
                 glow=mix(vec3(.16,1.25,.86),vec3(1.35,3.5,2.7),deep_)*(.72+.5*thread*deep_)*lit_*(.9+.18*sin(time*5.+out_));
                 shine=vec3(.03); power=40.; wrap=.4;
             }
-        } else if (IS(45)) {
+        } else if (IS(MOLTEN)) {
             // Iron running over stone. Its own metres: x across, s down the lane.
             vec3 code=floor(sqrt(albedo)*255.+.5);
             if (dot(n,V)<0.) n=-n;
@@ -1981,13 +2055,13 @@ void main() {
             height=iron*(.055*sqrt(clamp(in_/.24,0.,1.))+.012*scum)+(1.-iron)*(.03*grit.r+.03*bank.a);
             shine=vec3(mix(.008,.09,iron)); power=mix(24.,120.,iron*scum);
 #endif
-        } else if (IS(43)) {
+        } else if (IS(HORN_PLATE)) {
             // Horn as thick as a door: ridged the way it grew, split and filthy.
             vec4 grew=texture(mineral,local.xz*vec2(.31,.31)+vec2(local.x*.23,local.y*.041)+albedo.rg),dirt=texture(mineral,local.xy*.23+albedo.gb);
             float ridge2=smoothstep(.3,.72,.7*grew.r+.3*grew.g),seams=1.-smoothstep(.03,.14,grew.g);
             base*=(.45+.95*ridge2)*(.55+.75*dirt.r)*(1.-.7*seams);
             height=.028*ridge2-.02*seams; shine=vec3(.030); power=34.;
-        } else if (IS(41)) {
+        } else if (IS(EYE)) {
             // One wet eye. local is the ball itself, looking down +z.
             float r=length(local.xy)/max(.001,length(local));
             float side=step(0.,local.z);
@@ -2000,7 +2074,7 @@ void main() {
             shine=vec3(.07); power=1400.; wet=1.;
             // It throws back what light there is, as a bull's does at night.
             glow=base*(1.7*iris*(1.-hole)+.04*side);
-        } else if (IS(23)) {
+        } else if (IS(TREAD_PLATE)) {
             // Raised square ribbing and a second, finer diagonal tread.
             vec2 cell=uv/vec2(.092,.162);
             vec2 pitch=abs(fract(cell)-.5);
@@ -2019,7 +2093,7 @@ void main() {
             wet=(.25+.61*ribs)*(1.-rust)*(.43+.57*puddle)*(1.-.36*lod);
             shine=mix(vec3(.029),vec3(.22,.23,.24),wet);
             power=39.+310.*wet;
-        } else if (IS(24) || IS(30)) {
+        } else if (IS(FALLING_WATER) || IS(FALLING_BLOOD)) {
             // Stretch the descending eddies as they accelerate. Separate
             // the fixed spines at the lip from the turbulence below it.
             float u=P.x+.32*P.z;
@@ -2035,7 +2109,7 @@ void main() {
             // Ground-hugging spray turns back in the roller. Break up
             // the white line at impact with the downstream bubble field.
             float froth=smoothstep(.45,.82,.39*strand+.33*mist.r+.19*stream.r+.17*strands.a+impact*.34);
-            if (P.y<2.7 && mesh==21) {
+            if (P.y<2.7 && mesh==PATCH) {
                 vec4 eddy=texture(mineral,(P.xz-vec2(0.,1.86)*time)*vec2(.38,.51)+mist.ra*.16);
                 float boil=smoothstep(.18,.89,.31*mist.a+.37*eddy.r+.39*eddy.a);
                 float foam=1.-smoothstep(.17,2.7,P.y);
@@ -2044,7 +2118,7 @@ void main() {
             }
             float veins=smoothstep(.39,.81,.66*strands.a+.34*stream.a);
             height=.11*fall.a+.034*stream.r+.074*mist.r+.013*strands.r;
-            if (IS(30)) {
+            if (IS(FALLING_BLOOD)) {
                 base=mix(vec3(.041,.0004,.001),vec3(.49,.0017,.005),strand)*(.44+.67*veins+.31*stream.r);
                 base=mix(base,vec3(.47,.064,.047),froth*(.08+impact*.39));
                 glow=base*vec3(.224,.04,.022);
@@ -2056,7 +2130,7 @@ void main() {
                 shine=vec3(.023); power=137.; wrap=.22;
                 // No blue: what comes out of the dam's head, painted along the jet
                 // by the place each patch has in it, blood first and then water.
-                if (albedo.b==0. && mesh==21) {
+                if (albedo.b==0. && mesh==PATCH) {
                     ivec2 at=ivec2(sqrt(albedo.rg)*255.+.5);
                     float lane=(float(at.x-1)+local.y)/16.,down=(float(at.y/32)+local.x)/8.,clean=float(at.y%32)/31.,run=.9*down-1.7*time;
                     float big=texture(mineral,vec2(lane+.09*sin(5.*down-4.*time),run*.41)).r,rope=texture(mineral,vec2(lane*3.+.3*big,run*.8)).a;
@@ -2105,39 +2179,39 @@ void main() {
                 }
             }
             wet=.26+.69*veins;
-        } else if (IS(27)) {
+        } else if (IS(WATER_MIST)) {
             vec4 spray=texture(mineral,local.xy*.87+.39*local.z+time*vec2(.015,.13));
             base=mix(base,vec3(.74,.84,.96),.39)*(.67+.55*spray.r);
             height=.009*spray.r;
             wrap=.83; shine=vec3(.014);
             glow=base*vec3(.117,.143,.17);
-        } else if (IS(28)) {
+        } else if (IS(WET_BLACK)) {
             vec4 spill=volume(local*vec3(4.,1.8,4.));
             base=vec3(.001,.0014,.002)+base*.041;
             oil=.77+.23*spill.a;
             height=.0012*spill.r;
             power=840.; shine=vec3(.082,.091,.104);
-        } else if (IS(9)) {
+        } else if (IS(LAVA)) {
             vec2 flow=uv*vec2(.36,.22)+vec2(time*.015,time*.087);
             vec4 pool=texture(mineral,flow+.045*b.rr);
             float hot=smoothstep(.27,.8,pool.r+.44*(1.-pool.g));
             base*=.15; height=pool.r*.14;
             glow=mix(vec3(.27,.009,.001),vec3(4.9,.91,.044),hot*hot)*(.6+pool.a);
-        } else if (IS(1) || IS(2) || IS(11) || IS(40)) {
+        } else if (IS(IRON) || IS(BRASS) || IS(ENAMEL) || IS(STEEL)) {
             // Full blue: a bar with the fire in it, red as hot as it is at one
             // end of the piece, green at the other (dam_gate).
-            bool forged=IS(40) && mesh==21 && albedo.b>.98;
+            bool forged=IS(STEEL) && mesh==PATCH && albedo.b>.98;
             if (forged) base=vec3(.050,.029,.019);
             vec4 worn=texture(mineral,uv*(gun?4.7:1.49));
             float scrape=texture(noiseMap,uv*vec2(.046,1.42)).g;
             float oxide=worn.r*.57+grains*.28+scrape*.15;
-            float edge=mesh==0?smoothstep(.14,.48,min(weight.x+weight.z,min(weight.x+weight.y,weight.y+weight.z))):0.;
+            float edge=mesh==BOX?smoothstep(.14,.48,min(weight.x+weight.z,min(weight.x+weight.y,weight.y+weight.z))):0.;
             float scar=smoothstep(.68,.88,scrape*.64+worn.a*.36);
             base*=.16+.87*oxide;
             height=(oxide-.5)*(gun?.00138:.006);
-            shine=IS(11)?vec3(.064):mix(vec3(.16),base,.56)+.12;
+            shine=IS(ENAMEL)?vec3(.064):mix(vec3(.16),base,.56)+.12;
             shine+=.24*scar+.075*edge;
-            power=IS(11)?94.:24.+167.*oxide;
+            power=IS(ENAMEL)?94.:24.+167.*oxide;
             vec3 R=reflect(-V,n);
             vec3 env=mix(vec3(.165,.046,.02),vec3(.23,.3,.42),R.y*.5+.5);
             if (gun) env+=vec3(.65,.75,.88)*pow(max(0.,dot(R,normalize(vec3(-.55,1.,.24)))),7.);
@@ -2148,8 +2222,8 @@ void main() {
                 float rust=smoothstep(.49,.81,.32*oxide+.51*leach.a+.27*leach.r-.22*edge);
                 float oxideBed=smoothstep(.004,.24,worn.g);
                 vec3 scale=mix(vec3(.048,.015,.009),vec3(.21,.063,.026),oxideBed);
-                base=mix(base,scale*(.47+1.13*worn.a),rust*(IS(2)?.49:.91));
-                if (IS(40)) base*=vec3(.62,.78,.95);
+                base=mix(base,scale*(.47+1.13*worn.a),rust*(IS(BRASS)?.49:.91));
+                if (IS(STEEL)) base*=vec3(.62,.78,.95);
                 shine*=1.-.66*rust;
                 height+=.0072*rust*(leach.r+.55*oxideBed);
                 wet=(.38+.37*oxide)*(1.-.82*rust);
@@ -2162,10 +2236,10 @@ void main() {
                     shine*=1.-.8*min(1.,1.6*hot); wet*=1.-min(1.,2.*hot);
                 }
             }
-        } else if (IS(8) || IS(17)) {
+        } else if (IS(BLOOD) || IS(POOLED_BLOOD)) {
             // No blue at all: a sheet thrown into the air, going to threads.
             // Its green is how far gone it is, a quarter of the scale for all.
-            if (mesh==21 && albedo.b==0. && albedo.r<.04) {
+            if (mesh==PATCH && albedo.b==0. && albedo.r<.04) {
                 // Thin blood drawn over a floor. Its colour is its place in the
                 // flow: across it in red, along it and how strongly in green.
                 ivec2 at=ivec2(sqrt(albedo.rg)*255.+.5);
@@ -2178,7 +2252,7 @@ void main() {
                 float edge=1.-smoothstep(0.,.07,thread-cut);
                 base=vec3(.40,.012,.016)+vec3(.62,.38,.30)*edge*edge*on;
                 n=normalize(n+vec3(2.6*(thread-.55),0.,1.9*(texture(mineral,vec2(lane*61.,along*1.4+run*2.7)).a-.5)));
-            } else if (mesh==21 && albedo.b==0. && albedo.g>.25) {
+            } else if (mesh==PATCH && albedo.b==0. && albedo.g>.25) {
                 // Froth: thick on the crest that beats it up, veins behind it.
                 vec2 at=P.xz+.9*(texture(mineral,P.xz*.06+vec2(0.,time*.05)).ra-.5);
                 float wide=texture(mineral,at*.17-vec2(time*.03,0.)).r,fine=texture(mineral,at*.52+vec2(time*.05,0.)).a,bead=texture(mineral,at*1.9).r;
@@ -2190,7 +2264,7 @@ void main() {
                 // Given back what the red below will take out of it.
                 base=vec3(.40,.03,.03)+mix(vec3(.17,.026,.024),vec3(.56,.31,.25),crest)*air/vec3(.403,.0288,.0576);
                 n=normalize(n+vec3(.8*(fine-.5),0.,.8*(bead-.5)));
-            } else if (mesh==21 && albedo.b==0.) {
+            } else if (mesh==PATCH && albedo.b==0.) {
                 vec2 at=vec2(P.x+.7*P.z,P.y+(albedo.r<.3?.41*P.z+9.*time:0.));
                 float lace=.4*texture(mineral,at*vec2(.23,.07)-vec2(0.,time*.31)).r+.34*texture(mineral,at*vec2(.79,.25)-vec2(0.,time*.47)).a
                     +.26*texture(mineral,at*vec2(2.3,.81)-vec2(0.,time*.9)).r;
@@ -2210,7 +2284,7 @@ void main() {
             shine=vec3(.065); power=390.;
             glow=vec3(.116,.0002,.0004)+vec3(.065,.009,.011)*wet;
             glow+=vec3(1.15,.78,.66)*(1.13*glint+.47*strip)*(.4+wet);
-            if (IS(17)) {
+            if (IS(POOLED_BLOOD)) {
                 height=.005*b.r; glow*=.36; base*=.48;
                 // Old blood in the works lies dark; only fresh blood shines.
                 glow*=mix(1.,smoothstep(.02,.30,albedo.r),waterworks(P)*(1.-garden));
@@ -2218,24 +2292,24 @@ void main() {
                 glow*=.45; // dried on the old kerbs, with the low sun straight across it
 #endif
             }
-        } else if (IS(12)) {
+        } else if (IS(BARK)) {
             // On the spillway's one old root the bark follows the wood.
-            if ((mesh==12 || mesh==13) && P.z<-640. && P.z>-712.) uv=vec2(atan(local.z,local.x)*.62*max(radius,.2)+.31*sin(P.x*.7),P.x);
+            if ((mesh==SWEEP || mesh==ARCH) && P.z<-640. && P.z>-712.) uv=vec2(atan(local.z,local.x)*.62*max(radius,.2)+.31*sin(P.x*.7),P.x);
             vec4 bark=texture(mineral,uv*vec2(1.16,.14));
             height=(bark.r+bark.g*.42)*.071+.014*b.g;
             base*=.13+1.03*bark.r+.37*bark.g;
-        } else if (IS(31) || IS(32)) {
+        } else if (IS(TORN_MUSCLE) || IS(BARE_FIBRE)) {
             vec3 pos=local*vec3(2.63,1.12,2.33);
             vec4 curd=volume(pos);
             vec4 strand=volume(pos*vec3(5.83,1.17,3.75)+.68*curd.rgb);
             float sinew=smoothstep(.18,.88,strand.a-.36*strand.g+.27*curd.r);
             base*=mix(vec3(.21,.092,.12),vec3(1.91,1.02,.77),sinew);
-            if (mesh==20) base*=.17+1.21*smoothstep(-.79,-.23,local.z);
+            if (mesh==SCOOP) base*=.17+1.21*smoothstep(-.79,-.23,local.z);
             height=.008*(sinew+.42*curd.g);
             wet=.91; shine=vec3(.092,.073,.068); power=380.;
             transmit=.64; wrap=.38;
             glow=base*vec3(.23,.088,.051);
-        } else if (hide || IS(4)) {
+        } else if (hide || IS(SINEW)) {
             // Object-space tissue volume. The coarse warp travels with a
             // flexor and steers both the capillaries and its compression folds.
             vec3 p=local+albedo*vec3(16.4,37.1,28.3);
@@ -2251,12 +2325,12 @@ void main() {
             float mottling=clamp(.47*bruise.b+.33*pull.a+.34*pore.r-.09,0.,1.);
             float pools=.63*fat.r+.25*bruise.r+.12*pull.a+.061*crease+.036*vein;
             oil=hide?smoothstep(.523,.618,pools):.12*smoothstep(.51,.68,pools);
-            float pale=IS(4)?smoothstep(.21,.41,base.g):0.;
+            float pale=IS(SINEW)?smoothstep(.21,.41,base.g):0.;
             vec3 fiber=mix(vec3(.44,.33,.35),vec3(1.55,1.59,1.31),smoothstep(.24,.81,mottling));
             base*=mix(fiber,vec3(1.22),pale*.84);
             base*=1.-(.24*vein+.12*line+.36*crease)*(1.-.72*pale);
             base=mix(base,vec3(.0026,.0031,.0052)*(.42+1.6*pore.g),oil);
-            float reliefScale=IS(25)?.11:clamp(.014*sqrt(radius),.0016,.009);
+            float reliefScale=IS(DAM_HIDE)?.11:clamp(.014*sqrt(radius),.0016,.009);
             height=reliefScale*(.62*pull.r+.17*pore.r+.54*bruise.r-.38*crease-.083*vein+.34*oil);
             n=normalize(n+(pore.rgb-.5)*(.24-.096*oil));
             shine=mix(vec3(.058,.046,.041),vec3(.081,.095,.111),oil);
@@ -2264,7 +2338,7 @@ void main() {
             wrap=mix(.14,.31,pale);
             transmit=(1.-.92*oil)*(.31+.63*bruise.a);
             glow=base*pale*vec3(.16,.105,.056);
-        } else if (IS(3) || IS(19)) {
+        } else if (IS(PALE_BONE) || IS(VEINED)) {
             // Object-locked anisotropic fibres and subdermal capillary beds.
             vec2 skin=local.xy+.38*local.z;
             vec4 dermis=texture(mineral,skin*.7);
@@ -2275,7 +2349,7 @@ void main() {
             float threads=1.-smoothstep(.009,.089,pore.g);
             height=.0068*(flesh.r+.63*bands+.32*vein+.1*threads);
             base*=.14+.94*flesh.r+.47*bands;
-            if (IS(3)) {
+            if (IS(PALE_BONE)) {
                 float stain=smoothstep(.47,.88,.44*flesh.r+.56*dermis.a);
                 base*=mix(vec3(.22,.125,.077),vec3(.82,.71,.61),smoothstep(.015,.77,bands));
                 base*=vec3(.89,.87,.82)-stain*vec3(.16,.35,.42)-.16*threads;
@@ -2291,10 +2365,10 @@ void main() {
                 shine=vec3(.151); power=211.; wrap=.29;
             }
         }
-        if (IS(25) || IS(26)) {
+        if (IS(DAM_HIDE) || IS(TIDE_CONCRETE)) {
             // The tide line peels off its counterpart on the wall. At the
             // wedged edges the bank rolls only a fraction of the distance.
-            float load=IS(25)?1.-.63*smoothstep(20.,42.,abs(P.x-epicenter.x)):0.;
+            float load=IS(DAM_HIDE)?1.-.63*smoothstep(20.,42.,abs(P.x-epicenter.x)):0.;
             vec2 tide=vec2(P.x+.57*P.z,P.y-load*lift);
             vec4 scale=texture(mineral,tide*vec2(.054,.16));
             float edge=abs(tide.y-27.+.45*(scale.a-.5)+.46*(b.r-.5));
@@ -2309,7 +2383,7 @@ void main() {
         }
         // Integrate the periodic metal strip over the pixel, so a distant
         // slope goes smoothly to its mean rather than beating against rows.
-        if (mesh==0 && (IS(23) || IS(14)) && leafUV.y>.5) {
+        if (mesh==BOX && (IS(TREAD_PLATE) || IS(FLAGSTONE)) && leafUV.y>.5) {
             float width=max(.018,fwidth(leafUV.x));
             vec2 ends=leafUV.x-.435+vec2(-.5,.5)*width;
             vec2 area=floor(ends)*.13+min(fract(ends),.13);
@@ -2340,7 +2414,7 @@ void main() {
     float open_=vis; vec3 glowing_=vec3(0.);
     vec3 hemi=mix(vec3(.072,.054,.048),vec3(.175,.204,.282),n.y*.5+.5);
     hemi=mix(hemi,mix(vec3(.161,.175,.063),vec3(.352,.479,.647),n.y*.5+.5),garden);
-    if (living>0. && P.z < -716. && abs(P.x-180.)<52. && P.y<20. && !IS(21)) {
+    if (living>0. && P.z < -716. && abs(P.x-180.)<52. && P.y<20. && !IS(RIVER)) {
         // The spill lights the cut side of the trees from underneath. The
         // two refracted bands move at different speeds over the same stone.
         float nearWater=(1.-smoothstep(19.,52.,abs(P.x-180.)))*smoothstep(716.,764.,-P.z);
@@ -2370,9 +2444,9 @@ void main() {
         // Between the walls of the lower road so low a sun would never come.
         bar=mix(bar,1.,smoothstep(-172.,-205.,P.x));
         vis=mix(vis,mix(open_*bar,.55*open_,court),high_);
-        sun=mix(sun,vec3(6.6,3.5,1.85)*(IS(57)?vec3(1.42,1.13,.80):IS(61)?vec3(1.22,.97,.72):vec3(1.)),high_);
+        sun=mix(sun,vec3(6.6,3.5,1.85)*(IS(FLAG)?vec3(1.42,1.13,.80):IS(BASALT)?vec3(1.22,.97,.72):vec3(1.)),high_);
         float up=clamp(n.y*.5+.5,0.,1.);
-        hemi=mix(hemi,mix(vec3(.066,.067,.082),vec3(.178,.188,.238),up*up)*(IS(57) || IS(61)?1.45:1.),high_);
+        hemi=mix(hemi,mix(vec3(.066,.067,.082),vec3(.178,.188,.238),up*up)*(IS(FLAG) || IS(BASALT)?1.45:1.),high_);
         bounce*=1.-.55*high_;
         if (film>0.) {
             n=normalize(mix(n,normalize(N),.75*film*high_));
@@ -2382,16 +2456,16 @@ void main() {
     }
 #endif
     // After the dam the salt has greened over, thickest by the water.
-    if (IS(60) && garden>0. && P.z<-100. && P.z>-640. && P.x>-20. && N.y>.6) {
+    if (IS(SALTBED) && garden>0. && P.z<-100. && P.z>-640. && P.x>-20. && N.y>.6) {
         vec4 sward=texture(mineral,P.xz*.0061),blade=texture(mineral,P.xz*.043);
         base=mix(base,vec3(.085,.150,.036)*(.55+.9*blade.r),garden*.92*smoothstep(.40,.56,.7*sward.a+.3*blade.a));
     }
     // The pans take the light warmer than the stone does.
-    if (IS(60) && P.z<-147. && P.z>-640. && P.x>-20. && P.y>13.) sun*=mix(vec3(1.22,.96,.74),vec3(1.),garden);
+    if (IS(SALTBED) && P.z<-147. && P.z>-640. && P.x>-20. && P.y>13.) sun*=mix(vec3(1.22,.96,.74),vec3(1.),garden);
     // Shade on the spillway: a warm sky overhead, and little else.
     float here=gun?0.:waterworks(P)*(1.-garden);
     float shade_=gun?0.:max(here,basin(P)*(1.-garden));
-    if (shade_>0. && (KIND==2 || IS(20) || IS(12) || (IS(38) && !heavy))) {
+    if (shade_>0. && (KIND==2 || IS(SALT_CRUST) || IS(BARK) || (IS(CURRENT) && !heavy))) {
         hemi=mix(hemi,mix(vec3(.082,.052,.041),vec3(.172,.124,.114),pow(clamp(n.y*.5+.5,0.,1.),1.4)),shade_);
         bounce*=1.-.35*shade_;
         // Indoors there is only what the roof lets in: cold, weak, and gone a
@@ -2442,7 +2516,7 @@ void main() {
     }
 #if !ROOMS
     // Black iron in the cold shade keeps its shape by its turned edges.
-    if (IS(59) && high_>0.) shaded+=high_*(.32*rim*(1.-.75*max(0.,n.y))+.004)*vec3(.17,.18,.23);
+    if (IS(DULL_IRON) && high_>0.) shaded+=high_*(.32*rim*(1.-.75*max(0.,n.y))+.004)*vec3(.17,.18,.23);
 #endif
     shaded+=rim*shine*mix(vec3(.26,.22,.29),vec3(.33,.5,.46),garden);
 #if ROOMS
@@ -2459,27 +2533,27 @@ void main() {
     }
 #endif
     if (heavy) shaded=mix(shaded,skin(flow,V,vis,dist,living),river_);
-    if (plant || hide || IS(4)) {
+    if (plant || hide || IS(SINEW)) {
         float backlight=max(0.,dot(-n,L))*.62+pow(max(0.,dot(-V,L)),5.);
         vec3 thin=plant?base*vec3(1.24,.98,.59):vec3(.26,.041,.013)*(.085+.91*rim);
         shaded+=thin*transmit*backlight*vis;
     }
-    if (hide || IS(4) || IS(28) || wet>0.) {
+    if (hide || IS(SINEW) || IS(WET_BLACK) || wet>0.) {
         vec3 r=reflect(-V,n);
         float band=exp(-abs(r.y-.44)*41.)*(.42+.54*abs(r.z));
         float glint=pow(max(0.,dot(r,normalize(vec3(.53,.78,.43)))),67.);
         float strip=band+1.67*glint;
-        if (hide || IS(4) || IS(28)) {
+        if (hide || IS(SINEW) || IS(WET_BLACK)) {
             float kicker=pow(max(0.,dot(r,normalize(vec3(-.76,.45,.29)))),87.);
             float sliver=exp(-abs(r.y+.19*r.z-.76)*54.)*max(0.,-r.x);
             float spec=(.24+.91*rim)*(.38+1.17*oil)*(1.-crust)/(1.+kernel*9.);
             shaded+=vec3(.66,.80,1.)*spec*(strip+1.46*sliver+.044*max(0.,r.y));
             shaded+=vec3(1.,.73,.56)*spec*kicker*1.57;
-        } else if (IS(21) || IS(34) || IS(38) || (IS(35) && P.y>14.)) {
+        } else if (IS(RIVER) || IS(SHEET_WATER) || IS(CURRENT) || (IS(THIN_POUR) && P.y>14.)) {
             if (!heavy || river_<1.) {
             float horizon=1.-smoothstep(.04,.83,r.y);
             vec3 sky=mix(vec3(.167,.068,.072),mix(vec3(.072,.164,.133),vec3(.30,.505,.71),1.-horizon),living);
-            if (IS(34)) sky=mix(sky,vec3(.088,.082,.080),.8*basin(P)*(1.-living));
+            if (IS(SHEET_WATER)) sky=mix(sky,vec3(.088,.082,.080),.8*basin(P)*(1.-living));
             sky*=.45+.55*horizon;
             float streak=pow(max(0.,dot(r,L)),143.);
             float sunline=pow(max(0.,dot(normalize(r.xz),normalize(L.xz))),103.);
@@ -2493,22 +2567,22 @@ void main() {
             shaded+=wet*vec3(.43,.56,.69)*(.082+.61*rim)*(.12+1.58*strip+window);
         }
     }
-    if (layer==2 && !IS(14) && !IS(20) && KIND!=2 && !heavy) {
+    if (layer==2 && !IS(FLAGSTONE) && !IS(SALT_CRUST) && KIND!=2 && !heavy) {
         vec3 key=normalize(vec3(-.54,.71,.55));
-        vec3 fill=hide || IS(28)?vec3(.32,.344,.379):vec3(.53,.619,.78);
+        vec3 fill=hide || IS(WET_BLACK)?vec3(.32,.344,.379):vec3(.53,.619,.78);
         shaded+=fill*lit(key,n,V,base,shine,power,wrap);
     }
-    if (IS(39) || IS(40)) {
+    if (IS(DAM_CONCRETE) || IS(STEEL)) {
         // The last of the low sun, over the wall of the approach: a patch of it
         // high on the left, the rest raked just enough to show the breaks.
         const vec3 rake=vec3(-.689,.400,.604);
-        bool worn=IS(39) && mesh!=30;
+        bool worn=IS(DAM_CONCRETE) && mesh!=BROW;
         vec2 on=worn?uv:vec2(-30.,40.);
         float edge=on.x*.86+on.y*.51+3.*(texture(mineral,on*.021).a-.5);
         float beam=worn?mix(.16,1.9,(1.-smoothstep(3.,8.5,edge))*smoothstep(33.,43.,on.y)):.2;
         shaded+=1.7*vec3(1.75,1.12,.66)*beam*lit(rake,n,V,base,shine,power,wrap);
     }
-    if (living<1. && P.z<-817. && abs(P.x-180.)<46. && P.y<40. && !IS(8) && !IS(21)) {
+    if (living<1. && P.z<-817. && abs(P.x-180.)<46. && P.y<40. && !IS(BLOOD) && !IS(RIVER)) {
         // Cold and dark behind the legs, so that they stand off it.
         float recess=(1.-living)*smoothstep(-817.,-826.,P.z)*(1.-smoothstep(38.,46.,abs(P.x-180.)))*(1.-smoothstep(26.,40.,P.y));
         shaded*=mix(vec3(1.),vec3(.62,.70,.80),recess);
@@ -2523,7 +2597,7 @@ void main() {
             vec3 point=to*inversesqrt(max(.0001,r2));
             float intensity=falloff*falloff/(1.+.19*r2);
             // The stone over the furnace is lit by it, never lost in it.
-            if (IS(39)) intensity*=.7/(1.+1.1*tint.w*intensity);
+            if (IS(DAM_CONCRETE)) intensity*=.7/(1.+1.1*tint.w*intensity);
             shaded+=tint.rgb*tint.rgb*tint.w*intensity*lit(point,n,V,base,shine,power,wrap);
         }
     } else {
@@ -2532,10 +2606,10 @@ void main() {
     }
     vec3 result=shaded*work+glow;
     float data=1.;
-    if (IS(21) || IS(34) || (IS(38) && heavy && abs(radius)<.05 && wet>.5) || (IS(35) && P.y>14. && n.y>.88 && dist<58.)) {
+    if (IS(RIVER) || IS(SHEET_WATER) || (IS(CURRENT) && heavy && abs(radius)<.05 && wet>.5) || (IS(THIN_POUR) && P.y>14. && n.y>.88 && dist<58.)) {
         // Six bits a way, as a count of half floats up from two.
         uvec2 slopes=uvec2(round(clamp(n.xz*144.+32.,0.,63.)));
         data=unpackHalf2x16(0x4000u+slopes.x+64u*slopes.y).x;
     }
-    color=vec4(gun?result:air(result,-V,dist*(mat>=39 && mat<=43?.42:1.)),data);
+    color=vec4(gun?result:air(result,-V,dist*(mat>=DAM_CONCRETE && mat<=HORN_PLATE?.42:1.)),data);
 }

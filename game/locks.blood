@@ -1,0 +1,38 @@
+namespace bloom
+
+// The locks of the works, in the order they have to go. The number is the bit
+// of `Game.opened` that is set when it has given way; passage.blood says where
+// each one is. 0 is no lock at all, and the way to the dam is free.
+const LATCH: i64 = 1        // in the court: water down the first road
+const PLATES_LOCK: i64 = 2  // the two plates on the aqueduct
+const CLUTCH: i64 = 3       // the wheel's two pins; the south cut goes with it
+const SOUTH_CUT: i64 = 4
+const RED_GATE: i64 = 5     // no valve: the red pool has to be fed
+const GASKET: i64 = 6       // the first pump
+const SHUTTERS: i64 = 7     // the two at the crest
+const CRANE_LINE: i64 = 8   // last of all, after the scour
+const SCOUR: i64 = 10       // the plug in the winding house, before the crane
+// What stands open from then on, besides the locks.
+const DAYLIGHT: i64 = 12    // the spillway chamber
+const WINDBORNE: i64 = 13   // the way across the louvres
+const THAW: i64 = 14        // the way home
+const STRAY: i64 = 15       // the service doors, for anybody who got behind a line
+// The same as bits, for asking `button(g.opened,...)`.
+const LATCH_OPEN: i64 = 2
+const PLATES_OPEN: i64 = 4
+const CLUTCH_OPEN: i64 = 8
+const SOUTH_OPEN: i64 = 16
+const RED_OPEN: i64 = 32
+const PUMP_OPEN: i64 = 64
+const SHUTTERS_OPEN: i64 = 128
+const CRANE_OPEN: i64 = 256
+const DRAINED: i64 = 1024      // the scour
+const TRAY_SPLIT: i64 = 2048   // the counterweight has gone through its tray
+const DAYLIGHT_OPEN: i64 = 4096
+// Every lock as far as this one, for the labs and the tests.
+const UP_TO_PLATES: i64 = 6
+const UP_TO_SOUTH: i64 = 30
+const UP_TO_RED: i64 = 62
+const UP_TO_PUMP: i64 = 126
+const UP_TO_SHUTTERS: i64 = 254
+const UP_TO_CRANE: i64 = 510

@@ -16,7 +16,7 @@ service Draw {
     fn finish(width: i32, height: i32, part: f64, snapshot: i64)
     fn push(x: f64, y: f64, z: f64, yaw: f64, pitch: f64, roll: f64, scale: f64)
     fn pop()
-    fn shape(kind: i64, x: f64, y: f64, z: f64, sx: f64, sy: f64, sz: f64, yaw: f64, pitch: f64, roll: f64, color: i64, mat: i64)
+    fn shape(kind: u64, x: f64, y: f64, z: f64, sx: f64, sy: f64, sz: f64, yaw: f64, pitch: f64, roll: f64, color: i64, mat: i64)
     fn rod(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, r: f64, tip: f64, color: i64, mat: i64)
     fn sweep(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, cx: f64, cy: f64, cz: f64,
         r: f64, tip: f64, detail: i64, color: i64, mat: i64)
@@ -45,24 +45,12 @@ fn web(a: V3, b: V3, c: V3, d: V3, belly: f64, color: i64, mat: i64) needs { Dra
     Draw.web(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z,d.x,d.y,d.z,belly,color,mat)
 }
 
-// Colors are 0xRRGGBB. Materials: 0 basalt, 1 iron, 2 brass, 3 bone,
-// 4 sinew, 5 emissive, 6 foliage, 7 petal, 8 blood, 9 lava, 10 masonry,
-// 11 polished enamel, 12 bark, 13 grass blade, 14 flagstone floor, 15 coarse rock.
-// 16 brood membrane, 17 pooled blood, 18 airborne blood (depth-filtered).
-// 19 vascular tissue over the luminous seed, 31 torn muscle, 32 exposed fibres.
+// Colors are 0xRRGGBB. What a thing is made of is a number from
+// material_list.blood, what shape it has one from shape_list.blood.
 fn block(x: f64, y: f64, z: f64, width: f64, height: f64, depth: f64, color: i64, mat: i64) needs { Draw } {
-    Draw.shape(0, x,y,z, width,height,depth, 0.0,0.0,0.0, color,mat)
+    Draw.shape(BOX, x,y,z, width,height,depth, 0.0,0.0,0.0, color,mat)
 }
 
 fn orb(x: f64, y: f64, z: f64, rx: f64, ry: f64, rz: f64, color: i64, mat: i64) needs { Draw } {
-    Draw.shape(1, x,y,z, rx,ry,rz, 0.0,0.0,0.0, color,mat)
-}
-
-fn sin(x: f64) -> f64 { x.sin() }
-fn cos(x: f64) -> f64 { x.cos() }
-fn clamp(x: f64, low: f64, high: f64) -> f64 { std.num.clamp(x, low, high) }
-fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn rand01(mut seed: u64) -> f64 {
-    seed = (seed * 48271) % 2147483647
-    seed.to_f64() / 2147483647.0
+    Draw.shape(BALL, x,y,z, rx,ry,rz, 0.0,0.0,0.0, color,mat)
 }

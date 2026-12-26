@@ -45,14 +45,14 @@ fn Game.look_dam(mut g: Game, name: str, n: i64) {
     let what = look_part(name,3)
     if n == 0 {
         g.enemies.clear(); g.bolts.clear()
-        g.opened = 510|DRAINED
+        g.opened = UP_TO_CRANE|DRAINED
         g.player = Player { p:waypoint(55),pitch:0.1 }
         g.arrive(55)
         g.bare = true
         g.engaged = true
         g.enemies.clear()
-        g.enemies.push(Mob { kind:3,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:99.0 })
-        if what.contains("cast") { g.braces = 3; g.owned = 3; g.cast = 3; g.left_hp = 0; g.right_hp = 0; g.boss_hp = 1000 }
+        g.enemies.push(Mob { kind:DAM,p:plug(),hp:3000,max_hp:3000,size:1.0,phase:0.0,timer:99.0 })
+        if what.contains("cast") { g.braces = BOTH; g.owned = BOTH; g.cast = BOTH; g.left_hp = 0; g.right_hp = 0; g.boss_hp = 1000 }
     }
     g.clock = g.clock+1.0/60.0
     let p = plug().add(floor_at(look_number(at,0),look_number(at,1)))
@@ -65,14 +65,14 @@ fn Game.look_dam(mut g: Game, name: str, n: i64) {
     g.player.p.y = g.player.p.y+sky
     let time = (n.to_f64()/60.0/3.4).fract()*3.4
     for i in 0..g.enemies.len() {
-        if g.enemies[i].kind != 3 { continue }
+        if g.enemies[i].kind != DAM { continue }
         let e = g.enemies[i]
         e.anim = g.clock
         e.rise = 1.0
         e.p = plug().up(sky)
         for k in 0..30i64 { e.attend(p,1.0/60.0) }
         for k in 0..10i64 { if what.contains("rise${k}") { e.rise = 0.1*k.to_f64() } }
-        e.action = if what.contains("hammer") { 0 } else if what.contains("crush") { 1 } else { 2 }
+        e.action = if what.contains("hammer") { HAMMER } else if what.contains("crush") { RING_OUT } else { VOLLEY }
         e.target = p.up(sky)
         // Seen by a bystander, the blow falls on someone else.
         if what.contains("aside") { e.target = plug().add(floor_at(if look_number(at,0) < 0.0 { 20.0 } else { -20.0 },33.0)).up(sky) }
@@ -99,11 +99,11 @@ fn Game.look_dam(mut g: Game, name: str, n: i64) {
         else if what.contains("cast") { e.jolt = 9.0 }
         // "dying": the last shot lands half a second in.
         if what.contains("dying") { e.death = clamp((n.to_f64()/60.0-0.5)/FAILING,0.0,0.995) }
-        e.cast = if what.contains("cast") || what.contains("gate") && e.jolt > 0.001 { 3 } else { 0 }
+        e.cast = if what.contains("cast") || what.contains("gate") && e.jolt > 0.001 { BOTH } else { 0 }
         // The cross grip at this many seconds; "catch" shoots its nail at 3.
         if what.contains("rake") {
             let age = n.to_f64()/60.0
-            e.grip = Grip { kind:if what.contains("left") { 2 } else { 1 },age,caught:if what.contains("catch") && age > 3.0 { 3.0 } else { 0.0 } }
+            e.grip = Grip { kind:if what.contains("left") { RIGHT_WRIST } else { LEFT_WRIST },age,caught:if what.contains("catch") && age > 3.0 { 3.0 } else { 0.0 } }
             if !e.grip.live() && !e.grip.pinned() { e.grip = Grip {} }
         }
         // The wound: "sprung" wide apart, "bitten" shut; "springs" is open at
@@ -130,8 +130,8 @@ fn Game.look(mut g: Game, name: str, n: i64) {
     if n == 0 {
         g.enemies.clear(); g.bolts.clear()
         g.rooms.visited = [-1,-1,-1]
-        g.stage = 2; g.zone = 2; g.next = 23
-        g.opened = 510|DRAINED
+        g.stage = BASIN; g.zone = BASIN; g.next = 23
+        g.opened = UP_TO_CRANE|DRAINED
         g.bare = true
         let count = 0i64
         for d in [0i64,1,2,4] { if kinds.contains("${d}") { count = count+1 } }

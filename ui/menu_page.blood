@@ -106,7 +106,7 @@ fn Menu.draw(m: Menu, g: Game, time: f64, aspect: f64, title: bool, hide: bool) 
         let y = menu_y(title,m.page,i.to_i64())
         // Nothing to put back: say so quietly.
         let idle = item == RESET_ITEM && s == Settings {}
-        label(item_name(item,title,g.stage == 6),p.x,y,size*p.s,0,if on { 0xfff8ea } else { 0xe8d8c6 },if idle { 0.5 } else if on { 1.0 } else { 0.92 })
+        label(item_name(item,title,g.stage == RESTORED),p.x,y,size*p.s,0,if on { 0xfff8ea } else { 0xe8d8c6 },if idle { 0.5 } else if on { 1.0 } else { 0.92 })
         if m.page == ROOT_PAGE { label(item_key(item),p.x+318.0*p.s,y,20.0*p.s,0,0xffcf88,if on { 1.0 } else { 0.66 }) }
         if is_slider(item) {
             slider(p.track,y,p.span,s.place(item),Settings {}.place(item),on,item == MASTER_ITEM && s.silent())

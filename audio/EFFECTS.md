@@ -113,7 +113,7 @@ For a quarter of a second after the burst a gunshot gives up what it has below a
 
 `python3 audio/world_effects.py` builds all of these in about ten seconds. The `CUTS` table at its top names the recording behind every `takes/world-*.ogg` and the seconds of it that were graded fit to use; `--cut DIR` recuts them. The recipes hold the moments inside each sound, and `world_sound.blood` decides when they are heard. If nothing on screen would make a sound, there is no cue.
 
-The table in `sound.blood` holds 192 effects. A cue can have up to six takes (`PER`, `takes_of`); footsteps on stone and grating use all six, and a take never follows itself. New ids go at the end.
+Every sound is a row of the table in `sound/sound_list.blood`; its number is its row, looked up by name while the game is built, so the ids in brackets below are only where each one stood when this was written. A cue can have up to six takes (`PER`, `takes_of`); footsteps on stone and grating use all six, and a take never follows itself. A new row can go anywhere in it.
 
 | Cue (id) | Takes | What is seen |
 |---|---|---|

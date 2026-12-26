@@ -35,10 +35,10 @@ fn Carcass.find(c: Carcass, group: i64, id: u64) -> Option<Tissue> {
     .None
 }
 fn lump(p: V3, radii: V3, turn: V3, k: f64, blood: f64, taut: f64) -> Tissue {
-    Tissue { a:p,b:radii,c:turn,tint:0x9a6a58,mat:16,k,tone:xyz(blood,taut,0.0) }
+    Tissue { a:p,b:radii,c:turn,tint:0x9a6a58,mat:MEMBRANE,k,tone:xyz(blood,taut,0.0) }
 }
 fn band(a: V3, b: V3, c: V3, r: f64, tip: f64, k: f64, blood: f64, taut: f64) -> Tissue {
-    Tissue { a,b,c,r,tip,tint:0x9a6a58,mat:16,k,tone:xyz(blood,taut,0.0) }
+    Tissue { a,b,c,r,tip,tint:0x9a6a58,mat:MEMBRANE,k,tone:xyz(blood,taut,0.0) }
 }
 // Passes through m at its middle, like ridge().
 fn strap(a: V3, m: V3, b: V3, r: f64, tip: f64, k: f64, blood: f64, taut: f64) -> Tissue {
@@ -54,7 +54,7 @@ fn seat(p: V3, turn: V3, k: f64) -> Seat {
 fn Tissue.tarred(t: Tissue, tar: f64) -> Tissue { Tissue { tone:xyz(t.tone.x,t.tone.y,tar),..t } }
 fn Tissue.pleated(t: Tissue, fold: f64) -> Tissue { Tissue { fold,..t } }
 fn Tissue.boned(t: Tissue, core: f64) -> Tissue { Tissue { core,..t } }
-fn Tissue.of(t: Tissue, kind: i64) -> Tissue { Tissue { kind,mat:if kind == BONE { 3 } else { t.mat },..t } }
+fn Tissue.of(t: Tissue, kind: i64) -> Tissue { Tissue { kind,mat:if kind == BONE { PALE_BONE } else { t.mat },..t } }
 fn Tissue.hidden(t: Tissue) -> Tissue { Tissue { bare:true,..t } }
 
 @derive(Copy)
@@ -116,7 +116,7 @@ fn quaternion(turn: V3) -> F3 {
     let w = cy*cx*cz+sy*sx*sz
     if w < 0.0 { packed(-x,-y,-z) } else { packed(x,y,z) }
 }
-fn Tissue.belly(f: Tissue) -> f64 { if f.r == 0.0 { 0.0 } else if f.mat == 4 { 0.22 } else if f.mat == 3 { 0.073 } else { 0.0 } }
+fn Tissue.belly(f: Tissue) -> f64 { if f.r == 0.0 { 0.0 } else if f.mat == SINEW { 0.22 } else if f.mat == PALE_BONE { 0.073 } else { 0.0 } }
 // Middle, half length and thickness.
 fn Tissue.girth(f: Tissue) -> (V3,f64,f64) {
     if f.r == 0.0 {
@@ -244,9 +244,9 @@ fn Mob.flesh(e: Mob) -> Carcass {
 // The body of its kind in this pose, before anything happened to this one.
 fn Mob.muscles(e: Mob) -> Carcass {
     let c = carcass()
-    if e.kind == 1 { bellows_flesh(bellows_pose(e),mut c) }
-    else if e.kind == 0 { shoulder_flesh(e,charge_pose(e),mut c) }
-    else if e.kind == 2 { trip_flesh(trip_pose(e),mut c) }
+    if e.kind == BELLOWS { bellows_flesh(bellows_pose(e),mut c) }
+    else if e.kind == SHOULDER { shoulder_flesh(e,charge_pose(e),mut c) }
+    else if e.kind == TRIP { trip_flesh(trip_pose(e),mut c) }
     else if e.kind == HINGE { hinge_flesh(climber_pose(e),mut c) }
     else { dam_flesh(e,breach_pose(e),mut c) }
     c
@@ -254,10 +254,10 @@ fn Mob.muscles(e: Mob) -> Carcass {
 fn Mob.coat(e: Mob) -> Coat {
     let seed = e.phase
     let kin = match e.kind {
-        4 => hinge_coat(seed),
-        3 => Coat { pale:0x4e3335,bruise:0x40202a,deep:0x180b10,unit:8.5,wet:0.34,marble:0.4,seed:2.3,salt:SALT,hide:1.0,eaves:dam_carrier(breach_pose(e)).up },
-        1 => Coat { pale:0xb58d7b,bruise:0x7d4550,deep:0x3b1722,wet:0.62,seed },
-        2 => Coat { pale:0xb99a84,bruise:0x6e2a34,deep:0x2c0f18,wet:0.66,marble:0.3,seed },
+        HINGE => hinge_coat(seed),
+        DAM => Coat { pale:0x4e3335,bruise:0x40202a,deep:0x180b10,unit:8.5,wet:0.34,marble:0.4,seed:2.3,salt:SALT,hide:1.0,eaves:dam_carrier(breach_pose(e)).up },
+        BELLOWS => Coat { pale:0xb58d7b,bruise:0x7d4550,deep:0x3b1722,wet:0.62,seed },
+        TRIP => Coat { pale:0xb99a84,bruise:0x6e2a34,deep:0x2c0f18,wet:0.66,marble:0.3,seed },
         _ => Coat { pale:0xbb9f80,bruise:0x71303a,deep:0x33101a,wet:0.6,marble:0.5,seed }
     }
     kin.own(e)
@@ -306,7 +306,7 @@ fn wear(e: Mob, h: Hide, c: Carcass) needs { Draw } {
         let s = if i == 0 { h.scar } else { h.previous[i-1] }
         if s.group == 0 { break }
         // Once the head has burst, what was shot into it is behind all that comes out.
-        if e.kind == 3 && e.death > 0.0 && (s.group == 1 || s.group == 10) { continue }
+        if e.kind == DAM && e.death > 0.0 && (s.group == 1 || s.group == 10) { continue }
         if c.find(s.group,s.id) is .Some(f) {
             let cut = s.gash(c,f,h.time)
             // Shut, the face draws in round the iron: nothing beside the barred
@@ -316,7 +316,7 @@ fn wear(e: Mob, h: Hide, c: Carcass) needs { Draw } {
             wound_growth(h,f,s)
         }
     }
-    if e.kind == 2 && e.death == 0.0 { hot_knot(e) }
+    if e.kind == TRIP && e.death == 0.0 { hot_knot(e) }
     Draw.creature(e,c,cuts)
 }
 fn Tissue.packed_with(t: Tissue, what: i64) -> Tissue { Tissue { within:what,..t } }

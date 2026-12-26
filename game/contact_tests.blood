@@ -2,8 +2,8 @@ namespace bloom
 
 test "the last intake drop arrives before the grille climbs, then low shots and standing clearance open in order" {
     let g = new_game()
-    g.opened = 30
-    g.stage = 3
+    g.opened = UP_TO_SOUTH
+    g.stage = GALLERIES
     g.next = 27
     let start = floor_at(-174.0,-669.8)
     let end = start.add(floor_at(0.0,-0.58))
@@ -34,13 +34,13 @@ test "a dash under either pump stair meets the beam or the grade at head height 
         g.player = Player { p:start,yaw:towards(dir) }
         for i in 0..116 {
             let p = g.player.p
-            g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01)
+            g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01)
             assert g.player.p.distance(p) < 0.3 && g.player.p.y < 0.01
         }
         let end = g.player.p
         let face = start.add(dir.mul(predicted))
         assert end.distance(face) < 0.41 && end.sub(face).dot(dir) < 0.01
-        for i in 0..52 { g.walk(Input { bits:if i == 0 { 68 } else { 4 } },0.01) }
+        for i in 0..52 { g.walk(Input { bits:if i == 0 { KEY_BACK|KEY_JUMP } else { KEY_BACK } },0.01) }
         assert end.sub(g.player.p).dot(dir) > 3.8
     }
 }
@@ -48,17 +48,17 @@ test "a dash under either pump stair meets the beam or the grade at head height 
 test "the high turn catches a strafe across the well but a running vault still reaches the pipe floor" {
     let g = new_game()
     g.player = Player { p:xyz(-199.7,7.76,-739.3),yaw:3.14159265 }
-    for i in 0..44 { g.walk(Input { bits:2 },0.01) }
+    for i in 0..44 { g.walk(Input { bits:KEY_FORWARD },0.01) }
     assert g.player.grounded && g.player.p.z < -737.71 && g.player.p.y > 7.75
-    for i in 0..155 { g.walk(Input { bits:if i == 0 { 66 } else { 2 } },0.01) }
+    for i in 0..155 { g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01) }
     assert g.player.p.z > -730.0 && g.player.grounded && g.player.p.y < 0.05
 }
 
 test "a floor shot on either glow tears that side of the gasket and pressure leads out from beneath the bridge" {
     for side in [-1.0f64,1.0] {
         let g = new_game()
-        g.stage = 3
-        g.opened = 62
+        g.stage = GALLERIES
+        g.opened = UP_TO_RED
         g.next = 31
         let axis = floor_at(0.74*side,0.68).unit()
         g.player = Player { p:seal_point().flat().add(axis.mul(12.0)) }
@@ -67,7 +67,7 @@ test "a floor shot on either glow tears that side of the gasket and pressure lea
         assert trace(g,eye,rim.sub(eye).unit()).plate == 0
         assert trace(g,eye,rim.up(6.0).sub(eye).unit()).plate == -1
         sight(mut g,rim)
-        assert g.live_lock() == 7 && g.tear.x*side > 1.0 && g.tear.y*side > 0.75
+        assert g.live_lock() == SHUTTERS && g.tear.x*side > 1.0 && g.tear.y*side > 0.75
         for i in 0..224 { g.progress(0.01) }
         g.player = Player { p:floor_at(-228.0,-759.2) }
         assert follow_petals(mut g,relief_jet(18).base,700)
@@ -80,25 +80,25 @@ test "holding forward at either edge of the high sump lift clears the galleries 
         let g = new_game()
         let j = relief_jet(19)
         g.player = Player { p:j.base.add(floor_at(dx,-0.86)),yaw:-1.570796 }
-        g.opened = 62
+        g.opened = UP_TO_RED
         assert g.jet_underfoot() == 0
-        g.opened = 126
+        g.opened = UP_TO_PUMP
         assert g.jet_underfoot() == 0
         g.seal = 1.0
         g.land.set_bridge(1.0)
         for i in 0..300 {
-            g.walk(Input { bits:if i == 0 { 66 } else { 2 } },0.01)
+            g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01)
             if g.player.grounded { break }
         }
         assert g.player.grounded && g.player.p.distance(j.to) < 1.85 && g.player.jumps == 2
-        g.walk(Input { bits:64 },0.01)
+        g.walk(Input { bits:KEY_JUMP },0.01)
         assert g.player.p.y > j.to.y && g.player.jumps == 1
     }
 }
 
 test "the new wheel turnout can be climbed against the flow and ducked underneath without facing a dead end" {
     let g = new_game()
-    g.opened = 6
+    g.opened = UP_TO_PLATES
     for reverse in [false,true] {
         let from = if reverse { fork_toe() } else { fork_head() }
         let to = if reverse { fork_head() } else { fork_toe() }
@@ -106,14 +106,14 @@ test "the new wheel turnout can be climbed against the flow and ducked underneat
         for tick in 0..510 {
             let old = g.player.p
             if g.player.p.distance(to) < 1.0 { break }
-            g.walk(Input { bits:2 },0.01)
+            g.walk(Input { bits:KEY_FORWARD },0.01)
             // The current adds to a runner going with it, never to a climb.
             assert g.player.grounded && old.distance(g.player.p) < (if reverse { 0.12 } else { 0.25 })
         }
         assert g.player.p.distance(to) < 1.07
     }
     g.player = Player { p:floor_at(-188.0,-342.0) }
-    for tick in 0..342 { g.walk(Input { bits:2 },0.01) }
+    for tick in 0..342 { g.walk(Input { bits:KEY_FORWARD },0.01) }
     assert g.player.p.z < -372.0 && g.player.p.y == 0.0
 }
 
@@ -121,21 +121,21 @@ test "blood high on the screen carries a jump across the canyon; turning or firi
     for dx in [-2.76f64,2.76] {
         let g = new_game()
         let jet = wing_jet()
-        g.opened = 254
+        g.opened = UP_TO_SHUTTERS
         g.next = 44
-        g.stage = 4
+        g.stage = CROWN
         let x = jet.base.x+dx
         g.player = Player { p:xyz(x,wing_grade(x),jet.base.z+0.86) }
         assert g.jet_underfoot() == 0
-        g.summon(1,xyz(-33.4,wing_grade(-33.4),-822.0),0.0)
+        g.summon(BELLOWS,xyz(-33.4,wing_grade(-33.4),-822.0),0.0)
         let wound = g.enemies[0].chest()
         g.wound(0,33,wound,false,0)
         assert g.enemies[0].hp > 0 && g.jet_underfoot() == WING_VENT
         let top = g.player.p.y
         for tick in 0..416 {
             let old = g.player.p
-            g.walk(Input { mx:3.2,bits:if tick == 0 { 66 } else { 2 } },0.01)
-            if tick == 133 { g.trigger(32,0.01) }
+            g.walk(Input { mx:3.2,bits:if tick == 0 { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01)
+            if tick == 133 { g.trigger(KEY_FIRE,0.01) }
             assert old.distance(g.player.p) < 0.71
             top = top.max(g.player.p.y)
             if g.player.grounded { break }
@@ -148,22 +148,22 @@ test "blood high on the screen carries a jump across the canyon; turning or firi
 test "a jump skimming the rising lip can catch the flowers, then slam two guards and not a third behind cover" {
     let g = new_game()
     let j = wing_jet()
-    g.opened = 254 | (1i64<<WINDBORNE)
-    g.stage = 4
+    g.opened = UP_TO_SHUTTERS | (1i64<<WINDBORNE)
+    g.stage = CROWN
     g.next = 44
     let x = j.base.x-4.78
     g.player = Player { p:xyz(x,wing_grade(x),j.base.z),yaw:-1.5707963,vel:floor_at(9.35,0.0) }
-    for i in 0..30 { g.walk(Input { bits:if i == 0 { 66 } else { 2 } },0.01) }
+    for i in 0..30 { g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01) }
     assert !g.player.grounded && g.player.jumps == 1 && g.jet_underfoot() == WING_VENT
-    g.walk(Input { bits:66 },0.01)
+    g.walk(Input { bits:KEY_FORWARD|KEY_JUMP },0.01)
     assert g.player.jet > 3.16 && g.jet_underfoot() == 0
     g.land.sill(j.to.x-1.0,21.0,j.to.z+3.71,4.3,3.7,0.61)
     for i in 0..426 {
         g.clock = g.clock+0.01
         if i == 370 {
-            g.summon(0,j.to.add(floor_at(-0.1,6.13)),0.0)
-            g.summon(0,j.to.add(floor_at(-5.4,-3.1)),0.0)
-            g.summon(0,j.to.add(floor_at(5.4,-2.6)),0.0)
+            g.summon(SHOULDER,j.to.add(floor_at(-0.1,6.13)),0.0)
+            g.summon(SHOULDER,j.to.add(floor_at(-5.4,-3.1)),0.0)
+            g.summon(SHOULDER,j.to.add(floor_at(5.4,-2.6)),0.0)
         }
         g.walk(Input {},0.01)
         if g.player.grounded { break }
@@ -203,7 +203,7 @@ test "the broken arch can charge the first thorn cast; unopened, missed and harv
     g.player.p = hip_point(0)
     g.brush_hips()
     assert g.sap == 0
-    g.relieve(1,0)
+    g.relieve(LATCH,0)
     g.brush_hips()
     assert g.sap == 0
     g.socket_age = 3.7
@@ -219,7 +219,7 @@ test "the broken arch can charge the first thorn cast; unopened, missed and harv
     g.root_food(waypoint(0))
     assert g.sap == 3
     g.player.pitch = -0.25
-    g.briar(512,0.01)
+    g.briar(KEY_CAST,0.01)
     g.brush_hips()
     assert g.sap == 0 && g.briar_time > 0.0
     g.store()
@@ -233,10 +233,10 @@ test "the crown pin shares the three lines, crushes the two animals behind it an
     let g = new_game()
     // The gate looks down its own road.
     g.player = Player { p:waypoint(52),yaw:towards(crane_way()) }
-    g.opened = 254
+    g.opened = UP_TO_SHUTTERS
     sight(mut g,guyline_pin())
     assert g.live_lock() == SCOUR
-    g.opened = 254|DRAINED
+    g.opened = UP_TO_SHUTTERS|DRAINED
     g.arrive(53)
     g.guyline_fights()
     assert g.alive() == 2
@@ -244,11 +244,11 @@ test "the crown pin shares the three lines, crushes the two animals behind it an
     assert g.live_lock() == 0 && g.valves == 0
     for tick in 0..88 { g.tick(Input {},0.01) }
     assert g.kills == 2 && !g.engaged
-    for tick in 0..743 { if g.player.p.x > 171.2 { break }; g.walk(Input { bits:2 },0.01) }
+    for tick in 0..743 { if g.player.p.x > 171.2 { break }; g.walk(Input { bits:KEY_FORWARD },0.01) }
     assert g.player.p.x > 171.0 && g.player.grounded
     g.player.p = floor_at(179.0,-744.0)
     for i in 0..113 { g.progress(0.01) }
-    assert g.engaged && g.stage == 5 && g.alive() == 1
+    assert g.engaged && g.stage == AT_DAM && g.alive() == 1
 }
 
 test "the high road and its side bench meet at walking speed in both directions" {
@@ -257,7 +257,7 @@ test "the high road and its side bench meet at walking speed in both directions"
         let here = if back { xyz(-259.62,tail_grade(-176.0),-176.0) } else { xyz(-259.62,26.0,-144.5) }
         g.player = Player { p:here,yaw:if back { 3.141593 } else { 0.0 } }
         for i in 0..329 {
-            g.walk(Input { bits:2 },0.01)
+            g.walk(Input { bits:KEY_FORWARD },0.01)
             if i == 111 && !back { assert g.player.p.y > 27.39 }
         }
         let p = g.player.p
@@ -269,9 +269,9 @@ test "a hard dash stop leaves the jump free on the very next press" {
     let g = new_game()
     let p = xyz(0.0,48.0,-9.207)
     g.player = Player { p }
-    g.walk(Input { bits:130 },0.01)
+    g.walk(Input { bits:KEY_FORWARD|KEY_DASH },0.01)
     let wall = g.player.p
-    g.walk(Input { bits:68 },0.01)
+    g.walk(Input { bits:KEY_BACK|KEY_JUMP },0.01)
     assert g.player.p.z > wall.z && g.player.p.y > wall.y && g.player.jumps == 1
     assert g.player.vel.z > 0.0 && g.player.vel.y > 7.0
 }
@@ -280,22 +280,22 @@ test "the split teeth and the high bare wrist are physical, not a path through t
     for kind in 1..=2i64 {
         let g = new_game()
         let wrist = brace_organ(kind)
-        g.opened = 510|DRAINED
+        g.opened = UP_TO_CRANE|DRAINED
         g.player = Player { p:floor_at(172.0,-742.0) }
         g.progress(0.01)
         for broken in [false,true] {
             g.player = Player { p:wrist.flat().add(floor_at(0.0,7.2)) }
             if broken { g.wound(0,1100,wrist,true,kind) }
-            for i in 0..64 { g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01) }
+            for i in 0..64 { g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01) }
             let p = g.player.p
             assert p.z > wrist.z+4.08
             let aim = wrist.sub(g.player.eye())
             let hit = anatomy_hit(g.player.eye(),aim.unit(),g.enemies[0],0)
             assert hit.part == kind && hit.d < 3.11
             assert (p.x-wrist.x).abs() < 0.02 && g.player.grounded
-            for i in 0..29 { g.walk(Input { bits:18 },0.01) }
+            for i in 0..29 { g.walk(Input { bits:KEY_FORWARD|KEY_RIGHT },0.01) }
             assert g.player.p.x > p.x+1.52
-            for i in 0..36 { g.walk(Input { bits:4 },0.01) }
+            for i in 0..36 { g.walk(Input { bits:KEY_BACK },0.01) }
             assert g.player.p.z > p.z+1.9
         }
     }
@@ -304,7 +304,7 @@ test "the split teeth and the high bare wrist are physical, not a path through t
 test "the back of either power landing takes a running entry and a sideways escape below the teeth" {
     for side in [-1.0f64,1.0] {
         let g = new_game()
-        let kind: i64 = if side < 0.0 { 1 } else { 2 }
+        let kind: i64 = if side < 0.0 { LEFT_WRIST } else { RIGHT_WRIST }
         g.braces = kind
         let base = shrine(kind)
         for jump in [false,true] {
@@ -312,7 +312,7 @@ test "the back of either power landing takes a running entry and a sideways esca
             g.player = Player { p:floor_at(base.x,-795.93),yaw:3.14159265,ammo:0 }
             for i in 0..251 {
                 let leap = jump && (i == 0 || i == 36)
-                g.walk(Input { bits:if leap { 66 } else { 2 } },0.01)
+                g.walk(Input { bits:if leap { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01)
                 if !jump { assert g.player.grounded }
                 g.powers(0)
             }
@@ -322,11 +322,11 @@ test "the back of either power landing takes a running entry and a sideways esca
             let across = floor_at(side,0.0)
             g.owned = 0
             g.player = Player { p:floor_at(180.0+side*16.1,z),yaw:towards(across) }
-            for i in 0..114 { g.walk(Input { bits:if i == 0 { 130 } else { 2 } },0.01) }
+            for i in 0..114 { g.walk(Input { bits:if i == 0 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01) }
             assert (g.player.p.x-180.0).abs() > 29.0 && g.player.grounded
             g.player.yaw = towards(base.sub(g.player.p))
             for i in 0..268 {
-                g.walk(Input { bits:2 },0.01)
+                g.walk(Input { bits:KEY_FORWARD },0.01)
                 g.powers(0)
                 if g.owned == kind { break }
             }
@@ -361,7 +361,7 @@ test "running over the lip of the ash chute stays planted at speed, even against
                 let was = g.player.p
                 // Cross the open platform square, then lean on the rail.
                 if was.z < -46.1 { g.player.yaw = towards(floor_at(lean,-1.0)) }
-                g.walk(Input { bits:if dash && step == 25 { 130 } else { 2 } },0.01)
+                g.walk(Input { bits:if dash && step == 25 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01)
                 let p = g.player
                 assert p.grounded && p.jumps == 2 && p.p.y <= was.y+0.001
                 assert (p.p.x+203.5).abs() < 3.0
@@ -370,7 +370,7 @@ test "running over the lip of the ash chute stays planted at speed, even against
             assert g.player.p.z < -70.5 && g.player.p.y < 10.39 && g.player.land == 0.0
             g.player.yaw = 3.14159
             for step in 0..313 {
-                g.walk(Input { bits:2 },0.01)
+                g.walk(Input { bits:KEY_FORWARD },0.01)
                 assert g.player.grounded
             }
             assert g.player.p.z > -44.0 && g.player.p.y > 32.64
@@ -383,14 +383,14 @@ test "the banked iron treads go both ways on foot without a camera jump" {
         let p = xyz(x,31.3,-79.41)
         p.y = floor_level(g.land,p)
         g.player = Player { p }
-        for bits in [2i64,4] {
+        for bits in [KEY_FORWARD,KEY_BACK] {
             for k in 0..104 {
                 let before = g.player.eye()
                 g.walk(Input { bits },0.01)
                 assert g.player.grounded
                 assert (g.player.eye().y-before.y).abs() < 0.112
             }
-            if bits == 2 { assert g.player.p.z < -88.36 }
+            if bits == KEY_FORWARD { assert g.player.p.z < -88.36 }
             else { assert g.player.p.z > -79.97 }
         }
     }
@@ -403,8 +403,8 @@ test "a hit on the crack draws a hunter away, then the falling charge feeds only
     assert g.pour == 0.0
     sight(mut g,xyz(-142.5,46.29,-43.9))
     assert g.pour > 0.0
-    g.summon(0,xyz(-134.0,36.0,-43.0),0.0)
-    g.summon(0,xyz(-151.0,0.0,-45.0),0.0)
+    g.summon(SHOULDER,xyz(-134.0,36.0,-43.0),0.0)
+    g.summon(SHOULDER,xyz(-151.0,0.0,-45.0),0.0)
     let near = g.enemies[0].p.distance(catch_pit())
     for i in 0..146 {
         g.clock = g.clock+0.01
@@ -440,14 +440,14 @@ test "the bell can be struck from underneath without retriggering on a held shot
 // on its feet long before anyone has crossed the apron; stand it up at once.
 fn stood_up(mut g: Game) {
     g.timer = g.timer.max(1.95)
-    for i in 0..g.enemies.len() { if g.enemies[i].kind == 3 { g.enemies[i].rise = 1.0 } }
+    for i in 0..g.enemies.len() { if g.enemies[i].kind == DAM { g.enemies[i].rise = 1.0 } }
 }
 
 test "an aimed heel shot unloads only its own wrist and cannot skip the cast" {
     for kind in 1..=2i64 {
         let g = new_game()
-        g.opened = 510|DRAINED
-        let side = if kind == 1 { -1.0 } else { 1.0 }
+        g.opened = UP_TO_CRANE|DRAINED
+        let side = if kind == LEFT_WRIST { -1.0 } else { 1.0 }
         let p = heel_tooth(kind)
         g.player.p = p.flat().add(heel_axis(side).mul(6.71))
         g.progress(0.01)
@@ -455,7 +455,7 @@ test "an aimed heel shot unloads only its own wrist and cannot skip the cast" {
         stood_up(mut g)
         let eye = g.player.eye()
         let face = trace(g,eye,p.sub(eye).unit())
-        assert face.critical && face.part == 4+kind
+        assert face.critical && face.part == DAM_FIST+kind
         sight(mut g,p)
         assert g.boss_hp < 2800 && g.boss_hp > 2650
         assert g.enemies[0].scar.group == 11+kind
@@ -466,24 +466,24 @@ test "an aimed heel shot unloads only its own wrist and cannot skip the cast" {
         assert g.marker.distance(shrine(kind)) < 0.02
         sight(mut g,p)
         g.wound(0,1500,brace_organ(kind),true,kind)
-        g.powers(512)
+        g.powers(KEY_CAST)
         assert g.owned == 0 && g.cast == 0 && g.boss_hp == 2000
         g.player.p = shrine(kind)
-        g.powers(512)
-        assert g.cast == kind && g.stage == 5
+        g.powers(KEY_CAST)
+        assert g.cast == kind && g.stage == AT_DAM
     }
 }
 
 test "the upstream walk ends at a real sluice, with room to dash behind both rear feet" {
     let g = new_game()
-    g.opened = 510|DRAINED
+    g.opened = UP_TO_CRANE|DRAINED
     g.player.p = floor_at(175.0,-810.0)
     g.progress(0.01)
     for i in 0..7i64 {
         let x = outfall_pier(i)+0.5*SUMP_BAY
         let bed = floor_at(x,-827.3)
         g.player = Player { p:bed }
-        for k in 0..64 { g.walk(Input { bits:if k == 0 { 130 } else { 2 } },0.01) }
+        for k in 0..64 { g.walk(Input { bits:if k == 0 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01) }
         let gap = g.wall(g.player.eye(),floor_at(0.0,-1.0),6.0)
         assert gap > 0.31 && gap < 0.48
         assert g.player.grounded && g.player.p.z > SUMP_FACE
@@ -491,7 +491,7 @@ test "the upstream walk ends at a real sluice, with room to dash behind both rea
     for side in [-1.0f64,1.0] {
         let along = floor_at(side,0.0)
         g.player = Player { p:floor_at(180.0-14.0*side,-825.5),yaw:towards(along) }
-        for i in 0..278 { g.walk(Input { bits:if i == 43 { 130 } else { 2 } },0.01) }
+        for i in 0..278 { g.walk(Input { bits:if i == 43 { KEY_FORWARD|KEY_DASH } else { KEY_FORWARD } },0.01) }
         assert (g.player.p.x-180.0)*side > 13.8 && g.player.grounded
     }
 }
@@ -500,7 +500,7 @@ test "the calling hand hits a stationary runner once, rebounds above the eye and
     for moving in [false,true] {
         let g = new_game()
         let target = floor_at(175.0,-749.5)
-        g.opened = 510|DRAINED
+        g.opened = UP_TO_CRANE|DRAINED
         g.player = Player { p:target }
         g.progress(0.01)
         g.timer = 3.9
@@ -508,7 +508,7 @@ test "the calling hand hits a stationary runner once, rebounds above the eye and
         g.enemies[0].wind = 0.56
         let struck = false
         for i in 0..124 {
-            g.tick(Input { bits:if !moving { 0 } else if i == 0 { 144 } else { 16 } },0.01)
+            g.tick(Input { bits:if !moving { 0 } else if i == 0 { KEY_RIGHT|KEY_DASH } else { KEY_RIGHT } },0.01)
             let e = g.enemies[0]
             let hand = dam_step(e,breach_pose(e),2).hand.add(e.p)
             if hand.distance(g.player.p) < 2.7 {
@@ -527,7 +527,7 @@ test "the trailing forearm leaves room over an oblique dodge behind the impact" 
     for side in [-1.0f64,1.0] {
         let g = new_game()
         let target = floor_at(180.0+side*4.6,-741.0)
-        g.opened = 510|DRAINED
+        g.opened = UP_TO_CRANE|DRAINED
         g.player = Player { p:floor_at(180.0+9.8*side,-750.6) }
         g.progress(0.01)
         g.timer = 4.4
@@ -535,7 +535,7 @@ test "the trailing forearm leaves room over an oblique dodge behind the impact" 
         g.enemies[0].wind = 0.96
         let start = g.player.p
         for i in 0..96 {
-            g.tick(Input { bits:if i == 6 { 64 } else { 0 } },0.01)
+            g.tick(Input { bits:if i == 6 { KEY_JUMP } else { 0 } },0.01)
             let e = g.enemies[0]
             let limb = dam_step(e,breach_pose(e),if side < 0.0 { 2 } else { 3 })
             let bone = dam_leg(limb)[2]
@@ -554,13 +554,13 @@ test "meeting the hammer sends pressure to the pulling wrist, rolling out only s
         for toward in [true,false] {
             let g = new_game()
             let toe = floor_at(brace_organ(side).x,-746.0)
-            g.opened = 510|DRAINED
+            g.opened = UP_TO_CRANE|DRAINED
             g.player = Player { p:toe }
             g.progress(0.01)
             g.enemies[0].target = toe
             g.enemies[0].wind = 0.94
             for i in 0..29 {
-                g.tick(Input { bits:if i != 0 { 0 } else if toward { 130 } else { 132 } },0.01)
+                g.tick(Input { bits:if i != 0 { 0 } else if toward { KEY_FORWARD|KEY_DASH } else { KEY_BACK|KEY_DASH } },0.01)
             }
             assert g.player.health == 100
             assert (g.player.p.z < toe.z-3.8) == toward

@@ -19,8 +19,8 @@ fn chevron(x: f64, y: f64, dx: f64, dy: f64, size: f64, color: i64, alpha: f64) 
 }
 fn area_name(zone: i64) -> str {
     match zone {
-        0 => "Broken overflow", 1 => "Aqueduct", 2 => "Salt works",
-        3 => "Pump galleries", 4 => "Spillway", _ => "Breach"
+        UPPER_ROAD => "Broken overflow", QUARRY => "Aqueduct", BASIN => "Salt works",
+        GALLERIES => "Pump galleries", CROWN => "Spillway", _ => "Breach"
     }
 }
 fn volume_meter(g: Game, x: f64, y: f64, w: f64, scale: f64, alpha: f64) needs { Screen } {
@@ -70,14 +70,14 @@ fn attack_tells(g: Game, aspect: f64, margin: f64) needs { Screen } {
     for e in g.enemies {
         let charge = e.wind.max(e.lunge)
         if e.hp <= 0 || e.birth > 0.0 || charge <= 0.08 { continue }
-        if e.lunge > 0.0 && (e.kind == 1 || (e.connected && e.kind != 3)) { continue }
+        if e.lunge > 0.0 && (e.kind == BELLOWS || (e.connected && e.kind != DAM)) { continue }
         let d = e.p.sub(p.p).flat().unit()
         let x = d.dot(across)
         let y = -d.dot(forward)
         if y < 0.0 && x.abs() < -y*aspect*0.66 { continue }
         // Warn only about a committed attack outside the view. Double strokes
         // denote a ground attack that can be vaulted, not a second attacker.
-        let low = e.kind == 1 || e.kind == 2 || (e.kind == 3 && e.action%3 == 1)
+        let low = e.kind == BELLOWS || e.kind == TRIP || (e.kind == DAM && e.action%3 == RING_OUT)
         let color: i64 = if low { 0xffcd68 } else { 0xff7144 }
         let u = x*(margin*0.64).min(441.0)
         let v = y*216.0
@@ -186,21 +186,21 @@ fn route_action(g: Game) -> str {
     if g.hint == 17 { return "Dam shut    Vent to the crane" }
     if g.hint == 19 { return "Dam shut    Release ${work_name(g.live_lock())}" }
     if g.scent.count > 0 && g.scent.vent != 0 { return "Jump from the blue vent" }
-    if g.stage == 5 && g.spell_time > 1.66 { return "" }
+    if g.stage == AT_DAM && g.spell_time > 1.66 { return "" }
     match g.hint {
         2 => if g.shards > 1 { "Shoot both brass plates" } else { "Shoot the brass plate" },
         3 => "Shoot the gasket to lower the bridge",
         5 => if behind_hock(g.player.p) { "Shoot the teeth in the heel" }
             else if g.braces == 0 { "Shoot the teeth at either wrist" }
             else if g.engaged && g.enemies[0].grip.bare() {
-                if g.cast == 1 { "Shoot the moving fist to pin it" } else { "Shoot the burnt tendon" }
+                if g.cast == BINDWEED { "Shoot the moving fist to pin it" } else { "Shoot the burnt tendon" }
             } else if g.high_shot() { "Fire down on the other wrist" }
             else if g.engaged && g.enemies[0].grip.seated() { "Shoot from the raised roots" }
             else { "Break the other wrist" },
-        6 => if g.marker.distance(shrine(1)) < g.marker.distance(shrine(2)) {
-                if g.can_pluck(shrine(1)) { "E    Pull the bindweed" } else { "Pick the bindweed" }
-            } else if g.can_pluck(shrine(2)) { "E    Pull the sunflower" } else { "Pick the sunflower" },
-        7 => if g.selected == 1 { "E    Cast bindweed" } else { "E    Cast sunflower" },
+        6 => if g.marker.distance(shrine(BINDWEED)) < g.marker.distance(shrine(SUNFLOWER)) {
+                if g.can_pluck(shrine(BINDWEED)) { "E    Pull the bindweed" } else { "Pick the bindweed" }
+            } else if g.can_pluck(shrine(SUNFLOWER)) { "E    Pull the sunflower" } else { "Pick the sunflower" },
+        7 => if g.selected == BINDWEED { "E    Cast bindweed" } else { "E    Cast sunflower" },
         8 => if g.spill.active() { "Dash into the jet for shells" }
             else if g.player.eye().sub(g.marker).len() > (if g.high_shot() { 18.42 } else { 14.83 }) { "Close in on the split" }
             else { "Fire into the split" },
@@ -226,22 +226,22 @@ fn route_action(g: Game) -> str {
 }
 fn route_hud(g: Game, margin: f64) needs { Screen } {
     let b = g.bearings
-    let area = if g.guide { 1.0 } else if g.stage < 6 { sat(b.place*2.0) } else { 0.0 }
+    let area = if g.guide { 1.0 } else if g.stage < RESTORED { sat(b.place*2.0) } else { 0.0 }
     if area > 0.0 { Screen.text(area_name(g.zone),-margin,-391.0,28.0,0.5,0,0,0xfff4df,area) }
-    if g.saved > 0.0 && !g.guide && g.stage < 6 {
+    if g.saved > 0.0 && !g.guide && g.stage < RESTORED {
         let fade = sat(g.saved*2.0)
         let open = sat((1.9-g.saved)*1.48)
         Screen.flower(-margin+16.0,-344.0,10.0+open*6.0,open,g.clock,0x9fffb3,fade)
-        if g.zone == 0 { label("Checkpoint",-margin+43.0,-344.0,20.0,0,0xffce83,fade) }
+        if g.zone == UPPER_ROAD { label("Checkpoint",-margin+43.0,-344.0,20.0,0,0xffce83,fade) }
     }
-    let y = if g.stage == 5 || margin < 584.0 { -341.0 } else { -390.0 }
+    let y = if g.stage == AT_DAM || margin < 584.0 { -341.0 } else { -390.0 }
     let stall = g.bearings.stall.shown
-    let reminding = !g.guide && g.stage < 6 && stall > 0.0
+    let reminding = !g.guide && g.stage < RESTORED && stall > 0.0
     if reminding {
         label("Hold Tab to show the path",0.0,y,25.0,1,0xffdfae,sat(2.6*stall)*sat(2.6*(REMINDER_TIME-stall)))
     }
     if g.hint == 0 { return }
-    let color: i64 = if g.stage == 6 { 0xa5ffdc } else { 0xffd487 }
+    let color: i64 = if g.stage == RESTORED { 0xa5ffdc } else { 0xffd487 }
     if g.seed_miss > 0.0 { label("Aim at flesh or ground",0.0,89.0,22.0,1,0xffdb97,sat(g.seed_miss*4.0)) }
     if !g.guide && b.vent > 0.38 && b.vent < 3.23 && g.seed_miss <= 0.0 {
         label("Space    Ride the vent",0.0,103.0,22.0,1,0x8bffce,sat((3.23-b.vent)*2.4))
@@ -252,7 +252,7 @@ fn route_hud(g: Game, margin: f64) needs { Screen } {
     if g.hint == 7 && (g.spell_time > 0.0 || g.owned == g.cast) { return }
     if g.guide {
         label(route_action(g),0.0,y,23.0,1,color,1.0)
-    } else if !reminding && g.stage < 6 && b.gust > 0.0 && g.player.grounded {
+    } else if !reminding && g.stage < RESTORED && b.gust > 0.0 && g.player.grounded {
         let fade = sat(3.25*b.gust)*sat(3.25*(3.25-b.gust))
         if b.stopped || g.locked || g.hint == 16 || g.hint == 7 || (g.engaged && g.blocked > 0.0) {
             label(route_action(g),0.0,y,22.0,1,color,fade)
@@ -282,7 +282,7 @@ fn boss_hud(g: Game, margin: f64) needs { Screen } {
             let held = button(g.owned,i)
             let size = if held && g.selected == i { 27.0+1.8*sin(g.clock*4.0) } else { 20.0 }
             Screen.flower(x,-398.0,size,if held { 1.0 } else { 0.3 },g.clock,color,1.0)
-            if g.owned == 3 && g.cast == 0 { label("$i",x+side*36.0,-398.0,21.0,1,color,1.0) }
+            if g.owned == BOTH && g.cast == 0 { label("$i",x+side*36.0,-398.0,21.0,1,color,1.0) }
             if held && g.selected == i && g.spell_time <= 0.0 && !g.guide {
                 label("E",x,-352.0,21.0,1,color,1.0)
             }
@@ -298,7 +298,7 @@ fn hud(g: Game, time: f64, aspect: f64, hide: bool) needs { Screen } {
         Screen.text("You died",0.0,-15.0,58.0,1.1,1,1,0xfff2e3,1.0)
         label("Enter   Retry        Q   Quit",0.0,89.0,23.0,1,0xffd496,1.0)
     } else if hide { return }
-    else if g.stage == 6 {
+    else if g.stage == RESTORED {
         let fade = sat(g.victory-11.0)*sat(17.0-g.victory)
         if fade > 0.0 && !g.guide {
             label("${g.fx.petals} petals",0.0,326.0,33.0,1,0xfffbed,fade)
@@ -308,7 +308,7 @@ fn hud(g: Game, time: f64, aspect: f64, hide: bool) needs { Screen } {
     } else {
         player_hud(g,margin)
         attack_tells(g,aspect,margin)
-        if g.stage == 5 { boss_hud(g,margin) }
+        if g.stage == AT_DAM { boss_hud(g,margin) }
         route_hud(g,margin)
         if g.fx.petals > 0 && g.volume_time <= 0.0 {
             Screen.flower(margin-12.0,-391.0,21.0,1.0,time,0xff5160,1.0)

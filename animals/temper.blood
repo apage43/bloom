@@ -9,7 +9,7 @@ struct Temper {
     breath: f64 = 1.0, tell: f64 = 1.0, recovery: f64 = 1.0, reach: f64 = 1.0
 }
 fn new_temper(kind: i64, phase: f64) -> Temper {
-    if kind == 3 { return Temper {} }
+    if kind == DAM { return Temper {} }
     let seed = (phase*17381323.0).to_u64()+kind.to_u64()*98317+41
     let heft = 2.0*rand01(mut seed)-1.0
     let lane = 2.0*rand01(mut seed)-1.0
@@ -23,22 +23,26 @@ fn new_temper(kind: i64, phase: f64) -> Temper {
 }
 fn Mob.tell_time(e: Mob) -> f64 {
     if e.kind == HINGE { return (if e.cling.loose == 5 { 0.49 } else { 0.682 })*e.temper.tell }
-    let base = if e.kind == 0 { 0.8 } else if e.kind == 1 { 0.89 } else { 0.69 }
+    let base = if e.kind == SHOULDER { 0.8 } else if e.kind == BELLOWS { 0.89 } else { 0.69 }
     base*e.temper.tell
 }
 // Reserve the start of the call AND the release. A fast attacker can
 // otherwise catch up to a slow one, giving the player a single muddy cue.
+const TELLS_APART: f64 = 0.8     // seconds between their blows
 fn Game.opening(g: Game, e: Mob) -> bool {
     if !g.fair_turn(e) { return false }
-    if e.kind != 1 && e.kind != HINGE && e.p.distance(g.player.p) < ELBOWS && g.screened(e) { return false }
+    if e.kind != BELLOWS && e.kind != HINGE && e.p.distance(g.player.p) < ELBOWS && g.screened(e) { return false }
     let tell = e.tell_time()
     for other in g.enemies {
-        if other.hp <= 0 || other.kind == 3 || other.wind <= 0.0 { continue }
+        if other.hp <= 0 || other.kind == DAM || other.wind <= 0.0 { continue }
         let delta = other.p.sub(g.player.p)
         if delta.dot(delta) >= 2500.0 { continue }
         let duration = other.tell_time()
         let elapsed = other.wind*duration
-        if elapsed < 0.21 || (duration-elapsed-tell).abs() < 0.245 { return false }
+        // Upstairs a fist and the cord never come over the same patch of floor
+        // together. The one that spits keeps its own time.
+        let apart = if e.bout == LOADED_CORNER && other.bout == LOADED_CORNER && e.kind != BELLOWS && other.kind != BELLOWS { TELLS_APART } else { 0.245 }
+        if elapsed < 0.21 || (duration-elapsed-tell).abs() < apart { return false }
     }
     true
 }
@@ -49,9 +53,9 @@ fn Mob.breathe(e: Mob, rate: f64, offset: f64) -> f64 {
 // the mark, check the forward run and step out before planting for the tell.
 fn Mob.pursuit(e: Mob, dir: V3, range: f64) -> V3 {
     let t = e.temper
-    let speed = if e.kind == 0 { 6.25 } else if e.kind == 1 { 3.33 } else { 4.95 }
-    let close = if e.kind == 1 { 12.5*t.reach } else { 2.72*t.reach }
-    let hurry = clamp((range-close)*0.54,if e.kind == 1 { -0.44 } else { -0.25 },1.0)
+    let speed = if e.kind == SHOULDER { 6.25 } else if e.kind == BELLOWS { 3.33 } else { 4.95 }
+    let close = if e.kind == BELLOWS { 12.5*t.reach } else { 2.72*t.reach }
+    let hurry = clamp((range-close)*0.54,if e.kind == BELLOWS { -0.44 } else { -0.25 },1.0)
     let check = beat_in(e.timer,0.015,0.23)-beat_in(e.timer,0.27,0.66)
     let cut = sin(e.phase+e.gait*0.199)
     let across = t.lane*(0.39+0.24*cut+0.51*check)+0.21*cut
@@ -67,7 +71,7 @@ fn Mob.pursuit(e: Mob, dir: V3, range: f64) -> V3 {
 // A torn leg shortens the next few steps, not the animal's remaining life.
 // Return the injured side so weight can transfer to the opposite support.
 fn Mob.limp(e: Mob) -> f64 {
-    let first: i64 = if e.kind == 0 { 4 } else { 2 }
+    let first: i64 = if e.kind == SHOULDER { 4 } else { 2 }
     if e.scar.group < first || e.scar.group > first+1 || e.scar.radius <= 0.0 { return 0.0 }
     let age = e.anim-e.scar.born
     let shock = beat_in(age,0.0,0.071)-beat_in(age,0.16,0.76)
@@ -78,7 +82,7 @@ fn Mob.limp(e: Mob) -> f64 {
 fn Game.kick_off(mut g: Game, e: Mob) {
     let at = e.p.sub(e.front().mul(0.62*e.size)).up(0.13)
     g.fx.sparks(at,11,0x8f7a70)
-    g.cue(18,at,0.62)
+    g.cue(FX_STONE,at,0.62)
     g.cue(FX_PALM,at,1.0)
 }
 // A ground wave has to be heard by someone looking the other way. Repeat a

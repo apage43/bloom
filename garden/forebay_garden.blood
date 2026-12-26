@@ -7,7 +7,7 @@ fn forebay_soil(land: Land, p: V3) -> Option<V3> {
     if y <= HEAD_BED { return .None }
     for id in land.cells[area_slot(p)].ids {
         let s = land.slabs[id]
-        if s.p.y != y || !s.visible || (s.station != -2 && s.mat != 0) { continue }
+        if s.p.y != y || !s.visible || (s.station != -2 && s.mat != DARK_STONE) { continue }
         let d = p.sub(s.p)
         if d.dot(s.axis).abs() < s.run-0.48 && d.dot(s.side).abs() < s.half-0.48 {
             return .Some(xyz(p.x,y,p.z))
@@ -22,8 +22,8 @@ fn forebay_withy(root: V3, out: V3, size: f64, wet: bool, mut rng: u64) needs { 
     let p = if wet { river_colors(RIVER_WILLOW) } else { groveColors(0) }
     let phase = rand01(mut rng)*1.87-0.93
     Draw.push(root.x,root.y,root.z,out.x.atan2(out.z),0.0,0.0,size)
-    Draw.shape(9,0.0,0.31,0.0,1.19,0.76,1.34,phase,0.43,-0.17,p.shade,6)
-    Draw.shape(9,-0.38,0.58,-0.13,1.31,0.87,0.93,phase+1.57,0.34,0.29,p.low,6)
+    Draw.shape(SPRIG,0.0,0.31,0.0,1.19,0.76,1.34,phase,0.43,-0.17,p.shade,FOLIAGE)
+    Draw.shape(SPRIG,-0.38,0.58,-0.13,1.31,0.87,0.93,phase+1.57,0.34,0.29,p.low,FOLIAGE)
     let arms: i64 = if size > 1.1 { 4 } else { 3 }
     for j in 0..arms {
         let a = phase+2.4*j.to_f64()+0.48*rand01(mut rng)
@@ -35,13 +35,13 @@ fn forebay_withy(root: V3, out: V3, size: f64, wet: bool, mut rng: u64) needs { 
         let fork = axis.mul(reach*0.49).up(h*0.58)
         let bow = axis.mul(0.19).add(side.mul(0.51*sin(2.37*a))).up(h*0.63)
         let end = axis.mul(reach).up(h).add(floor_at(0.0,0.34))
-        sinew(start,bow,fork,0.093,0.057,5,p.bark,12)
-        Draw.shape(9,fork.x,fork.y,fork.z,0.84,0.71,1.09,a,-0.34,0.21,p.low,6)
+        sinew(start,bow,fork,0.093,0.057,5,p.bark,BARK)
+        Draw.shape(SPRIG,fork.x,fork.y,fork.z,0.84,0.71,1.09,a,-0.34,0.21,p.low,FOLIAGE)
         river_spray(fork,end,a,0.73+0.30*rand01(mut rng),p,false,j > 1,0)
         if j == 2 && phase > 0.27 {
             let bud = end.add(side.mul(0.27)).up(0.63)
-            stem(end,bud,0.021,0.006,p.ridge,12)
-            Draw.shape(9,bud.x,bud.y,bud.z,0.48,0.27,0.42,a,0.13,-0.34,if wet { 0xffe8c2 } else { 0xffb9a2 },7)
+            stem(end,bud,0.021,0.006,p.ridge,BARK)
+            Draw.shape(SPRIG,bud.x,bud.y,bud.z,0.48,0.27,0.42,a,0.13,-0.34,if wet { 0xffe8c2 } else { 0xffb9a2 },PETAL)
         }
     }
     Draw.pop()
@@ -81,9 +81,9 @@ fn forebay_bend(land: Land, a: V3, b: V3, sign: f64, mut rng: u64) needs { Draw 
         if forebay_soil(land,q) is .Some(root) {
             let h = (0.81+0.51*rand01(mut rng))*(1.0-1.72*u*u)
             let yaw = inward.x.atan2(inward.z)+u
-            Draw.shape(10,q.x,root.y-0.11,q.z,1.79,h,1.28,yaw,0.0,0.0,0x87a64e,13)
-            Draw.shape(9,q.x,root.y+0.17,q.z,1.11,h*0.61,0.76,yaw,0.27,0.16,if j%2 == 0 { 0x346944 } else { 0x5d873e },6)
-            if j%3 == 1 { Draw.shape(22,q.x,root.y-0.13,q.z,1.7,h*1.48,1.31,yaw,0.33,u,0xacc665,6) }
+            Draw.shape(SWARD,q.x,root.y-0.11,q.z,1.79,h,1.28,yaw,0.0,0.0,0x87a64e,GRASS_BLADE)
+            Draw.shape(SPRIG,q.x,root.y+0.17,q.z,1.11,h*0.61,0.76,yaw,0.27,0.16,if j%2 == 0 { 0x346944 } else { 0x5d873e },FOLIAGE)
+            if j%3 == 1 { Draw.shape(FROND,q.x,root.y-0.13,q.z,1.7,h*1.48,1.31,yaw,0.33,u,0xacc665,FOLIAGE) }
         }
     }
 }
@@ -97,10 +97,10 @@ fn forebay_plumes(root: V3, size: f64, mut rng: u64) needs { Draw } {
         let lean = facing(yaw).mul(h*(0.16+0.26*rand01(mut rng)))
         let foot = root.add(facing(2.4*j.to_f64()).mul(0.23)).up(-0.11)
         let tip = foot.add(lean).up(h)
-        sinew(foot,foot.up(h*0.74),tip,0.064,0.024,5,0x859644,6)
-        Draw.shape(22,foot.x,foot.y,foot.z,1.78,h*0.66,2.4,yaw+1.96*(j.to_f64()-1.0),0.26,0.13,0x789c4d,6)
-        Draw.shape(9,tip.x,tip.y,tip.z,0.27,h*0.19,0.34,yaw,0.67,0.08,
-            if j == 0 { 0xd99861 } else { 0xe4cd81 },6)
+        sinew(foot,foot.up(h*0.74),tip,0.064,0.024,5,0x859644,FOLIAGE)
+        Draw.shape(FROND,foot.x,foot.y,foot.z,1.78,h*0.66,2.4,yaw+1.96*(j.to_f64()-1.0),0.26,0.13,0x789c4d,FOLIAGE)
+        Draw.shape(SPRIG,tip.x,tip.y,tip.z,0.27,h*0.19,0.34,yaw,0.67,0.08,
+            if j == 0 { 0xd99861 } else { 0xe4cd81 },FOLIAGE)
     }
 }
 
@@ -121,13 +121,13 @@ fn forebay_lap(land: Land, a: V3, b: V3, bow: f64, size: f64, plumes: bool, mut 
             let r = size*(0.52+0.53*belly+0.22*rand01(mut rng))
             let yaw = axis.x.atan2(axis.z)+1.76*rand01(mut rng)-0.88
             let wet = plumes || root.y < HEAD_BED+4.6 || (q.x-head_pin(0).x).abs() < 21.0
-            Draw.shape(9,q.x,root.y+0.13,q.z,r*1.18,r*0.51,r*1.43,yaw,0.09,-0.11,
-                if wet { 0x285741 } else { 0x46652f },6)
-            Draw.shape(22,q.x,root.y-0.09,q.z,2.11*r,1.37*r,1.69*r,yaw,0.43,0.21,
-                if wet { 0x58935c } else { 0xa3b84b },6)
+            Draw.shape(SPRIG,q.x,root.y+0.13,q.z,r*1.18,r*0.51,r*1.43,yaw,0.09,-0.11,
+                if wet { 0x285741 } else { 0x46652f },FOLIAGE)
+            Draw.shape(FROND,q.x,root.y-0.09,q.z,2.11*r,1.37*r,1.69*r,yaw,0.43,0.21,
+                if wet { 0x58935c } else { 0xa3b84b },FOLIAGE)
             if i%3 != 1 {
-                Draw.shape(22,q.x,root.y-0.09,q.z,r*1.85,r*1.19,r*2.04,yaw+2.56,0.55,-0.25,
-                    if wet { 0x81b765 } else { 0x789738 },6)
+                Draw.shape(FROND,q.x,root.y-0.09,q.z,r*1.85,r*1.19,r*2.04,yaw+2.56,0.55,-0.25,
+                    if wet { 0x81b765 } else { 0x789738 },FOLIAGE)
             }
             if plumes { forebay_plumes(root,r,mut rng) }
         }
@@ -149,8 +149,8 @@ fn forebay_runner(land: Land, lip: V3, out: V3, length: f64, width: f64, mut rng
     if drop < 2.1 { return }
     let yaw = out.x.atan2(out.z)
     let crook = lip.add(out.mul(0.17))
-    sinew(seat.up(-0.23),seat.up(0.39),crook.sub(out.mul(0.31)).up(0.041),0.083,0.049,5,0x524632,12)
-    Draw.shape(9,seat.x,seat.y+0.21,seat.z,1.37*width,0.68*width,1.18,yaw,0.28,0.16,0x305e40,6)
+    sinew(seat.up(-0.23),seat.up(0.39),crook.sub(out.mul(0.31)).up(0.041),0.083,0.049,5,0x524632,BARK)
+    Draw.shape(SPRIG,seat.x,seat.y+0.21,seat.z,1.37*width,0.68*width,1.18,yaw,0.28,0.16,0x305e40,FOLIAGE)
     meadow_drape(crook,yaw,length.min(drop),width,mut rng)
 }
 

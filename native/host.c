@@ -1,5 +1,6 @@
 #include "host.h"
 #include "counts.h"
+#include "keys.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,46 +130,46 @@ void bl_poll(Input *input) {
     menu_script(window);
     while (SDL_PollEvent(&e)) {
         menu_event(window, &e, captured);
-        if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) bits |= 1;
-        if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && captured) bits |= 16384;
+        if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) bits |= KEY_CLOSE;
+        if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && captured) bits |= KEY_LOST;
         if (e.type == SDL_EVENT_MOUSE_MOTION && captured) { dx += e.motion.xrel; dy += e.motion.yrel; }
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-            if (e.button.button == SDL_BUTTON_LEFT) bits |= 32;
-            if (e.button.button == SDL_BUTTON_RIGHT) bits |= 512;
+            if (e.button.button == SDL_BUTTON_LEFT) bits |= KEY_FIRE;
+            if (e.button.button == SDL_BUTTON_RIGHT) bits |= KEY_CAST;
         }
         if (e.type != SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
         switch (e.key.scancode) {
-            case SDL_SCANCODE_SPACE: bits |= 64; break;
-            case SDL_SCANCODE_LSHIFT: case SDL_SCANCODE_RSHIFT: bits |= 128; break;
-            case SDL_SCANCODE_R: bits |= 256; break;
-            case SDL_SCANCODE_BACKSPACE: bits |= 8388608; break;
-            case SDL_SCANCODE_E: bits |= 512; break;
-            case SDL_SCANCODE_ESCAPE: bits |= 1024; break;
-            case SDL_SCANCODE_COMMA: bits |= 131072; break;
-            case SDL_SCANCODE_PERIOD: bits |= 262144; break;
-            case SDL_SCANCODE_M: bits |= 524288; break;
-            case SDL_SCANCODE_1: bits |= 1048576; break;
-            case SDL_SCANCODE_2: bits |= 2097152; break;
-            case SDL_SCANCODE_RETURN: bits |= 2048; break;
-            case SDL_SCANCODE_Q: bits |= 4096; break;
+            case SDL_SCANCODE_SPACE: bits |= KEY_JUMP; break;
+            case SDL_SCANCODE_LSHIFT: case SDL_SCANCODE_RSHIFT: bits |= KEY_DASH; break;
+            case SDL_SCANCODE_R: bits |= KEY_RELOAD; break;
+            case SDL_SCANCODE_BACKSPACE: bits |= KEY_RETRY; break;
+            case SDL_SCANCODE_E: bits |= KEY_CAST; break;
+            case SDL_SCANCODE_ESCAPE: bits |= KEY_ESCAPE; break;
+            case SDL_SCANCODE_COMMA: bits |= KEY_QUIETER; break;
+            case SDL_SCANCODE_PERIOD: bits |= KEY_LOUDER; break;
+            case SDL_SCANCODE_M: bits |= KEY_MUTE; break;
+            case SDL_SCANCODE_1: bits |= KEY_FIRST; break;
+            case SDL_SCANCODE_2: bits |= KEY_SECOND; break;
+            case SDL_SCANCODE_RETURN: bits |= KEY_ENTER; break;
+            case SDL_SCANCODE_Q: bits |= KEY_LEAVE; break;
             case SDL_SCANCODE_F11:
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN)); break;
-            case SDL_SCANCODE_F1: bits |= 8192; break;
+            case SDL_SCANCODE_F1: bits |= KEY_HIDE; break;
             default: break;
         }
     }
     if (!replay) {
         const bool *k = SDL_GetKeyboardState(NULL);
-        if (k[SDL_SCANCODE_W]) bits |= 2;
-        if (k[SDL_SCANCODE_S]) bits |= 4;
-        if (k[SDL_SCANCODE_A]) bits |= 8;
-        if (k[SDL_SCANCODE_D]) bits |= 16;
-        if (captured && (SDL_GetMouseState(NULL,NULL) & SDL_BUTTON_LMASK)) bits |= 32;
-        if (k[SDL_SCANCODE_TAB]) bits |= 4194304;
-        if (k[SDL_SCANCODE_UP]) bits |= 2;
-        if (k[SDL_SCANCODE_DOWN]) bits |= 4;
-        if (k[SDL_SCANCODE_LEFT]) bits |= 32768;
-        if (k[SDL_SCANCODE_RIGHT]) bits |= 65536;
+        if (k[SDL_SCANCODE_W]) bits |= KEY_FORWARD;
+        if (k[SDL_SCANCODE_S]) bits |= KEY_BACK;
+        if (k[SDL_SCANCODE_A]) bits |= KEY_LEFT;
+        if (k[SDL_SCANCODE_D]) bits |= KEY_RIGHT;
+        if (captured && (SDL_GetMouseState(NULL,NULL) & SDL_BUTTON_LMASK)) bits |= KEY_FIRE;
+        if (k[SDL_SCANCODE_TAB]) bits |= KEY_GUIDE;
+        if (k[SDL_SCANCODE_UP]) bits |= KEY_FORWARD;
+        if (k[SDL_SCANCODE_DOWN]) bits |= KEY_BACK;
+        if (k[SDL_SCANCODE_LEFT]) bits |= KEY_TURN_LEFT;
+        if (k[SDL_SCANCODE_RIGHT]) bits |= KEY_TURN_RIGHT;
     }
     Uint64 now = SDL_GetTicksNS();
     if (!replay) SDL_GetWindowSizeInPixels(window, &width, &height);

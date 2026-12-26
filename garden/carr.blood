@@ -17,9 +17,9 @@ fn carr_pad(p: V3, radius: f64, yaw: f64, mut rng: u64) needs { Draw } {
         let a = half*((j.to_f64()+1.0)/3.0-1.0)
         let tip = carr_rim(a-half/6.0,yaw)
         let next = carr_rim(a,yaw)
-        web(hub,last,next,tip,0.032,wax,6)
+        web(hub,last,next,tip,0.032,wax,FOLIAGE)
         if j%2 == 0 && radius > 0.19 {
-            stem(hub.up(0.006),between(hub,next,0.84).up(0.006),0.013,0.003,if tone < 0.11 { 0xd9834b } else { 0x96b063 },6)
+            stem(hub.up(0.006),between(hub,next,0.84).up(0.006),0.013,0.003,if tone < 0.11 { 0xd9834b } else { 0x96b063 },FOLIAGE)
         }
         last = next
     }
@@ -30,7 +30,7 @@ fn carr_pad(p: V3, radius: f64, yaw: f64, mut rng: u64) needs { Draw } {
 // The sepals and the low outer petals sit just clear of the meniscus.
 fn carr_lily(x: f64, z: f64, r: f64, rose: bool, mut rng: u64) needs { Draw } {
     Draw.push(x,0.039,z,6.28*rand01(mut rng),0.0,0.0,r)
-    Draw.rod(-0.11,-0.21,0.023,0.0,0.23,0.0,0.066,0.091,0x664927,6)
+    Draw.rod(-0.11,-0.21,0.023,0.0,0.23,0.0,0.066,0.091,0x664927,FOLIAGE)
     Draw.push(0.0,0.19,0.0,0.0,0.21*rand01(mut rng),-0.15,1.0)
     let opening = 0.21*rand01(mut rng)
     for k in 0..3i64 {
@@ -43,13 +43,13 @@ fn carr_lily(x: f64, z: f64, r: f64, rose: bool, mut rng: u64) needs { Draw } {
             let length = (0.51-0.087*row)*(0.88+0.23*rand01(mut rng))
             let pitch = 1.42-opening-row*0.39+0.14*rand01(mut rng)
             let reach = 0.045+sin(pitch)*length
-            Draw.shape(3,reach*sin(a),cos(pitch)*length,reach*cos(a),0.222-row*0.041,length,0.092,a,pitch,0.13*sin(5.0*a),tint,7)
+            Draw.shape(LEAF,reach*sin(a),cos(pitch)*length,reach*cos(a),0.222-row*0.041,length,0.092,a,pitch,0.13*sin(5.0*a),tint,PETAL)
         }
     }
-    Draw.shape(5,0.0,0.26,0.0,0.19,0.147,0.19,0.0,0.0,0.0,0xff8c16,7)
+    Draw.shape(PEBBLE,0.0,0.26,0.0,0.19,0.147,0.19,0.0,0.0,0.0,0xff8c16,PETAL)
     for j in 0..10i64 {
         let a = j.to_f64()*0.62832
-        Draw.shape(3,0.133*sin(a),0.39+0.037*sin(a*4.0),0.133*cos(a),0.04,0.127,0.022,a,0.36,0.0,0xffd748,7)
+        Draw.shape(LEAF,0.133*sin(a),0.39+0.037*sin(a*4.0),0.133*cos(a),0.04,0.127,0.022,a,0.36,0.0,0xffd748,PETAL)
     }
     Draw.pop()
     Draw.pop()
@@ -71,11 +71,11 @@ fn carr_raft(x: f64, z: f64, count: i64, bloom: f64, mut rng: u64) needs { Draw 
         carr_pad(p,r,a+0.86*rand01(mut rng),mut rng)
         if j == 2 && bloom > 0.16 {
             Draw.push(p.x,0.04,p.z,a,0.0,-0.28,bloom)
-            Draw.rod(0.0,-0.19,0.0,0.0,0.66,0.0,0.049,0.037,0x764830,6)
-            Draw.shape(8,0.0,0.79,0.0,0.179,0.37,0.17,0.0,0.0,0.0,0xff8ea7,7)
+            Draw.rod(0.0,-0.19,0.0,0.0,0.66,0.0,0.049,0.037,0x764830,FOLIAGE)
+            Draw.shape(DROP,0.0,0.79,0.0,0.179,0.37,0.17,0.0,0.0,0.0,0xff8ea7,PETAL)
             for k in 0..3i64 {
                 let b = k.to_f64()*2.0944
-                Draw.shape(3,0.128*sin(b),0.686,0.128*cos(b),0.156,0.312,0.071,b,0.16,0.14,0x72823d,6)
+                Draw.shape(LEAF,0.128*sin(b),0.686,0.128*cos(b),0.156,0.312,0.071,b,0.16,0.14,0x72823d,FOLIAGE)
             }
             Draw.pop()
         }
@@ -87,21 +87,21 @@ fn carr_raft(x: f64, z: f64, count: i64, bloom: f64, mut rng: u64) needs { Draw 
 fn carr_sedge(x: f64, z: f64, h: f64, mut rng: u64) needs { Draw } {
     let yaw = 6.28*rand01(mut rng)
     Draw.push(x,-0.017,z,yaw,0.0,0.0,h)
-    Draw.shape(10,0.0,0.0,0.0,1.13,0.84,0.81,0.0,0.0,0.0,0x457144,13)
-    Draw.shape(10,0.09,0.0,0.02,0.72,1.06,0.63,1.91,0.0,0.0,0x75883c,13)
+    Draw.shape(SWARD,0.0,0.0,0.0,1.13,0.84,0.81,0.0,0.0,0.0,0x457144,GRASS_BLADE)
+    Draw.shape(SWARD,0.09,0.0,0.02,0.72,1.06,0.63,1.91,0.0,0.0,0x75883c,GRASS_BLADE)
     for j in 0..9i64 {
         let a = 2.39996*j.to_f64()+rand01(mut rng)*0.37
         let reach = 0.31+0.62*rand01(mut rng)
         let top = 1.28-0.43*reach+0.21*rand01(mut rng)
         let drop = 0.07+0.84*(1.0-reach)*rand01(mut rng)
         let green: i64 = if j%4 == 1 { 0xb2b859 } else if j%3 == 0 { 0x477441 } else { 0x779644 }
-        Draw.sweep(0.113*sin(a),0.0,0.113*cos(a),0.24*sin(a),top,0.24*cos(a),reach*sin(a),drop,reach*cos(a),0.019,0.001,6,green,6)
+        Draw.sweep(0.113*sin(a),0.0,0.113*cos(a),0.24*sin(a),top,0.24*cos(a),reach*sin(a),drop,reach*cos(a),0.019,0.001,6,green,FOLIAGE)
     }
     if rand01(mut rng) < 0.58 {
         let y = 1.08+0.44*rand01(mut rng)
-        Draw.rod(0.0,0.0,0.0,0.139,y,0.0,0.014,0.007,0x9a9b54,6)
-        Draw.shape(5,0.139,y,0.0,0.032,0.167,0.033,0.0,0.0,-0.11,0x713721,6)
-        Draw.rod(0.152,y+0.12,0.0,0.169,y+0.281,0.0,0.008,0.003,0xe0b561,6)
+        Draw.rod(0.0,0.0,0.0,0.139,y,0.0,0.014,0.007,0x9a9b54,FOLIAGE)
+        Draw.shape(PEBBLE,0.139,y,0.0,0.032,0.167,0.033,0.0,0.0,-0.11,0x713721,FOLIAGE)
+        Draw.rod(0.152,y+0.12,0.0,0.169,y+0.281,0.0,0.008,0.003,0xe0b561,FOLIAGE)
     }
     Draw.pop()
 }
@@ -126,11 +126,11 @@ fn carr_climber(x: f64, h: f64, z: f64, phase: f64) needs { Draw } {
         let a = phase+10.1*t
         let bend = beat_in(t,0.79,1.0)
         let joint = xyz(x+0.29*sin(a)+0.37*t*cos(phase),h*(t/0.82).min(1.0)+0.09*bend,z+0.057*cos(2.0*a)-0.72*bend)
-        stem(foot,joint,0.033-0.022*t,0.031-0.024*t,0x626b34,6)
+        stem(foot,joint,0.033-0.022*t,0.031-0.024*t,0x626b34,FOLIAGE)
         let side = if j%2 == 0 { 1.0 } else { -1.0 }
         let r = 0.12+0.07*(1.0+sin(3.14*a))
-        Draw.shape(3,joint.x+side*r*0.69,joint.y-r*0.41,joint.z+0.43*r,0.73*r,r,0.24*r,side*1.09,2.07,0.16*sin(a),if j%3 == 1 { 0x7c973b } else { 0x3b743f },6)
-        if j%3 == 2 { Draw.shape(9,joint.x,joint.y,joint.z,0.376,0.29,0.235,a,0.74,0.27,0x436633,6) }
+        Draw.shape(LEAF,joint.x+side*r*0.69,joint.y-r*0.41,joint.z+0.43*r,0.73*r,r,0.24*r,side*1.09,2.07,0.16*sin(a),if j%3 == 1 { 0x7c973b } else { 0x3b743f },FOLIAGE)
+        if j%3 == 2 { Draw.shape(SPRIG,joint.x,joint.y,joint.z,0.376,0.29,0.235,a,0.74,0.27,0x436633,FOLIAGE) }
         foot = joint
     }
 }
@@ -160,9 +160,9 @@ fn carr_box(side: f64, tall: bool, mut rng: u64) needs { Draw } {
             let r = 0.43+0.22*lush+0.14*rand01(mut rng)
             meadow_drape(xyz(dx,h+0.06,lip+0.087),0.0,len,r,mut rng)
             let dz = lip-0.21-0.41*rand01(mut rng)
-            Draw.shape(9,dx,h+0.116,dz,r*1.22,0.26,r,phase,0.15,0.21,0x436637,6)
-            Draw.shape(10,dx,h+0.038,dz,r*1.45,r*0.69,r,dx,0.0,0.0,0x7c9739,13)
-            Draw.shape(10,dx,h+0.074,lip-0.081,r,r,r,dx*0.26,1.09+0.64*lush,0.15,0x70994d,33)
+            Draw.shape(SPRIG,dx,h+0.116,dz,r*1.22,0.26,r,phase,0.15,0.21,0x436637,FOLIAGE)
+            Draw.shape(SWARD,dx,h+0.038,dz,r*1.45,r*0.69,r,dx,0.0,0.0,0x7c9739,GRASS_BLADE)
+            Draw.shape(SWARD,dx,h+0.074,lip-0.081,r,r,r,dx*0.26,1.09+0.64*lush,0.15,0x70994d,FROND_LEAF)
             if j%2 == 0 {
                 Draw.push(dx,h+0.051,dz,0.0,0.0,0.0,r+0.09)
                 if face == 0 && j != 2 { grovePoppy(0.0,0.0,1.0,phase,false,mut rng) }
@@ -186,12 +186,12 @@ fn carr_lintel(side: f64, mut rng: u64) needs { Draw } {
         let x = 173.0+side*(12.83-0.85*t*count.to_f64())
         let y = 9.43+6.45*t+0.81*sin(a)+0.24*rand01(mut rng)
         let p = xyz(x,y,-729.95-0.21*cos(3.8*a))
-        stem(last,p,0.154-0.11*t,0.139-0.11*t,0x635635,12)
+        stem(last,p,0.154-0.11*t,0.139-0.11*t,0x635635,BARK)
         let w = 0.71+0.54*rand01(mut rng)
-        Draw.shape(9,p.x,p.y,p.z,w*1.52,w,w*0.68,a,0.19,0.52,0x346540,6)
+        Draw.shape(SPRIG,p.x,p.y,p.z,w*1.52,w,w*0.68,a,0.19,0.52,0x346540,FOLIAGE)
         let length = (0.86+rand01(mut rng)*3.84+1.32*sin(8.3*t)).min(y-9.2)
         if length > 0.32 { meadow_drape(p,3.14159,length,w*0.87,mut rng) }
-        if j%3 == 0 { Draw.shape(9,p.x,p.y+0.26,p.z-0.57,0.73,0.41,0.42,a,0.43,0.12,if side < 0.0 { 0xc080dd } else { 0xffb2bd },7) }
+        if j%3 == 0 { Draw.shape(SPRIG,p.x,p.y+0.26,p.z-0.57,0.73,0.41,0.42,a,0.43,0.12,if side < 0.0 { 0xc080dd } else { 0xffb2bd },PETAL) }
         last = p
     }
 }
@@ -232,19 +232,19 @@ fn wet_apron(mut rng: u64) needs { Draw } {
 // Black-capped terns. The hand lags the elbow on the recovery stroke;
 // a dark trailing primary continues the line of each bent wrist.
 fn carr_tern(phase: f64, flap: f64, open: f64) needs { Draw } {
-    Draw.shape(8,0.0,0.0,0.0,0.054,0.143,0.055,0.0,-1.49,0.0,0xebece7,7)
-    Draw.shape(5,0.0,0.032,0.125,0.045,0.046,0.059,0.0,0.0,0.0,0xfff9ed,7)
-    Draw.shape(5,0.0,0.053,0.125,0.047,0.032,0.061,0.0,0.19,0.0,0x202332,7)
-    Draw.rod(0.0,0.037,0.163,0.0,0.021,0.237,0.014,0.001,0xe84d23,7)
+    Draw.shape(DROP,0.0,0.0,0.0,0.054,0.143,0.055,0.0,-1.49,0.0,0xebece7,PETAL)
+    Draw.shape(PEBBLE,0.0,0.032,0.125,0.045,0.046,0.059,0.0,0.0,0.0,0xfff9ed,PETAL)
+    Draw.shape(PEBBLE,0.0,0.053,0.125,0.047,0.032,0.061,0.0,0.19,0.0,0x202332,PETAL)
+    Draw.rod(0.0,0.037,0.163,0.0,0.021,0.237,0.014,0.001,0xe84d23,PETAL)
     let arm = 0.12+0.89*flap*sin(phase)
     let wrist = -0.22+0.98*flap*sin(phase-0.83)
     for side in [-1.0f64,1.0] {
-        Draw.shape(3,0.025*side,0.004,-0.151,0.026,0.094,0.012,side*2.91,1.53,0.0,0xc3d1dc,7)
+        Draw.shape(LEAF,0.025*side,0.004,-0.151,0.026,0.094,0.012,side*2.91,1.53,0.0,0xc3d1dc,PETAL)
         Draw.push(side*0.024,0.019,0.044,side*1.49*(1.0-open),0.0,side*arm,0.51+0.49*open)
-        web(floor_at(0.0,0.013),floor_at(side*0.183,0.056),floor_at(0.0,-0.128),floor_at(side*0.183,-0.079),side*0.018,0xe2ebef,7)
+        web(floor_at(0.0,0.013),floor_at(side*0.183,0.056),floor_at(0.0,-0.128),floor_at(side*0.183,-0.079),side*0.018,0xe2ebef,PETAL)
         Draw.push(side*0.183,0.0,0.0,0.0,0.0,side*(wrist-arm),1.0)
-        web(floor_at(0.0,0.056),floor_at(side*0.157,-0.025),floor_at(0.0,-0.079),floor_at(side*0.157,-0.105),side*0.012,0xb1bfce,7)
-        web(floor_at(side*0.157,-0.025),floor_at(side*0.29,-0.181),floor_at(side*0.157,-0.105),floor_at(side*0.286,-0.184),side*0.005,0x313a50,7)
+        web(floor_at(0.0,0.056),floor_at(side*0.157,-0.025),floor_at(0.0,-0.079),floor_at(side*0.157,-0.105),side*0.012,0xb1bfce,PETAL)
+        web(floor_at(side*0.157,-0.025),floor_at(side*0.29,-0.181),floor_at(side*0.157,-0.105),floor_at(side*0.286,-0.184),side*0.005,0x313a50,PETAL)
         Draw.pop()
         Draw.pop()
     }
@@ -284,7 +284,7 @@ fn crossbill(time: f64, victory: f64, eye: V3) needs { Draw } {
                 let s = age-0.029*k.to_f64()
                 let h = s*(1.58+0.31*sin(a)-4.9*s)
                 if h <= 0.0 { continue }
-                Draw.shape(5,x+s*sin(a),0.043+h,start+s*cos(a)+0.031*a,0.012,0.027,0.012,a,0.67,0.32,0xd6f5f3,7)
+                Draw.shape(PEBBLE,x+s*sin(a),0.043+h,start+s*cos(a)+0.031*a,0.012,0.027,0.012,a,0.67,0.32,0xd6f5f3,PETAL)
             }
         }
     }

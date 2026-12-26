@@ -43,43 +43,43 @@ fn Land.outworks(mut land: Land) {
 fn brake_housing() needs { Draw } {
     Draw.push(198.0,0.0,-553.7,0.0,0.0,0.0,1.0)
     let start = xyz(0.0,-1.3,0.0)
-    stem(start,xyz(0.0,31.0,0.0),4.21,3.67,0x573a2a,1)
-    stem(start,xyz(0.0,5.8,0.0),4.08,4.32,0x363236,1)
+    stem(start,xyz(0.0,31.0,0.0),4.21,3.67,0x573a2a,IRON)
+    stem(start,xyz(0.0,5.8,0.0),4.08,4.32,0x363236,IRON)
     for k in 0..11 {
         let y = k.to_f64()*2.81
         let a = 4.43-y*0.016
-        Draw.rod(0.0,y,0.0,0.0,y+0.27,0.0,a,a,0x7e4a26,2)
+        Draw.rod(0.0,y,0.0,0.0,y+0.27,0.0,a,a,0x7e4a26,BRASS)
         for j in 0..13 {
             let angle = j.to_f64()*0.48332
             let x = sin(angle)*a
             let z = cos(angle)*a
-            Draw.rod(x,y, z,x,y+0.38,z,0.095,0.081,0x3e3935,1)
+            Draw.rod(x,y, z,x,y+0.38,z,0.095,0.081,0x3e3935,IRON)
         }
     }
     for sign in [-1.0f64,1.0] {
         let x = sign*7.33
         let tip = xyz(x,27.2,0.0)
-        stem(tip,tip.up(-15.6),0.73,1.36,0x38312d,1)
-        block(x,15.79,0.0,3.42,1.64,8.21,0x38271e,1)
+        stem(tip,tip.up(-15.6),0.73,1.36,0x38312d,IRON)
+        block(x,15.79,0.0,3.42,1.64,8.21,0x38271e,IRON)
         for i in 0..6 {
             let y = 17.0+i.to_f64()*1.69
-            ashBeam(x,y,x*0.515,y-2.34,0.0,0.32,1.12,0x724431,1)
-            for z in [-1.0f64,1.0] { block(x,y,z,2.21,0.29,0.73,0x8d5b34,2) }
+            ashBeam(x,y,x*0.515,y-2.34,0.0,0.32,1.12,0x724431,IRON)
+            for z in [-1.0f64,1.0] { block(x,y,z,2.21,0.29,0.73,0x8d5b34,BRASS) }
         }
         let h = if sign > 0.0 { 14.18 } else { 2.21 }
-        ashRing(0.0,h,sign*4.38,1.82,0.3,0.51,33,0x684527,2)
-        ashRing(0.0,h,sign*4.19,1.54,0.66,0.29,28,0x29201e,1)
+        ashRing(0.0,h,sign*4.38,1.82,0.3,0.51,33,0x684527,BRASS)
+        ashRing(0.0,h,sign*4.19,1.54,0.66,0.29,28,0x29201e,IRON)
         // Split nozzles: the new water keeps using the same catchpipe.
         for j in 0..4 {
             let y = 29.0-j.to_f64()*1.97
             let z = -0.23*j.to_f64()
-            Draw.sweep(x*0.38,y,z,x*3.5,y+4.12,z+2.7,x*4.32,-0.61,z+0.4,1.11,1.33,18,0x532f22,1)
+            Draw.sweep(x*0.38,y,z,x*3.5,y+4.12,z+2.7,x*4.32,-0.61,z+0.4,1.11,1.33,18,0x532f22,IRON)
         }
     }
-    Draw.rod(0.0,29.6,0.0,0.0,32.1,0.0,5.13,5.13,0x2b2727,1)
-    Draw.rod(0.0,32.1,0.0,0.0,35.2,0.0,5.11,2.03,0x6d4634,1)
-    Draw.rod(0.0,35.1,0.0,0.0,39.51,0.0,1.96,1.92,0x302b29,1)
-    for t in [36.4f64,37.36,38.32] { Draw.rod(0.0,t,0.0,0.0,t+0.15,0.0,2.13,2.13,0xfc6721,5) }
+    Draw.rod(0.0,29.6,0.0,0.0,32.1,0.0,5.13,5.13,0x2b2727,IRON)
+    Draw.rod(0.0,32.1,0.0,0.0,35.2,0.0,5.11,2.03,0x6d4634,IRON)
+    Draw.rod(0.0,35.1,0.0,0.0,39.51,0.0,1.96,1.92,0x302b29,IRON)
+    for t in [36.4f64,37.36,38.32] { Draw.rod(0.0,t,0.0,0.0,t+0.15,0.0,2.13,2.13,0xfc6721,GLOWING) }
     Draw.pop()
 }
 fn Game.bypass_goal(g: Game) -> V3 {
@@ -95,7 +95,7 @@ fn under_guyline(p: V3) -> bool {
 }
 fn Game.outer_arm(mut g: Game) {
     let p = g.player.p
-    let closed = !button(g.opened,256)
+    let closed = !button(g.opened,CRANE_OPEN)
     if !closed && crane_site().local(p).x > 128.2 && under_guyline(p) { g.arrive(54); return }
     // Or come round by the floor, off the edge of the slab before it.
     if !closed && p.sub(waypoint(54)).len() < 6.0 { g.arrive(54); return }

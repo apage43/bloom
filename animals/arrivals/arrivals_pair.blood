@@ -238,10 +238,10 @@ fn Game.mount(mut g: Game, mark: V3, entry: Entry) {
 fn bracket_work(o: Break, age: f64) needs { Draw } {
     Draw.push(o.p.x,o.p.y,o.p.z,o.out.x.atan2(o.out.z),0.0,0.0,o.size)
     let wall = -0.2
-    block(0.0,1.55,wall-0.02,2.5,3.1,0.07,0x1b2023,1)
+    block(0.0,1.55,wall-0.02,2.5,3.1,0.07,0x1b2023,IRON)
     for x in [-0.3f64,0.31] {
-        stem(xyz(x,-0.1,wall+0.08),xyz(x,3.5,wall+0.08),0.085,0.085,0x20272b,1)
-        for y in [0.1f64,3.25] { stem(xyz(x-0.17,y,wall+0.08),xyz(x+0.17,y,wall+0.08),0.12,0.12,0x5a4435,2) }
+        stem(xyz(x,-0.1,wall+0.08),xyz(x,3.5,wall+0.08),0.085,0.085,0x20272b,IRON)
+        for y in [0.1f64,3.25] { stem(xyz(x-0.17,y,wall+0.08),xyz(x+0.17,y,wall+0.08),0.12,0.12,0x5a4435,BRASS) }
     }
     for i in 0..3i64 {
         let y = match i { 0 => 2.42, 1 => 1.62, _ => 0.78 }
@@ -257,15 +257,15 @@ fn bracket_work(o: Break, age: f64) needs { Draw } {
             let b = -side*0.56*(z+1).to_f64()
             let ha = bow*(1.0-(z.to_f64()-2.0).abs()*0.5)
             let hb = bow*(1.0-(z.to_f64()-1.0).abs()*0.5)
-            web(xyz(a,-0.09,ha),xyz(a,0.09,ha),xyz(b,-0.09,hb),xyz(b,0.09,hb),0.01,0x232a2e,1)
+            web(xyz(a,-0.09,ha),xyz(a,0.09,ha),xyz(b,-0.09,hb),xyz(b,0.09,hb),0.01,0x232a2e,IRON)
         }
-        orb(0.0,0.0,0.03,0.085,0.085,0.06,0x8a6a46,2)
+        orb(0.0,0.0,0.03,0.085,0.085,0.06,0x8a6a46,BRASS)
         Draw.pop()
-        if t < 0.0 { orb(-1.12*side,y,wall+0.09,0.085,0.085,0.06,0x8a6a46,2) }
+        if t < 0.0 { orb(-1.12*side,y,wall+0.09,0.085,0.085,0.06,0x8a6a46,BRASS) }
         else if t < 0.7 {
             // The far bolt goes across the room.
             let q = xyz(-1.12*side-1.4*side*t,y+1.2*t-4.9*t*t,wall+0.1+5.5*t)
-            orb(q.x,q.y,q.z,0.07,0.07,0.09,0xb08a5a,2)
+            orb(q.x,q.y,q.z,0.07,0.07,0.09,0xb08a5a,BRASS)
         }
     }
     Draw.pop()
@@ -288,7 +288,7 @@ fn waiting_fixtures(g: Game) needs { Draw } {
         let e = Mob { kind:HINGE,p,size:1.0,hp:1,max_hp:1,phase:1.0,timer:1.0,yaw:h.yaw,birth:1.0,
             temper:Temper { lane:side*0.2 },cling:Cling { perch:p,half:1.0,hung:true,fall:0.0,lift:1.24 },
             come:Coming { entry:Entry { way:WAY_FIXTURE,out:h.front(),from:p },span:1.0 } }
-        bracket_work(Break { p,foot:p,out:h.front(),way:WAY_FIXTURE,kind:HINGE,style:0,seed:1.0,size:1.0,born:FOREVER,snap:0.0,color:0,mat:1 },-1.0)
+        bracket_work(Break { p,foot:p,out:h.front(),way:WAY_FIXTURE,kind:HINGE,style:0,seed:1.0,size:1.0,born:FOREVER,snap:0.0,color:0,mat:IRON },-1.0)
         Draw.push(p.x,p.y,p.z,e.yaw,0.0,0.0,1.0)
         demon(g,e,d.len())
         Draw.pop()

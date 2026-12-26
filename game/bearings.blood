@@ -57,7 +57,7 @@ fn Game.read_stall(mut g: Game, dt: f64) {
     g.bearings.stall = s
 }
 fn Game.read_ground(mut g: Game, dt: f64) {
-    if g.stage == 6 { return }
+    if g.stage == RESTORED { return }
     g.read_stall(dt)
     let b = g.bearings
     let p = g.player
@@ -118,5 +118,5 @@ fn Game.read_ground(mut g: Game, dt: f64) {
     g.bearings = b
 }
 fn Game.blown(g: Game) -> bool {
-    g.guide || (g.bearings.gust > 0.0 && g.stage < 5 && g.player.grounded)
+    g.guide || (g.bearings.gust > 0.0 && g.stage < AT_DAM && g.player.grounded)
 }

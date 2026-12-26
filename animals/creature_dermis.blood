@@ -14,27 +14,3 @@ fn welt(a: V3, m: V3, b: V3, r: f64, tint: i64, mat: i64) needs { Draw } {
     sinew(x,waist,y,r*0.923,r*0.856,5,tint,mat)
     sinew(y,end,b,r*0.856,r*0.026,5,tint,mat)
 }
-// A puckered, closed-over puncture with a sunken maroon core. These are
-// old injuries under the oil, separate from the live wound and its poppy.
-fn pock(p: V3, n: V3, angle: f64, size: f64, detail: bool) needs { Draw } {
-    Draw.push(p.x,p.y,p.z,n.x.atan2(n.z),(-n.y).atan2(n.flat().len()),angle,size)
-    Draw.shape(8,0.0,0.0,-0.19,0.63,1.37,0.44,0.0,0.09,0.13,0x45212a,4)
-    Draw.shape(8,-0.033,0.15,0.131,0.293,0.88,0.21,0.0,-0.061,-0.099,0x180e19,28)
-    ridge(xyz(0.11,-1.81,-0.24),xyz(0.337,0.037,0.197),xyz(-0.14,1.74,-0.42),0.214,0.065,0x925f56,16)
-    if detail {
-        for k in 0..4 {
-            let a = k.to_f64()*1.873
-            let along = 0.97*cos(a)
-            let out = 1.289*sin(a+0.57)
-            sinew(xyz(0.16*out,0.24*along,0.25),xyz(0.47*out,0.61*along,0.33),xyz(out,along,-0.083),
-                0.135,0.017,5,if k%2 == 0 { 0x753f3e } else { 0x2d1922 },4)
-        }
-    }
-    Draw.pop()
-}
-fn bruise(f: Tissue, y: f64, angle: f64, twist: f64, size: f64, h: Hide) needs { Draw } {
-    let p = f.latitude(y,angle)
-    let q = f.local(p.sub(f.a))
-    let n = tissue_roll(xyz(q.x/f.b.x,q.y/f.b.y,q.z/f.b.z),f.c.x).unit()
-    pock(p,n,twist,size,h.lod == 3)
-}

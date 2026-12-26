@@ -7,14 +7,14 @@ fn cues(g: Game, id: i64) -> i64 {
 }
 fn at_the_breach(cast: i64) -> Game {
     let g = new_game()
-    g.stage = 5
-    g.zone = 5
-    g.opened = 510|DRAINED
+    g.stage = AT_DAM
+    g.zone = AT_DAM
+    g.opened = UP_TO_CRANE|DRAINED
     g.player.p = waypoint(55)
     g.progress(0.01)
     g.cast = cast
-    g.owned = 3
-    g.braces = 3
+    g.owned = BOTH
+    g.braces = BOTH
     g.boss_hp = 1000
     g.enemies[0].hp = 1000
     g.sounds.clear()
@@ -42,8 +42,8 @@ test "only the last phase sends a second ring, and each ring can be jumped on it
         g.echo_ring(0.01)
         g.wave = ECHO_GAP+0.05
         g.echo_ring(0.01)
-        assert (g.echo > 0.0) == (cast == 3)
-        assert cues(g,FX_RING) == (if cast == 3 { 1 } else { 0 })
+        assert (g.echo > 0.0) == (cast == BOTH)
+        assert cues(g,FX_RING) == (if cast == BOTH { 1 } else { 0 })
     }
     for height in [0.0f64,1.2] {
         let g = at_the_breach(3)
@@ -69,8 +69,8 @@ test "the furnace rakes ten clots across the marked line and only after both cas
             e.lunge = decay(e.lunge,0.0158)
             g.furnace(e,before)
         }
-        assert g.bolts.len() == (if cast == 3 { 10u64 } else { 0u64 })
-        if cast == 3 {
+        assert g.bolts.len() == (if cast == BOTH { 10u64 } else { 0u64 })
+        if cast == BOTH {
             // It crosses the runner's place once, from one side to the other.
             let first = g.bolts[0].vel.unit()
             let final = g.bolts[9].vel.unit()
@@ -85,8 +85,8 @@ test "the dam fails for 3.9 seconds, harmlessly, before daylight" {
     g.player.p = xyz(180.0,0.0,-788.0)
     g.player.pitch = 0.18
     g.shoot()
-    g.wound(0,9000,g.center.up(3.1),true,3)
-    assert g.stage == 6 && g.failing() && cues(g,FX_DAM_FALL) == 1
+    g.wound(0,9000,g.center.up(3.1),true,DAM_THROAT)
+    assert g.stage == RESTORED && g.failing() && cues(g,FX_DAM_FALL) == 1
     let petals = g.fx.petals
     for i in 0..(100.0*FAILING).to_i64()-2 {
         g.tick(Input {},0.01)
@@ -99,12 +99,12 @@ test "the dam fails for 3.9 seconds, harmlessly, before daylight" {
 test "a hit, a stagger and a kill never share a sound" {
     for case in 0..3i64 {
         let g = new_game()
-        g.summon(0,g.player.p.add(floor_at(0.0,-8.0)),0.0)
+        g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-8.0)),0.0)
         g.sounds.clear()
         let e = g.enemies[g.enemies.len()-1]
         if case == 2 { e.hp = 0 }
         g.answer(e,e.chest(),false,case == 1)
-        assert cues(g,2) == (if case == 0 { 1 } else { 0 })
+        assert cues(g,FX_MEAT) == (if case == 0 { 1 } else { 0 })
         assert cues(g,FX_STAGGER) == (if case == 1 { 1 } else { 0 })
         assert cues(g,FX_KILL) == (if case == 2 { 1 } else { 0 })
         assert (g.player.felled > 0.0) == (case == 2)
@@ -113,7 +113,7 @@ test "a hit, a stagger and a kill never share a sound" {
 test "the eighth shell and the seating block each announce themselves once" {
     let g = new_game()
     for i in 0..900 {
-        g.trigger(32,0.01)
+        g.trigger(KEY_FIRE,0.01)
         if g.player.ammo == 0 { break }
     }
     assert g.player.ammo == 0 && cues(g,FX_LAST) == 1 && cues(g,FX_BREECH) == 0
@@ -122,28 +122,27 @@ test "the eighth shell and the seating block each announce themselves once" {
     assert g.player.ammo == 8 && cues(g,FX_BREECH) == 1
 }
 test "warnings outrank everything and make room; ordinary answers do not" {
-    for id in FX_RUSH..=FX_REACH {
-        let r = feel_route(id.to_u64())
+    for id in [FX_RUSH,FX_FAN,FX_TRIP,FX_REACH] {
+        let r = audio_route(id.to_u64())
         assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && r.attack_ms >= 600
     }
-    for id in FX_CRAWL..=FX_WHIP { assert feel_route(id.to_u64()).priority < 6 && feel_route(id.to_u64()).score == 0.0 }
-    for id in FX_RUSH..=FX_SHUT_IRON { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
-    assert FX_RUSH-1 == FX_OUTLET && effect_id(FX_OUTLET) && audio_route(FX_OUTLET.to_u64()).priority == 6
+    for id in [FX_CRAWL,FX_STAGGER,FX_KILL,FX_IRON,FX_GROWTH,FX_BREECH,FX_LAST,FX_BLUNT,FX_BURN,FX_WHIP] {
+        assert audio_route(id.to_u64()).priority < 6 && audio_route(id.to_u64()).score == 0.0
+    }
+    assert effect_id(FX_OUTLET) && audio_route(FX_OUTLET.to_u64()).priority == 6
     assert !effect_id(PINNED.to_i64())
     // The shoulder has three of them, by how far it has to come.
     for id in [FX_JAB,FX_HEAVE] {
-        let r = feel_route(id.to_u64())
+        let r = audio_route(id.to_u64())
         assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && from_a_body(id.to_u64())
     }
     assert shoulder_tell(3.0) == FX_JAB && shoulder_tell(7.0) == FX_RUSH && shoulder_tell(12.0) == FX_HEAVE
-    // The weight of a body, and what a fitting does after it: 112 to 122.
-    for id in FX_LOAD..=FX_HEAVE { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
     // The dam's teeth and its fist on the thorns never talk over a warning.
     for id in [FX_SHUT_BONE,FX_SHUT_IRON,FX_STOP_BONE,FX_STOP_IRON,FX_SPRING_BONE,FX_SPRING_IRON,FX_FIST_CATCH,FX_FIST_FREE] {
-        let r = feel_route(id.to_u64())
+        let r = audio_route(id.to_u64())
         assert effect_id(id) && r.level > 0.0 && r.priority < 6 && r.score == 0.0
     }
-    assert effect_id(FX_FIST_HOLD) && world_route(FX_FIST_HOLD.to_u64()).priority < 6
+    assert effect_id(FX_FIST_HOLD) && audio_route(FX_FIST_HOLD.to_u64()).priority < 6
 }
 // Hands that only know what the screen and the floor show. They look at the
 // mouth, wait a quarter of a second, then strafe or jump like anyone would.
@@ -176,7 +175,7 @@ test "a runner who reads the lanes strafes into the hole in the furnace rake" {
                     seen = seen+0.01
                     let gap = e.rake_mark(e.rake_gap()).sub(g.player.p).flat()
                     let across = gap.dot(right(g.player.yaw))
-                    if seen > 0.25 && gap.len() > 0.5 && across.abs() > 0.3 { input.bits = if across > 0.0 { 16 } else { 8 } }
+                    if seen > 0.25 && gap.len() > 0.5 && across.abs() > 0.3 { input.bits = if across > 0.0 { KEY_RIGHT } else { KEY_LEFT } }
                 }
                 g.tick(input,0.01)
                 thrown = std.num.max(thrown,g.bolts.len())
@@ -198,9 +197,9 @@ test "one ordinary jump per ring clears both, from anywhere on the apron" {
             let input = Input {}
             let reach = g.player.p.sub(g.wave_center).flat().len()
             for r in [g.wave,g.echo] {
-                if r > 0.0 && r < reach && (reach-r)/19.0 < 0.26 && g.player.grounded { input.bits = 64 }
+                if r > 0.0 && r < reach && (reach-r)/19.0 < 0.26 && g.player.grounded { input.bits = KEY_JUMP }
             }
-            if input.bits == 64 { jumps = jumps+1 }
+            if input.bits == KEY_JUMP { jumps = jumps+1 }
             g.tick(input,0.01)
             if g.enemies[0].action != 1 { g.enemies[0].timer = 9.0 }
         }
@@ -221,7 +220,7 @@ test "the fall itself never shoves the runner: only the ride (ride_tests) moves 
         let stood = g.player.p
         g.enemies[0].hp = 0
         g.enemies[0].death = 0.001
-        g.stage = 6
+        g.stage = RESTORED
         g.victory = -FAILING
         for i in 0..(100.0*FAILING).to_i64()+10 { g.fall_apart(0.01) }
         assert g.player.p.distance(stood) == 0.0

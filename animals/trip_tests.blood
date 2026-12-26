@@ -2,7 +2,7 @@ namespace bloom
 
 test "the largest trip leaves a clear jump above either hauling side" {
     for lane in [-1.0f64,1.0] {
-        let e = Mob { kind:2,p:V3 {},size:1.1,hp:123,max_hp:123,phase:1.42,timer:0.0,lunge:1.0,
+        let e = Mob { kind:TRIP,p:V3 {},size:1.1,hp:123,max_hp:123,phase:1.42,timer:0.0,lunge:1.0,
             temper:Temper { heft:1.0,lane },stance:Stance { a:xyz(0.0,1.0,0.0),d:xyz(0.0,1.0,0.0) } }
         let dir = xyz(0.0,0.0,-1.0)
         for x in [-0.85f64,0.0,0.85] {

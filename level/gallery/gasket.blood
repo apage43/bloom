@@ -20,7 +20,7 @@ fn gasket_flesh(g: Game, p: V3, time: f64) needs { Draw } {
     // The dark sleeve of hide behind everything.
     for k in 0..3i64 {
         let h = -1.13+1.17*k.to_f64()
-        orb(p.x,p.y+h,p.z,2.63-0.05*clench,0.86,2.63-0.05*clench,0x2a171c,16)
+        orb(p.x,p.y+h,p.z,2.63-0.05*clench,0.86,2.63-0.05*clench,0x2a171c,MEMBRANE)
     }
     for i in 0..6i64 {
         let a = i.to_f64()*1.0471976+0.21
@@ -31,26 +31,26 @@ fn gasket_flesh(g: Game, p: V3, time: f64) needs { Draw } {
         let belly = p.add(facing(a+0.31).mul(out)).up(0.04-drop+0.09*sin(i.to_f64()*2.3))
         let head = p.add(facing(a+0.93).mul(2.38)).up(1.93-drop*1.7)
         let tint: i64 = match i%3 { 0 => 0x7c2f2c, 1 => 0x642428, _ => 0x8c4238 }
-        welt(foot,belly,head,0.63-0.13*loose+0.06*clench,tint,4)
+        welt(foot,belly,head,0.63-0.13*loose+0.06*clench,tint,SINEW)
         if near {
             // Pale tendon along the crown of each band, tied into iron.
-            ridge(foot.up(0.2),belly.add(facing(a+0.31).mul(0.55)),head.up(-0.2),0.07,0.045,0xb98a68,4)
-            ridge(foot.up(0.34),belly.add(facing(a+0.12).mul(0.45)).up(-0.17),head.up(-0.44),0.045,0.03,0x4d1b22,16)
+            ridge(foot.up(0.2),belly.add(facing(a+0.31).mul(0.55)),head.up(-0.2),0.07,0.045,0xb98a68,SINEW)
+            ridge(foot.up(0.34),belly.add(facing(a+0.12).mul(0.45)).up(-0.17),head.up(-0.44),0.045,0.03,0x4d1b22,MEMBRANE)
         }
         // Lit seed swelling between the bands.
         let s = p.add(facing(a+0.86).mul(2.56-0.04*clench-0.25*loose)).up(-0.27-loose*0.5)
         let glow: i64 = if loose > 0.35 { 0x3b1a16 } else { 0xffa22c }
         let swell = (1.0+0.24*clench)*(1.0-0.55*loose)
-        Draw.shape(1,s.x,s.y,s.z,0.35*swell,0.66*swell,0.33*swell,a+0.86,0.0,0.34,glow,if loose > 0.35 { 16 } else { 5 })
+        Draw.shape(BALL,s.x,s.y,s.z,0.35*swell,0.66*swell,0.33*swell,a+0.86,0.0,0.34,glow,if loose > 0.35 { MEMBRANE } else { GLOWING })
         let u = s.add(xyz(0.0,1.19,0.0)).add(facing(a+1.05).mul(0.09))
-        Draw.shape(1,u.x,u.y,u.z,0.22*swell,0.36*swell,0.24*swell,a+1.0,0.0,0.4,glow,if loose > 0.35 { 16 } else { 5 })
+        Draw.shape(BALL,u.x,u.y,u.z,0.22*swell,0.36*swell,0.24*swell,a+1.0,0.0,0.4,glow,if loose > 0.35 { MEMBRANE } else { GLOWING })
         // Roots up the bore and down into the seat.
         let climb = 5.1+2.3*sin(i.to_f64()*1.93)
         ridge(head.up(-0.3),p.add(facing(a+1.31).mul(2.61)).up(1.9+climb*0.5-drop),
-            p.add(facing(a+1.12).mul(2.36)).up(1.9+climb),0.24,0.035,0x5c2327,4)
+            p.add(facing(a+1.12).mul(2.36)).up(1.9+climb),0.24,0.035,0x5c2327,SINEW)
         if near {
             ridge(foot.up(0.3),p.add(facing(a-0.61).mul(2.86)).up(-2.03),
-                p.add(facing(a-0.79).mul(3.12)).up(-2.85),0.17,0.04,0x57252a,4)
+                p.add(facing(a-0.79).mul(3.12)).up(-2.85),0.17,0.04,0x57252a,SINEW)
         }
     }
     // Upper and lower lips, puckered on the shaft.
@@ -59,18 +59,18 @@ fn gasket_flesh(g: Game, p: V3, time: f64) needs { Draw } {
         let loose = gasket_slack(g,a)
         for s in [-1.0f64,1.0] {
             let q = p.add(facing(a).mul(2.49+0.32*loose)).up(s*1.69-loose*0.9)
-            Draw.shape(1,q.x,q.y,q.z,0.86,0.33,0.36,a,0.0,s*0.24,if j%2 == 0 { 0x74302e } else { 0x4b1d23 },4)
+            Draw.shape(BALL,q.x,q.y,q.z,0.86,0.33,0.36,a,0.0,s*0.24,if j%2 == 0 { 0x74302e } else { 0x4b1d23 },SINEW)
         }
     }
     if g.seal <= 0.0 {
-        light(valve_point(6,0),0xff8a2e,6.2,1.9+1.7*clench)
+        light(valve_point(GASKET,0),0xff8a2e,6.2,1.9+1.7*clench)
     } else if g.seal < 0.9 {
         // It bleeds down the seat while the ram pulls clear.
         for k in 0..5i64 {
             let a = g.tear.x.atan2(g.tear.z)+0.23*(k.to_f64()-2.0)
             let q = p.add(facing(a).mul(2.72)).up(g.tear.y)
             let fall = (1.4+4.5*g.seal)*(1.0-0.17*(k-2).abs().to_f64())
-            stem(q,q.up(-fall),0.11,0.035,0xb4060f,17)
+            stem(q,q.up(-fall),0.11,0.035,0xb4060f,POOLED_BLOOD)
         }
     }
 }

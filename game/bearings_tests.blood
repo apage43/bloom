@@ -34,7 +34,7 @@ test "circling and doubling back never postpone the path reminder" {
 test "a lock, a valve, new ground or the trail itself each start the minute again" {
     let g = new_game()
     linger(mut g,50.0)
-    g.opened = 2
+    g.opened = LATCH_OPEN
     assert !linger(mut g,50.0)
     g.valves = 1
     assert !linger(mut g,50.0)
@@ -59,7 +59,7 @@ test "a fight holds the reminder back and restoration ends it" {
     assert linger(mut g,21.0)
     let done = new_game()
     linger(mut done,59.0)
-    done.stage = 6
+    done.stage = RESTORED
     assert !linger(mut done,90.0)
 }
 
