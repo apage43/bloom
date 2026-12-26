@@ -192,6 +192,12 @@ fn Game.echo_ring(mut g: Game, dt: f64) {
 // in its cheeks, outside the ring. The gate itself is lit only by the fire
 // behind it, so a bright ring is one thing, a gate that stands open. The lanes
 // are laid on the bed, and again on the grown bridge where they cross it.
+// Deep in the bore, in line with the space between the two bars nearest to where
+// it is going. The iron turns with the face.
+fn between_bars(e: Mob, to: V3) -> V3 {
+    let side = if to.x < e.organ().x { -1.0 } else { 1.0 }
+    seat(e.organ(),xyz(0.0,e.gaze.y,e.gaze.x),1.0).at(0.315*side,-0.45,1.7)
+}
 fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64, first: bool) needs { Draw } {
     // The hole stays marked until the last clot has gone past it.
     if e.cast != BOTH || e.action%3 != VOLLEY || (e.wind <= 0.0 && e.lunge <= 0.0) { return }
@@ -234,7 +240,7 @@ fn furnace_tell(e: Mob, eye: V3, time: f64, bridge: f64, first: bool) needs { Dr
         let lands = if deck { on_the_back(mouth,mark,-BACK,bridge) } else { mark.up(0.1) }
         // The way through is grown, the rest is iron (safe_road).
         if i == gap { grown_over(from,mark,bridge,on)
-            if later { grown_across(mouth,lands,eye,wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) }) }
+            if later { grown_across(between_bars(e,lands),lands,eye,wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) }) }
             grown_road(e.organ().add(xyz(0.0,-1.72,0.9)),from,mark,if stand.y < eye.y-0.9 { stand.y } else { mark.y },wind,if e.wind > 0.0 { 0.0 } else { 1.0-beat_in(e.lunge,0.0,0.07) },time); continue }
         iron_run(from,mark,i,if e.wind > 0.0 { on } else { 1.0 },if e.wind > 0.0 { 1.0 } else { on },iron_width(e))
         iron_over(from,mark,i,bridge,on,iron_width(e))

@@ -12,7 +12,8 @@ namespace bloom
 //
 // Both materials take what they need from the colour (lit.frag):
 //   GROWN  red how far out this piece starts, in thirtieths of a metre times
-//         255; green how lit it is; blue what it is: ff leaf, 80 root, 40 petal
+//         255; green how lit it is; blue what it is: ff leaf, c0 a leaf of the
+//         vine in the air, 80 root, 40 petal
 //   MOLTEN   red which lane, green which length of it (0 to 5), blue how hot
 const POURS: i64 = 6
 
@@ -20,10 +21,8 @@ fn road_tint(out: f64, lit: f64, kind: i64) -> i64 {
     (255.0*sat(out/30.0)).to_i64()*65536+(255.0*sat(lit)).to_i64()*256+kind
 }
 @derive(Copy)
-struct SafeRoad { from: V3, along: V3, off: V3, turn: f64, length: f64, rise: f64 = 0.0, bow: f64 = 0.0, stand: f64 = 0.0 }
-fn SafeRoad.at(r: SafeRoad, out: f64, side: f64, high: f64) -> V3 { r.from.add(r.along.mul(out)).add(r.off.mul(side)).up(high+r.climb(out)) }
-// It lies on the floor, or it hangs from the gate to the bridge.
-fn SafeRoad.climb(r: SafeRoad, out: f64) -> f64 { let u = sat(out/r.length); r.rise*u+4.0*r.bow*u*(1.0-u) }
+struct SafeRoad { from: V3, along: V3, off: V3, turn: f64, length: f64 }
+fn SafeRoad.at(r: SafeRoad, out: f64, side: f64, high: f64) -> V3 { r.from.add(r.along.mul(out)).add(r.off.mul(side)).up(high) }
 // Narrow where it comes out from under the gate, full width by a third of the way.
 fn SafeRoad.half(r: SafeRoad, out: f64) -> f64 { 0.56+0.50*beat_in(out,0.08*r.length,0.42*r.length) }
 
@@ -33,7 +32,7 @@ fn SafeRoad.leaf(r: SafeRoad, foot: V3, turn: f64, half: f64, long: f64, open: f
     if open <= 0.0 { return }
     let fall = beat_in(open,0.10,0.86)
     let wide = half*(0.16+0.84*beat_in(open,0.28,1.0))
-    let lean = 0.62*(1.0-fall)+0.055+r.stand*fall+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
+    let lean = 0.62*(1.0-fall)+0.055+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
     let tall = long*(0.4+0.6*beat_in(open,0.0,0.5))
     let c = foot.add(facing(turn).mul(tall*cos(lean))).up(tall*sin(lean))
     Draw.shape(FINE_LEAF,c.x,c.y,c.z,wide,tall,(0.085+0.5*(1.0-fall))*half/0.7,turn,lean-1.5707963,0.05*sin(5.3*seed),road_tint(out,1.0,0xff),GROWN)
@@ -70,12 +69,10 @@ fn SafeRoad.cord(r: SafeRoad, lip: V3, side: f64, reach: f64, lit: f64) needs { 
             let last = r.knot(k-1,side,f)
             let here = r.knot(k,side,f)
             let next = r.knot(k+1,side,f)
-            // Hung through the air it runs out to a point: nothing there to end on.
-            let full = (if strand == 0 { 0.118 } else { 0.066 })*1.15
-            let thick = full*(1.0-0.43*out/r.length)*(1.0-beat_in(r.stand*out/r.length,0.62*r.stand,1.03*r.stand))
-            let thin = full*(1.0-0.43*(out+step)/r.length)*(1.0-beat_in(r.stand*(out+step)/r.length,0.62*r.stand,1.03*r.stand))
+            let thick = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*out/r.length)
+            let thin = (if strand == 0 { 0.118 } else { 0.066 })*(1.15-0.5*(out+step)/r.length)
             sinew(between(last,here,0.5),here,between(here,next,0.5),thick,thin,if strand == 0 { 9 } else { 6 },road_tint(out,lit,0x80),GROWN)
-            if strand == 0 && k%2 == 1 && r.rise == 0.0 {
+            if strand == 0 && k%2 == 1 {
                 // It has taken hold of the floor.
                 let toe = here.add(r.off.mul(side*(0.31+0.09*sin(3.0*out)))).add(r.along.mul(0.2*sin(7.0*out)))
                 sinew(here,between(here,toe,0.6).up(0.03),xyz(toe.x,r.from.y+0.02,toe.z),0.036,0.006,5,road_tint(out,0.6*lit,0x80),GROWN)
@@ -331,27 +328,79 @@ fn iron_thrown(mouth: V3, lip: V3, lane: i64, run: f64, heat: f64, wide: f64, ti
 fn thrown_at(mouth: V3, lip: V3, off: V3, seed: f64, u: f64, time: f64) -> V3 {
     between(mouth,lip,u).up(1.5*u*(1.0-u)+0.05*sin(8.0*u+seed-time*19.0)*u).add(off.mul(0.05*sin(6.0*u+1.7*seed-time*15.0)*u))
 }
-fn grown_across(mouth: V3, end: V3, eye: V3, wind: f64, leave: f64) needs { Draw } {
-    let from = mouth.up(-0.7)
+// The way through, for whoever has their eyes on the mouth: a vine that grows
+// out between the bars and hangs through the air to the place to stand. One
+// stem in a single curve, and leaves of the plain kind that everything else
+// here has, left and right in turn, each on a stalk that starts on the stem
+// and each with its face to the runner: seen from the edge a leaf is a spike.
+@derive(Copy)
+struct Vine { from: V3, lead: V3, crest: V3, end: V3, off: V3, length: f64 }
+// It leaves the bore the way the bars let it, rises, and comes down to the end.
+fn Vine.at(v: Vine, u: f64) -> V3 {
+    let w = 1.0-u
+    v.from.mul(w*w*w).add(v.lead.mul(3.0*w*w*u)).add(v.crest.mul(3.0*w*u*u)).add(v.end.mul(u*u*u))
+        .add(v.off.mul(0.07*sin(9.0*u)*beat_in(u,0.0,0.2))).up(0.05*sin(13.0*u+0.8)*beat_in(u,0.0,0.2))
+}
+fn Vine.way(v: Vine, u: f64) -> V3 { v.at(u+0.01).sub(v.at(u-0.01)).unit() }
+fn Vine.thick(v: Vine, u: f64) -> f64 { 0.095*(1.0-0.70*u)*(1.0-beat_in(u,0.86,1.03)) }
+// A stretch of the stem, bent so that the next goes on from it without a corner.
+fn Vine.stretch(v: Vine, a: f64, b: f64, lit: f64) needs { Draw } {
+    vine_stem(v.at(a),v.at(0.5*(a+b)),v.at(b),v.thick(a),v.thick(b),9,road_tint(v.length*a,lit,0x80))
+}
+fn vine_stem(a: V3, m: V3, b: V3, r: f64, tip: f64, detail: i64, tint: i64) needs { Draw } {
+    sinew(a,m.mul(2.0).sub(a.add(b).mul(0.5)),b,r,tip,detail,tint,GROWN)
+}
+// A leaf from its foot along `way`, its face to `face`. It is a leaf from the
+// first: it comes out small, close along the stem, and grows as it turns out.
+fn vine_leaf(foot: V3, way: V3, face: V3, long: f64, tint: i64) needs { Draw } {
+    let n = face.unit()
+    let l = way.sub(n.mul(way.dot(n))).unit()
+    let yaw = n.x.atan2(n.z)
+    let pitch = clamp(-n.y,-1.0,1.0).asin()
+    let roll = (-l.dot(xyz(cos(yaw),0.0,-sin(yaw)))).atan2(l.dot(xyz(sin(yaw)*sin(pitch),cos(pitch),cos(yaw)*sin(pitch))))
+    let c = foot.add(l.mul(0.90*long))
+    Draw.shape(LEAF,c.x,c.y,c.z,0.70*long,long,0.40*long,yaw,pitch,roll,tint,GROWN)
+}
+fn grown_across(from: V3, end: V3, eye: V3, wind: f64, leave: f64) needs { Draw } {
     let line = end.sub(from)
     let along = line.flat().unit()
-    let r = SafeRoad { from,along,off:floor_at(along.z,-along.x),turn:towards(along),length:line.flat().len(),rise:line.y,bow:0.3,stand:if line.y > 0.0 { 0.5 } else { 0.3 } }
-    let gone = 1.0-leave
+    let length = line.flat().len()
+    let deck = line.y > 0.0
+    let v = Vine { from,lead:from.add(floor_at(0.0,0.20*length)).add(along.mul(0.10*length)).up(0.55),crest:from.add(along.mul(0.70*length)).up(0.70*line.y+0.95),end,off:floor_at(along.z,-along.x),length }
     // Whoever is in the lane has the answer. The leaves fold up out of their way,
-    // and the two cords are left, running from the gate to either side of them.
+    // and the stem is left, running from the gate to where they are.
     let to = eye.sub(from).flat()
     let aside = beat_in(to.sub(along.mul(to.dot(along))).len(),0.9,2.6)
-    let reach = r.length*1.1*beat_in(wind,0.0,0.055)
-    for side in [-1.0f64,1.0] { r.cord(from.up(-0.4),side,reach,gone) }
-    let n: i64 = 15
+    let reach = 1.02*beat_in(wind,0.0,0.055)
+    let n: i64 = 8
     for i in 0..n {
-        let u = i.to_f64()/(n-1).to_f64()
-        let out = r.length*(0.10+0.80*u)
+        let a = i.to_f64()/n.to_f64()
+        if a >= reach { break }
+        v.stretch(a,(a+1.0/n.to_f64()).min(reach),1.0-leave)
+    }
+    let leaves: i64 = 21
+    for i in 0..leaves {
+        let k = i.to_f64()
+        let u = 0.10+0.86*k/(leaves-1).to_f64()
         let side = if i%2 == 0 { -1.0 } else { 1.0 }
-        let open = beat_in(wind,0.012+0.13*u,0.09+0.13*u)*(1.0-beat_in(leave,0.6*u,0.4+0.6*u))*aside
+        let t = (u-0.10)/0.86
+        let open = beat_in(wind,0.012+0.13*t,0.09+0.13*t)*(1.0-beat_in(leave,0.6*t,0.4+0.6*t))*aside
+        if open <= 0.0 { continue }
+        let node = v.at(u)
+        let way = v.way(u)
+        let sight = eye.sub(node).unit()
+        // Out to its side as the runner sees it, and on along the stem.
+        let out = way.cross(sight).unit().mul(side)
+        let turn = 0.30+0.62*open+0.20*sin(2.7*k)
+        let lie = way.mul(cos(turn)).add(out.mul(sin(turn)))
         // On the floor it passes close by, and stands against the mouth: smaller.
-        let size = (r.half(out)+0.12)/1.18*(if r.rise > 0.0 { 1.0 } else { 0.68 })
-        r.leaf(r.at(out,side*0.36*size,0.05),r.turn-side*0.62,0.76*size,1.22*size,open,out,i.to_f64())
-        if i%5 == 2 { light(r.at(out,0.0,0.8),0x7dffc0,4.0,1.5*open) }
+        // The youngest, at the growing end, are small.
+        let long = (0.36+0.21*beat_in(u,0.05,0.45)-0.24*beat_in(u,0.62,1.0))*(1.0+0.15*sin(5.1*k))*(if deck { 1.0 } else { 0.72 })*(0.12+0.88*open)
+        let stalk = node.add(lie.mul(0.34*long)).add(sight.mul(0.10*long))
+        let tint = road_tint(length*u,1.0,0xc0)
+        sinew(node,node.add(way.mul(0.16*long)).add(sight.mul(0.06*long)),stalk,0.030*(0.4+0.6*open),0.018*(0.4+0.6*open),6,road_tint(length*u,0.9,0x80),GROWN)
+        let face = sight.add(out.mul(0.45*sin(1.9*k+0.6))).add(way.mul(-0.25+0.30*sin(3.3*k))).up(0.25)
+        vine_leaf(stalk,lie,face,long,tint)
+        if i%5 == 2 { light(node.up(0.6),0x7dffc0,4.0,1.5*open) }
     }
 }

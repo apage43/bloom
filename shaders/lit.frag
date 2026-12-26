@@ -1990,6 +1990,27 @@ void main() {
                 glow+=vec3(.30,1.,.74)*rim*(.62+.9*run)*lit_*(.4+.6*tip);
                 height=.010*(vein+1.5*rib)+.004*fine_.r;
                 shine=vec3(.045); power=70.; wrap=.3;
+            } else if (code.b>.7) {
+                // The vine in the air: a plain leaf, broad below the middle, one
+                // rib and a few side veins, all quieter than the flesh of it.
+                // Cut well inside the mesh, which has only a few corners.
+                float v=.5+.55*local.y,edge=v<=0.||v>=1.?0.:2.42*pow(v,.72)*(1.-v)*(1.+.035*sin(v*47.)),across=abs(local.x)/max(edge,.001);
+                if (across>1. || edge<.035) discard;
+                vec4 cell=texture(mineral,local.xy*vec2(.31,.19)+.07*code.r),fine_=texture(mineral,local.xy*vec2(1.3,.9)+.31*code.r);
+                float q=v*6.5-1.9*abs(local.x)-.5*step(0.,local.x),lane=abs(fract(q)-.5),lod=1.-smoothstep(.2,.6,fwidth(q));
+                float rib=1.-smoothstep(.5,1.,abs(local.x)/(.050*(1.15-v)));
+                float vein=(1.-smoothstep(.02,.09,lane))*lod*(1.-.6*across);
+                float s=out_+v,beat=.5+.5*cos(6.2832*(s*.29-time*1.55)),run=beat*beat*beat*beat;
+                // Darker to the rim, so that one leaf stands off the next.
+                // The two halves lie at an angle to each other, and the flesh
+                // swells between the veins.
+                float flesh=(.34+.40*cell.a+.16*fine_.r)*(1.-.70*smoothstep(.30,1.,across))*(.55+.45*smoothstep(0.,.55,v));
+                flesh*=mix(1.12,.62,smoothstep(-.03,.03,local.x))*(1.-lod*.38*(1.-smoothstep(.0,.30,lane)));
+                base=vec3(.012,.13,.06)*(.6+.8*cell.r);
+                glow=vec3(.055,.80,.32)*flesh*(.55+.45*max(dot(n,normalize(vec3(.3,.9,.3))),0.))*(1.+.30*run)*lit_;
+                glow+=vec3(.20,.62,.36)*max(rib,.42*vein)*(.8+.5*run)*lit_;
+                height=.006*(vein+1.5*rib)+.003*fine_.r;
+                shine=vec3(.05); power=60.; wrap=.3;
             } else if (code.b>.4) {
                 // Bark the colour of wet slate, split along its length.
                 float turn=atan(local.z,local.x)*.318,s=out_+.92*local.y;
