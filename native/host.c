@@ -179,6 +179,51 @@ void bl_poll(Input *input) {
     then = now;
 }
 
+// How long the card really took over a frame, for the rule in ui/hold.blood that
+// says how much of the picture to draw. Asked for here, looked up once it is
+// there, a frame or two later: nobody waits for it. `high`: of what was drawn.
+// With vsync the card may have to wait for the screen before it can touch the
+// window again, and a card that is early would look busy all the time. So a stamp
+// is taken just before the window, and what comes after it, one simple step and
+// the letters, never counts for more than that can be.
+typedef struct { double card,rate; int64_t high,turn; } Pace;
+_Static_assert(sizeof(Pace)==32,"");
+enum { LATE=8 };
+static struct { GLuint stamps[3]; int high; } timed[LATE];
+static int64_t begun,heard;
+static bool pacing,open_frame;
+static double lately;
+void pace_begin(void) {
+    if (!pacing || open_frame || begun-heard==LATE) return;
+    open_frame=true;
+    glQueryCounter(timed[begun%LATE].stamps[0],GL_TIMESTAMP);
+}
+void pace_window(void) { if (open_frame) glQueryCounter(timed[begun%LATE].stamps[1],GL_TIMESTAMP); }
+static void pace_end(void) {
+    if (!open_frame) return;
+    open_frame=false;
+    timed[begun%LATE].high=drawn_high();
+    glQueryCounter(timed[begun++%LATE].stamps[2],GL_TIMESTAMP);
+}
+void bl_pace(Pace *p) {
+    if (!pacing) { pacing=true; for (int i=0;i<LATE;i++) glGenQueries(3,timed[i].stamps); }
+    static int asked;
+    if (!replay && asked++%60==0) {
+        const SDL_DisplayMode *mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+        p->rate=mode?mode->refresh_rate:0;
+    }
+    while (heard<begun) {
+        GLuint ready; GLuint64 t[3];
+        const GLuint *q=timed[heard%LATE].stamps;
+        glGetQueryObjectuiv(q[2],GL_QUERY_RESULT_AVAILABLE,&ready);
+        if (!ready) break;
+        for (int i=0;i<3;i++) glGetQueryObjectui64v(q[i],GL_QUERY_RESULT,t+i);
+        double drawn=(t[1]-t[0])*1e-6,last=(t[2]-t[1])*1e-6;
+        p->card=drawn+SDL_min(last,.15*drawn); p->high=timed[heard%LATE].high;
+        lately=p->card; p->turn=++heard;
+    }
+}
+
 void window_pixels(int *wide,int *high) { *wide=width; *high=height; }
 void mark_submission(void) {
     if (bench || realtime) built=SDL_GetTicksNS();
@@ -186,6 +231,7 @@ void mark_submission(void) {
 
 void bl_present(int64_t snap) {
     ui_flush(width, height);
+    pace_end();
     menu_shot(width, height, captured);
     if (bench || realtime) {
         Uint64 queued=SDL_GetTicksNS();
@@ -193,7 +239,7 @@ void bl_present(int64_t snap) {
         Uint64 ns=SDL_GetTicksNS()-sample_start;
         fprintf(stderr,"frame %lld %.4f",(long long)beat,ns*1e-6);
         // On the processor: making the frame, and handing it over. On the card: all of it.
-        if (getenv("BLOOM_PROFILE")) fprintf(stderr," build %.2f submit %.2f card %.2f",(built-sample_start)*1e-6,(queued-built)*1e-6,card_time());
+        if (getenv("BLOOM_PROFILE")) fprintf(stderr," build %.2f submit %.2f card %.2f rows %d pace %.2f",(built-sample_start)*1e-6,(queued-built)*1e-6,card_time(),drawn_high(),lately);
         fprintf(stderr,"\n");
         laps_print();
         if (ns>1000000000/60 && getenv("BLOOM_PROFILE")) {
@@ -209,6 +255,7 @@ void bl_present(int64_t snap) {
             if (target>now && !getenv("BLOOM_UNCAPPED")) SDL_DelayPrecise(target-now);
         }
     }
+    if (replay && pacing && !realtime) fprintf(stderr,"rows %d\n",drawn_high()); // for films under BLOOM_HOLD=1
     if (snap < 0 || (snap > 0 && !getenv("BLOOM_NOSAVE"))) {
         if (!capture) capture = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
         if (!capture) exit(1);

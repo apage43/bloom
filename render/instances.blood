@@ -208,8 +208,8 @@ layer Draw.Batch: Draw needs { Gpu } {
             s[0].frame.stirred = 0
         }
     }
-    fn finish(width: i32, height: i32, snapshot: i64) {
-        store.with { mut s => s[0].submit(width,height,snapshot) }
+    fn finish(width: i32, height: i32, part: f64, snapshot: i64) {
+        store.with { mut s => s[0].submit(width,height,part,snapshot) }
     }
     fn push(x: f64, y: f64, z: f64, yaw: f64, pitch: f64, roll: f64, scale: f64) {
         let r = scale.to_f32()

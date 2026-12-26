@@ -7,7 +7,7 @@ layout(local_size_x=8,local_size_y=8) in;
 const float CLOSE=4.;
 shared uint distant;
 uint ask(ivec2 at) {
-    if (any(greaterThanEqual(at,textureSize(laid,0)))) return NONE;
+    if (any(greaterThanEqual(at,screen))) return NONE;
     if (texelFetch(fore,at,0).r==texelFetch(laid,at,0).r) { imageStore(tried,at,vec4(0)); return NONE; }
     Other s=nearest(at);
     Pelt a=pelts[patches[s.slot].pelt];
@@ -23,7 +23,7 @@ uint ask(ivec2 at) {
 void main() {
     if (gl_LocalInvocationIndex==0u) distant=0u;
     barrier();
-    ivec2 at=mine(textureSize(laid,0).x);
+    ivec2 at=mine(screen.x);
     uint pixel=ask(at);
     barrier();
     if (distant==0u && ((at.x|at.y)&1)!=0) {

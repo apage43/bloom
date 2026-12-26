@@ -3,7 +3,7 @@ namespace bloom
 struct Launch {
     playback: i64, start: i64 = 0, end: i64 = 0, seed: u64 = 177013,
     lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool, clash: bool,
-    scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false
+    scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false, hold: i64 = 0
 }
 fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
     let mode = std.sys.Env.var("BLOOM_REPLAY") ?? ""
@@ -22,6 +22,7 @@ fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
     opts.settings = settings_file(playback)
     opts.script = playback == 0 && std.sys.Env.var_non_empty("BLOOM_SCRIPT").is_some()
     if playback != 0 { opts.scene = std.sys.Env.var("BLOOM_SCENE") ?? "" }
+    opts.hold = std.num.parse_i64(std.sys.Env.var("BLOOM_HOLD") ?? "") ?? 0
     if std.sys.Env.var("BLOOM_LUCK") is .Some(text) { opts.luck = (std.num.parse_u64(text) ?? 9001) }
     if playback != 3 && std.sys.Env.var("BLOOM_SEED") is .Some(text) {
         let seed = std.num.parse_u64(text) ?? 0

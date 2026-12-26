@@ -265,7 +265,7 @@ fn WorkList.dispatch(mut list: WorkList, pass: u32, id: u64, k: u64, first: u32,
         list.batches.push(Dispatch { pass,slot:(id*mesh_count()+k).to_u32(),mesh:if k == MIST { 1 } else { k.to_u32() },first,count,kind })
     }
 }
-fn Studio.submit(mut s: Studio, width: i32, height: i32, snapshot: i64) needs { Gpu } {
+fn Studio.submit(mut s: Studio, width: i32, height: i32, part: f64, snapshot: i64) needs { Gpu } {
     s.frame.width = width
     s.frame.height = height
     let sun = s.clips[if s.frame.garden > 0.0 { 3 } else { 2 }].light
@@ -325,6 +325,10 @@ fn Studio.submit(mut s: Studio, width: i32, height: i32, snapshot: i64) needs { 
     for id in [VIEWMODEL,WORLD,LEAVES,PERMANENT,RUINS,GARDEN] { s.list.schedule(o,s.layers,s.counts,s.clips,id,4) }
     for id in [PERMANENT,RUINS,GARDEN,WORLD] { s.list.schedule(o,s.layers,s.counts,s.clips,id,5) }
     s.skins.upload(eye,s.bright)
+    s.frame.width = shrunk(width,part)
+    s.frame.height = shrunk(height,part)
     Gpu.render(s.frame,s.clips,s.bright,s.cuts,s.list.batches,s.list.work,snapshot)
+    s.frame.width = width
+    s.frame.height = height
     s.frame.shadows = 2
 }

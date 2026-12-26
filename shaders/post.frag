@@ -10,6 +10,7 @@ uniform vec3 impulse;
 uniform float garden,time,aspect,focal;
 uniform mat3 cam,solar;
 uniform bool indirectLight,macroView;
+uniform float reduced; // log2 of the share of the window that is drawn: 0 when all of it is
 in vec2 uv;
 out vec4 color;
 float linearDepth(vec2 st) {
@@ -49,8 +50,10 @@ vec3 edgeAA(vec3 center) {
     float y=luma(wide);
     return mix(center,y<lo || y>hi?narrow:wide,.76);
 }
+// As wide on the window whatever share of it is drawn.
 vec3 glow(float level) {
-    vec2 px=1./max(vec2(1.),vec2(textureSize(hdr,int(level))));
+    vec2 px=exp2(reduced)/max(vec2(1.),vec2(textureSize(hdr,int(level))));
+    level+=reduced;
     vec3 a=vec3(0.);
     for(int i=0;i<4;i++) {
         vec2 signUV=vec2(i%2,i/2)*2.-1.;

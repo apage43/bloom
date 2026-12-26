@@ -1,0 +1,87 @@
+namespace bloom
+
+// Holding sixty pictures a second. When the card can't keep up, less of the
+// picture is drawn and the rest made up as it is enlarged, until it can again.
+// The host only says how long frames have taken. What to do about it is here.
+@repr(C) @derive(Copy)
+struct Pace {
+    card: f64 = 0.0,              // milliseconds the last frame we know of took on the card
+    rate: f64 = 0.0,              // pictures a second on this screen; 0: nobody knows
+    high: i64 = 0, turn: i64 = 0  // rows that frame had, and how many have been timed so far
+}
+// Shares of the width and height the Resolution setting asks for. All are kept
+// ready, since making one in the middle of a fight is a hitch of its own, so
+// there can't be many. Two thirds is where it begins to show.
+const SHARES: [f64;6] = [1.0,0.93,0.86,0.79,0.72,0.66]
+const SMALLEST: i64 = 5
+fn part_of(step: i64) -> f64 { SHARES[step.to_u64()] }
+fn shrunk(pixels: i32, part: f64) -> i32 {
+    if part == 1.0 { return pixels }
+    (pixels.to_f64()*part).round().max(1.0).to_i32()
+}
+// Work on the card against that for the whole picture. Some of it, the shadows
+// and the shape of every animal, is the same at any size. Judged a little high
+// when going down and a little low when coming back, it errs to the safe side.
+fn effort(part: f64) -> f64 { 0.35+0.65*part*part }
+fn regained(from: f64, to: f64) -> f64 { (0.25+0.75*to*to)/(0.25+0.75*from*from) }
+
+const ROOM: f64 = 0.88    // of the time there is, to aim for
+const SPARE: f64 = 0.87   // and to stay under after coming back up
+const PATIENCE: f64 = 2.0 // seconds of calm before the first step back up
+const MOST_PATIENCE: f64 = 10.0
+const CLIMB: f64 = 1.0    // and between one step and the next
+@derive(Copy)
+struct Hold {
+    step: i64 = 0, turn: i64 = 0,
+    load: f64 = 0.0,    // milliseconds the whole picture would have taken, one frame earlier
+    calm: f64 = 0.0, patience: f64 = 2.0,
+    risen: f64 = 1.0e9, // seconds since the last step back up
+    passed: f64 = 0.0   // and since the last news
+}
+// Never more than sixty a second is asked for. On a slower screen, what it shows.
+fn Pace.limit(p: Pace) -> f64 { if p.rate > 1.0 && p.rate < 60.0 { 1000.0/p.rate } else { 1000.0/60.0 } }
+// Once a frame. `high`: rows of the whole picture. The news is a frame or two old
+// by the time it comes, so it is judged by the size that frame had.
+fn Hold.hear(mut h: Hold, p: Pace, high: i32, dt: f64) {
+    h.risen = h.risen+dt
+    h.passed = h.passed+dt
+    if p.turn == h.turn || p.high <= 0 || p.card <= 0.0 { return }
+    let gone = h.passed.min(0.1)
+    h.passed = 0.0
+    let first = h.turn == 0
+    h.turn = p.turn
+    let now = p.card/effort((p.high.to_f64()/high.to_f64()).min(1.0))
+    let before = if first { now } else { h.load }
+    h.load = now
+    // One slow frame alone is some other program's. Two are ours, and if the
+    // second is slower the third will be slower still.
+    let sure = now.min(before)
+    let load = sure+(0.5*(now-before)).max(0.0).min(0.15*sure)
+    if first { return }
+    let limit = p.limit()
+    if load*effort(part_of(h.step)) > 1.03*ROOM*limit && h.step < SMALLEST {
+        // Straight to what fits.
+        while h.step < SMALLEST && load*effort(part_of(h.step)) > ROOM*limit { h.step = h.step+1 }
+        // Back up too soon: longer next time, or it would be seen to breathe.
+        if h.risen < 4.0 { h.patience = (2.0*h.patience).min(MOST_PATIENCE) }
+        h.calm = 0.0
+        return
+    }
+    if h.step == 0 { h.patience = (h.patience-0.25*gone).max(PATIENCE); return }
+    let there = part_of(h.step)
+    if load*effort(there)*regained(there,part_of(h.step-1)) > SPARE*limit {
+        h.calm = (h.calm-15.0*gone).max(0.0)
+        return
+    }
+    h.calm = h.calm+gone
+    if h.calm < h.patience { return }
+    h.step = h.step-1
+    h.calm = (h.patience-CLIMB).max(0.0)
+    h.risen = 0.0
+}
+// Every size it may ask for, as pairs, the largest first.
+fn hold_sizes(wide: i32, high: i32) -> [i32;12] {
+    let out: [i32;12] = [0i32,0,0,0,0,0,0,0,0,0,0,0]
+    for i in 0..6u64 { out[2*i] = shrunk(wide,SHARES[i]); out[2*i+1] = shrunk(high,SHARES[i]) }
+    out
+}

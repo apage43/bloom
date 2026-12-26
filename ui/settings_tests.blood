@@ -137,7 +137,7 @@ test "at the usual resolution the whole window is drawn, below it an even share"
 
 test "settings are kept through a retry and a run from the checkpoint" {
     let g = new_game()
-    let mine = Settings { master:35,muted:true,music:100,effects:20,sensitivity:0.183,invert:true,resolution:65 }
+    let mine = Settings { master:35,muted:true,music:100,effects:20,sensitivity:0.183,invert:true,resolution:65,hold:false }
     g.prefs = mine
     g.retry()
     assert g.prefs == mine
@@ -148,16 +148,16 @@ test "settings are kept through a retry and a run from the checkpoint" {
 
 test "the file holds everything, reads as plain words and comes back the same" {
     let cases = [Settings {},Settings { master:0,muted:true,music:100,effects:5,sensitivity:0.05,invert:true,resolution:50 },
-        Settings { master:100,music:0,effects:100,sensitivity:5.0 },Settings { sensitivity:0.237 },Settings { resolution:85 }]
+        Settings { master:100,music:0,effects:100,sensitivity:5.0 },Settings { sensitivity:0.237 },Settings { resolution:85 },Settings { hold:false }]
     for s in cases { assert read_settings(s.text()) == s }
-    assert Settings {}.text().contains("mouse sensitivity = 1.00\ninvert mouse = no\nresolution = 100\n")
+    assert Settings {}.text().contains("mouse sensitivity = 1.00\ninvert mouse = no\nresolution = 100\nhold 60 fps = yes\n")
     // Every value the keys can reach survives the trip.
     let s = Settings { sensitivity:SLOWEST }
     while s.sensitivity < FASTEST { s.notch(1); assert read_settings(s.text()) == s }
 }
 
 test "a missing, broken or wild file costs only the lines that are wrong" {
-    for text in ["","\n\n","garbage","=","= = =","master","{\"master\": 3}","master = loud\nmusic = \neffects = nan\nmouse sensitivity = inf\ninvert mouse = perhaps"] {
+    for text in ["","\n\n","garbage","=","= = =","master","{\"master\": 3}","master = loud\nmusic = \neffects = nan\nmouse sensitivity = inf\ninvert mouse = perhaps\nhold 60 fps = perhaps"] {
         assert read_settings(text) == Settings {}
     }
     let wild = read_settings("master = 1e300\r\nmusic = -40\r\neffects=33.4\r\n  mouse sensitivity =  900 \r\nfuture thing = 7\r\n")

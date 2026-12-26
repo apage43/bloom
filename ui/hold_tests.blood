@@ -1,0 +1,109 @@
+namespace bloom
+
+// A card that needs `load` milliseconds for the whole picture, a third of it
+// whatever the size, and tells `late` frames afterwards.
+struct Card { h: Hold, load: f64, rate: f64 = 60.0, late: u64 = 2, sent: Vec<f64>, rows: Vec<i64>, over: i64 = 0, moves: i64 = 0 }
+fn card(load: f64) -> Card { Card { h:Hold {},load,sent:Vec.new<f64>(),rows:Vec.new<i64>() } }
+fn Card.frame(mut c: Card) {
+    let n = c.sent.len()
+    let step = c.h.step
+    let p = Pace { rate:c.rate }
+    if n >= c.late { p.card = c.sent[n-c.late]; p.high = c.rows[n-c.late]; p.turn = (n-c.late+1).to_i64() }
+    c.h.hear(p,1440,1.0/60.0)
+    if c.h.step != step { c.moves = c.moves+1 }
+    let part = part_of(c.h.step)
+    let took = c.load*(0.33+0.67*part*part)
+    c.sent.push(took)
+    c.rows.push(shrunk(1440,part).to_i64())
+    if took > 1000.0/c.rate.min(60.0) { c.over = c.over+1 }
+}
+fn Card.run(mut c: Card, seconds: f64) { for i in 0..(seconds*60.0).round().to_i64() { c.frame() } }
+
+test "a card that keeps up always draws the whole picture" {
+    for load in [3.0f64,10.0,14.5] {
+        let c = card(load)
+        c.run(20.0)
+        assert c.h.step == 0 && c.moves == 0
+    }
+}
+test "a sudden load is met within four frames, and at once by as much as it takes" {
+    for load in [18.0f64,22.0,24.0] {
+        let c = card(9.0)
+        c.run(3.0)
+        c.load = load
+        c.run(3.0)
+        assert c.over <= 4 && c.h.step > 0 && c.moves <= 2
+    }
+    // More than can be saved: the least there is, and no lower.
+    let c = card(60.0)
+    c.run(5.0)
+    assert c.h.step == SMALLEST && c.moves == 1
+}
+test "one slow frame alone changes nothing" {
+    let c = card(9.0)
+    for i in 0..20 { c.run(0.5); c.load = 40.0; c.frame(); c.load = 9.0 }
+    assert c.moves == 0
+}
+test "it comes back up step by step, no faster than one a second" {
+    let c = card(24.0)
+    c.run(2.0)
+    let low = c.h.step
+    assert low >= 3
+    c.load = 8.0
+    c.run(1.8)
+    assert c.h.step == low
+    let last = low
+    let since: i64 = 1000
+    for i in 0..1200 {
+        c.frame()
+        since = since+1
+        assert c.h.step == last || (c.h.step == last-1 && since >= 58)
+        if c.h.step != last { last = c.h.step; since = 0 }
+    }
+    assert last == 0
+}
+test "a load near a limit is not seen to breathe" {
+    for i in 0..60i64 {
+        let c = card(12.0+0.25*i.to_f64())
+        c.run(30.0)
+        assert c.moves <= 2
+    }
+    // One that swells and fades every two seconds: it waits for the end of it.
+    let c = card(14.0)
+    for i in 0..30 { c.load = 19.0; c.run(1.0); c.load = 12.0; c.run(1.0) }
+    assert c.moves <= 4 && c.over < 20
+    // Every five seconds: it learns not to hope.
+    c = card(14.0)
+    for i in 0..12 { c.load = 19.0; c.run(1.0); c.load = 12.0; c.run(4.0) }
+    assert c.moves <= 14
+}
+test "the screen's own rate is what counts, but never more than sixty" {
+    // 18 ms: too slow for sixty a second, in time for fifty.
+    for (rate,moves) in [(50.0f64,false),(60.0,true),(144.0,true),(0.0,true),(59.94,true)] {
+        let c = card(17.0)
+        c.rate = rate
+        c.run(3.0)
+        assert (c.moves > 0) == moves
+    }
+    assert Pace { rate:144.0 }.limit() == Pace {}.limit()
+    assert Pace { rate:30.0 }.limit() > 33.0
+}
+test "without news, or with nonsense, nothing moves" {
+    let h = Hold {}
+    for i in 0..100 { h.hear(Pace {},1440,0.016) }
+    for i in 0..100 { h.hear(Pace { card:50.0,high:1440,turn:1 },1440,0.016) }
+    for i in 2..100i64 { h.hear(Pace { card:0.0,high:1440,turn:i },1440,0.016) }
+    assert h.step == 0
+}
+test "every size keeps the window's shape, from the whole of it down to two thirds" {
+    for (w,h) in [(3440i32,1440i32),(1920,1080),(1720,720),(481,271)] {
+        let sizes = hold_sizes(w,h)
+        assert sizes[0] == w && sizes[1] == h
+        for i in 0..6u64 {
+            assert sizes[2*i] == shrunk(w,part_of(i.to_i64())) && sizes[2*i+1] == shrunk(h,part_of(i.to_i64()))
+            assert i == 0 || (sizes[2*i] < sizes[2*i-2] && sizes[2*i+1] < sizes[2*i-1])
+            assert (sizes[2*i].to_f64()/w.to_f64()-sizes[2*i+1].to_f64()/h.to_f64()).abs() < 0.0025
+        }
+        assert sizes[10].to_f64() > 0.655*w.to_f64()
+    }
+}

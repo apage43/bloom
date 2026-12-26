@@ -5,7 +5,8 @@
 // the same haze, shadow and lamplight as the masonry behind them.
 GLuint assemble(const char *const *vert,int nv,const char *const *frag,int nf);
 void flesh_init(void);
-void flesh_resize(int w,int h,GLuint depth);
+void flesh_resize(int w,int h);
+void flesh_canvas(int w,int h,GLuint depth);
 bool flesh_present(void);
 extern bool flesh_quiet;
 enum { SKINS=6 };
