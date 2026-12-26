@@ -62,7 +62,8 @@ fn LitLane.tint(l: LitLane, i: i64, lit: f64) -> i64 {
 fn flower_walk(g: Game, time: f64) needs { Draw } {
     let growth = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
     if growth <= 0.0 || g.player.p.distance(hand_seat()) > 126.0 { return }
-    let lane = g.enemies[0].lit_lane(growth)
+    // The bridge still stands in the garden, long after the dam is gone.
+    let lane = if g.enemies.is_empty() || g.enemies[0].kind != DAM { LitLane {} } else { g.enemies[0].lit_lane(growth) }
     let reach = [-17.2f64,-14.4,-11.4,-8.6,-5.9,-3.4,-1.2,1.2,3.4,5.9,8.6,11.4,14.4,17.2]
     for i in 0..ROOTS {
         let thin = i > 4

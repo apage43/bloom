@@ -12,7 +12,7 @@ If "Always Use HTTPS" is off for the domain, turn it on. The browser gives a pag
 
 ## Each time
 
-1. **Be on a commit of `main` that has passed** `blood check`, all tests and the six audit runs, with nothing uncommitted. In `proj/bloom`.
+1. **Be on a commit of `main` that has passed** `blood check`, all tests, the six audit runs and `bash tools/audit.sh drawn`, with nothing uncommitted. In `proj/bloom`.
 2. **Build:** `bash tools/release.sh`. About 20 seconds. It prints the version (day and commit, such as `2026-12-26-2318b3c`), the size and the folder `releases/VERSION`. It refuses if this is not `main`, if anything is uncommitted, or if a limit below is broken. It uploads nothing.
 3. **Try what was built,** not the working folder:
 

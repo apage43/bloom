@@ -2,6 +2,9 @@
 # World audit. Run in the project directory, after `blood build --release -o bloom`.
 #
 #   bash tools/audit.sh runs            six whole pilot runs with the live audit on
+#   bash tools/audit.sh drawn           both roads and the way home, every picture
+#                                       drawn small and thrown away: `runs` draws
+#                                       nothing, so it can't see drawing go wrong
 #   bash tools/audit.sh map [STATES]    drawn world against collision world
 #   bash tools/audit.sh look VIEWS DIR  photographs of places (a file of views,
 #                                       one per line) and a contact sheet
@@ -24,6 +27,17 @@ runs() {
     r home BLOOM_SCENIC=1 & r home-lower BLOOM_SCENIC=1 BLOOM_ROUTE=lower & wait
     python3 "$T/audit.py" runs "$O"
 }
+drawn() {
+    d() { n=$1; shift; env BLOOM_SCENIC=1 BLOOM_REPLAY=video BLOOM_SIZE=480x270 "$@" ./bloom > /dev/null 2> "$O/drawn-$n.log" || { echo "$n stopped with an error, see $O/drawn-$n.log"; grep -a 'trap\|error' "$O/drawn-$n.log"; return 1; }; }
+    # In parts side by side; the last goes on to the end by itself.
+    ok=0; all=
+    for road in upper lower; do for part in 0:110 110:205 205:275 275:360 360:3000; do
+        d "$road-${part%:*}" BLOOM_ROUTE=$road BLOOM_RANGE=$part & all="$all $!"
+    done; done
+    for one in $all; do wait "$one" || ok=1; done
+    for road in upper lower; do echo "$road ends with $(grep -a '^t=' "$O/drawn-$road-360.log" | tail -1 | cut -d' ' -f1-2)"; done
+    return $ok
+}
 map() {
     ls "$O"/run-*.log > /dev/null 2>&1 || { echo "run 'runs' first"; exit 1; }
     [ "$O/audit" -nt "$T/audit.c" ] || cc -O3 -march=native -ffast-math -fopenmp "$T/audit.c" -lm -o "$O/audit"
@@ -40,6 +54,7 @@ map() {
 look() { python3 "$T/audit.py" look "$1" "$2"; }
 case "$1" in
     runs) runs;;
+    drawn) drawn;;
     map) map "${2:-1}";;
     look) look "$2" "$3";;
     tour) python3 "$T/audit.py" tour "$O" "$2" "$O/tour.txt" "${4:-1}"; look "$O/tour.txt" "$3";;
