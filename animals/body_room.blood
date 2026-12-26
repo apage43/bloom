@@ -200,6 +200,16 @@ fn Game.crowded_out(g: Game, e: Mob) -> f64 {
     let out = v.dot(e.front())
     clamp((out*out+gap*gap).sqrt()-(out*out+own*own).sqrt(),0.0,0.45*e.size)
 }
+// Where its feet stand, sole by sole.
+fn Mob.soles(e: Mob) -> [V3;4] {
+    let s = e.stance
+    let raw = if e.kind == 0 { [shoulder_print(-1.0).add(s.a),shoulder_print(1.0).add(s.b),shoulder_heel(-1.0).add(s.c),shoulder_heel(1.0).add(s.d)] }
+        else if e.kind == 1 { [bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b),bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b)] }
+        else { [trip_heel(-1.0).add(s.a),trip_instep(-1.0).add(s.b),trip_heel(1.0).add(s.c),trip_instep(1.0).add(s.d)] }
+    let feet = [V3 {},V3 {},V3 {},V3 {}]
+    for i in 0..4u64 { feet[i] = e.body_point(e.on_grade(raw[i].flat())) }
+    feet
+}
 // No foot stays out past a lip. When a turn or a cut has swung one out the
 // body leans back in as it goes. It is never held: some ways are narrower
 // than the animal, and it has to get along them.

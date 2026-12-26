@@ -97,6 +97,8 @@ fn Drill.pop(mut d: Drill) -> i64 {
     m
 }
 fn phrase(a: i64, b: i64, c: i64, d: i64, e: i64) -> [i64;8] { [a,b,c,d,e,NOTHING,NOTHING,NOTHING] }
+// Before the first wrist, until the second flower is spent, and the open gate.
+fn Game.dam_act(g: Game) -> i64 { if g.stage < 5 { 0 } else if g.cast == 3 { 3 } else if g.braces != 0 { 2 } else { 1 } }
 // The phrase after this one. Each act walks through its own list; where the
 // runner has been standing can cut in, but never twice running.
 fn Game.choose(mut g: Game) {

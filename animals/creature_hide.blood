@@ -34,14 +34,6 @@ fn pop_head(t: f64, lod: i64) needs { Draw } {
         }
     }
 }
-fn beat_in(t: f64, start: f64, end: f64) -> f64 {
-    let u = sat((t-start)/(end-start))
-    u*u*(3.0-2.0*u)
-}
-fn breath_cycle(t: f64) -> f64 {
-    let u = t-t.floor()
-    beat_in(u,0.04,0.59)-beat_in(u,0.66,0.96)
-}
 // The simulation counts wind UP and lunge DOWN. Both ends of the tell
 // meet on one pose. Preserve it briefly if a pellet interrupts the action.
 @derive(Copy)

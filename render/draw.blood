@@ -55,12 +55,3 @@ fn block(x: f64, y: f64, z: f64, width: f64, height: f64, depth: f64, color: i64
 fn orb(x: f64, y: f64, z: f64, rx: f64, ry: f64, rz: f64, color: i64, mat: i64) needs { Draw } {
     Draw.shape(1, x,y,z, rx,ry,rz, 0.0,0.0,0.0, color,mat)
 }
-
-fn sin(x: f64) -> f64 { x.sin() }
-fn cos(x: f64) -> f64 { x.cos() }
-fn clamp(x: f64, low: f64, high: f64) -> f64 { std.num.clamp(x, low, high) }
-fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
-fn rand01(mut seed: u64) -> f64 {
-    seed = (seed * 48271) % 2147483647
-    seed.to_f64() / 2147483647.0
-}

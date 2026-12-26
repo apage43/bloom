@@ -1,36 +1,5 @@
 namespace bloom
 
-@derive(Copy)
-struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
-@inline(always)
-fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
-fn floor_at(x: f64, z: f64) -> V3 { xyz(x,0.0,z) }
-@inline(always)
-fn V3.add(a: V3, b: V3) -> V3 { xyz(a.x+b.x,a.y+b.y,a.z+b.z) }
-@inline(always)
-fn V3.sub(a: V3, b: V3) -> V3 { xyz(a.x-b.x,a.y-b.y,a.z-b.z) }
-@inline(always)
-fn V3.mul(a: V3, k: f64) -> V3 { xyz(a.x*k,a.y*k,a.z*k) }
-fn V3.up(a: V3, y: f64) -> V3 { xyz(a.x,a.y+y,a.z) }
-@inline(always)
-fn V3.dot(a: V3, b: V3) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
-fn V3.len(a: V3) -> f64 { a.dot(a).sqrt() }
-fn V3.unit(a: V3) -> V3 { a.mul(1.0/a.len().max(0.00001)) }
-fn V3.flat(a: V3) -> V3 { floor_at(a.x,a.z) }
-fn V3.distance(a: V3, b: V3) -> f64 { a.sub(b).flat().len() }
-fn facing(yaw: f64) -> V3 { floor_at(-sin(yaw),-cos(yaw)) }
-fn right(yaw: f64) -> V3 { floor_at(cos(yaw),-sin(yaw)) }
-fn direction(yaw: f64, pitch: f64) -> V3 { facing(yaw).mul(cos(pitch)).up(sin(pitch)) }
-fn towards(v: V3) -> f64 { (-v.x).atan2(-v.z) }
-fn decay(a: f64, dt: f64) -> f64 { (a-dt).max(0.0) }
-fn sat(a: f64) -> f64 { clamp(a,0.0,1.0) }
-fn button(bits: i64, key: i64) -> bool { (bits & key) != 0 }
-fn axis(bits: i64, pos: i64, neg: i64) -> f64 {
-    let a = if button(bits,pos) { 1.0 } else { 0.0 }
-    let b = if button(bits,neg) { 1.0 } else { 0.0 }
-    a-b
-}
-
 @repr(C) @derive(Copy)
 struct Input {
     elapsed: f64 = 0.0, mx: f64 = 0.0, my: f64 = 0.0, aspect: f64 = 1.77778,

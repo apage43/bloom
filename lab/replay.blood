@@ -6,10 +6,6 @@ namespace bloom
 struct Pilot { lower: bool = false, sun_first: bool = false, scenic: bool = false, caution: f64 = 1.0, slow: bool = false }
 @derive(Copy)
 struct Focus { aim: V3, goal: V3, walk: bool = true, fire: bool = false, bits: i64 = 0 }
-fn turn_towards(current: f64, target: f64, rate: f64) -> f64 {
-    let delta = target-current
-    current+clamp(sin(delta).atan2(cos(delta))*0.38,-rate,rate)
-}
 fn approach(g: Game, target: V3) -> V3 {
     let p = g.player
     if !p.grounded { return target }

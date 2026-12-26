@@ -105,7 +105,6 @@ fn Novice.face_dam(mut n: Novice, g: Game, mut steer: V3, mut bits: i64) {
         steer = if v.len() > 0.2 { v } else { V3 {} }
     }
 }
-fn angle_off(a: f64, b: f64) -> f64 { sin(a-b).atan2(cos(a-b)) }
 fn Novice.meet(mut n: Novice, phase: f64) {
     let slot: u64 = 0
     for i in 0..n.known.len() {
@@ -315,8 +314,6 @@ fn novice(mut g: Game, driver: Pilot, mut n: Novice, mut nav: Navigator) -> Inpu
     }
     Input { bits, mx:(p.yaw-yaw)/0.0021, my:(p.pitch-pitch)/0.0021, elapsed:dt }
 }
-// Before the first wrist, until the second flower is spent, and the open gate.
-fn Game.dam_act(g: Game) -> i64 { if g.stage < 5 { 0 } else if g.cast == 3 { 3 } else if g.braces != 0 { 2 } else { 1 } }
 // Which cast this is: that of the nearest one alive, or else whose ground it is.
 fn Game.fight_here(g: Game) -> i64 {
     if g.stage >= 5 { return 20 }

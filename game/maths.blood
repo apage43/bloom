@@ -1,0 +1,70 @@
+namespace bloom
+
+// Arithmetic that every part of the game uses. Lengths are metres, +Y is up,
+// a yaw of 0 looks down -Z and angles are radians.
+
+@derive(Copy)
+struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
+@inline(always)
+fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
+fn floor_at(x: f64, z: f64) -> V3 { xyz(x,0.0,z) }
+@inline(always)
+fn V3.add(a: V3, b: V3) -> V3 { xyz(a.x+b.x,a.y+b.y,a.z+b.z) }
+@inline(always)
+fn V3.sub(a: V3, b: V3) -> V3 { xyz(a.x-b.x,a.y-b.y,a.z-b.z) }
+@inline(always)
+fn V3.mul(a: V3, k: f64) -> V3 { xyz(a.x*k,a.y*k,a.z*k) }
+fn V3.up(a: V3, y: f64) -> V3 { xyz(a.x,a.y+y,a.z) }
+@inline(always)
+fn V3.dot(a: V3, b: V3) -> f64 { a.x*b.x + a.y*b.y + a.z*b.z }
+fn V3.len(a: V3) -> f64 { a.dot(a).sqrt() }
+fn V3.unit(a: V3) -> V3 { a.mul(1.0/a.len().max(0.00001)) }
+fn V3.flat(a: V3) -> V3 { floor_at(a.x,a.z) }
+// Along the floor only: height does not count.
+fn V3.distance(a: V3, b: V3) -> f64 { a.sub(b).flat().len() }
+fn between(a: V3, b: V3, t: f64) -> V3 { a.add(b.sub(a).mul(t)) }
+
+// ---- Angles -----------------------------------------------------------------
+fn sin(x: f64) -> f64 { x.sin() }
+fn cos(x: f64) -> f64 { x.cos() }
+fn facing(yaw: f64) -> V3 { floor_at(-sin(yaw),-cos(yaw)) }
+fn right(yaw: f64) -> V3 { floor_at(cos(yaw),-sin(yaw)) }
+fn direction(yaw: f64, pitch: f64) -> V3 { facing(yaw).mul(cos(pitch)).up(sin(pitch)) }
+fn towards(v: V3) -> f64 { (-v.x).atan2(-v.z) }
+// How far a is from b the short way round, signed.
+fn angle_off(a: f64, b: f64) -> f64 { sin(a-b).atan2(cos(a-b)) }
+// One step of a turn: quick while far off, never more than rate.
+fn turn_towards(current: f64, target: f64, rate: f64) -> f64 {
+    let delta = target-current
+    current+clamp(sin(delta).atan2(cos(delta))*0.38,-rate,rate)
+}
+
+// ---- Numbers ----------------------------------------------------------------
+fn clamp(x: f64, low: f64, high: f64) -> f64 { std.num.clamp(x, low, high) }
+fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+fn sat(a: f64) -> f64 { clamp(a,0.0,1.0) }
+fn decay(a: f64, dt: f64) -> f64 { (a-dt).max(0.0) }
+// 0 to 1 with no jerk at either end; beat_in does it between two moments.
+fn soft(t: f64) -> f64 { let u = sat(t); u*u*(3.0-2.0*u) }
+fn beat_in(t: f64, start: f64, end: f64) -> f64 {
+    let u = sat((t-start)/(end-start))
+    u*u*(3.0-2.0*u)
+}
+fn breath_cycle(t: f64) -> f64 {
+    let u = t-t.floor()
+    beat_in(u,0.04,0.59)-beat_in(u,0.66,0.96)
+}
+// The game's dice: the same seed always throws the same.
+fn rand01(mut seed: u64) -> f64 {
+    seed = (seed * 48271) % 2147483647
+    seed.to_f64() / 2147483647.0
+}
+
+// ---- Bits -------------------------------------------------------------------
+// Keys held down, locks opened: any set kept in one whole number.
+fn button(bits: i64, key: i64) -> bool { (bits & key) != 0 }
+fn axis(bits: i64, pos: i64, neg: i64) -> f64 {
+    let a = if button(bits,pos) { 1.0 } else { 0.0 }
+    let b = if button(bits,neg) { 1.0 } else { 0.0 }
+    a-b
+}

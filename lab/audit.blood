@@ -45,15 +45,6 @@ fn Audit.mark(mut a: Audit, land: Land, m: Mark, t: f64) {
         if wound_surface(land,xyz(q.x,y+0.06,q.z)).y < y-0.16 { a.note(3,p,r,t) }
     }
 }
-fn Mob.soles(e: Mob) -> [V3;4] {
-    let s = e.stance
-    let raw = if e.kind == 0 { [shoulder_print(-1.0).add(s.a),shoulder_print(1.0).add(s.b),shoulder_heel(-1.0).add(s.c),shoulder_heel(1.0).add(s.d)] }
-        else if e.kind == 1 { [bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b),bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b)] }
-        else { [trip_heel(-1.0).add(s.a),trip_instep(-1.0).add(s.b),trip_heel(1.0).add(s.c),trip_instep(1.0).add(s.d)] }
-    let feet = [V3 {},V3 {},V3 {},V3 {}]
-    for i in 0..4u64 { feet[i] = e.body_point(e.on_grade(raw[i].flat())) }
-    feet
-}
 fn Audit.look(mut a: Audit, g: Game) {
     let t = g.clock
     // New marks once each; all of them after a floor has moved.

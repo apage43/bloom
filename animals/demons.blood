@@ -42,7 +42,6 @@ fn tissue_unturn(p: V3, c: V3) -> V3 {
     let z = p.x*sy+p.z*cy
     tissue_roll(xyz(x,p.y*cx+z*sx,z*cx-p.y*sx),-c.x)
 }
-fn between(a: V3, b: V3, t: f64) -> V3 { a.add(b.sub(a).mul(t)) }
 fn arch_point(a: V3, b: V3, c: V3, u: f64) -> V3 {
     between(between(a,b,u),between(b,c,u),u)
 }
