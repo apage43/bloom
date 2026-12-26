@@ -26,6 +26,12 @@ fn basin_water(g: Game, time: f64) needs { Draw } {
     Draw.kit(true)
     block(-19.0,27.22,-716.6,14.6,1.1,1.5,LIME_COPE,LIME)
     block(-19.0,27.58,-717.3,13.9,0.34,0.24,0x3a2f2c,IRON)
+    // Iron teeth on the nose split it into nine tongues, each thrown its own way.
+    for i in 0..10i64 {
+        let x = -19.0+(i.to_f64()-4.5)*1.42
+        Draw.shape(WEDGE,x,27.98,-717.42,0.26,1.0,0.9,0.0,0.16,0.0,IRON_DARK,DULL_IRON)
+        block(x,27.78,-717.02,0.44,0.5,0.34,BLACK_IRON,DULL_IRON)
+    }
     Draw.kit(false)
     if g.stage >= AT_DAM { return }
     let cut = 1.0-beat_in(age,0.05,0.9)
@@ -34,7 +40,12 @@ fn basin_water(g: Game, time: f64) needs { Draw } {
         let top = mix(20.6,27.8,cut)
         if top < 20.8 { continue }
         let w = 1.55+0.24*sin(i.to_f64()*2.3)
-        Draw.shape(BOX,-19.0+u,(top+20.6)*0.5,-717.74-0.13*cos(i.to_f64()*1.9),w,top-20.6,0.34,0.0,0.02*sin(time*3.0+u),0.0,0x8fb2b5,FALLING_WATER)
+        let n = i.to_f64()
+        let out = 0.42+0.34*sin(n*2.7+0.6)
+        // Under the lip it is one broken sheet; the lip itself belongs to the tongues.
+        let sheet = top-0.36*cut
+        Draw.shape(BOX,-19.0+u,(sheet+20.6)*0.5,-717.80-0.45*out,w,sheet-20.6,0.34,0.0,0.02*sin(time*3.0+u),0.0,0x8fb2b5,FALLING_WATER)
+        if cut > 0.98 { water_tongue(-19.0+u,n,out,time) }
         for k in 0..3i64 {
             let v = time*(1.7+0.13*k.to_f64())+i.to_f64()*0.37+k.to_f64()*0.33
             let f = v-v.floor()
@@ -56,6 +67,7 @@ fn basin_water(g: Game, time: f64) needs { Draw } {
             block(q.x,level+0.004*(ix+iz).to_f64(),q.z,15.6*s,0.02,19.5*s,0x2f7f92,SHEET_WATER)
         }
     }
+    if eye.y < 26.0 { for i in 0..8i64 { stood_in(pool_stand(i),level,left,time) } }
     if age > 0.0 {
         // The edge of the water runs in past the shooter's boots.
         for i in 0..64i64 {
@@ -64,6 +76,63 @@ fn basin_water(g: Game, time: f64) needs { Draw } {
             let q = from.add(facing(a).mul(r))
             let w = 0.5+0.3*sin(a*3.0)
             Draw.shape(BOULDER,q.x,0.06+0.24*left,q.z,w,0.14+0.2*left,1.7*w,a,0.0,0.0,0xddf4f2,WATER_MIST)
+        }
+    }
+}
+// One tongue of the fall: over the nose between two teeth, piled up white where
+// they pinch it, then out and down, tearing at both edges.
+fn water_tongue(x: f64, n: f64, out: f64, time: f64) needs { Draw } {
+    let swell = 0.16+0.20*sin(1.9*n+0.7)+0.03*sin(5.0*time+2.0*n)
+    let lean = 0.16*sin(3.1*n)
+    let ys = [27.78f64,28.02+swell,27.72+0.6*swell,26.5-0.35*sin(1.3*n),24.4,20.6]
+    let zs = [-716.4f64,-717.40,-718.08-0.4*out,-718.42-0.9*out,-718.62-1.2*out,-718.7-1.3*out]
+    let half = [0.68f64,0.52,0.60,0.74+0.12*sin(2.2*n),0.86,0.7]
+    for j in 0..5u64 {
+        let a = xyz(x+lean*j.to_f64()*0.4,ys[j],zs[j])
+        let b = xyz(x+lean*(j+1).to_f64()*0.4,ys[j+1],zs[j+1])
+        web(a.add(floor_at(-half[j],0.0)),b.add(floor_at(-half[j+1],0.0)),a.add(floor_at(half[j],0.0)),b.add(floor_at(half[j+1],0.0)),
+            if j < 2 { 0.14 } else { 0.05 },0xffffff,FALLING_WATER)
+    }
+    // It heaps up against the tooth beside it, and a strand off there falls by itself.
+    let side = if n.to_i64()%2 == 0 { 0.6 } else { -0.6 }
+    let top = 28.2+swell
+    Draw.sweep(x+0.4*side,27.7,-716.9,x+side*1.05,top+0.25,-717.7,x+side*1.15,25.0+1.2*sin(n),-718.75-out,0.17,0.05,8,0xffffff,FALLING_WATER)
+}
+// What stands in the pool: a middle, half its width and half its depth. The two
+// piers of the head frame come last.
+struct PoolStand { p: V3, w: f64, d: f64 }
+fn pool_stand(i: i64) -> PoolStand {
+    match i {
+        0 => PoolStand { p:floor_at(-35.26,-710.5),w:2.455,d:2.07 },
+        1 => PoolStand { p:floor_at(-30.3,-735.6),w:2.135,d:1.79 },
+        2 => PoolStand { p:floor_at(-11.6,-738.14),w:1.75,d:2.32 },
+        3 => PoolStand { p:floor_at(-4.72,-701.42),w:2.7,d:1.35 },
+        4 => PoolStand { p:floor_at(-28.62,-688.78),w:3.135,d:1.745 },
+        5 => PoolStand { p:floor_at(-12.7,-688.36),w:2.015,d:1.59 },
+        6 => PoolStand { p:floor_at(scour_anchor(-1.0),-729.9),w:1.59,d:1.59 },
+        _ => PoolStand { p:floor_at(scour_anchor(1.0),-729.9),w:1.59,d:1.59 }
+    }
+}
+// The pool runs past it: the water climbs the face it meets, breaks white all
+// along the foot and trails away behind. The run is out from under the pump.
+fn stood_in(s: PoolStand, level: f64, left: f64, time: f64) needs { Draw } {
+    let run = s.p.sub(sump()).flat().unit()
+    for k in 0..4i64 {
+        let out = facing(1.5707963*k.to_f64())
+        let along = floor_at(-out.z,out.x)
+        let far = if k%2 == 0 { s.d } else { s.w }
+        let wide = if k%2 == 0 { s.w } else { s.d }
+        let meet = -out.dot(run)
+        for j in 0..3i64 {
+            let u = (2.0*j.to_f64()/3.0-1.0)*(wide+0.12)
+            let v = (2.0*(j+1).to_f64()/3.0-1.0)*(wide+0.12)
+            let ru = 0.36+0.20*sin(2.1*u+s.p.x)+0.05*sin(time*2.3+3.0*u)-0.12*meet
+            let rv = 0.36+0.20*sin(2.1*v+s.p.x)+0.05*sin(time*2.3+3.0*v)-0.12*meet
+            let high = level+(0.07+0.07*meet.max(0.0))*left
+            let a = s.p.add(out.mul(far-0.03))
+            let b = s.p.add(out.mul(far))
+            web(a.add(along.mul(u)).up(high+0.02*sin(time*3.1+4.0*u)),a.add(along.mul(v)).up(high+0.02*sin(time*3.1+4.0*v)),
+                b.add(along.mul(u)).add(out.mul(ru*left)).up(level+0.028),b.add(along.mul(v)).add(out.mul(rv*left)).up(level+0.028),0.03,0xffffff,FALLING_WATER)
         }
     }
 }
