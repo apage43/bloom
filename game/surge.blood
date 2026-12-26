@@ -103,7 +103,9 @@ fn Game.surge_plant(mut g: Game) {
                 tall = if (q.x+85.0).abs() < 1.3 { 0.34 } else { tall*(1.15-0.05*(q.x+92.4)) }
             }
             // Where the stopped pool runs over, nothing holds.
-            if weir_washed(q.x,q.z,0.25) { continue }
+            // Its two dice (turn and seed) are thrown all the same, so that
+            // nothing after it changes.
+            if weir_washed(q.x,q.z,0.25) { for spent in 0..2 { g.fx.rand() }; continue }
             floor = weir_road(q.z)
         } else {
             let ray = q.sub(s.head)
