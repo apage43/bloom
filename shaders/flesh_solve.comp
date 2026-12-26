@@ -63,9 +63,11 @@ void main() {
     if (me<2u) { first[me]=64u; strays[me]=0u; for (int j=0;j<LISTS/32;j++) found[me][j]=0u; }
     barrier();
     if (kind==3) {
-        if (i>=behind) return;
-        Other s=others[i];
-        if (s.z<0. && (imageLoad(won,spot(s)).r&~1u)==finds(-s.z)) { leave(s); imageStore(tried,spot(s),vec4(imageLoad(tried,spot(s)).r>WAITS?s.z-WAITS:s.z)); }
+        // In one breath, or the browser's checks lose track of who comes to `barrier`.
+        if (i<behind) {
+            Other s=others[i];
+            if (s.z<0. && (imageLoad(won,spot(s)).r&~1u)==finds(-s.z)) { leave(s); imageStore(tried,spot(s),vec4(imageLoad(tried,spot(s)).r>WAITS?s.z-WAITS:s.z)); }
+        }
         return;
     }
     bool asks=i<(kind==2?behind:asking[kind&1]),met=false,deeper=false;

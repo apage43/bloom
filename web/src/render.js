@@ -71,8 +71,8 @@ export class Renderer {
         this.glowtex = shade([GLOW, GLOW]); this.lowtex = shade([GLOW, GLOW / 2]);
         this.shadowview = this.shadowtex.createView();
         this.laps = null;
-        if (card.timed) this.laps = { set: device.createQuerySet({ type: 'timestamp', count: 64 }), names: [], n: 0,
-            sum: device.createBuffer({ size: 512, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), spare: [], last: null };
+        if (card.timed) this.laps = { set: device.createQuerySet({ type: 'timestamp', count: 128 }), names: [], n: 0,
+            sum: device.createBuffer({ size: 1024, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }), spare: [], last: null };
     }
     drawAt(variant, layer, mesh) { return ((variant * LAYERS + layer) * MESHES + mesh) * this.drawStep; }
 
@@ -81,7 +81,7 @@ export class Renderer {
     // browser works on as many as it can. In that order: NVIDIA's driver on
     // Linux fell over more often taking in new ones while it built others.
     async prepare(progress) {
-        const { card } = this, { device } = card, jobs = [];
+        const { card } = this, { device } = card; let jobs = [];
         this.shapes = {}; this.pipes = {};
         const make = (key, name, more) => {
             const p = card.programs[name], shape = this.shapes[name] ??= shapeOf(card, name);
@@ -111,9 +111,21 @@ export class Renderer {
         const over = { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' };
         helper('wipe', null, over); helper('again', 'again', over, []); helper('smaller', 'smaller', undefined, [{ format: HDR }]);
         jobs.push(['ui', this.letters.wanted((shape, what) => this.group(shape, what))]);
+        // The animals come after the room and are not waited for here: the title has
+        // none. main.js holds the game at the first one that is not ready.
+        const rooms = jobs; jobs = [];
+        this.flesh.wanted(make, (key, name, d) => {
+            const shape = name && (this.shapes[name] ??= shapeOf(card, name));
+            jobs.push([key, { label: key, ...(d ?? { layout: shape.layout, compute: { module: moduleFor(card, card.programs[name].comp.code) } }) }]);
+        });
         await Promise.all([...card.modules.values(), module].map(m => m.getCompilationInfo()));
-        let done = 0;
-        await Promise.all(jobs.map(async ([key, d]) => { this.pipes[key] = await device.createRenderPipelineAsync(d); progress?.(++done, jobs.length); }));
+        const built = (jobs, progress) => {
+            let done = 0;
+            return Promise.all(jobs.map(async ([key, d]) => { this.pipes[key] = await (d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d)); progress?.(++done, jobs.length); }));
+        };
+        const first = built(rooms, progress);
+        this.flesh.prepared = built(jobs, (n, all) => { this.flesh.part = `${n} of ${all}`; }).then(() => { this.flesh.ready = true; });
+        await first;
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
     }
     group(shape, what) {
@@ -127,10 +139,10 @@ export class Renderer {
         const what = { mineral: [this.stone, 'tiled'], noiseMap: [this.noise, 'tiled'], dither: [this.noise, 'tiled'], field: [this.field, 'tiled'],
             depthMap: [this.shadowtex, 'shade'], solarDepth: [this.shadowtex, 'shade'], glowMap: [this.glowtex, 'shade'], lowMap: [this.lowtex, 'shade'],
             hdr: [this.hdr, 'smooth'], depth: [this.depth, 'sharp'], lighting: [this.lighting, 'smooth'] };
-        this.groups = {};
+        this.what = what; this.groups = {};
         const same = new Map();
         for (const [name, shape] of Object.entries(this.shapes)) {
-            if (name === 'enlarge') continue; // `present` makes its picture when it needs one
+            if (name === 'enlarge' || name.startsWith('flesh')) continue; // `present` makes its picture when it needs one
             const key = shape.pictures.join(), known = same.get(shape.layouts[1])?.[key];
             this.groups[name] = known ?? this.group(shape, what);
             if (!known) same.set(shape.layouts[1], { ...same.get(shape.layouts[1]), [key]: this.groups[name] });
@@ -147,7 +159,7 @@ export class Renderer {
         if (w === this.w && h === this.h) return;
         this.w = w; this.h = h;
         const { device } = this.card, target = (size, format, mipLevelCount = 1) =>
-            device.createTexture({ size, format, mipLevelCount, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+            device.createTexture({ size, format, mipLevelCount, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
         for (const t of [this.hdr, this.depth, this.lighting]) t?.destroy();
         const levels = 1 + Math.floor(Math.log2(Math.max(w, h)));
         this.hdr = target([w, h], HDR, levels); this.depth = target([w, h], DEPTH);
@@ -200,13 +212,20 @@ export class Renderer {
     // ---- Steps ------------------------------------------------------------
     // One render pass. Under BLOOM_PROFILE its beginning and end are noted.
     pass(name, color, depth) {
-        const L = this.laps, d = { label: name, colorAttachments: color ? [color] : [] };
+        const d = { label: name, colorAttachments: color ? [color].flat() : [] };
         if (depth) d.depthStencilAttachment = depth;
-        if (L && L.n < 62) { d.timestampWrites = { querySet: L.set, beginningOfPassWriteIndex: L.n, endOfPassWriteIndex: L.n + 1 }; L.names.push(name); L.n += 2; }
+        this.timed(d);
         const pass = this.encoder.beginRenderPass(d);
         this.pipe = null; this.slot = -1;
         return pass;
     }
+    timed(d) {
+        const L = this.laps;
+        if (L && L.n < 126) { d.timestampWrites = { querySet: L.set, beginningOfPassWriteIndex: L.n, endOfPassWriteIndex: L.n + 1 }; L.names.push(d.label); L.n += 2; }
+        return d;
+    }
+    // The same for steps that draw nothing.
+    sum(name) { return this.encoder.beginComputePass(this.timed({ label: name })); }
     use(pass, key, name, wounds) {
         if (this.pipe === key) return;
         this.pipe = key;
@@ -245,6 +264,7 @@ export class Renderer {
         const ex = f[A.camera + 9], ez = f[A.camera + 11];
         const room = ez > -150 && ex > -340 ? 2 : ez < -590 && ((ex < -40 && ez > -850) || ex > 60) ? 1 : 0;
 
+        if (this.flesh.present()) this.flesh.solve(this);
         // ---- Glows, once
         if (passOf(0) === GLOW_PASS) for (const [texture, from, to] of [[this.glowtex, 0, 3], [this.lowtex, 3, 4]]) {
             const pass = this.pass('glow', null, { view: texture.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' });
@@ -304,8 +324,11 @@ export class Renderer {
             range(pass, layerOf(i)); this.use(pass, key, key, true); this.batch(pass, d, i, 0, 0);
         }
         // The skin, wherever nothing of the room has come to stand before it.
-        if (this.flesh.present()) { pass.end(); this.flesh.skin(this); }
-        else pass.end();
+        pass.end();
+        if (this.flesh.present()) {
+            this.flesh.mend(this);
+            pass = this.pass('skin', color('load')); this.flesh.skin(this, pass); pass.end();
+        }
         pass = this.pass('sky', color('load'), under);
         this.whole(pass, 'sky'); pass.end();
         // Same picture, without the depth attachment sampled by the mist.
@@ -339,9 +362,10 @@ export class Renderer {
         const L = this.laps, asked = L && L.n;
         let back;
         if (asked) {
-            back = L.spare.pop() ?? this.card.device.createBuffer({ size: 512, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            back = L.spare.pop() ?? this.card.device.createBuffer({ size: 1024, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
             this.encoder.resolveQuerySet(L.set, 0, L.n, L.sum, 0); this.encoder.copyBufferToBuffer(L.sum, 0, back, 0, L.n * 8);
         }
+        this.flesh.sent();
         this.card.device.queue.submit([this.encoder.finish()]);
         this.encoder = null;
         if (!asked) return null;

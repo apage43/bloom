@@ -4,7 +4,13 @@
 // that has nothing behind it, all the others that pixel sees are looked at: those
 // that lead through flesh its own ray has been down already are dropped, the rest
 // are asked side by side, and the nearest that holds has it.
+#ifndef WEB
 layout(std430,binding=13) buffer Orders { uint total,failed,behind,pad; uint corners[4],groups[8]; uint asking[2]; };
+#else
+// There a step may not write to the buffer that says how large it is.
+layout(std430,binding=13) buffer Orders { uint total,failed,behind,pad,asking[2]; };
+layout(std430,binding=19) buffer Go { uint corners[4],groups[8]; };
+#endif
 // Who asks. Pixels in a wound are far slower than the rest and fill the list
 // from its other end.
 layout(std430,binding=14) buffer Asking { uint pixels[]; };

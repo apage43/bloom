@@ -11,4 +11,7 @@ void main() {
     corners[1]=1u; corners[2]=corners[3]=0u;
     groups[0]=((stage==3||stage==6?behind:asking[0])+63u)/64u; groups[4]=(asking[1]+63u)/64u;
     groups[1]=groups[2]=groups[5]=groups[6]=1u;
+#ifdef WEB
+    groups[0]=min(groups[0],65535u); groups[4]=min(groups[4],65535u); // more, and it would do nothing
+#endif
 }

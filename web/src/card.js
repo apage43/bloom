@@ -16,14 +16,19 @@ export async function openCard(options, shaders) {
     if (!adapter && sessionStorage.again) { delete sessionStorage.again; delete sessionStorage.refused; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
     if (!adapter) throw new Error('WebGPU found no graphics card it can use.');
     const features = ['timestamp-query'].filter(f => adapter.features.has(f));
-    const device = await adapter.requestDevice({ requiredFeatures: features });
-    const { blocks, programs, code } = await shaders;
-    const card = { adapter, device, blocks, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
-        timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map() };
+    // Everything keeps to what WebGPU promises on every card, up to a picture of
+    // 3840x2160. Only for a larger one the page wants larger buffers, and where
+    // the card has none it draws a smaller picture: see `most` below.
+    const requiredLimits = Object.fromEntries(['maxStorageBufferBindingSize', 'maxBufferSize'].map(n => [n, adapter.limits[n]]));
+    const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
+    const { blocks, tissues, programs, code } = await shaders;
+    const card = { adapter, device, blocks, tissues, programs, code, format: navigator.gpu.getPreferredCanvasFormat(),
+        timed: !!options.BLOOM_PROFILE && device.features.has('timestamp-query'), shapes: new Map(),
+        most: Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 16) }; // pixels, 16 bytes each on the animals' page
     device.addEventListener('uncapturederror', e => { console.error('WebGPU: ' + e.error.message); options.fail?.(e.error.message); });
     device.lost.then(why => { if (why.reason !== 'destroyed') options.fail?.('The graphics card was lost: ' + why.message); });
     // One layout for the two blocks of numbers every shader has.
-    card.numbers = device.createBindGroupLayout({ entries: ['Frame', 'Draw'].map((name, binding) => ({ binding, visibility: 3,
+    card.numbers = device.createBindGroupLayout({ entries: ['Frame', 'Draw'].map((name, binding) => ({ binding, visibility: 7,
         buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: blocks[name].size } })) });
     card.modules = new Map();
     return card;
@@ -39,7 +44,7 @@ export const nextNumber = () => 0xffff0000 + given++;
 export const ownNumber = (card, name) => card.code[name].includes('override own:') ? { own: nextNumber() } : {};
 // What a program reads, as WebGPU wants it told. Pictures sit in group 1 and
 // buffers in group 2, under the numbers they have in the GLSL.
-const UNFILTERED = new Set(['depth']); // 32-bit depth, read as it is
+const UNFILTERED = new Set(['depth', 'fore', 'laid', 'ground']); // 32-bit depth, read as it is
 export function shapeOf(card, name) {
     const program = card.programs[name], textures = {}, buffers = {};
     for (const [stage, bit] of [['vert', 1], ['frag', 2], ['comp', 4]]) {

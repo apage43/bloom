@@ -38,8 +38,9 @@ class Host {
         this.screen.configure({ device: card.device, format: card.format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
         if (!this.fixed) new ResizeObserver(([e]) => {
             const s = e.devicePixelContentBoxSize?.[0];
-            this.width = Math.max(1, s?.inlineSize ?? Math.round(e.contentRect.width * devicePixelRatio));
-            this.height = Math.max(1, s?.blockSize ?? Math.round(e.contentRect.height * devicePixelRatio));
+            const w = s?.inlineSize ?? Math.round(e.contentRect.width * devicePixelRatio), h = s?.blockSize ?? Math.round(e.contentRect.height * devicePixelRatio);
+            const part = Math.min(1, Math.sqrt(card.most / Math.max(1, w * h)));
+            this.width = Math.max(1, Math.floor(w * part)); this.height = Math.max(1, Math.floor(h * part));
         }).observe(canvas);
         this.breath = performance.now();
     }
@@ -80,8 +81,9 @@ class Host {
             texture = this.screen.getCurrentTexture();
         }
         const card = this.renderer.present(texture.createView());
+        if (options.BLOOM_PROFILE === 'tally' && this.flesh.present()) this.waits.push(this.flesh.tally(say));
         const sent = performance.now(), beat = this.beat;
-        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
+        if (!ready) device.queue.onSubmittedWorkDone().then(() => { if (!stopped && this.flesh.ready) { ready = true; delete sessionStorage.again; delete sessionStorage.refused; } });
         if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
         if (this.timing) {
             const { sampled, built } = this, tally = this.renderer.tally;
@@ -113,6 +115,12 @@ class Host {
         await end();
         note.textContent = 'Thank you for playing.\nReload the page to play again.'; note.hidden = false;
     }
+    async hold() {
+        const { flesh } = this, told = () => { note.textContent = `Preparing the animals: ${flesh.part ?? ''}`; }, again = setInterval(told, 100), from = performance.now();
+        told(); note.hidden = false;
+        try { await flesh.prepared; } finally { clearInterval(again); note.hidden = true; }
+        this.then = performance.now(); say(`held for the animals ${(this.then - from).toFixed(0)} ms`);
+    }
     imports() {
         const { renderer, geometry, flesh, letters, input, sound } = this;
         return {
@@ -134,7 +142,8 @@ class Host {
             bl_materials: (pixels, _n, data) => renderer.materials(pixels, data),
             bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
             bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
-            bl_flesh: (...all) => flesh.upload(...all),
+            // The first animal waits until its shaders are there, if it comes that early.
+            bl_flesh: new WebAssembly.Suspending((...all) => flesh.ready || !all[5] ? flesh.upload(...all) : this.hold().then(() => flesh.upload(...all))),
             bl_render: (...all) => { this.built = performance.now(); renderer.wide = this.width; renderer.high = this.height; renderer.render(...all); },
             bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),
             bl_audio_open: (mode, audible) => sound.open(mode, audible), bl_audio_decode: new WebAssembly.Suspending((at, n) => sound.decode(at, n)),
@@ -194,8 +203,9 @@ async function start() {
     M.hold(game.exports.memory); sound.game = game.exports; sound.module = await module;
     took.all = performance.now() - t0;
     say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
-    if (options.only === 'prepare') return end();
-    note.hidden = true; document.getElementById('stand-ins').hidden = !!options.BLOOM_REPLAY;
+    renderer.flesh.prepared.then(() => say(`animals ready after ${(performance.now() - t0).toFixed(0)} ms`)).catch(e => stopped || options.fail(String(e.stack ?? e)));
+    if (options.only === 'prepare') { await renderer.flesh.prepared; return end(); }
+    note.hidden = true;
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();
 }
