@@ -27,7 +27,8 @@ fn trip_flesh(p: Trip, mut c: Carcass) {
 fn Trip.end(p: Trip, side: f64) -> V3 {
     if p.parted <= 0.0 { return p.knot }
     let h = if side < 0.0 { p.left } else { p.right }
-    let u = p.parted
+    // The right one is shorter and home first; `body_beats` sounds each arrival.
+    let u = if side < 0.0 { p.parted } else { p.right_parted }
     // There is a gap from the first picture on. Each end is thrown up over the
     // back it came from, stands there, and only then drops down behind it: away
     // from the floor between them, which is what somebody means to run across.

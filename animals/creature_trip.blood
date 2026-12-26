@@ -7,7 +7,7 @@ struct Haunch {
     heel_lift: f64, instep_lift: f64, folded: bool, load: f64,
     far: Leg, near: Leg
 }
-struct Trip { left: Haunch, right: Haunch, knot: V3, slack: f64, lash: f64, fray: f64 = 0.0, parted: f64 = 0.0, limp: f64 = 0.0 }
+struct Trip { left: Haunch, right: Haunch, knot: V3, slack: f64, lash: f64, fray: f64 = 0.0, parted: f64 = 0.0, right_parted: f64 = 0.0, limp: f64 = 0.0 }
 fn trip_heel(s: f64) -> V3 { xyz(2.74*s,0.091,0.142) }
 fn trip_instep(s: f64) -> V3 { xyz(1.64*s,0.091,-0.089) }
 fn trip_hoist(e: Mob) -> f64 {
@@ -154,6 +154,7 @@ fn trip_pose(e: Mob) -> Trip {
         xyz(recoil,-slack,0.153*lash-0.392*flinch-0.168*drag-0.116*f.lean))
     let drop = drop_in(e.fallen(),0.0,0.15)
     knot = between(knot,e.on_grade(xyz(knot.x,0.072,0.398)),drop)
-    let pose = Trip { left:a,right:b,knot,slack:slack*(1.0-drop),lash,fray:e.frayed,parted:if e.hp <= 0 { 0.24+0.76*beat_in(e.fallen(),0.0,0.085) } else { 0.0 },limp:beat_in(e.fallen(),0.10,0.36) }
+    let pose = Trip { left:a,right:b,knot,slack:slack*(1.0-drop),lash,fray:e.frayed,parted:if e.hp <= 0 { 0.24+0.76*beat_in(e.fallen(),0.0,0.158) } else { 0.0 },
+        right_parted:if e.hp <= 0 { 0.24+0.76*beat_in(e.fallen(),0.0,0.092) } else { 0.0 },limp:beat_in(e.fallen(),0.10,0.36) }
     pose.packed(e)
 }

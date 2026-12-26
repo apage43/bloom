@@ -7,6 +7,8 @@ fn cleft_lip() -> V3 { xyz(-180.4,16.0,-433.7) }
 fn cleft_crest() -> V3 { xyz(-180.4,16.0,-457.0) }
 fn cleft_toe() -> V3 { floor_at(-180.4,-523.0) }
 fn cleft_gate_z() -> f64 { -455.5 }
+fn tailrace_head() -> V3 { floor_at(-183.0,-412.8) }
+fn pool_fork() -> V3 { between(cleft_toe(),floor_at(-178.4,-590.0),0.78) }
 fn cleft_low(z: f64) -> V3 { floor_at(-170.35,z) }
 
 // Take a piece out of the courses already laid. The remaining rock keeps
@@ -110,7 +112,7 @@ fn spillrun(i: i64) -> Flume {
         // From the kiln screen to the first grade, and from the heel of the
         // cut out into the pool, so both rides start and end at a fight.
         10 => Flume { a:xyz(-268.0,26.0,-96.0),b:xyz(-268.0,26.0,-139.3) },
-        11 => Flume { a:cleft_toe(),b:floor_at(-178.4,-590.0) },
+        11 => Flume { a:cleft_toe(),b:pool_fork() },
         12 => Flume { a:xyz(-265.0,22.0,-302.0),b:xyz(-216.0,22.0,-303.0) },
         13 => Flume { a:xyz(-242.5,26.0,-90.0),b:xyz(-268.0,26.0,-96.0) },
         14 => Flume { a:xyz(-241.0,9.0,-205.4),b:xyz(-241.0,9.0,-254.0) },
@@ -125,18 +127,25 @@ fn spillrun(i: i64) -> Flume {
         22 => Flume { a:crane_toe(),b:waypoint(54).sub(crane_way().mul(3.4)) },
         // Over the crossing at the foot of the wash, and down a drain where
         // the road to the wheel begins to rise: it carries as far as the fight.
-        _ => Flume { a:fork_toe(),b:xyz(-188.0,12.0,-362.6) }
+        23 => Flume { a:fork_toe(),b:xyz(-188.0,12.0,-362.6) },
+        // The wheel's discharge crosses the yard to the low mouth, so that the
+        // ride begins where the fight at the wheel ends, past the pit in the floor.
+        24 => Flume { a:tailrace_head(),b:cleft_low(-450.0) },
+        // The low lane runs on out of the cut and joins the high lane's on the
+        // way to the pool.
+        25 => Flume { a:cleft_low(-523.0),b:pool_fork() },
+        _ => Flume { a:pool_fork(),b:floor_at(-178.4,-590.0) }
     }
 }
-fn spillrun_count() -> i64 { 24 }
+fn spillrun_count() -> i64 { 27 }
 fn spillrun_live(i: i64, opened: i64) -> bool {
     if i == 23 || (i > 3 && i < 8) || i == 10 || (i > 11 && i < 17) { return true }
-    if i > 19 { return button(opened,CRANE_OPEN) }
-    button(opened,1i64<<(if i < 3 || i == 11 { 3 } else { DAYLIGHT }))
+    if i < 3 || i == 11 || i > 23 { return button(opened,CLUTCH_OPEN) }
+    button(opened,if i > 19 { CRANE_OPEN } else { DAYLIGHT_OPEN })
 }
 fn spillrun_speed(i: i64) -> f64 { if i == 0 || i == 5 || i == 8 || i == 9 || i == 18 || i == 19 || i == 20 { 8.7 } else { 13.2 } }
-fn spillruns() -> [Flume;24] {
-    let runs = [spillrun(0);24]
+fn spillruns() -> [Flume;27] {
+    let runs = [spillrun(0);27]
     for i in 1..spillrun_count() { runs[i.to_u64()] = spillrun(i) }
     runs
 }
