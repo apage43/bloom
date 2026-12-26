@@ -57,7 +57,7 @@ The recorded instruments in the music ask for no credit; I read their notices. T
 
 ## State
 
-`main` (1c7dfac) is merged in. `blood check`, all 462 tests and the six audit runs pass.
+`main` (1c7dfac) is merged in. `blood check`, all 462 tests and the six audit runs pass. Ten times slower and with the card taken away on the way, the page tells the same story line for line.
 
 ## What I could not try
 
