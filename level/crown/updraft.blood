@@ -80,21 +80,21 @@ fn jet_seat(i: i64, jet: Jet) needs { Draw } {
 }
 fn jet_sockets() needs { Draw } {
     sump_iron()
-    for i in 1..=vent_count() {
-        let jet = relief_jet(i)
-        let p = jet.base
-        jet_seat(i,jet)
-        Draw.rod(0.0,-0.13,0.0,0.0,0.032,0.0,3.22,3.13,0x49403c,IRON)
-        Draw.rod(0.0,0.032,0.0,0.0,0.067,0.0,2.74,2.72,0x1e171b,TREAD_PLATE)
-        ring(xyz(0.0,0.081,0.0),2.91,0.062,0xa86826,BRASS,28)
-        for k in 0..12i64 {
-            Draw.push(0.0,0.0,0.0,k.to_f64()*0.523599,0.0,0.0,1.0)
-            Draw.shape(BOX,0.0,0.077,2.05,0.55,0.16,1.07,0.38,0.07,0.0,0x9f6e38,BRASS)
-            Draw.rod(0.0,0.02,2.94,0.0,0.175,2.94,0.11,0.082,0x452b1e,IRON)
-            Draw.pop()
-        }
+    // The long throw's lies on the pump bridge and moves with it: draw_span.
+    for i in 1..=vent_count() { if i != 19 { jet_socket(i) } }
+}
+fn jet_socket(i: i64) needs { Draw } {
+    jet_seat(i,relief_jet(i))
+    Draw.rod(0.0,-0.13,0.0,0.0,0.032,0.0,3.22,3.13,0x49403c,IRON)
+    Draw.rod(0.0,0.032,0.0,0.0,0.067,0.0,2.74,2.72,0x1e171b,TREAD_PLATE)
+    ring(xyz(0.0,0.081,0.0),2.91,0.062,0xa86826,BRASS,28)
+    for k in 0..12i64 {
+        Draw.push(0.0,0.0,0.0,k.to_f64()*0.523599,0.0,0.0,1.0)
+        Draw.shape(BOX,0.0,0.077,2.05,0.55,0.16,1.07,0.38,0.07,0.0,0x9f6e38,BRASS)
+        Draw.rod(0.0,0.02,2.94,0.0,0.175,2.94,0.11,0.082,0x452b1e,IRON)
         Draw.pop()
     }
+    Draw.pop()
 }
 fn updrafts(g: Game, time: f64) needs { Draw } {
     for i in 1..=vent_count() {

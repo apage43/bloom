@@ -294,3 +294,25 @@ test "rock left beside a cut still stops a runner" {
         assert p.z < -511.0
     }
 }
+
+// Iron that is baked with the level hangs in the air if its floor comes later.
+// Whatever lies on the pump bridge is drawn with the bridge.
+test "every vent and lamp line lies on a floor that is there from the start, or on the bridge" {
+    let g = new_game()
+    let out = ""
+    for i in 1..=vent_count() {
+        let p = relief_jet(i).base
+        if i == 19 || (i == WING_VENT && (p.y-wing_grade(p.x)).abs() < 0.3) { continue }
+        if (floor_level(g.land,p)-p.y).abs() > 0.06 { out = "$out\nvent $i ${p.x} ${p.y} ${p.z}: ${floor_level(g.land,p)}" }
+    }
+    for p in sump_line(false) { if (floor_level(g.land,p)-p.y).abs() > 0.06 { out = "$out\nlower line ${p.x} ${p.z}" } }
+    let leaf = hinge_pose(1.0)
+    for p in sump_line(true) { if (p.x-leaf.p.x).abs() > leaf.run || (p.z-leaf.p.z).abs() > leaf.half { out = "$out\nupper line ${p.x} ${p.z}" } }
+    // and on its way down the iron stays on the leaf
+    for k in 0..=8i64 {
+        let open = 0.125*k.to_f64()
+        let s = hinge_pose(open)
+        for p in sump_line(true) { let q = on_the_leaf(p,open); if (s.top(q)-q.y).abs() > 0.02 { out = "$out\nleaf at $open ${q.x} ${q.y}: ${s.top(q)}" } }
+    }
+    assert out == ""
+}

@@ -49,3 +49,22 @@ test "nothing solid stands where an animal comes out" {
     }
     assert out == ""
 }
+// A ladder's kerb lies along the edge of its deck. One set askew sticks out
+// over the drop. Two stand on a ramp, so half a metre up or down is allowed.
+fn askew(g: Game, o: Opening, name: str) -> str {
+    if o.mount != LIP { return "" }
+    let side = floor_at(-o.d.z,o.d.x)
+    let bare = ""
+    for x in [-1.52f64,-0.8,0.8,1.52] {
+        let p = o.foot().add(side.mul(x)).add(o.d.mul(-0.2))
+        if (floor_level(g.land,p)-o.p.y).abs() > 0.5 { bare = "$bare $x" }
+    }
+    if bare == "" { "" } else { "\n$name ${o.p.x} ${o.p.y} ${o.p.z}:$bare" }
+}
+test "the kerb of every ladder lies on its deck from end to end" {
+    let g = new_game()
+    let out = ""
+    for id in 0..=BOUTS { for k in 0..arena(id).doors { out = "$out${askew(g,bout_opening(id,k),"bout $id door $k")}" } }
+    for i in 0..STRAYS { out = "$out${askew(g,stray_opening(i),"stray $i")}" }
+    assert out == ""
+}

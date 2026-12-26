@@ -13,8 +13,15 @@ fn Land.catchway(mut land: Land) {
 }
 // Folded against the west abutment, the bridge leaves a four-metre fall.
 // Its swept footprint fits inside its final bounds, so the cell lists stay valid.
+fn hinge_angle(open: f64) -> f64 { 1.39*(1.0-swale(sat(open*1.56),0.0,1.0)) }
+// Where a spot on the lowered bridge is while the leaf still stands open so far.
+fn on_the_leaf(p: V3, open: f64) -> V3 {
+    let a = hinge_angle(open)
+    let v = p.sub(xyz(-236.0,4.0,-762.0))
+    xyz(-236.0+v.x*cos(a)-v.y*sin(a),4.0+v.x*sin(a)+v.y*cos(a),p.z)
+}
 fn hinge_pose(open: f64) -> Slab {
-    let angle = 1.39*(1.0-swale(sat(open*1.56),0.0,1.0))
+    let angle = hinge_angle(open)
     let arm = xyz(14.5*cos(angle),14.5*sin(angle),0.0)
     Slab { p:xyz(-236.0,4.0,-762.0).add(arm),axis:floor_at(1.0,0.0),side:floor_at(0.0,-1.0),
         run:arm.x+0.015, half:6.74, depth:0.62/cos(angle), rise:arm.y/arm.x, color:0x725d4e,
@@ -71,10 +78,11 @@ fn mouth_drain() needs { Draw } {
     Draw.sweep(DRAIN_X,4.5,DRAIN_Z,DRAIN_X,5.7,DRAIN_Z,DRAIN_X+1.7,5.55,DRAIN_Z,1.06,1.2,12,IRON_DARK,DULL_IRON)
     for y in [0.0f64,2.9] { Draw.rod(DRAIN_X,y,DRAIN_Z,DRAIN_X,y+0.34,DRAIN_Z,1.36,1.36,IRON_WORN,DULL_IRON) }
 }
+// The lower line only: the upper one and its vent are bolted to the bridge, and
+// draw_span swings them down with it.
 fn sump_iron() needs { Draw } {
     mouth_drain()
     chase_iron(sump_line(false))
-    chase_iron(sump_line(true))
 }
 fn chase_iron(line: [V3]) needs { Draw } {
     for j in 1..line.len() {
@@ -99,10 +107,11 @@ fn chase_iron(line: [V3]) needs { Draw } {
 }
 fn charge_sump(g: Game) needs { Draw } {
     if g.seal == 0.0 || g.player.p.distance(xyz(-238.0,0.0,-753.0)) > 76.0 { return }
-    if g.player.p.y < 5.6 { light_chase(g,sump_line(false)) }
-    light_chase(g,sump_line(true))
+    if g.player.p.y < 5.6 { light_chase(g,sump_line(false),1.0) }
+    light_chase(g,sump_line(true),g.seal)
 }
-fn light_chase(g: Game, line: [V3]) needs { Draw } {
+// `open` is how far the bridge that the line lies on has come down; 1 for a floor.
+fn light_chase(g: Game, line: [V3], open: f64) needs { Draw } {
     let travel = 0.0
     for j in 1..line.len() {
         let a = line[j-1]
@@ -111,15 +120,16 @@ fn light_chase(g: Game, line: [V3]) needs { Draw } {
         let count = 1+(dist*0.351).to_i64()
         for i in 0..count {
             let t = i.to_f64()/count.to_f64()
-            let p = between(a,b,t).up(0.136)
+            let foot = between(a,b,t)
+            let p = on_the_leaf(foot.up(0.136),open)
             let u = travel+t*dist
             if u > g.seal*75.0 { return }
             let pressure = sat(1.89*sin(g.clock*5.7-u*0.63)-0.79)
             let c: i64 = if g.stage == RESTORED { 0xffce79 } else { 0x5fffe4 }
             orb(p.x,p.y,p.z,0.151,0.043+0.038*pressure,0.151,c,GLOWING)
             if pressure > 0.12 {
-                light(p.up(0.19),c,3.41,pressure*1.51)
-                stem(p,p.up(0.39*pressure),0.025,0.003,c,GLOWING)
+                light(on_the_leaf(foot.up(0.326),open),c,3.41,pressure*1.51)
+                stem(p,on_the_leaf(foot.up(0.136+0.39*pressure),open),0.025,0.003,c,GLOWING)
             }
         }
         travel = travel+dist
@@ -156,6 +166,14 @@ fn draw_span(g: Game) needs { Draw } {
         // from girder to girder, and one stringer down the middle.
         for j in 0..7i64 { block(4.0*j.to_f64()-12.0,-0.87,0.0,0.42,0.62,12.4,IRON_WORN,DULL_IRON) }
         block(0.0,-0.80,0.0,28.4,0.44,0.5,IRON_WORN,DULL_IRON)
+        if p.distance(s.p) < 110.0 {
+            // What is bolted to its deck, placed as it lies when the leaf is down.
+            let level = hinge_pose(1.0).p
+            Draw.push(-level.x,-level.y,-level.z,0.0,0.0,0.0,1.0)
+            chase_iron(sump_line(true))
+            jet_socket(19)
+            Draw.pop()
+        }
         Draw.pop()
         if g.seal < 1.0 { light(xyz(-243.5,11.0,-762.0),0xffd2a0,17.0,7.0*(1.0-g.seal)) }
         for side in [-1.0f64,1.0] {
