@@ -457,7 +457,7 @@ def spines(v, g):
     return master(fade(o, (0, 1), (.88, 1), (.97, .3), (1.02, 0)), -11, ms=120, out=.03)
 def outlet(v, g):
     # A diaphragm opens with a short low cough of pressurised water.
-    # The long dry hiss belongs to the furnace on the opposite side.
+    # The furnace has its own longer exhalation.
     o = zero(.136)
     piece(o, 0, 'field-choke', [.49,1.35,2.18][v], .13, .89, -2)
     put(o, foley('vent', VENTS[v], .133, [.54,.61,.55][v]), 0)
@@ -465,11 +465,19 @@ def outlet(v, g):
     return master(o, -10.6, ms=70, out=.058)
 
 def rake(v, g):
-    # A short side vent above the first line of a fan.
+    # Keep the vent opening exactly where it was. A throat inside
+    # the furnace breathes out through the vibrating iron screen.
     o = zero(.483)
-    put(o, foley('vent', VENTS[v], .461, [.84,.92,.81][v]))
-    put(o, fade(cut('flame', .36+.28*v, .95+.28*v, .92, 60), (0,1), (.4,0)), .01, -3)
-    return master(o, -11.8, ms=112, out=.21)
+    a = foley('vent', VENTS[v], .461, [.84,.92,.81][v])
+    put(o, fade(unit(band(a, 350, 6150), 82), (0,1),(.072,.97),(.22,.69),(.46,0)), 0)
+    name, t = [('2', .89), ('2', 1.78), ('3', .415)][v]
+    breath = whole('takes/dam-first-breath-'+name+'.ogg', t, t+.49, [.8,.86,.89][v])
+    put(o, fade(unit(band(breath, 111, 1580), 82), (0,.48),(.09,1),(.24,.84),(.43,0)), .016, -1)
+    piece(o, .058, 'world-jet3', [.41,.95,1.42][v], .39, .83, -6, 410, 4950,
+          [(0,0),(.048,.63),(.12,1),(.34,0)])
+    piece(o, .004, 'field-choke', [.345,1.175,2.38][v], .35, .77, -7, 235, 3600)
+    piece(o, .047, 'world-grate'+['1','2','5'][v], .018, .35, .62, -8, 210, 2350)
+    return master(o, -11.8, ms=112, out=.18)
 
 def steam(v, g):
     # Slag going out in shallow water: it lands, spits, and is quiet in a second.

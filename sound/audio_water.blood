@@ -134,13 +134,13 @@ fn Mixer.hear_flows(mut m: Mixer, ear: Ear) {
     }
 }
 // Shots and warnings come first: water gives way as a fight gets close.
-fn Mixer.run_water(mut m: Mixer, data: [f32], mut out: [f32], n: i64) {
+fn Mixer.run_water(mut m: Mixer, data: [f32], mut out: [f32], n: i64, crest: f32) {
     let level = m.effects*(1.0-0.52*m.pressure)
     for i in 0..m.flows.len() {
         if m.flows[i].from.kind == 0 { continue }
         let key = m.flows[i].from.key
         let close = m.flows[i].from.kind == RING || key == 300 || key == 301 || key == 430 || key == 432
-        m.flows[i].render(m.bank,m.ear,if m.flows[i].from.kind == RING { m.effects } else if close { m.effects*(1.0-0.14*m.pressure) } else { level },data,mut out,n)
+        m.flows[i].render(m.bank,m.ear,if m.flows[i].from.kind == RING { m.effects*crest } else if close { m.effects*(1.0-0.14*m.pressure) } else { level },data,mut out,n)
         if !m.flows[i].live && m.flows[i].silent() { m.flows[i] = Flow {} }
     }
 }

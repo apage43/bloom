@@ -69,7 +69,7 @@ const FX_SPLAT: i64 = sound_id("splat")           // a folded wet body hitting t
 const FX_RIBS: i64 = sound_id("ribs")             // ribs cracking open, then one huge breath in
 const FX_BOIL: i64 = sound_id("boil")             // thick water lifted from below
 const FX_SHED: i64 = sound_id("shed")             // water coming off a back in sheets
-const FX_SNAP: i64 = sound_id("snap")             // one end of a taut cord releasing
+const FX_SNAP: i64 = sound_id("snap")             // the last fibre breaking at the knot
 const FX_BOLT: i64 = sound_id("bolt")             // a rusted strap letting go of a bracket
 const FX_CLAW: i64 = sound_id("claw")             // a joint clicks over and claws take the wall
 // The body, on the frame it moves. See body_beats.blood.
@@ -125,6 +125,8 @@ const FX_FRAY_TAUT: i64 = sound_id("fray-taut")
 const FX_FRAY_LAST: i64 = sound_id("fray-last")
 const FX_SECOND_RING: i64 = sound_id("second-ring")
 const FX_ROOT_WASH: i64 = sound_id("root-wash")
+const FX_TWITCH: i64 = sound_id("twitch")
+const FX_CLINKER: i64 = sound_id("clinker")
 const FX_RECOIL: i64 = sound_id("recoil")
 const FX_FLARE: i64 = sound_id("flare")
 const FX_LEDGE: i64 = sound_id("ledge")
@@ -177,9 +179,8 @@ fn Game.struck(mut g: Game, origin: V3, damage: i64, by: i64) {
 
 fn Game.cord_hit(mut g: Game, e: Mob, spot: V3) {
     if e.hp == 0 {
-        let p = trip_pose(e)
-        g.later(FX_SNAP,e.body_point(p.left.head),1.48,0.045)
-        g.later(FX_RECOIL,e.body_point(p.right.head),1.24,0.205)
+        // Just behind the shot. The two returns follow the moving bodies.
+        g.later(FX_SNAP,e.body_point(trip_pose(e).knot),1.32,0.042)
     } else {
         let strand = if e.frayed < 0.34 { FX_FRAY } else if e.frayed < 0.67 { FX_FRAY_TAUT } else { FX_FRAY_LAST }
         g.cue(strand,spot,1.0)
