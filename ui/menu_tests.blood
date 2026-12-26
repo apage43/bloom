@@ -83,7 +83,7 @@ test "every row can be changed by keys alone, wrapping at both ends" {
     assert !d.s.hold && d.s.shown(HOLD_ITEM) == "Off"
     d.arrow(4)
     assert d.s.hold && d.s.shown(HOLD_ITEM) == "On"
-    let _ = d.frame(ENTER)
+    let _ = d.frame(KEY_ENTER)
     assert !d.s.hold
     d.arrow(2)
     let _ = d.frame(KEY_ENTER)
