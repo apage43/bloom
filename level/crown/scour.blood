@@ -205,10 +205,13 @@ fn Game.in_scour(mut g: Game) {
 }
 // The block that stands in the wet well is the footing of its bilge pump: a
 // bolted access door, straps, and the suction pipe that goes down beside it.
-// Each of them is on a suction main that runs in under the pump, awash.
+// The four valve chests are each on a suction main that runs in under the pump,
+// awash, and comes up the face of the chest to its valve.
 fn pool_mains() needs { Draw } {
     let c = sump()
     for i in 0..6i64 {
+        // The truck stands on rails, and the pump's footing has its own pipe.
+        if i == 1 || i == 2 { continue }
         let s = pool_stand(i)
         let v = c.sub(s.p).flat()
         let way = v.unit()
@@ -218,11 +221,43 @@ fn pool_mains() needs { Draw } {
         let b = s.p.add(way.mul(to)).up(0.2)
         stem(a,b,0.23,0.23,IRON_DARK,DULL_IRON)
         for end in [a.add(way.mul(0.24)),b.sub(way.mul(0.3))] { stem(end,end.add(way.mul(0.16)),0.40,0.40,IRON_WORN,DULL_IRON) }
+        // The riser, clamped to the chest and white where the water stands.
+        let foot = a.add(way.mul(0.30))
+        let top = (match i { 0 => 3.78, 3 => 2.6, 4 => 4.91, _ => 1.66 })-0.55
+        stem(foot.up(-0.2),foot.up(top-0.2),0.26,0.26,IRON_TONE,DULL_IRON)
+        stem(foot.up(0.17),foot.up(0.27),0.285,0.275,SALT_TONE,LIME)
+        for y in [0.5f64,top-0.2] { stem(foot.up(y-0.26),foot.up(y-0.12),0.40,0.40,IRON_WORN,DULL_IRON) }
+        stem(foot.up(top-0.42),foot.up(top-0.42).sub(way.mul(0.7)),0.24,0.24,IRON_TONE,DULL_IRON)
         let n = (a.distance(b)/3.2).to_i64()
         for k in 1..n {
             let q = between(a,b,k.to_f64()/n.to_f64())
             stem(q,q.add(way.mul(0.12)),0.32,0.32,IRON_TONE,DULL_IRON)
         }
+    }
+}
+// Two rails on sleepers, from one side of the pool to the other, their heads
+// just out of the water. The truck with the stop logs stands on them.
+fn truck_rails() needs { Draw } {
+    let s = pool_stand(1)
+    let west = -52.0
+    let east = -14.6
+    let mid = 0.5*(west+east)
+    for side in [-1.0f64,1.0] {
+        let z = s.p.z+side*(s.d-0.42)
+        block(mid,0.26,z,east-west,0.26,0.06,IRON_TONE,DULL_IRON)
+        block(mid,0.13,z,east-west,0.05,0.30,IRON_DARK,DULL_IRON)
+        block(mid,0.40,z,east-west,0.07,0.13,IRON_WORN,DULL_IRON)
+        // The line the water has left along the web.
+        for k in 0..14i64 {
+            let n = k.to_f64()
+            block(west+2.6*n+1.0+0.5*sin(5.0*n+side),0.36,z,1.2+0.7*sin(3.1*n+2.0*side),0.035,0.155,SALT_TONE,LIME)
+        }
+        // Turned up at the ends, to stop it.
+        for e in [west,east] { block(e,0.42,z,0.3,0.5,0.34,IRON_WORN,DULL_IRON) }
+    }
+    for k in 0..25i64 {
+        let x = west+0.7+1.476*k.to_f64()
+        block(x,0.055,s.p.z+0.05*sin(4.0*k.to_f64()),0.34,0.11,2.0*s.d+0.5,if k%3 == 1 { 0x3d2c20 } else { 0x49362a },BARK)
     }
 }
 fn bilge_footing() needs { Draw } {

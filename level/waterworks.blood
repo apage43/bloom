@@ -198,8 +198,9 @@ fn works_cover(s: Slab) needs { Draw } {
     let d = 2.0*s.run
     Draw.push(s.p.x,s.p.y,s.p.z,towards(s.axis),0.0,0.0,1.0)
     let below = pool_block(s)
-    if below && h < 1.5 { machine_bed(w,h,d) }
-    else if s.mat == CAST_CONCRETE && !below || s.half.max(s.run) > (if below { 3.3 } else { 2.4 }) { lime_block(w,h,d,0.0) }
+    // The one low thing in the pool stands on wheels, not on a foot.
+    if below && h < 1.5 { log_truck(w,h,d); Draw.pop(); return }
+    if s.mat == CAST_CONCRETE && !below || s.half.max(s.run) > (if below { 3.3 } else { 2.4 }) { lime_block(w,h,d,0.0) }
     else {
         let wide = w >= d
         Draw.push(0.0,0.0,0.0,if wide { 0.0 } else { 1.570796327 },0.0,0.0,1.0)
@@ -227,21 +228,63 @@ fn pool_footing(w: f64, d: f64, top: f64) needs { Draw } {
         }
     }
 }
-// What the first winding engine stood on. The engine is gone; the bed plate,
-// the two bearing saddles' feet and the bolts that held them are still there.
-fn machine_bed(w: f64, h: f64, d: f64) needs { Draw } {
-    lime_block(w,h,d,0.0)
-    block(0.0,0.02,0.0,w-0.5,0.06,d-0.5,IRON_DARK,DULL_IRON)
+// The truck that brings the stop logs: baulks of timber that are dropped into
+// the grooves of a sluice to shut it. Four spoked wheels in an iron frame, five
+// baulks on the deck, two chains over them. It fills the solid it stands for,
+// and it stands on the rails across the pool's floor (truck_rails).
+fn log_truck(w: f64, h: f64, d: f64) needs { Draw } {
+    let floor_ = -h
+    let gauge = 0.5*d-0.42
+    // The frame, and the dark under it.
+    block(0.0,floor_+0.52,0.0,w-1.5,0.34,d-1.5,BLACK_IRON,DULL_IRON)
     for side in [-1.0f64,1.0] {
-        let x = side*0.29*w
-        block(x,0.055,0.0,0.62,0.05,d-0.7,IRON_WORN,DULL_IRON)
-        block(x,0.075,0.0,0.16,0.03,d-1.1,0x0d0a09,DULL_IRON)
-        for z in [-1.0f64,1.0] {
-            let q = z*(0.5*d-0.55)
-            for e in [-0.2f64,0.2] { Draw.rod(x+e,0.05,q,x+e,0.19,q,0.075,0.06,STEEL_TONE,DULL_IRON) }
-            // The strap that carries each pair of bolts down the face.
-            block(x,-0.5*h+0.02,z*(0.5*d+0.03),0.34,h-0.12,0.08,IRON_DARK,DULL_IRON)
-            Draw.rod(x,-0.62*h,z*(0.5*d+0.05),x,-0.62*h,z*(0.5*d+0.14),0.11,0.09,STEEL_TONE,DULL_IRON)
+        block(0.0,floor_+0.66,side*(0.5*d-0.12),w,0.20,0.20,IRON_TONE,DULL_IRON)
+        block(side*(0.5*w-0.1),floor_+0.62,0.0,0.2,0.30,d,IRON_TONE,DULL_IRON)
+        for e in [-1.0f64,1.0] {
+            let x = e*(0.5*w-0.80)
+            let z = side*gauge
+            // A wheel: tyre, flange, boss, six spokes; the axle box hangs outside.
+            Draw.push(x,floor_+0.62,z,0.0,0.0,0.0,1.0)
+            ashRing(0.0,0.0,0.05*side,0.40,0.13,0.20,16,IRON_WORN,DULL_IRON)
+            ashRing(0.0,0.0,-0.08*side,0.47,0.09,0.06,16,STEEL_TONE,DULL_IRON)
+            for k in 0..3i64 { Draw.shape(BOX,0.0,0.0,0.05*side,0.74,0.10,0.08,0.0,0.0,1.0471976*k.to_f64()+0.4*e,IRON_WORN,DULL_IRON) }
+            Draw.rod(0.0,0.0,-0.1*side,0.0,0.0,0.24*side,0.14,0.12,IRON_DARK,DULL_IRON)
+            Draw.pop()
+            block(x,floor_+0.60,side*(0.5*d-0.09),0.34,0.34,0.18,IRON_DARK,DULL_IRON)
+        }
+        // Buffers at both ends.
+        for e in [-1.0f64,1.0] {
+            Draw.rod(side*(0.5*w-0.05),floor_+0.66,e*0.85,side*(0.5*w+0.16),floor_+0.66,e*0.85,0.08,0.08,STEEL_TONE,DULL_IRON)
+            Draw.rod(side*(0.5*w+0.13),floor_+0.66,e*0.85,side*(0.5*w+0.20),floor_+0.66,e*0.85,0.21,0.21,IRON_WORN,DULL_IRON)
+        }
+    }
+    let each = (d-0.10)/5.0
+    for i in 0..5i64 {
+        let n = i.to_f64()
+        let z = each*(n-2.0)
+        // Squared by hand, no two sawn off at the same place.
+        let short = 0.10+0.09*sin(2.7*n+0.4)
+        block(0.07*sin(4.1*n),-0.24-0.012*(i%2).to_f64(),z,w-2.0*short,0.46,each-0.07,if i%2 == 0 { 0xa87c54 } else { 0x906643 },BARK)
+        for e in [-1.0f64,1.0] {
+            // An iron band round each end, and the eye it is lowered by.
+            block(e*(0.5*w-0.42),-0.24,z,0.12,0.50,each-0.03,IRON_DARK,DULL_IRON)
+            block(e*(0.5*w-0.95),0.01,z,0.20,0.06,0.10,STEEL_TONE,DULL_IRON)
+        }
+    }
+    for x in [-0.6f64,0.6] {
+        block(x,0.012,0.0,0.10,0.05,d-0.1,IRON_TONE,DULL_IRON)
+        for side in [-1.0f64,1.0] { block(x,-0.30,side*(0.5*d-0.03),0.10,0.62,0.07,IRON_TONE,DULL_IRON) }
+    }
+    // The pool's own line runs on over frame and wheels.
+    pool_line(w,d,floor_+0.44)
+}
+fn pool_line(w: f64, d: f64, y: f64) needs { Draw } {
+    for side in [-1.0f64,1.0] {
+        for k in 0..6i64 {
+            let u = (k.to_f64()+0.5)/6.0-0.5
+            let h = 0.05+0.03*sin(5.3*k.to_f64()+w*side)
+            block(u*w,y+0.5*h,side*(0.5*d-0.02),w*0.12,h,0.05,SALT_TONE,LIME)
+            block(side*(0.5*w-0.02),y+0.5*h,u*d,0.05,h,d*0.12,SALT_TONE,LIME)
         }
     }
 }
