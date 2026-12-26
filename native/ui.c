@@ -11,6 +11,8 @@
 enum { ATLAS=2048, EM=64, PAD=8 };
 typedef struct { float u,v,w,h,advance; } Glyph;
 typedef struct { float x,y,u,v,r,g,b,a,fill,phase; } UI;
+_Static_assert(sizeof(Glyph)==20,"");
+_Static_assert(sizeof(UI)==40,"");
 static Glyph glyphs[3][128];
 static int count;
 static GLuint vao,buffer,shader,atlas;

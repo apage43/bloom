@@ -17,6 +17,14 @@ typedef struct { float x,y,z,cosine,sine,pressure,victory,volume,clock,music,eff
 typedef struct { float x,y,z,gain; uint64_t id; } Trigger;
 typedef struct { int64_t at,wait,kind,why,bar,cue; } Note;
 typedef struct { uint64_t samples,peak,stolen,missed,limited1,limited3; float floor; uint64_t scored,full,ducked; } MixStats;
+// The same sizes stand on the Blood side; matched_tests.blood reads these lines.
+_Static_assert(sizeof(Take)==24,"");
+_Static_assert(sizeof(AudioFile)==64,"");
+_Static_assert(sizeof(Stream)==32,"");
+_Static_assert(sizeof(Ear)==256,"");
+_Static_assert(sizeof(Trigger)==24,"");
+_Static_assert(sizeof(Note)==48,"");
+_Static_assert(sizeof(MixStats)==80,"");
 extern uint64_t bl_audio_victim(const Trigger *,size_t,uint64_t);
 extern void bl_audio_accept(void *,const Ear *,const Trigger *,size_t);
 extern void bl_audio_output(void *,const float *,size_t,float *,size_t,uint64_t,int64_t);

@@ -1,4 +1,5 @@
 #include "host.h"
+#include "counts.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +23,6 @@ static Uint64 sample_start, built;
 // BLOOM_DUMP=dir writes the mesh bank and everything handed to the renderer,
 // for tools/audit.c. Fixed layers land once, moving ones once per tour view.
 static const char *dump;
-enum { MESHES=25 }; // as in geometry.h, whose functions live in render.c
 // The NVIDIA driver keeps built shaders in one folder shared by every program,
 // and stores nothing new once that is full: the game then took nine seconds to
 // start, every time. It keeps its own instead. Anything the player has set wins.
@@ -48,10 +48,10 @@ void dump_mesh(uint64_t k,const void *v,size_t nv,const void *i,size_t ni) {
     char name[64]; snprintf(name,sizeof name,"mesh_%02d.bin",(int)k); dump_write(name,v,nv,i,ni);
 }
 void dump_instances(uint64_t slot,int64_t fixed,const void *items,size_t bytes) {
-    if (!dump || slot/MESHES==3) return;
+    if (!dump || slot/MESHES==HELD) return;
     char name[64];
     if (fixed) snprintf(name,sizeof name,"fixed_%d_%02d.bin",(int)slot/MESHES,(int)(slot%MESHES));
-    else snprintf(name,sizeof name,"view%04d_%02d.bin",(int)beat,(int)(slot%MESHES));
+    else snprintf(name,sizeof name,"view%04d_%d_%02d.bin",(int)beat,(int)(slot/MESHES),(int)(slot%MESHES));
     dump_write(name,items,bytes,NULL,0);
 }
 
@@ -119,6 +119,7 @@ void bl_capture_mouse(int64_t grab) {
 
 // Edge actions use events, held actions use device state. Keep quick clicks between frames.
 typedef struct { double elapsed, mx, my, aspect; int64_t bits; int32_t width, height; Hand hand; } Input;
+_Static_assert(sizeof(Input)==96,"");
 void bl_poll(Input *input) {
     if (audio_only) { *input=(Input){.elapsed=1.0/60, .aspect=16.0/9}; return; }
     if (bench || realtime) sample_start=SDL_GetTicksNS();
