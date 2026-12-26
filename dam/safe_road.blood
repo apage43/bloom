@@ -235,9 +235,9 @@ fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
             let v = i.to_f64()/steps.to_f64()
             let w = (i+1).to_f64()/steps.to_f64()
             let u = 0.95*side
-            let p = on_the_wood(a,b,u,v,growth,0.03)
-            let q = on_the_wood(a,b,u,w,growth,0.03)
-            let m = on_the_wood(a,b,u+0.05*side*sin(9.0*v),0.5*(v+w),growth,0.03)
+            let p = on_the_wood(a,b,u,v,growth,-0.02)
+            let q = on_the_wood(a,b,u,w,growth,-0.02)
+            let m = on_the_wood(a,b,u+0.05*side*sin(9.0*v),0.5*(v+w),growth,-0.02)
             sinew(p,m.mul(2.0).sub(between(p,q,0.5)),q,0.085*on,0.08*on,8,road_tint(8.0+4.7*v,on,0x80),GROWN)
         }
     }

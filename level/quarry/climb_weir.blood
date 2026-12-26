@@ -48,6 +48,17 @@ fn weir_stair(side: f64) needs { Draw } {
             block(x+e*(0.5*WEIR_WIDE-0.24),y+0.36,mid,0.56,0.2,WEIR_STEP+0.12,LIME_COPE,LIME)
         }
         block(x,y-0.22,z-0.3,WEIR_WIDE-0.8,0.36,0.62,LIME_COPE,LIME)
+        // Stones on the lip leave it notches to run out by, no two steps alike.
+        let at = -0.5*WEIR_WIDE+0.44
+        for n in weir_notches(i) {
+            let from = n.u-n.half
+            if from-at > 0.08 { block(x+0.5*(at+from),y+0.06,z-0.26,from-at,0.36,0.58,LIME_PIER,LIME) }
+            // The face below is worn and wet where it falls.
+            block(x+n.u,y-1.2,z-0.03,2.0*n.half+0.34,1.7,0.06,if side < 0.0 { 0x34211d } else { 0x4d443d },LIME)
+            at = n.u+n.half
+        }
+        if 0.5*WEIR_WIDE-0.44-at > 0.08 { block(x+0.5*(at+0.5*WEIR_WIDE-0.44),y+0.06,z-0.26,0.5*WEIR_WIDE-0.44-at,0.36,0.58,LIME_PIER,LIME) }
+        weir_overflow(side,i)
         // On the dry side, what the red water left when it stopped.
         if side > 0.0 {
             block(x-0.25,y-0.42,z-0.5*WEIR_STEP,WEIR_WIDE-0.96,0.06,WEIR_STEP-0.7,0x3c2019,LIME)
@@ -67,6 +78,39 @@ fn weir_stair(side: f64) needs { Draw } {
     block(x,sill-0.24,face+0.12,2.6,0.2,0.5,IRON_WORN,DULL_IRON)
     block(x,sill+0.5+up,face+0.1,2.24,1.35,0.16,LEAF_RED,DULL_IRON)
     for h in [0.1f64,0.9] { block(x,sill+h+up,face+0.2,2.24,0.12,0.12,IRON_DARK,DULL_IRON) }
+}
+struct Notch { u: f64, half: f64 }
+fn weir_notches(i: i64) -> [Notch; 2] {
+    match i {
+        0 => [Notch { u:-0.72,half:0.40 },Notch { u:0.55,half:0.62 }],
+        1 => [Notch { u:-0.34,half:0.74 },Notch { u:1.06,half:0.16 }],
+        2 => [Notch { u:-0.98,half:0.22 },Notch { u:0.40,half:0.70 }],
+        _ => [Notch { u:-0.52,half:0.66 },Notch { u:0.80,half:0.28 }]
+    }
+}
+// How high the road is beside the stair.
+fn weir_road(z: f64) -> f64 { 55.0+11.0*sat((-788.3-z)/23.05) }
+// Each pool has a spout through its wall, over the kerb. What comes out of it
+// has cut a joint across the road, and that is where things take root.
+fn weir_joint(i: i64) -> f64 { weir_front(i)-1.55 }
+fn weir_overflow(side: f64, i: i64) needs { Draw } {
+    let z = weir_joint(i)
+    let wall = weir_side(side)-side*0.5*WEIR_WIDE
+    let y = weir_water(i)-0.12
+    Draw.rod(wall+side*0.3,y+0.05,z,wall-side*0.42,y-0.04,z,0.19,0.19,IRON_DARK,DULL_IRON)
+    Draw.rod(wall-side*0.04,y,z,wall-side*0.12,y-0.01,z,0.31,0.31,IRON_WORN,DULL_IRON)
+    // The joint: open, dark, its two arrises chipped away.
+    let slope = 0.4772f64
+    let road = weir_road(z)
+    Draw.push(-85.0,road,z,0.0,slope.atan2(1.0),0.0,1.0)
+    let long = if side < 0.0 { 10.6-1.3*(i%3).to_f64() } else { 3.1+0.7*(i%2).to_f64() }
+    let mid = side*(7.55-0.5*long)
+    block(mid,0.012,0.0,long,0.02,0.17,0x120d0c,LIME)
+    for k in 0..6i64 {
+        let u = side*(7.4-long*(k.to_f64()+0.3+0.2*sin(3.7*k.to_f64()+i.to_f64()))/6.0)
+        block(u,0.011,0.10*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.13,0x1d1614,LIME)
+    }
+    Draw.pop()
 }
 fn climb_weir() needs { Draw } {
     for side in [-1.0f64,1.0] {
@@ -105,26 +149,82 @@ fn climb_weir() needs { Draw } {
     block(-85.0,83.0,WEIR_PIER_Z,2.2,1.5,1.9,IRON_TONE,DULL_IRON)
     weir_falls()
 }
-// West stair: over each lip in one skin, and across the pool to the next.
+// West stair: out of the sluice, and then by every notch in every lip, down the
+// wet face in a boil on the pool below, and across it to the next.
 fn weir_falls() needs { Draw } {
     let x = WEIR_WEST
     let w = 0.5*WEIR_WIDE-0.46
-    let east = xyz(w,0.0,0.0)
     for i in 0..5i64 {
         let top = if i == 4 { weir_water(3)+2.236 } else { weir_water(i) }
-        let low = if i == 0 { top-4.4 } else { weir_water(i-1) }
+        let low = if i == 0 { weir_road(WEIR_HEAD+4.0*WEIR_STEP)-0.02 } else { weir_water(i-1) }
         let z = if i == 4 { WEIR_HEAD+0.3 } else { weir_front(i) }
         let h = top-low
-        let half = if i == 4 { xyz(1.08,0.0,0.0) } else { east }
-        let p = [xyz(x,top+0.06,z-0.45),xyz(x,top+0.04,z+0.08),xyz(x,top-0.3*h,z+0.19),xyz(x,low+0.02,z+0.44)]
-        let along = 5.0*i.to_f64()
-        for j in 0..3u64 {
-            current_sheet(p[j].add(half),p[j].sub(half),p[j+1].add(half),p[j+1].sub(half),along,3.4,j.to_i64(),3)
-            along = along+p[j].distance(p[j+1])
+        let cuts = if i == 4 { [Notch { u:0.0,half:1.08 },Notch { u:0.0,half:0.0 }] } else { weir_notches(i) }
+        for n in cuts {
+            if n.half == 0.0 { continue }
+            let along = 5.0*i.to_f64()+3.7*n.u
+            // The wider it is the further it is thrown, and it draws in as it falls.
+            let out = 0.16+0.42*n.half
+            let p = [xyz(x+n.u,top+0.07,z-0.62),xyz(x+n.u,top+0.02,z+0.07),xyz(x+n.u*0.97,top-0.34*h,z+0.13+0.55*out),xyz(x+n.u*0.94,low+0.03,z+0.18+out)]
+            let half = [n.half,n.half,0.86*n.half,0.94*n.half+0.05]
+            for j in 0..3u64 {
+                current_sheet(p[j].add(floor_at(half[j],0.0)),p[j].add(floor_at(-half[j],0.0)),p[j+1].add(floor_at(half[j+1],0.0)),p[j+1].add(floor_at(-half[j+1],0.0)),along,3.4,j.to_i64(),3)
+                along = along+p[j].distance(p[j+1])
+            }
+            let q = p[3].up(0.015)
+            let r = n.half+0.42
+            current_sheet(q.add(floor_at(r,-0.40)),q.add(floor_at(-r,-0.40)),q.add(floor_at(r,0.62)),q.add(floor_at(-r,0.62)),along,1.2,2,3)
         }
         if i == 4 { continue }
         let far = z-WEIR_STEP+0.35
-        current_strip(xyz(x+w,top+0.02,far),xyz(x-w,top+0.02,far),xyz(x+w,top+0.02,z-0.4),xyz(x-w,top+0.02,z-0.4),along,1.6,0.0)
+        current_strip(xyz(x+w,top+0.02,far),xyz(x-w,top+0.02,far),xyz(x+w,top+0.02,z-0.55),xyz(x-w,top+0.02,z-0.55),5.0*i.to_f64(),1.6,0.0)
+        // The spout, a cord of it down to the kerb, and what runs on in the joint.
+        let sz = weir_joint(i)
+        let sx = x+0.5*WEIR_WIDE+0.42
+        let road = weir_road(sz)
+        let q = [xyz(sx-0.1,top-0.10,sz),xyz(sx+0.10,top-0.17,sz),xyz(sx+0.24,top-0.9,sz),xyz(sx+0.30,road+0.03,sz)]
+        let run = 2.0*i.to_f64()
+        for j in 0..3u64 {
+            let a = 0.13-0.02*j.to_f64()
+            current_sheet(q[j].add(floor_at(0.0,a)),q[j].add(floor_at(0.0,-a)),q[j+1].add(floor_at(0.0,a-0.02)),q[j+1].add(floor_at(0.0,0.02-a)),run,3.4,j.to_i64(),3)
+            run = run+q[j].distance(q[j+1])
+        }
+        let end = sx+8.6-1.3*(i%3).to_f64()
+        let parts = [sx+0.1,sx+3.4,end]
+        for j in 0..2u64 {
+            let a = 0.17-0.05*j.to_f64()
+            let up = weir_road(sz-a)-road
+            current_strip(xyz(parts[j],road+up+0.03,sz-a),xyz(parts[j],road-up+0.03,sz+a),xyz(parts[j+1],road+0.7*up+0.03,sz-0.7*a),xyz(parts[j+1],road-0.7*up+0.03,sz+0.7*a),run,1.1,0.10+0.34*j.to_f64())
+            run = run+3.4
+        }
+    }
+}
+// Once the gate is up, what has rooted by the spouts climbs out over the wall
+// and hangs down the road side of it. It comes as somebody comes near.
+fn weir_creepers(eye: V3, time: f64) needs { Draw } {
+    for i in 0..4i64 {
+        let n = i.to_f64()
+        let z = weir_joint(i)
+        let root = xyz(WEIR_WEST+0.5*WEIR_WIDE-0.1,weir_water(i)+0.46,z)
+        let grow = sat((34.0-eye.distance(root))/11.0)
+        if grow <= 0.0 || root.distance(eye) > 60.0 { continue }
+        for k in 0..5i64 {
+            let m = k.to_f64()
+            let way = 0.52*(m-2.0)+0.2*sin(2.1*m+n)
+            let long = (1.0+0.75*sin(1.9*m+2.3*n).abs())*grow
+            let a = root.add(floor_at(-0.25+0.1*sin(m+n),0.45*way))
+            let over = root.add(xyz(0.30,0.14*grow,0.9*way))
+            let tip = root.add(xyz(0.34+0.10*sin(time*1.3+m+n),-long,1.5*way))
+            sinew(a,over,tip,0.045*grow,0.012,7,0x46622a,FOLIAGE)
+            for j in 1..7i64 {
+                let t = j.to_f64()/6.0
+                let p = a.mul((1.0-t)*(1.0-t)).add(over.mul(2.0*t*(1.0-t))).add(tip.mul(t*t))
+                let yaw = 1.2*sin(4.7*j.to_f64()+m+3.0*n)+(if j%2 == 0 { 0.5 } else { -0.5 })
+                let s = (0.25-0.09*t)*grow
+                Draw.shape(LEAF,p.x+0.05,p.y,p.z+0.12*sin(3.1*j.to_f64()+m),0.62*s,s,0.03,yaw-1.5707963,2.5+0.3*sin(j.to_f64()+m),0.2*sin(5.0*j.to_f64()),if (j+k)%3 == 0 { 0x6f9a34 } else { 0x3f6e2b },FOLIAGE)
+            }
+            if k%2 == 0 { wildflower(over.x-0.1,over.y-0.08,over.z,(0.42+0.16*sin(m+n))*grow,wound_silk(0.23*(m+n)-(0.23*(m+n)).floor()),m+n) }
+        }
     }
 }
 fn weir_lights(eye: V3, time: f64, day: bool) needs { Draw } {
