@@ -309,7 +309,7 @@ void main() {
         // there when it goes.
         float travel=length(P.xz-epicenter.xz)+.6*max(P.y,0.);
         float wave=smoothstep(0.,50.,front-travel);
-        if (layer==1 && mesh==CURTAIN) { if (front<.62*81.54) P=vec3(0.,-9.,0.); }
+        if (layer==1 && (mesh==CURTAIN || (mat==FALLING_WATER && P.z<-815.))) { if (front<.62*81.54) P=vec3(0.,-9.,0.); }
         else P.y=mix(-2.,P.y,layer==0?1.-wave:wave);
     }
     shadowUV=transpose(solar)*(P-lightCenter);

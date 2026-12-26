@@ -145,20 +145,38 @@ fn track_arrow(land: Land, p: V3, dir: V3) needs { Draw } {
     }
     Draw.pop()
 }
+// What is left of the lake: the ten falls it went over by (dam_lake), one
+// behind another, with wet rock between them. Each breaks up on the way down.
 fn restored_water(seed: u64) needs { Draw } {
     let rng = seed
-    for k in 0..46i64 {
-        let x = 145.4+k.to_f64()*1.52
-        // They come over the sill the lake went over (dam_flood), not out of the sky.
-        let h = SILL_Y-0.4+rand01(mut rng)*0.5
-        let front = -826.4+rand01(mut rng)*1.9
-        let tilt = rand01(mut rng)*0.13
-        Draw.shape(BOX,x,h*0.5-0.9,front,2.29,h+2.1,2.35,0.023,tilt,0.0,0x8ac6c8,FALLING_WATER)
-        let d = 2.32+rand01(mut rng)*1.81
-        Draw.shape(BOULDER,x,1.76,front+3.51,d,d*1.51,5.8,0.0,0.0,0.0,0xd0faf2,WATER_MIST)
-        Draw.shape(BOULDER,x+0.54,0.99,front+7.1,d*1.63,d*0.56,4.59,0.0,0.0,0.0,0xb1d5e4,WATER_MIST)
-        Draw.shape(BOULDER,x,0.02,front+3.8,2.64,0.12,6.27,0.0,0.0,0.0,0x9ad6d3,RIVER)
+    for i in 0..GREAT_FALLS {
+        let f = great_fall(i)
+        let x = plug().x+f.x
+        let sill = plug().z+SILL_Z
+        let top = SILL_Y+0.3+0.7*f.up
+        let last = xyz(x,top,sill-1.4)
+        let lip = xyz(x,top+0.15,sill+0.25)
+        let wide = f.half
+        for j in 0..=6i64 {
+            let u = j.to_f64()/6.0
+            let q = if j == 0 { lip } else { xyz(x+0.5*sin(1.7*u+2.3*i.to_f64())*u,top-(top+0.3)*u*(0.25+0.75*u),sill+0.25+(1.4+1.5*f.out)*u.sqrt()) }
+            let next = f.half*(1.0+0.10*sin(3.1*u+1.9*i.to_f64())+0.16*u)
+            for k in 0..2i64 {
+                // The second skin of it is narrower, and hangs clear of the first.
+                let n = if k == 0 { 1.0 } else { 0.62 }
+                let off = if k == 0 { V3 {} } else { xyz(0.34*f.half*sin(2.6*i.to_f64()+1.0),0.1,0.55) }
+                if k == 1 && f.half < 3.0 { continue }
+                web(last.add(off).add(floor_at(-wide*n,0.0)),q.add(off).add(floor_at(-next*n,0.0)),last.add(off).add(floor_at(wide*n,0.0)),q.add(off).add(floor_at(next*n,0.0)),0.10*f.half,0xffffff,FALLING_WATER)
+            }
+            last = q
+            wide = next
+        }
+        for k in 0..3i64 {
+            let d = (0.62+0.3*rand01(mut rng))*f.half
+            Draw.shape(BOULDER,x+(k.to_f64()-1.0)*0.9*f.half,1.2,last.z+1.4+1.6*rand01(mut rng),1.1*d,0.75*d+0.8,0.9*d+1.2,0.0,0.0,0.0,0xd0faf2,WATER_MIST)
+        }
     }
+    for k in 0..46i64 { Draw.shape(BOULDER,145.4+k.to_f64()*1.52,0.02,-821.7+1.9*rand01(mut rng),2.64,0.12,6.27,0.0,0.0,0.0,0x9ad6d3,RIVER) }
 }
 fn pressure_plate(id: i64, slot: i64, p: V3, time: f64, live: bool, spent: bool, age: f64) needs { Draw } {
     let yaw = if id == PLATES_LOCK { 1.570796 } else if id == CRANE_LINE { -1.570796 } else if id == CLUTCH && slot == 1 { 3.14159 } else { 0.0 }

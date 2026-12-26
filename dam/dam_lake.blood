@@ -37,6 +37,37 @@ fn bump_top(all: [Bump], x: f64, z: f64, wide: f64) -> f64 {
     }
     y
 }
+// It comes over the sill in ten falls, each its own width, some thrown well out
+// and some that cling to the rock behind them. The one sheet has their shape
+// while there is most of it, and they are what is left when it has gone.
+struct GreatFall { x: f64, half: f64, out: f64, up: f64 }
+const GREAT_FALLS: i64 = 10
+fn great_fall(i: i64) -> GreatFall {
+    match i {
+        0 => GreatFall { x:-34.0,half:2.7,out:0.7,up:-2.1 },
+        1 => GreatFall { x:-27.0,half:4.6,out:3.5,up:0.5 },
+        2 => GreatFall { x:-19.4,half:2.5,out:1.0,up:-1.6 },
+        3 => GreatFall { x:-12.6,half:4.0,out:2.5,up:0.0 },
+        4 => GreatFall { x:-3.4,half:5.4,out:4.6,up:1.0 },
+        5 => GreatFall { x:4.6,half:2.6,out:0.8,up:-2.2 },
+        6 => GreatFall { x:11.2,half:4.4,out:3.1,up:0.3 },
+        7 => GreatFall { x:18.6,half:2.4,out:1.3,up:-1.2 },
+        8 => GreatFall { x:25.4,half:4.8,out:3.9,up:0.6 },
+        _ => GreatFall { x:33.4,half:2.9,out:0.6,up:-1.8 }
+    }
+}
+// How far out and how high the water stands at a place along the sill, and how
+// much of a fall it is there: 0 between two of them.
+fn lake_tongue(x: f64) -> V3 {
+    let best = V3 {}
+    for i in 0..GREAT_FALLS {
+        let f = great_fall(i)
+        let d = (x-f.x)/(f.half+1.6)
+        let k = (1.0-d*d*d*d).max(0.0)
+        if k > best.z { best = xyz(f.out*k,f.up*k,k) }
+    }
+    best
+}
 fn lake_x(i: i64) -> f64 { -48.0+3.0*i.to_f64() }
 fn lake_z(j: i64) -> f64 { SILL_Z+0.2+2.28*j.to_f64() }
 // The stone as something to run down: where its top and its torn lower edge lie.
@@ -73,7 +104,9 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
         for b in all { if (b.c.x-x).abs() < b.r+wide { near.push(b) } }
         let stone = x > -36.6 && x < 30.6
         let (top,low) = if stone { lake_stone(p,load,x) } else { (V3 {},V3 {}) }
-        let y = SILL_Y+0.3
+        let tongue = lake_tongue(x)
+        // Between two falls hardly any of it comes over the stone.
+        let y = SILL_Y-1.3+1.8*tongue.z+0.8*tongue.y
         let fall = 0.25
         let left = lake_front(i,t)
         let last = V3 {}
@@ -91,7 +124,10 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
             // At the last there is so much of it that it only bows over what is there.
             let u = sat((z-SILL_Z)/40.0)
             let bow = (SILL_Y-3.0+1.6*sin(0.55*n+0.3)-0.02*(x+3.0)*(x+3.0))*(1.0-u*u*(1.4-0.4*u))+0.7*sin(1.7*n+0.9*j.to_f64())*u
-            let q = xyz(x+0.3*sin(1.3*n+0.7*z),y.max(bow*mass).max(0.02),z)
+            // Each fall stands clear of the one beside it, whatever is under them.
+            let high = (2.3*tongue.z+0.9*tongue.y)*(0.35+0.65*full)*sat(0.5*j.to_f64())*(1.0-u)*(1.0-u)
+            let z = z+1.3*tongue.x*sat(0.4*j.to_f64())*(1.0-0.7*u)*(0.4+0.6*full)
+            let q = xyz(x+0.3*sin(1.3*n+0.7*z),y.max((bow-2.4*(1.0-u))*mass).max(0.02)+high,z)
             // The last of its length always goes in, in front of whatever is there.
             if j == LAKE_ROWS-1 { q.z = q.z+0.8*q.y.min(4.0); q.y = 0.02 }
             if j == 0 { last = q } else {
@@ -116,12 +152,35 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
             // Blue tells lit.frag which column it is and green which row, so that
             // the fall runs down the sheet even where the sheet turns side on. In
             // with the row goes how full it is, in thirteen steps.
-            let place = 256*(13*j+(12.0*full).to_i64())+0xc8+i
+            let place = 256*(13*j+(12.0*full*(0.76+0.12*mass+(0.24-0.12*mass)*lake_tongue(lake_x(i)+1.5).z)).to_i64())+0xc8+i
             web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },FALLING_WATER)
-            // A second skin over the first, nearer and more torn.
-            if j > 1 && mass < 0.5 {
-                let out = xyz(0.7,0.3+0.2*deep,0.5+0.3*deep)
-                web(e.p.add(a.add(out)),e.p.add(b.add(out)),e.p.add(c.add(out)),e.p.add(d.add(out)),0.05*sin(1.7*i.to_f64()+3.0*time),if lead { 0xffff90 } else { 0xfe0000+place },FALLING_WATER)
+        }
+    }
+    // The ten falls themselves, over the sheet and clear of it: each in one broad
+    // skin, torn down both edges, and a narrow one that is thrown further.
+    for i in 0..GREAT_FALLS {
+        let f = great_fall(i)
+        let n = i.to_f64()
+        for k in 0..2i64 {
+            let first = if k == 0 { 0 } else { 1+i%3 }
+            let last = if k == 0 { LAKE_ROWS-2 } else { 7+(3*i)%7 }
+            for j in first..last {
+                let s = [j,j+1]
+                let p = [V3 {},V3 {},V3 {},V3 {}]
+                for m in 0..4u64 {
+                    let row = s[m/2]
+                    let u = row.to_f64()/LAKE_ROWS.to_f64()
+                    let side = if m%2 == 0 { -1.0 } else { 1.0 }
+                    let half = f.half*(if k == 0 { 1.02+0.13*sin(4.1*u+n) } else { 0.46 })*(1.0+0.25*u)
+                    let x = f.x+(if k == 0 { 0.0 } else { 0.5*f.half*sin(2.6*n+1.0) })+0.8*sin(2.7*u+1.9*n)*u+side*half
+                    let c = clamp((x+48.0)/3.0,0.0,LAKE_COLS.to_f64()-1.001)
+                    let at = c.floor().to_i64()
+                    let lie = between(grid[(at*LAKE_ROWS+row).to_u64()],grid[((at+1)*LAKE_ROWS+row).to_u64()],c-at.to_f64())
+                    let clear = (if k == 0 { 0.7+0.25*f.out } else { 1.6+0.45*f.out })*sat(0.7*row.to_f64())
+                    p[m] = e.p.add(xyz(x,lie.y+0.55*clear*(1.0-u),lie.z+clear))
+                }
+                if p[0].sub(p[2]).len()+p[1].sub(p[3]).len() < 0.05 || p[2].y.max(p[3].y) < 0.3 || between(p[0],p[3],0.5).sub(eye).len() < 5.0 { continue }
+                web(p[0],p[2],p[1],p[3],0.16*f.half,0xffffff,FALLING_WATER)
             }
         }
     }

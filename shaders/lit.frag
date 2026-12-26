@@ -2155,13 +2155,15 @@ void main() {
                     // Green for how much of it is missing. A joined sheet knows
                     // its own column and row as well (dam_lake), since where it
                     // turns side on, down is no longer down.
-                    float mass=1.-albedo.g;
-                    if (albedo.g<.99 && albedo.b>.4) {
+                    float mass=1.-albedo.g,rim=0.; bool joined=albedo.g<.99 && albedo.b>.4;
+                    if (joined) {
                         vec2 at=floor(sqrt(albedo.gb)*255.+.5);
                         float thin=(225.-7.5*mod(at.x,13.))/255.;
                         float row=floor(at.x/13.)+local.x;
                         u=(at.y-200.+local.y)*2.9; fallen=time*1.15-.185*row; far=smoothstep(2.,16.,row);
                         mass=albedo.r>.996?1.-thin*thin:0.;
+                        // Over the crest, against the sky, it is only spray.
+                        rim=(1.-smoothstep(.04,.42,abs(dot(N,V))))*(1.-smoothstep(3.,9.,row));
                     }
                     float bend=texture(mineral,vec2(u*.061,fallen*.30)).r-.5,kink=texture(mineral,vec2(u*.23+.3*bend,fallen*.83)).a-.5;
                     float w=u+2.6*bend+.75*kink;
@@ -2169,11 +2171,11 @@ void main() {
                     float hair=texture(mineral,vec2(w*1.13+.12*rope,fallen*1.31)).r,drip=texture(mineral,vec2(w*3.3,fallen*3.4)).a;
                     float body2=.36*clot+.30*rope+.21*hair+.13*drip;
                     float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-                    float cut=.372+.055*far+(mass>0.?0.:.34*pow(side,5.))+(albedo.b<.4?(mass>0.?.30+.42*local.x:.42)*local.x*local.x:0.)-.42*mass;
-                    if (body2+.045*(grain-.5)<cut) discard;
+                    float cut=.372+.055*far+(mass>0.?0.:.34*pow(side,5.))+(albedo.b<.4?(mass>0.?.30+.42*local.x:.42)*local.x*local.x:0.)-.42*mass+.38*rim;
+                    if (body2+.022*(grain-.5)<cut) discard;
                     float thick=smoothstep(0.,.17,body2-cut),air=smoothstep(.10,.75,thick*(.35+.9*hair)+.35*(drip-.5));
                     if (mass>0.) air=mix(air,smoothstep(.36,.66,body2+.25*(drip-.5)),.85);
-                    base=mix(vec3(.085,.115,.130),vec3(.62,.70,.72),air); glow=vec3(.010,.014,.016)+vec3(.105,.125,.132)*air*air;
+                    base=mix(vec3(.085,.115,.130),vec3(.62,.70,.72),air)*(joined?vec3(.56,.68,.75):vec3(1.)); glow=vec3(.010,.014,.016)+vec3(.105,.125,.132)*air*air;
                     n=normalize(n+vec3(1.5*(hair-.5)+.8*(rope-.5),.5*(drip-.5),0.));
                     height=.03*hair+.012*drip; shine=vec3(.05); power=90.;
                 }
