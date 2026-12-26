@@ -27,8 +27,22 @@ fn Game.body_beats(mut g: Game, was: Mob, e: Mob) {
     // airborne. It has no arrival animation and bypasses bear_down.
     if was.leap == 0.0 && e.leap < 0.0 {
         // The ledge takes the load during the crouch, before takeoff.
-        if e.kind == SHOULDER { g.cue(FX_DROP,e.p,1.36) }
-        g.cue(FX_SCRABBLE,e.p.up(0.4),1.64)
+        if e.crouch() == LONG_CROUCH { g.cue(FX_LEDGE,e.pass,1.0) }
+        else {
+            if e.kind == SHOULDER { g.cue(FX_DROP,e.p,1.36) }
+            g.cue(FX_SCRABBLE,e.p.up(0.4),1.64)
+        }
+    }
+    if e.hp > 0 && e.leap != 0.0 && e.crouch() == LONG_CROUCH {
+        // ledge_crumbs: the middle of each handful (u = 0.5) meets the
+        // floor at h + 0.1 + 0.7t - 11t² = 0. Stop with the drawn fall.
+        let fall = (0.7+(0.49+44.0*(e.pass.y-e.target.y+0.1)).sqrt())/22.0
+        for i in 0..3i64 {
+            if !crossed(was.aloft_for(),e.aloft_for(),0.105+0.3*i.to_f64()+fall) { continue }
+            let dir = e.target.sub(e.pass).flat().unit()
+            let p = e.pass.flat().up(e.target.y).add(dir.mul(0.15+1.8*fall))
+            g.cue(if g.water_at(p) > 0.0 { FX_CHIPS_WET } else { FX_CHIPS_DRY },p,if i == 2 { 1.0 } else { 0.84 })
+        }
     }
     if was.leap > 0.0 && e.leap == 0.0 && g.in_sump(e.p) { g.cue(FX_PLUNGE,e.p,1.19) }
     if e.hp <= 0 || e.entering() || e.kind > TRIP { return }

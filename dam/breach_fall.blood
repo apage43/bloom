@@ -99,7 +99,14 @@ fn Game.furnace(mut g: Game, e: Mob, before: f64) {
     for i in 0..11i64 {
         let at = 0.97-0.08*i.to_f64()
         if i == e.rake_gap() || before < at || e.lunge >= at { continue }
-        g.bolts.push(Bolt { p:mouth,vel:e.rake_mark(i).up(0.92).sub(mouth).unit().mul(23.0),size:0.4,start:mouth,slag:true })
+        let mark = e.rake_mark(i)
+        g.bolts.push(Bolt { p:mouth,vel:mark.up(0.92).sub(mouth).unit().mul(23.0),size:0.4,start:mouth,slag:true })
+        // front_high passes the middle of its leap as this clot leaves.
+        let bridge = g.land.slabs[g.land.cradle_slot+1].p.y/4.65
+        if !g.drill.first && on_the_bridge(g.player.eye(),bridge) && mark.z >= -786.0 {
+            let lip = on_the_back(mouth,mark,-BACK-0.12,bridge)
+            if (lip.x-180.0).abs() <= 13.5 { g.cue(FX_FLARE,lip,1.0) }
+        }
     }
 }
 // A clot of furnace slag: black crust riding on a hot heart, tearing as it

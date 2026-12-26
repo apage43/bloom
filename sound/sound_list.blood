@@ -30,8 +30,8 @@ struct AudioRoute {
     attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
     score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
 }
-const EFFECTS: u64 = 200
-const SOUNDS: [Recording;200] = [
+const EFFECTS: u64 = 206
+const SOUNDS: [Recording;206] = [
     // The gun and the player, and the first sounds of the place.
     Recording { file:"gun", takes:3, route:AudioRoute { level:0.98, reach:28.0, priority:5, player:true, attack_ms:155, beds:0.14 } },
     Recording { file:"rack", takes:3, route:AudioRoute { level:0.69, reach:8.0, priority:3, player:true, attack_ms:150, beds:0.18 } },
@@ -245,7 +245,13 @@ const SOUNDS: [Recording;200] = [
     Recording { file:"root-wash", takes:3, route:AudioRoute { level:0.78, reach:12.0, priority:4 } },
     Recording { file:"heal", takes:3, muffled:true, route:AudioRoute { level:0.98, reach:9.0, priority:5, player:true } },
     Recording { file:"unlatch", takes:3, route:AudioRoute { level:1.12, reach:52.0, priority:5 } },
-    Recording { file:"touchdown", takes:3, muffled:true, route:AudioRoute { level:0.87, reach:19.0, priority:4 } }
+    Recording { file:"touchdown", takes:3, muffled:true, route:AudioRoute { level:0.87, reach:19.0, priority:4 } },
+    Recording { file:"recoil", takes:3, route:AudioRoute { level:1.13, reach:27.0, priority:5 } },
+    Recording { file:"flare", takes:6, route:AudioRoute { level:0.70, reach:10.0, priority:5 } },
+    Recording { file:"ledge", takes:3, route:AudioRoute { level:1.26, reach:34.0, priority:5 } },
+    Recording { file:"chips-wet", takes:3, route:AudioRoute { level:0.96, reach:22.0, priority:4 } },
+    Recording { file:"chips-dry", takes:3, route:AudioRoute { level:0.96, reach:22.0, priority:4 } },
+    Recording { file:"gate-stop", route:AudioRoute { level:1.12, reach:78.0, priority:5 } }
 ]
 fn sound_id(file: str) -> i64 {
     for i in 0..SOUNDS.len() { if SOUNDS[i].file == file { return i.to_i64() } }

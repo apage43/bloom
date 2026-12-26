@@ -221,7 +221,13 @@ def fan(v, g):
     L = .76; o = zero(L); sp = [1, .93, 1.07][v]
     n = .3; sh = env(n, (0, .2), (.03, 1), (.09, .45), (.14, 1), (.22, .6), (n, 0))
     for lo, hi, d in ((210, 520, -2), (700, 1200, -4), (1700, 2500, -13)): put(o, noise(n, g, lo, hi)*sh, 0, d)
-    put(o, hit('E6-level-wet-inhale-2', g, .26, .52, 0, .66*sp, 120, 3600), .02, -2)
+    # Keep the same opening through the catch of air, then leave
+    # each set of ribs a different amount of air to pull through.
+    a = hit('E6-level-wet-inhale-2', g, .26, .52, 0, .66*sp, 120, 3600)
+    stop = [.34,.229,.268][v]
+    put(o, a*env(.5, (0,1), (.167,1), (stop,0))[:len(a)], .02, -2)
+    if v == 1: put(o, hit('E6-level-wet-inhale-4', g, .33, .57, 0, .59, 210, 2400), .198, -6)
+    if v == 2: put(o, hit('A5-effort-breath-1', g, .68, .91, 0, 1.19, 270, 5600), .238, -5)
     for t, f, d in ((.17, 1, 1), (.3, 1.2, -4), (.38, .84, 2)):                             # swallowed, the middle one only half
         put(o, hit('kill-rupture', g, 0, .11, 0, .62*sp*f, 70, 1500, .045), t, d); put(o, thump(108*f, 58, .14, .04), t+.004, d-3)
         put(o, hit('A10-hot-liquid-stone-2', g, .12, .22, 0, .5*sp*f, 90, 1900, .04), t+.035, d-7)
@@ -308,26 +314,19 @@ def crawl(v, g):
 
 # ---- answers to a shot -------------------------------------------------
 def meat(v, g):
-    # The ordinary hit: shot going into wet hide, then a low slap of the meat
-    # behind it and a little spatter. It waits 30 ms so it lands behind the
-    # gun's crack, not inside it. No joint in it: that is the stagger.
-    if v >= 3:
-        i = v-3
-        o = zero(.30)
-        piece(o, .029, 'field-palmstone', HANDS[i], .13, [.95, .82, 1.09][i], 1, 145, 7200)
-        put(o, hit('flesh', g, 0, .085, 0, [.9, 1.12, 1][i], 310, 8100, .04), .033, -2)
-        n, t = [('1', .045), ('4', .054), ('3', .341)][i]
-        put(o, hit('N3-C2-'+n, g, t, t+.21, 0, 1.23, 140, 5400, .09), .046, 1)
-        piece(o, .112, 'field-strides', FEET[2*i]+.063, .17, 1.31, -7, 720)
-        return master(o, -9.1, ms=60, out=.07)
-    o = zero(.3); sp = [1, .92, 1.09][v]; at = .03
-    n, s = [('1', .108), ('3', .113), ('1', .108)][v]
-    put(o, hit('A11-hide-perforation-'+n, g, s, s+.12, 0, .92*sp, 200, 9000, .06), at, 3)
-    put(o, unit(take('takes/flesh.ogg', speed=.86*sp), 15), at, -1)
-    a = unit(take('takes/meat.ogg', lead=.15, speed=.86*sp)[:int(.17*R)], 20)
-    put(o, band(a, 120, 2600, .3)*env(len(a)/R+.001, (0, 1), (.08, .8), (.17, 0))[:len(a)], .07+.006*v, 0)
-    for i in range(5): put(o, hit('flesh', g, 0, .06, 0, g.uniform(1.4, 2.1), 600, 7000, .012), .145+.022*i+g.uniform(0, .012), -8-1.5*i)
-    return master(band(o, 130, 9000, .3), -8.4, ms=60)
+    # Below the muzzle, a puncture and a short pad of flesh. Alternate
+    # a wetter and a duller contact. Only a kill pulls the hide apart.
+    o = zero(.116)
+    sp = [.86, 1.12, .76, .91, 1.05, .81][v]
+    n, t = [('1', .045), ('4', .054), ('3', .341)][v%3]
+    put(o, hit('N3-C2-'+n, g, t, t+.095, 0, sp, 125, 3400, .042), .026)
+    piece(o, .028, 'field-palmstone', HANDS[(v+1)%3], .082, sp, -2, 140, 2200)
+    if v%2 == 0:
+        put(o, hit('flesh', g, 0, .061, 0, sp, 370, 5600, .023), .031, -3)
+    else:
+        put(o, hit('A11-hide-perforation-'+('3' if v == 3 else '1'), g, .107, .146, 0, sp, 380, 5000, .016), .024, -5)
+    return master(o, -10.0, peak=-3.6, ms=43, out=.047)
+
 def stagger(v, g):
     # Something structural gives. Gristle buckles, air is knocked out of it, a
     # foot skids, and it catches itself. 0.54 s, the length of the stagger.
@@ -426,7 +425,19 @@ def heal(v, g):
     piece(o, 0, 'world-leaf'+str(v+1), [.018,.225,.147][v], .156,
           [1.03,1.18,1.25][v], 0, 990, 12100, [(0,.23),(.041,1),(.103,.95),(.156,0)])
     piece(o, .042, 'world-petal'+str(1+v%2), [.17,.28,.29][v], .109, 1.19, -4, 520, 9900)
-    return master(o, -12.4, peak=-5.0, ms=58, out=.035)
+    tip = master(o, -12.4, peak=-5.0, ms=58, out=.035)
+    # The two middle leaves of gift. Let just their narrow, bright
+    # resonances carry after the tips have brushed past. No extra attack.
+    o = zero(.244)
+    put(o, tip)
+    for name, start, hz, db in [('world-petal2', .31, 1640, -15.7), ('world-leaf3', .24, 2460, -19.7)]:
+        a = take('takes/'+name+'.ogg', start, start+.20, [.91, 1.0, .82][v])
+        # A Gaussian passband keeps out the rest of the leaf rustle.
+        f = np.fft.rfftfreq(len(a), 1/R)
+        a = np.fft.irfft(np.fft.rfft(a)*np.exp(-.5*((f-hz)/28)**2), len(a))
+        a *= env(.26, (0,0), (.032,.44), (.067,1), (.115,.81), (.17,0))[:len(a)]
+        put(o, unit(a, 62), .069, db)
+    return o
 
 def burn(v, g): return strike(v+1, 1)
 def whip(v, g): return strike(v+2, 2)
@@ -870,9 +881,10 @@ def strand(v, stage):
     speed = [.77, 1.02, 1.31][stage]*[.98, 1.04, 1][v]
     length = [.172, .137, .106][stage]
     o = zero(length)
-    put(o, foley('cord', [3.458, 4.319, 5.34][v], length, speed, 24))
-    put(o, foley('hemp', [1.668, 2.432, 3.13][v], length, speed, 20), 0, [0, -3, -6][stage])
-    piece(o, [.078, .052, .024][stage], 'field-fibre', [.249, .884, .687][v], .08, speed, [-2, 0, 2][stage], 340)
+    put(o, band(foley('cord', [3.458, 4.319, 5.34][v], length, speed, 24), 450, 5900), 0, -3)
+    put(o, foley('hemp', [1.709, 2.503, 3.143][v], length, speed, 20), 0, -1)
+    piece(o, .011, 'field-fibre', [.267,.821,.272][v], length, speed*.73, -1, 310, 4600)
+    piece(o, [.078, .052, .024][stage], 'field-fibre', [.249, .884, .687][v], .08, speed, [-7, -5, -3][stage], 340, 6300)
     return master(o, -10.8, peak=-2.8, ms=43, out=.03)
 
 def fray(v, g): return strand(v, 0)
@@ -1158,7 +1170,60 @@ def ford(v, g):
     piece(o, .014, 'puddle', MUD[v%4], .52, [.66, .72, .86, .77, .98, .82][v], -3, 145)
     return master(o, -12.9, ms=64, out=.235)
 
-VARIANTS = dict(touchdown=3, unlatch=3, heal=3, fray=3, fray_taut=3, fray_last=3, second_ring=3, root_wash=3,
+def recoil(v, g):
+    # A stretched bundle slapping back across the haunch. Keep the
+    # middle of the pull low enough to separate it from the first crack.
+    o = zero(.186)
+    piece(o, .004, 'world-pluck'+str(1+v), [.086,.096,.105][v], .17, [.43,.49,.39][v], 0, 115, 4200)
+    put(o, foley('hemp', [1.737, 4.526, 6.062][v], .18, [.54,.49,.57][v]), 0, 2)
+    piece(o, .012, 'field-palmstone', HANDS[v], .133, .61, -1, 96, 680)
+    return master(o, -10.0, peak=-4.2, ms=49, out=.069)
+
+def flare(v, g):
+    # A tongue of sheet fire bursting through crust. The next lane
+    # opens 51 ms later, so leave each crack short and its flame longer.
+    o = zero(.212)
+    name = 'world-flame' if v%2 == 0 else 'world-flame2'
+    t = [.3,.08,.474,.53,.714,.74][v]
+    piece(o, 0, name, t, .21, [1.03,.91,1.17,1.07,.94,1.23][v], 0, 140, 10500,
+          [(0,.4),(.018,1),(.081,.91),(.208,0)])
+    piece(o, .001, *FAULT[v], .043, 1.42, -11, 770, 7900)
+    a = take('takes/teeth-spring-fire.flac', .042+.009*v, .19, .75+.039*v)
+    put(o, unit(band(a, 65, 750)), 0, -6)
+    return master(o, -12.2, peak=-4.5, ms=65, out=.086)
+
+def ledge(v, g):
+    o = zero(.83)
+    piece(o, .001, 'world-grind'+str(1+v), [.28,.32,.21][v], .274, 1.24, 1, 225, 5900)
+    for k in range(3):
+        at = [.072,.38,.673][k]
+        piece(o, at, *FAULT[(v+2*k)%7], .138, [.88,1.15,1.28][k], [2,-2,-5][k], 150, 8500)
+        piece(o, at+.01, 'field-litter', [.355,1.227,3.41][(v+k)%3], .15, 1.06, -4-k, 740)
+    return master(o, -10.1, peak=-3.3, ms=60, out=.077)
+
+def chips(v, wet):
+    # One handful. Three such groups come away from the edge.
+    o = zero(.268)
+    for k, at in enumerate([0,.037+.006*v,.089+.011*v]):
+        if wet:
+            piece(o, at, 'puddle', MUD[(v+k)%4], .16, 1.1+.23*k, -3*k, 280, 9800)
+        else:
+            piece(o, at, 'field-pavers', FLAGS[(v+2*k)%6], .14, 1.27+.29*k, -3*k, 245, 7400)
+    piece(o, .024, 'field-litter', [.355,1.227,3.41][v], .19, 1.3, -12 if wet else -4, 870)
+    return master(o, -12.2, peak=-4, ms=53, out=.11)
+
+def chips_wet(v, g): return chips(v, True)
+def chips_dry(v, g): return chips(v, False)
+
+def gate_stop(v, g):
+    o = zero(.49)
+    piece(o, 0, 'field-shunt', 1.263, .43, .54, -1, 70, 3200)
+    piece(o, .008, 'sink', .334, .46, .78, 1, 40, 230)
+    piece(o, .059, 'field-pawl', .895, .27, .61, -6, 185, 3750)
+    return master(o, -10.4, peak=-3.8, ms=108, out=.22)
+
+VARIANTS = dict(recoil=3, flare=6, ledge=3, chips_wet=3, chips_dry=3, gate_stop=1,
+    touchdown=3, unlatch=3, heal=3, fray=3, fray_taut=3, fray_last=3, second_ring=3, root_wash=3,
     spring_bone=3, spring_iron=3, passing=3, bearing=3, valve=3, plunge=3, ford=6, span_tear=1, locker=3, pipe_flop=3, bucket_spill=1,
     dam_fall=1, wrist=3, shoulder_tear=1, bars=1, floor_split=3, hammer=3, wet_slap=3,
     head_jet=1, root_ride=1, main_burst=3, legs=3, left_fall=1, right_fall=1, lake_left=1, lake_right=1, lake_drop=1,
