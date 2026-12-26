@@ -78,6 +78,13 @@ test "a load near a limit is not seen to breathe" {
     for i in 0..12 { c.load = 19.0; c.run(1.0); c.load = 12.0; c.run(4.0) }
     assert c.moves <= 14
 }
+test "after a hard stretch with a false end it is soon whole again" {
+    let c = card(9.0)
+    c.run(3.0)
+    for i in 0..3 { c.load = 26.0; c.run(1.0); c.load = 9.0; c.run(3.5) }
+    c.run(4.0)
+    assert c.h.step == 0
+}
 test "the screen's own rate is what counts, but never more than sixty" {
     // 18 ms: too slow for sixty a second, in time for fifty.
     for (rate,moves) in [(50.0f64,false),(60.0,true),(144.0,true),(0.0,true),(59.94,true)] {

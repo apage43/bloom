@@ -29,6 +29,7 @@ const ROOM: f64 = 0.88    // of the time there is, to aim for
 const SPARE: f64 = 0.87   // and to stay under after coming back up
 const PATIENCE: f64 = 2.0 // seconds of calm before the first step back up
 const MOST_PATIENCE: f64 = 10.0
+const EASY: f64 = 0.65    // room for the whole picture and plenty over: no need for more than that
 const CLIMB: f64 = 1.0    // and between one step and the next
 @derive(Copy)
 struct Hold {
@@ -76,9 +77,10 @@ fn Hold.hear(mut h: Hold, p: Pace, high: i32, dt: f64) {
         return
     }
     h.calm = h.calm+gone
-    if h.calm < h.patience { return }
+    let wait = if load < EASY*limit { PATIENCE } else { h.patience }
+    if h.calm < wait { return }
     h.step = h.step-1
-    h.calm = (h.patience-CLIMB).max(0.0)
+    h.calm = wait-CLIMB
     h.risen = 0.0
 }
 // Every size it may ask for, as pairs, the largest first.
