@@ -72,7 +72,7 @@ void flesh_init(void) {
     finder=assemble(find,3,NULL,0);
     glGenBuffers(1,&shapes);
     glGenBuffers(STORES,stores);
-    make_room(98304);
+    make_room(262144);
     glGenVertexArrays(BANDS,vao);
     for (int k=0;k<BANDS;k++) {
         int cols=grids[k][0],rows=grids[k][1];
@@ -374,8 +374,8 @@ static void search(int pass) {
     glDispatchCompute((bands[BANDS]+7)/8,1,1);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 }
-// Growing these in the middle of a fight is a hitch. No fight so far has asked
-// for half of what they start with.
+// Growing these in the middle of a fight is a hitch. The most any fight so far
+// has asked for is 179404, at the dam.
 static void make_room(size_t corners) {
     room=corners;
     const struct { GLuint buffer; int words; } all[]={{shapes,4},{cells,16},{squares,2}};
