@@ -4,10 +4,14 @@ namespace bloom
 // This is a way across, not another lock. Walk the outside if you prefer.
 const WINDBORNE: i64 = 13
 const WING_VENT: i64 = 21
+const VENT_X: f64 = -66.0
+const WING_PITCH: f64 = 0.4206 // the fall of the flight it lies in
 @derive(Copy)
 struct Gust { caught: V3 = V3 {}, born: f64 = -8.0, launch: f64 = -8.0 }
 fn wing_jet() -> Jet {
-    Jet { base:xyz(-44.08,79.0,-821.92),to:xyz(-19.0,21.0,-748.4),lock:WINDBORNE,loft:16.5 }
+    // Low on the second flight, in reach of the first crest: the vent the
+    // animal was standing over. It throws as high as the crown.
+    Jet { base:xyz(VENT_X,wing_grade(VENT_X),-821.92),to:xyz(-19.0,21.0,-748.4),lock:WINDBORNE,loft:25.7 }
 }
 fn Game.salt_blood(mut g: Game, wound: V3) {
     let jet = wing_jet()
@@ -23,21 +27,23 @@ fn Game.above_screen(g: Game) -> bool {
         p.x > -95.4 && p.x < 9.0 && active_jet(wing_jet(),g.opened)
 }
 fn Game.in_flight(g: Game) -> bool {
-    g.player.jet > 0.0 && g.stage == 4 && g.clock-g.gust.launch < 4.1
+    g.player.jet > 0.0 && g.stage == 4 && g.clock-g.gust.launch < 4.4
 }
 fn Game.on_wing(mut g: Game) {
     if !button(g.opened,128) { return }
-    if g.wake(125,xyz(-84.0,64.8,-811.5),13.87,8.01) {
-        // With the sun behind it the first animal crests the ramp alone.
-        g.emerge(1,xyz(-64.6,wing_grade(-64.6),-821.68),0.13)
+    if g.wake(125,xyz(-84.0,64.8,-811.5),16.4,8.01) {
+        // One animal alone, out of the drain at the edge, right under the
+        // sun as the first flight is crested. What it bleeds opens the vent.
+        let o = stray_opening(7)
+        g.emerge(1,o.p,0.0)
     }
     // Its blood catches the wind. If it goes over the edge, or somebody
     // walks past it, the louvres still open by the time they are reached.
-    if !active_jet(wing_jet(),g.opened) && g.player.p.x > -63.0 && g.player.p.y > 66.0 {
+    if !active_jet(wing_jet(),g.opened) && g.player.p.x > VENT_X-14.0 && g.player.p.y > 66.0 {
         for e in g.enemies { if e.loose() && e.p.y > 60.0 && e.p.x < -20.0 && e.birth > 0.0 { return } }
         let held = false
         for e in g.enemies { if e.loose() && e.p.y > 60.0 && e.p.distance(g.player.p) < 24.0 { held = true } }
-        if !held || g.player.p.x > -50.0 { g.salt_blood(xyz(-47.0,79.0,-818.4)) }
+        if !held || g.player.p.x > VENT_X-5.0 { g.salt_blood(xyz(VENT_X-3.0,wing_grade(VENT_X-3.0),-818.4)) }
     }
 }
 // A full crossing lands like a hammer. The impact follows the boot,

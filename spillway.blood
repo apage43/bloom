@@ -10,6 +10,7 @@ fn paving(s: Slab) needs { Draw } {
     if s.station == -2 { if here || in_yard(s.p) { built_cut(s) } else if high { upland_cut(s) } else { exposed_cut(s) }; return }
     if s.station == -3 { if here { settling_tank(s) } else if high { pitch_tank(s) } else { still_art(s) }; return }
     if high && s.station < 0 && s.mat == 1 && s.rise == 0.0 { pig_stack(s); return }
+    if pool_block(s) { works_cover(s); return }
     if here && s.station < 0 && s.rise == 0.0 && (s.mat == 1 || s.mat == 22) && s.half < 5.0 && s.run < 5.0 && s.depth < 6.0 { works_cover(s); return }
     let stretch = (1.0+s.rise*s.rise).sqrt()
     Draw.push(s.p.x,s.p.y,s.p.z,s.axis.x.atan2(s.axis.z),(-s.rise).atan2(1.0),0.0,1.0)

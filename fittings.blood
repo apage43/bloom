@@ -468,16 +468,17 @@ fn header_tank(o: Opening, w: Wear, time: f64) needs { Draw } {
     Draw.push(0.0,-2.82,0.09,0.0,-0.085*bow,0.0,1.0)
     block(0.0,1.42,0.0,3.3,2.84,0.18,0x5a4236,1)
     for side in [-1.0f64,1.0] {
-        Draw.shape(0,side*0.85,2.84-0.11*bow,-0.05*bow,1.74,0.12,0.32,0.0,0.3*bow,side*0.13*bow,0x2f2928,1)
+        Draw.shape(0,side*0.87,2.92-0.11*bow,-0.05*bow,1.8,0.28,0.32,0.0,0.3*bow,side*0.13*bow,BLACK_IRON,IRON)
+        Draw.shape(0,side*0.87,3.045-0.11*bow,0.08-0.05*bow,1.6,0.06,0.09,0.0,0.3*bow,side*0.13*bow,WORN_IRON,IRON)
         for y in [0.5f64,1.4,2.3] { stem(xyz(side*1.1,y,-0.1),xyz(side*1.1,y,-0.17),0.08,0.06,0x8a6a46,2) }
     }
     Draw.pop()
     let heave = 0.05*load*sin(time*11.0)
-    let level = -0.09-0.55*gone-0.5*more
+    let level = -0.36-0.4*gone-0.4*more
     Draw.shape(0,0.0,level,1.7,3.0,0.1,3.0,0.0,heave,0.6*heave,0x7d0c12,17)
     // A tide line of what stood there, and strings still running off it.
     if t > 0.0 {
-        for side in [-1.0f64,1.0] { block(side*1.45,-0.3,1.7,0.03,0.4,2.9,0x4a0a0e,17) }
+        for side in [-1.0f64,1.0] { block(side*1.45,-0.2,1.7,0.03,0.6,2.9,0x4a0a0e,17) }
         for i in 0..6i64 {
             let x = 0.5*(i.to_f64()-2.5)
             let k = 0.5+0.5*sin(i.to_f64()*4.1+o.p.x)
@@ -510,7 +511,7 @@ fn flooded_pit(o: Opening, w: Wear, time: f64, wet: bool) needs { Draw } {
     let u = last/w.last.span
     let swell = if w.last.none() { 0.0 } else { beat_in(u,0.0,0.3)*(1.0-beat_in(u,0.33,0.4)) }
     let hop = swell*(0.05+0.07*sin(last*43.0).abs())
-    let deck = if wet { 0.1 } else { 0.15 }
+    let deck = if wet { 0.3 } else { 0.15 }
     if !wet && t > 0.0 {
         // What came up with it, over the kerb and on the floor.
         for i in 0..6i64 {
@@ -536,11 +537,13 @@ fn flooded_pit(o: Opening, w: Wear, time: f64, wet: bool) needs { Draw } {
         let sag = 0.2*bent
         for j in 0..8i64 {
             let x = -side*(0.1+0.185*j.to_f64())
-            for half in [-1.0f64,1.0] { stem(xyz(x,0.0,1.45*half),xyz(x,sag*(1.0-0.08*j.to_f64()),0.0),0.045,0.045,0x5d4032,1) }
+            for half in [-1.0f64,1.0] { stem(xyz(x,0.0,1.45*half),xyz(x,sag*(1.0-0.08*j.to_f64()),0.0),0.045,0.045,0x4d423c,IRON) }
         }
-        for z in [-1.45f64,1.45] { stem(xyz(0.0,0.0,z),xyz(-side*1.46,0.0,z),0.075,0.075,0x453731,1) }
-        for x in [-side*0.02,-side*1.46] { stem(xyz(x,0.0,-1.45),xyz(x,0.0,1.45),0.075,0.075,0x453731,1) }
-        for z in [-0.95f64,0.95] { stem(xyz(0.02*side,0.0,z-0.2),xyz(0.02*side,0.0,z+0.2),0.13,0.13,0x7a5136,1) }
+        for z in [-1.45f64,1.45] { stem(xyz(0.0,0.0,z),xyz(-side*1.46,0.0,z),0.075,0.075,BLACK_IRON,IRON) }
+        for x in [-side*0.02,-side*1.46] { stem(xyz(x,0.0,-1.45),xyz(x,0.0,1.45),0.075,0.075,BLACK_IRON,IRON) }
+        for z in [-0.95f64,0.95] { stem(xyz(0.02*side,0.0,z-0.2),xyz(0.02*side,0.0,z+0.2),0.13,0.13,WORN_IRON,IRON) }
+        // The straps it hangs by run right across it from the lugs.
+        for z in [-0.95f64,0.95] { stem(xyz(0.1*side,0.05,z),xyz(-side*1.4,0.05,z),0.085,0.06,WORN_IRON,IRON) }
         Draw.pop()
     }
 }

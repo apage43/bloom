@@ -736,7 +736,12 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
             bool near=abs(P.y-level+1.8)<2.8;
             float fine=log2(max(1.,foot*512.*.31));
             vec4 crust=near?textureLod(mineral,vec2(at.x*.19,P.y*.31),fine):vec4(.5);
-            float streak=texture(mineral,vec2(at.x*.043+.3,P.y*.0041)).r;
+            // Rain finds its own way down: a run wanders with the face, some
+            // of the wall gets most of it and some none, and what one lift
+            // sheds has dried a lift or two further on.
+            float wander=at.x+1.5*(broad.r-.5)+.34*(wear.r-.5);
+            float streak=textureLod(mineral,vec2(wander*.043+.3,P.y*.0067),max(0.,fine-2.85)).r;
+            float shed=smoothstep(.33,.56,.55*broad.a+.45*wear.a+.16*(streak-.5));
             float d=(P.y-level)*mix(1.,.42,pool_)+.16*(broad.a-.5)+.24*(crust.r-.5)+.07*(grit.r-.5);
             float below=smoothstep(.10,-.10,d);
             base=mix(base,base*mix(vec3(.46,.375,.355),vec3(.70,.67,.65),pool_),below*(.82+.18*streak));
@@ -752,8 +757,8 @@ void works(inout vec3 n,inout vec3 base,inout vec3 shine,inout float power,inout
                 high+=.03*ring*grit.r;
             }
             // Rain off the coping keeps to a few dark tongues.
-            float run_=texture(mineral,vec2(at.x*.21,P.y*.0093+.4)).r;
-            base*=1.-(.42*smoothstep(.50,.72,streak)+.34*smoothstep(.50,.70,run_))*(1.-below)*(1.-.6*broke)*(1.-.8*max(indoors,back_));
+            float run_=textureLod(mineral,vec2(wander*.21,P.y*.0121+.4),max(0.,fine-.56)).r;
+            base*=1.-(.05+.95*shed)*(.44*smoothstep(.50,.72,streak)+.36*smoothstep(.50,.70,run_))*(1.-below)*(1.-.6*broke)*(1.-.8*max(indoors,back_));
             // Damp at the foot.
             base*=1.-.42*smoothstep(1.5,.0,P.y-.8*broad.a);
         } else if (living>0. && flat_) {
@@ -1005,7 +1010,7 @@ float pane(vec3 p,vec3 r,float y,vec4 box,float rough) {
     return smoothstep(-soft,soft,min(e.x,e.y))*min(1.,min(box.z,box.w)/soft);
 }
 vec3 overhead(vec3 p,vec3 r,float rough) {
-    float roof=max(pane(p,r,63.,vec4(-198.,-772.,101.,8.6),rough),pane(p,r,63.,vec4(-182.,-718.,117.,8.6),rough));
+    float roof=max(max(pane(p,r,63.,vec4(-233.,-772.,67.,8.6),rough),pane(p,r,63.,vec4(-115.,-769.,50.,34.),rough)),pane(p,r,63.,vec4(-182.,-718.,117.,8.6),rough));
     float lamp=0.;
     if (p.y<16.) {
         lamp=pane(p,r,16.7,vec4(-182.4,-760.8,20.5,6.),rough);

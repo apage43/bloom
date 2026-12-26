@@ -81,9 +81,12 @@ fn Game.surge_plant(mut g: Game) {
     for i in 0..5i64 {
         let side = if i%2 == 0 { 1.0 } else { -1.0 }
         let middle = i == 4
-        let out: f64 = if middle { 2.2*(g.fx.rand()-0.5) } else if i < 2 { side*(1.35+0.8*g.fx.rand()) } else { side*(2.2+1.7*g.fx.rand()) }
-        let tall = if middle { 0.3 } else if i < 2 { 0.75+0.35*g.fx.rand() } else { 1.05+0.6*g.fx.rand() }
-        if !middle && side*sway < -0.3 && g.fx.rand() < 0.45 { continue }
+        // Each side comes in drifts of its own length: a bank that spreads out
+        // over the floor, then a few stragglers, then bare road.
+        let drift = 0.5+0.32*sin(0.47*s.ran+2.6*side+0.13*s.head.x)+0.26*sin(0.21*s.ran-1.7*side+0.09*s.head.z)
+        if !middle && g.fx.rand() > drift*1.7-0.12 { continue }
+        let out: f64 = if middle { 2.2*(g.fx.rand()-0.5) } else if i < 2 { side*(1.25+1.3*g.fx.rand()) } else { side*(1.7+(0.7+2.9*drift)*g.fx.rand()) }
+        let tall = if middle { 0.3 } else if i < 2 { (0.45+0.5*drift)*(0.8+0.5*g.fx.rand()) } else { (0.5+0.85*drift)*(0.75+0.65*g.fx.rand()) }
         out = out+0.6*sway
         let q = s.head.add(across.mul(out)).add(s.dir.mul(0.7*(g.fx.rand()-0.5)))
         let ray = q.sub(s.head)

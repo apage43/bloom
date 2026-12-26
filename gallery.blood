@@ -185,8 +185,8 @@ fn light_wells() needs { Draw } {
     // glazing bars cut the shafts of daylight into separate bands.
     for slot in [-772.0f64,-718.0] {
         let north = slot < -750.0
-        let length: f64 = if north { 203.0 } else { 235.0 }
-        let n: i64 = if north { 15 } else { 18 }
+        let length: f64 = if north { ROOF_END+300.0 } else { 235.0 }
+        let n: i64 = if north { 10 } else { 18 }
         for side in [-1.0f64,1.0] {
             let z = slot+side*9.0
             let x = -300.0+length*0.5
@@ -213,6 +213,23 @@ fn light_wells() needs { Draw } {
             }
         }
     }
+}
+
+// The end of the roof. A deep girder carries the edge, on it the rail the
+// hatch cover ran back along, and the north wall that is left standing free
+// has a coping, as a wall in the weather needs.
+fn roof_end() needs { Draw } {
+    let far = -803.0
+    let near = -727.0
+    let mid = (far+near)*0.5
+    block(ROOF_END+0.45,62.45,mid,0.9,2.9,near-far,0x2d2b2b,IRON)
+    for y in [61.0f64,63.95] { block(ROOF_END+0.5,y,mid,1.7,0.3,near-far,IRON_WORN,IRON) }
+    for i in 0..11i64 {
+        let z = far+3.0+7.0*i.to_f64()
+        block(ROOF_END+1.02,62.45,z,0.5,2.7,0.24,IRON_TONE,IRON)
+    }
+    block((ROOF_END-97.0)*0.5,63.74,far,-97.0-ROOF_END,0.6,2.5,LIME_COPE,LIME)
+    block((ROOF_END-99.0)*0.5,63.0,-735.0-0.3,-99.0-ROOF_END,2.6,0.6,0x2d2b2b,IRON)
 }
 
 fn intake_flute(i: i64) -> f64 { -296.0+i.to_f64()*20.45 }
@@ -395,6 +412,7 @@ fn pump_return(j: i64) -> V3 { xyz(-183.0,30.6+j.to_f64()*12.92,-678.21-j.to_f64
 fn pump_house(land: Land, mut seed: u64) needs { Draw } {
     intake_front()
     light_wells()
+    roof_end()
     intake_seat()
     for run in wall_walks() {
         // The walk over the pool's gate goes in at one side of the headgear
