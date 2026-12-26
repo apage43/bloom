@@ -80,7 +80,6 @@ enum {
     TALL_BLUFF=17,
     SWELLING=18,
     CUT_BLOCK=19,
-    SCOOP=20,
     PATCH=21,
     FROND=22,
     DRUM=23,

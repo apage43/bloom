@@ -6,7 +6,7 @@ order    first start effects score
 # game no longer asks for.
 -        audio/press.ogg audio/breath.ogg audio/crest.ogg audio/breach.ogg audio/court.ogg
 -        audio/aqueduct.ogg audio/gallery.ogg audio/shoot.ogg audio/bank.ogg
--        audio/hurt.ogg audio/seed.ogg audio/seed[23].ogg audio/water.ogg
+-        audio/hurt.ogg audio/sun.ogg audio/seed.ogg audio/seed[23].ogg audio/water.ogg
 
 # All it takes to draw the title and the first room. The game waits for this.
 first    shaders.json shaders/* letters/*

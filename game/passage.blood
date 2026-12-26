@@ -354,6 +354,9 @@ fn Game.progress(mut g: Game, dt: f64) {
     if g.door_lift < 1.0 {
         let last = g.door_lift
         g.door_lift = (g.door_lift+dt*1.37).min(1.0)
+        if g.door_id == RED_GATE && g.door_lift == 1.0 {
+            g.cue(FX_GATE_STOP,g.door_at(RED_GATE,valve_point(RED_GATE,0)),1.0)
+        }
         if last < 0.0 && g.door_lift >= 0.0 { g.gate_goes(RED_GATE,valve_point(RED_GATE,0),1.1) }
     }
     g.scour_drive(dt)

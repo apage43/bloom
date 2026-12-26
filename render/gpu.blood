@@ -16,8 +16,6 @@ struct Instance { frame: Basis, rgb: F3, surface: f32, taper: f32 }
 @repr(C) @derive(Copy)
 struct Lamp { p: F3, r: f32, rgb: F3, power: f32 }
 @repr(C) @derive(Copy)
-struct Incision { center: F3, inverse: f32, right: F3, radius: f32, up: F3, pad: f32 = 0.0 }
-@repr(C) @derive(Copy)
 struct Exposure {
     camera: Basis, sun: Basis, center: F3, focal: f32, time: f32, garden: f32, front: f32,
     hit: f32, flash: f32, burst: f32, age: f32, lift: f32, title: i32, width: i32, height: i32, shadows: u32,
@@ -35,7 +33,7 @@ extern service Gpu {
     fn mesh(id: u64, vertices: [Vertex], indices: [u16]) = "bl_mesh"
     fn instances(slot: u64, fixed: i64, items: [Instance]) = "bl_instances"
     fn flesh(strands: [Strand], pelts: [Pelt], patches: [Patch], most: i64, x: f32, y: f32, z: f32, gashes: [Gash], reaches: [Reach], ends: [u32]) = "bl_flesh"
-    fn render(frame: Exposure, clips: [LightCrop], lamps: [Lamp], cuts: [Incision],
+    fn render(frame: Exposure, clips: [LightCrop], lamps: [Lamp],
         batches: [Dispatch], work: [Indirect], snapshot: i64) = "bl_render"
 }
 

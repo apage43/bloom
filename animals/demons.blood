@@ -315,7 +315,6 @@ fn demon(g: Game, e: Mob, distance: f64) needs { Draw } {
     // Let joints buckle at full scale before the remains sink into the bed.
     let sinks = e.death > 0.0 && e.kind != DAM
     if sinks { Draw.push(0.0,-2.2*beat_in(e.death,0.62,1.0),0.0,0.0,0.0,0.0,1.0) }
-    if e.scar.group != 0 { Draw.start_skin() }
     wear(e,h,e.body())
     if e.kind == HINGE { hinge_stumps(e,h) }
     if e.kind == DAM {
@@ -324,7 +323,6 @@ fn demon(g: Game, e: Mob, distance: f64) needs { Draw } {
         draw_breach(e,h)
         for kind in 1..=2i64 { hind_teeth(h,kind) }
     }
-    if e.scar.group != 0 { Draw.end_skin() }
     if sinks { Draw.pop() }
 }
 // The call lights the animal, not just the floor beneath it: a lamp held

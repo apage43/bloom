@@ -114,7 +114,7 @@ static void add_items(const Raw *r,int n,int mesh,int layer) {
         if(nI==cI){cI=cI?cI*2:65536;I=realloc(I,cI*sizeof *I);}
         Inst *t=&I[nI]; memset(t,0,sizeof *t);
         t->r=r[i]; t->mesh=mesh; t->layer=layer; t->mat=(int)r[i].surface&63;
-        if(mesh==SCOOP||mesh==MIST) continue;
+        if(mesh==MIST) continue;
         t->w=malloc(nv[mesh]*sizeof(V)); t->lo=(V){1e9,1e9,1e9}; t->hi=(V){-1e9,-1e9,-1e9};
         for(int k=0;k<nv[mesh];k++){t->w[k]=place(t,mv[mesh][k].p); t->lo=vmin(t->lo,t->w[k]); t->hi=vmax(t->hi,t->w[k]);}
         t->piece=nB;

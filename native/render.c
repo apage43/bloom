@@ -86,10 +86,10 @@ GLuint assemble(const char *const *vert,int nv,const char *const *frag,int nf) {
 }
 GLuint program(const char *vert,const char *frag) { return assemble(&vert,1,&frag,1); }
 // The room shader, plain and with what the pump hall and the pool need close to.
-static GLuint scenes[3][KINDS],sky,shadow,solid,post,quad,fbo,hdr,depth,shadowfb,shadowtex,noise,stone;
+static GLuint scenes[3][KINDS],sky,solid,post,quad,fbo,hdr,depth,shadowfb,shadowtex,noise,stone;
 static GLuint indirect,indirectfb,lighting,commands;
 static GLuint enlarge;
-static GLuint steam,steamfb,wound_buffer;
+static GLuint steam,steamfb;
 static GLuint glowtex,lowtex,farkeep;
 static bool zero_to_one;
 static int w,h;
@@ -209,13 +209,9 @@ void renderer_init(void) {
     // Both mist and HUD composite RGB while retaining destination alpha.
     glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ZERO,GL_ONE);
     glGenBuffers(1,&commands);
-    glGenBuffers(1,&wound_buffer);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER,wound_buffer);
-    glBufferData(GL_SHADER_STORAGE_BUFFER,sizeof(Incision),NULL,GL_STREAM_DRAW);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,wound_buffer);
     for (furnished=2;furnished>=0;furnished--) for (special=KINDS-1;special>=0;special--) scenes[furnished][special]=program("mesh.vert","lit.frag");
     furnished=special=0;
-    shadow=program("mesh.vert","depth.frag"); solid=program("mesh.vert","lay.frag");
+    solid=program("mesh.vert","lay.frag");
     sky=program("screen.vert","sky.frag"); post=program("screen.vert","post.frag");
     indirect=program("screen.vert","indirect.frag"); enlarge=program("screen.vert","enlarge.frag");
     steam=program("mesh.vert","steam.frag");
@@ -343,8 +339,8 @@ static void rehearse(void) {
     glBindVertexArray(quad);
     glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER,shadowfb);
-    const GLuint dark[]={shadow,solid,flesh_program(FLESH_SHADOW)};
-    for (int i=0;i<3;i++) { glUseProgram(dark[i]); glDrawArraysIndirect(GL_TRIANGLES,NULL); }
+    const GLuint dark[]={solid,flesh_program(FLESH_SHADOW)};
+    for (int i=0;i<2;i++) { glUseProgram(dark[i]); glDrawArraysIndirect(GL_TRIANGLES,NULL); }
     glBindFramebuffer(GL_FRAMEBUFFER,fbo);
     for (int i=0;i<3;i++) for (int k=0;k<KINDS;k++) { glUseProgram(scenes[i][k]); glDrawArraysIndirect(GL_TRIANGLES,NULL); }
     glUseProgram(solid); glDrawArraysIndirect(GL_TRIANGLES,NULL);
@@ -364,7 +360,7 @@ static void render_passes(const DrawList *d,bool indirect_light) {
     size_t cursor=0;
     float ex=f->camera.p.x,ez=f->camera.p.z;
     const GLuint *room=scenes[ez>-150 && ex>-340?2:ez<-590 && ((ex<-40 && ez>-850) || ex>60)];
-    uniforms(solid,f); uniforms(shadow,f);
+    uniforms(solid,f);
     // Some drivers specialize a scissored depth clear for the bound VAO.
     // Use the same empty layout whether or not the last frame included a HUD.
     glBindVertexArray(quad);
@@ -375,7 +371,7 @@ static void render_passes(const DrawList *d,bool indirect_light) {
     if (d->length && d->batches[0].pass==GLOW_PASS) {
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,glowtex,0);
         glClear(GL_DEPTH_BUFFER_BIT);
-        glUniform1i(glGetUniformLocation(shadow,"cascade"),2);
+        glUniform1i(glGetUniformLocation(solid,"cascade"),2);
         for (unsigned i=0;i<GLOWS;i++) {
             Crop c=d->clips[CASCADES+i];
             if (i==3) {
@@ -383,11 +379,11 @@ static void render_passes(const DrawList *d,bool indirect_light) {
                 glClear(GL_DEPTH_BUFFER_BIT);
             }
             glViewport(c.x,c.y,c.w,c.h);
-            glUniformMatrix3fv(glGetUniformLocation(shadow,"solar"),1,GL_FALSE,&glowlight[i].a.x);
-            glUniform4fv(glGetUniformLocation(shadow,"windowUV[2]"),1,glow[i]);
-            draw(d,shadow,GLOW_PASS+i,&cursor);
+            glUniformMatrix3fv(glGetUniformLocation(solid,"solar"),1,GL_FALSE,&glowlight[i].a.x);
+            glUniform4fv(glGetUniformLocation(solid,"windowUV[2]"),1,glow[i]);
+            draw(d,solid,GLOW_PASS+i,&cursor);
         }
-        glUniform4fv(glGetUniformLocation(shadow,"windowUV[2]"),1,windows[2]);
+        glUniform4fv(glGetUniformLocation(solid,"windowUV[2]"),1,windows[2]);
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,shadowtex,0);
     }
     glEnable(GL_SCISSOR_TEST);
@@ -398,25 +394,13 @@ static void render_passes(const DrawList *d,bool indirect_light) {
         bool kept=i==1 && !(cursor<d->length && d->batches[cursor].pass==1 && !moves(d->batches[cursor].slot));
         if (kept) glCopyImageSubData(farkeep,GL_TEXTURE_2D,0,0,0,0,shadowtex,GL_TEXTURE_2D,0,c.x,c.y,0,c.w,c.h,1);
         else glClear(GL_DEPTH_BUFFER_BIT);
-        glUniformMatrix3fv(glGetUniformLocation(shadow,"solar"),1,GL_FALSE,&c.light.a.x);
-        glUniform1i(glGetUniformLocation(shadow,"cascade"),i);
-        if (i==1 && !kept) {
-            draw_until(d,shadow,i,&cursor,true,-1);
-            glCopyImageSubData(shadowtex,GL_TEXTURE_2D,0,c.x,c.y,0,farkeep,GL_TEXTURE_2D,0,0,0,0,c.w,c.h,1);
-        }
-        glUseProgram(solid);
         glUniformMatrix3fv(glGetUniformLocation(solid,"solar"),1,GL_FALSE,&c.light.a.x);
         glUniform1i(glGetUniformLocation(solid,"cascade"),i);
-        while (cursor<d->length && d->batches[cursor].pass==i) {
-            // Of all there is only what moves can have been shot.
-            bool wounded=d->batches[cursor].slot/MESHES==2;
-            DrawList one=*d; size_t end=cursor;
-            while (end<d->length && d->batches[end].pass==i && (d->batches[end].slot/MESHES==2)==wounded) end++;
-            one.length=end;
-            glUseProgram(wounded?shadow:solid);
-            draw(&one,wounded?shadow:solid,i,&cursor);
+        if (i==1 && !kept) {
+            draw_until(d,solid,i,&cursor,true,-1);
+            glCopyImageSubData(shadowtex,GL_TEXTURE_2D,0,c.x,c.y,0,farkeep,GL_TEXTURE_2D,0,0,0,0,c.w,c.h,1);
         }
-        glUseProgram(shadow);
+        draw(d,solid,i,&cursor);
         if (i<2 && flesh_present()) {
             GLuint p=flesh_program(FLESH_SHADOW);
             uniforms(p,f);
@@ -424,7 +408,7 @@ static void render_passes(const DrawList *d,bool indirect_light) {
             glUniform1i(U("cascade"),i);
             flesh_draw(FLESH_SHADOW);
             glBindVertexArray(quad); // as above: the next clear is specialized for it
-            glUseProgram(shadow);
+            glUseProgram(solid);
         }
         lap(i==0?"shade0":i==1?"shade1":i==2?"shade2":"shade3");
     }
@@ -587,7 +571,7 @@ double card_time(void) {
     return (t[1]-t[0])*1e-6;
 }
 void bl_render(const Exposure *f,const Crop *clips,size_t ncrops,const Lamp *lamps,size_t nlamps,
-               const Incision *cuts,size_t ncuts,const Dispatch *runs,size_t nruns,
+               const Dispatch *runs,size_t nruns,
                const Command *work,size_t ncommands,int64_t snapshot) {
     mark_submission();
     pace_begin();
@@ -609,10 +593,6 @@ void bl_render(const Exposure *f,const Crop *clips,size_t ncrops,const Lamp *lam
         windows[i][2]=1/c.width; windows[i][3]=1/c.height;
         tiles[i][0]=(float)c.x/ATLAS; tiles[i][1]=(float)c.y/ATLAS;
         tiles[i][2]=(float)c.w/ATLAS; tiles[i][3]=(float)c.h/ATLAS;
-    }
-    if (ncuts) {
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER,wound_buffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER,ncuts*sizeof *cuts,cuts,GL_STREAM_DRAW);
     }
     static bool ready;
     if (!ready) { ready=true; rehearse(); }

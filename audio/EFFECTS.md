@@ -15,7 +15,7 @@ Three kinds of material go in:
 | heave | A3-claws-paving-2, A8-cord-stone-drag-2, N3-E3-2, A4-ribcage-joint-strain-1, A5-effort-breath-1, E1-closed-mouth-grunt-5 | the same attack from over 8.6 m: two fists dragged in, three slow joints, one breath |
 | drop | field-palmstone, field-pavers | Dry palm and fingers together on the loaded crouch at LANDS or on the ledge. The gun tail, reflections, breech and steps yield through the 142 ms contact. |
 | palm, pad | A1-palm-stone, A3-claws-paving-2, field-palmstone, field-pavers, field-litter | Running hands have six contacts including three with slipping grit. The soft pad still has three. |
-| fan | E6-level-wet-inhale-2, A10-hot-liquid-stone-2, A7-hide-stretch-2, kill-rupture, A5-effort-breath-1 | Swallows at 0.17, 0.30 and 0.38 s. Three different breaths catch at 0.41, 0.45 or 0.50 s as the skin stretches. |
+| fan | E6-level-wet-inhale-2 and -4, A10-hot-liquid-stone-2, A7-hide-stretch-2, kill-rupture, A5-effort-breath-1 | Same intake through 187 ms, then a full, choked or short breath. Swallows stay at 0.17, 0.30 and 0.38 s. |
 | cough | A6-wet-cough-1..3, kill-rupture, flesh | the throw, cued when the mouth opens; three splats behind it |
 | trip | A3-claws-paving-2, A8-cord-stone-drag-2, E7-taut-tendon-squeak-1..3 | feet dig, then three uneven pulls on the cord with silence between |
 | lash | foley-hemp, world-cinch1, foley-cord | One loaded creak from 52% of wind-up. Quieter pulls at arrival, with no release. |
@@ -23,7 +23,7 @@ Three kinds of material go in:
 | reach | A9-claws-iron-grip-1, A9-knuckle-elbow-cracks-1, -3, A8-tendon-lock-1 | nail 0, elbow 0.21, sinew 0.34, knuckle 0.55 s |
 | grab | A9-knuckle-elbow-cracks-1, leg-sweep-3, A8-tendon-lock-1, A9-claws-iron-grip-1 | the swing: joint 0, skin 0.06, tendon 0.31, claws 0.43 s |
 | crawl | none | rumble, grit and one knock |
-| meat | A11-hide-perforation-1, -3, flesh, meat, field-palmstone, N3-C2, field-strides | Six replies to a shot. Contact follows the trigger by 30 ms. Before victory, a live hit fades by 114 ms. Repeated hits fade by 84 ms. Only the kill tears and lands. |
+| meat | A11-hide-perforation-1, -3, flesh, field-palmstone, N3-C2 | Six brief punctures, alternating a soft pad and a wetter slap. Contact follows the trigger by 24–31 ms. Before victory, a live hit fades by 114 ms. Repeated hits fade by 84 ms. Only the kill tears and lands. |
 | stagger | A11-cartilage-buckle-1, E1-closed-mouth-grunt-2, A8-cord-stone-drag-1, A1-palm-stone-2 | Gristle buckles. In combat the mixer keeps the first 160 ms, shortened to 118 ms for a flurry. |
 | kill | wall-tear (02-projectile-fan-2), field-clod, foley-strike | A single wet tear at the wound. Weight hitting the floor is a separate cue at the fallen body. |
 | iron | pellets-iron-1 (08) | Full plate resonance on metal. |
@@ -50,7 +50,7 @@ Three kinds of material go in:
 | ribs | dam-first-breath-1, E7-tendon-snap-3, E2-single-rib-crack-, N3-A7-1, N3-A4-1, E6-level-wet-inhale- | four ribs let go, one breath in |
 | boil | E8-water-sheet-drain-3 slowed, E8-thick-water-heave-5, channel-1, kill-rupture | thick water lifted from below |
 | shed | sluice-break-2, channel-2, E8-water-sheet-drain-1..3 | water running off a back |
-| snap | foley-cord, field-fibre, field-roots | Whenever the pair dies, both ends recoil separately at 45 and 155 ms. The second is quieter. Leave headroom for the simultaneous body tear. |
+| snap | foley-cord, field-fibre, field-roots | The first end cracks back 45 ms after the pair dies. The other end has its own lower recoil. |
 | bolt | E4-grate-drop-stone-2 | one bolt head shears; a single dead knock |
 | claw | A9-knuckle-elbow-cracks-1, A9-claws-iron-grip-1, leg-sweep-3 | elbow goes over, claws take the wall |
 | plank | B3-loaded-wood-settle-1, -2, B3-thorn-hits-6 | boards shouldered twice from behind, a nail starts to draw |
@@ -242,7 +242,7 @@ Rapid shots and room returns keep their first 78 ms and lose 67% of the tail by 
 
 ### The knot, the second stamp and the bridge
 
-Each cue has three variants. Rebuild them and both recoiling ends with `python3 audio/effects.py fray fray-taut fray-last snap second-ring root-wash`.
+Each cue has three variants. Rebuild them and both recoiling ends with `python3 audio/effects.py fray fray-taut fray-last snap recoil second-ring root-wash`.
 
 | Cue | Takes | Source |
 |---|---|---|
@@ -263,9 +263,28 @@ python3 audio/thorn_effects.py thorn-tear thorn-rip thorn-hold
 
 | Cue | Takes | Source |
 |---|---|---|
-| heal (197) | world-leaf1–3, world-petal1/2 | One 157 ms unfurling per small health gain. Three variants, independent of the bed rustle interval. |
+| heal (197) | world-leaf1–3, world-petal1/2 | The same 157 ms leaf, with narrow bands of the two middle leaves of gift trailing to 239 ms. Each recovery starts another leaf, including the tail. Three variants. |
 | unlatch (198) | foley-pawl, field-pawl, field-shunt | One catch as the iron starts to open normally, then the slide of the bars for the rest of the 250 ms. Only a wide opening earns the existing double catch. |
 | touchdown (199) | foley-strike, field-pavers, field-palmstone | At TOUCHDOWN (210 ms), a grounded body rolls onto its shoulder where it fell. Water uses ford. Suspended bodies have no floor hit. |
+
+### Fire over the deck, the ledge and distant iron
+
+Rebuild these and the revised contacts from the existing takes with
+
+```sh
+python3 audio/effects.py heal fan meat fray fray-taut fray-last recoil flare ledge chips-wet chips-dry gate-stop
+```
+
+| Cue | Takes | Source |
+|---|---|---|
+| recoil | world-pluck1–3, foley-hemp, field-palmstone | At 205 ms after the break the second end lashes back against the other haunch. Three variants. |
+| flare | world-flame, world-flame2, teeth-spring-fire, dam-fault, dam-crush | Six tongues of fire. The crust breaks as each clot leaves the mouth. Its flame sounds at the lip of the deck. The first fan, the safe lane and lanes past the edge have no front. |
+| ledge | world-grind1–3, dam-fault, dam-crush, field-litter | A scrape when the crouch starts and three cracks as the edge breaks, in three variants. |
+| chips-wet | dam-puddle, field-litter | Three handfuls hit water 300 ms apart. The first falls from the ledge starting 105 ms into the crouch. |
+| chips-dry | field-pavers, field-litter | Same flight onto solid ground. Both materials have three variants. |
+| gate-stop | field-shunt, dam-sink, field-pawl | A low stop at the red gate when the lift finishes. The metal strike carries through the intervening wall. |
+
+A close hand plant leaves room in the reload and gun decay through the shove, recovering by 290 ms. The iron shutter clears the trailing splash and exhaust under its catch. The outlet keeps the first 140 ms of its warning.
 
 ### Reading a run
 

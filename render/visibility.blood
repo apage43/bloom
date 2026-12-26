@@ -327,7 +327,7 @@ fn Studio.submit(mut s: Studio, width: i32, height: i32, part: f64, snapshot: i6
     s.skins.upload(eye,s.bright)
     s.frame.width = shrunk(width,part)
     s.frame.height = shrunk(height,part)
-    Gpu.render(s.frame,s.clips,s.bright,s.cuts,s.list.batches,s.list.work,snapshot)
+    Gpu.render(s.frame,s.clips,s.bright,s.list.batches,s.list.work,snapshot)
     s.frame.width = width
     s.frame.height = height
     s.frame.shadows = 2

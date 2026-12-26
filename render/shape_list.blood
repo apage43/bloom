@@ -25,7 +25,7 @@ const BLUFF: u64 = 16       // a rock face
 const TALL_BLUFF: u64 = 17
 const SWELLING: u64 = 18    // a ball under pressure: the boss's big masses
 const CUT_BLOCK: u64 = 19   // a box of quarried stone
-const SCOOP: u64 = 20
+// 20 is free: the next new shape can have it.
 const PATCH: u64 = 21       // Draw.web: a sheet hung between two rails
 const FROND: u64 = 22
 const DRUM: u64 = 23        // a rod as thick as a man

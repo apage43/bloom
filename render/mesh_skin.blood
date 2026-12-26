@@ -75,25 +75,6 @@ fn Surface.shell_mesh(mut m: Surface, id: u64, coarse: bool) {
 }
 // Store a polar cross section, not a fixed bowl. The shader bends this
 // surface into each hole according to the curvature at the point of impact.
-fn Surface.scoop_mesh(mut m: Surface, coarse: bool) {
-    let base = m.points.len()
-    let rows: u64 = if coarse { 5 } else { 11 }
-    let sides: u64 = if coarse { 13 } else { 33 }
-    for j in 0..=rows {
-        let t = j.to_f64()/rows.to_f64()
-        for i in 0..sides {
-            let a = (i.to_f64()+0.27*(j%2).to_f64())*std.f64.TAU/sides.to_f64()
-            let rip = sin(7.0*a+3.0*t)*0.039+sin(16.0*a+t)*0.024
-            m.vert(xyz(cos(a),sin(a),t),floor_at(rip,1.0))
-            if j == 0 { continue }
-            let row = base+(j-1)*sides
-            let k = row+i
-            let l = row+(i+1)%sides
-            m.tri(k,k+sides,l+sides)
-            if j > 1 { m.tri(k,l+sides,l) }
-        }
-    }
-}
 // The same ruled patch spans a slit of dermis or a sheet of blood. Its
 // derivatives are baked once; four corners and a camber vary with the pose.
 fn web_height(u: f64, t: f64) -> f64 {
