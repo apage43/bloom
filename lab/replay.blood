@@ -120,6 +120,30 @@ fn survey_jump(g: Game, f: Focus) -> bool {
     let fall = floor_level(g.land,ahead) < p.y-2.1
     fall && (floor_level(g.land,far.up(0.9))-p.y).abs() < 2.3
 }
+// Hurt, with two or more of them at arm's length: anybody would get out of there.
+fn Game.pressed_hard(g: Game) -> bool {
+    let n: i64 = 0
+    for e in g.enemies { if e.hp > 0 && e.birth <= 0.0 && e.kind != DAM && e.p.distance(g.player.p) < 5.5 { n = n+1 } }
+    g.player.health < 65 && n > 1
+}
+// Of eight ways, the one that ends farthest from all of them, on the same floor.
+fn Game.way_out(g: Game) -> V3 {
+    let p = g.player.p
+    let best = p
+    let room: f64 = 0.0
+    for i in 0..8i64 {
+        let dir = facing(0.785398*i.to_f64())
+        let q = p.add(dir.mul(6.0))
+        if g.wall(p.up(0.9),dir,6.8) < 6.8 { continue }
+        let sound = true
+        for r in [2.0f64,4.0,6.0,7.5] { if (floor_level(g.land,p.add(dir.mul(r)).up(0.5))-floor_level(g.land,p.up(0.5))).abs() > 0.9 { sound = false } }
+        if !sound { continue }
+        let near: f64 = 30.0
+        for e in g.enemies { if e.hp > 0 { near = near.min(e.p.distance(q)) } }
+        if near > room { room = near; best = q }
+    }
+    best
+}
 fn crossing(g: Game, driver: Pilot) -> Focus {
     let p = g.player
     let returning = g.stage == RESTORED
@@ -173,6 +197,12 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         nearest = range
         f.fire = g.clock > 0.53
         f.walk = range > 19.6*driver.caution
+    }
+    if g.pressed_hard() {
+        f.goal = g.way_out()
+        f.walk = f.goal.distance(p.p) > 0.5
+        if f.walk && p.fuel >= 1.0 && p.dash == 0.0 { f.bits = f.bits | KEY_DASH }
+        return f
     }
     // With nothing loose, it stops for whatever is on its way in, as anybody
     // would, and lets it finish. It could shoot; then nobody would see one.
