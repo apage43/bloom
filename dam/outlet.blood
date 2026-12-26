@@ -43,7 +43,7 @@ fn Game.vent(mut g: Game, hp: i64) {
     let reach = g.wall(mouth,dir,aim.len()+4.17)
     let step = if k == 1 { xyz(6.34*sign,1.13,2.36) } else { xyz(5.96*sign,-0.73,3.04) }
     g.spill = Spill { step:k,origin:mouth,end:mouth.add(dir.mul(reach)),previous:g.enemies[0].gape,seat:step }
-    g.cue(10,mouth,0.56)
+    g.cue(FX_CABLE,mouth,0.56)
     g.fx.spray(mouth,84,1.87)
 }
 fn Game.discharging(mut g: Game, dt: f64) {
@@ -69,7 +69,7 @@ fn Game.discharging(mut g: Game, dt: f64) {
             g.player.hitmark = 0.92
             g.fx.jet(s.origin,p.eye(),1.84)
             g.fx.spray(p.p.up(0.74),87,1.47)
-            g.cue(13,p.eye(),1.05)
+            g.cue(FX_SPROUT,p.eye(),1.05)
         } else { g.struck(s.origin,37,FX_BURN) }
     }
     g.spill = s

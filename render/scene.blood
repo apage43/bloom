@@ -305,7 +305,7 @@ fn scene(g: Game, time: f64, title: bool, aspect: f64, mut meadow: MeadowBook) n
         if g.echo > 0.0 { boiling_front(g,g.echo) }
         if g.spell_time > 0.0 && g.spell == BINDWEED { yoke(g,2.35-g.spell_time) }
         if g.spell_time > 0.0 && g.spell == SUNFLOWER { sunfall(g,2.35-g.spell_time) }
-        furnace_tell(g.enemies[0],eye,time,g.land.slabs[g.land.cradle_slot+1].p.y/4.65)
+        furnace_tell(g.enemies[0],eye,time,g.land.slabs[g.land.cradle_slot+1].p.y/4.65,g.drill.first)
         dam_failure(g.enemies[0],time,eye)
         if g.enemies[0].death > 0.0 { outrush(g,g.enemies[0].death*FAILING,time,eye) }
     }

@@ -259,3 +259,67 @@ fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
         Draw.pop()
     }
 }
+
+// ---- The front --------------------------------------------------------------
+// From up there the floor between the bridge and the mouth is out of sight, and
+// so is most of what comes along it. So the iron is seen where it gets to the
+// deck: in every lane it wells up over the far edge and stands there, higher as
+// the breath runs out, and it leaps as the clot in that lane goes over it. In
+// the one lane it will not come down there is none, and a flower on either side.
+// The first fan is learned on the threads alone and has no front.
+fn on_the_bridge(eye: V3, growth: f64) -> bool {
+    growth >= 0.98 && (eye.z+783.28).abs() < BACK+0.9 && (eye.x-180.0).abs() < 13.5 && eye.y > cradle(eye.x-180.0,growth).y+0.9
+}
+// How high it stands in lane i, in metres.
+fn Mob.front_high(e: Mob, i: i64) -> f64 {
+    if e.wind > 0.0 { return 0.12+0.46*beat_in(e.wind,0.15,1.0) }
+    // Seconds since the clot in this lane left the mouth.
+    let gone = (0.97-0.08*i.to_f64()-e.lunge)/1.58
+    0.58+0.62*beat_in(gone,-0.12,0.12)-1.15*beat_in(gone,0.34,0.6)
+}
+fn iron_front(from: V3, mark: V3, lane: i64, growth: f64, on: f64, high: f64, time: f64) needs { Draw } {
+    if mark.z < -786.0 || high <= 0.05 { return }
+    let lip = on_the_back(from,mark,-BACK-0.12,growth)
+    if (lip.x-180.0).abs() > 13.5 { return }
+    let along = mark.sub(from).flat().unit()
+    let off = floor_at(along.z,-along.x)
+    let seed = 2.7*lane.to_f64()
+    let h = high*on
+    // A bank of crust it has pushed up in front of it, split and hot inside.
+    for j in -2i64..=2i64 {
+        let n = j.to_f64()
+        let q = lip.add(off.mul(0.27*n)).add(along.mul(0.06*sin(seed+3.0*n)))
+        let r = 0.17+0.03*sin(seed+5.0*n)
+        Draw.shape(DROP,q.x,q.y-0.03,q.z,r,0.12+0.16*h,r,seed+n,0.0,0.0,if j%2 == 0 { 0x54140e } else { 0x2a1414 },FLAGSTONE)
+    }
+    // Many thin flames of uneven height, quick at the tips.
+    for j in 0..11i64 {
+        let n = j.to_f64()
+        let beat = 0.5+0.5*sin(time*(9.0+0.9*n)+seed*3.0+2.3*n)
+        let own = 0.55+0.45*sin(seed*1.7+4.1*n).abs()
+        let root = lip.add(off.mul(0.125*(n-5.0)+0.03*sin(seed+7.0*n))).up(-0.08)
+        let tall = h*own*(0.7+0.3*beat)*(1.0-0.05*(n-5.0).abs())
+        // Blown at the runner: they lean the way the fire is going.
+        let lick = off.mul(0.09*sin(time*13.0+1.9*n+seed))
+        let mid = root.up(0.5*tall).add(along.mul(0.05*tall)).sub(lick.mul(0.7))
+        let tip = root.up(tall).add(along.mul(0.30*tall)).add(lick)
+        sinew(root,mid,tip,0.036+0.034*h,0.004,6,if j%4 == 1 { 0xffa040 } else if j%2 == 0 { 0xf04a10 } else { 0xc83008 },GLOWING)
+    }
+    light(lip.up(0.4),0xff4a10,3.4,1.5*h)
+}
+fn way_through(from: V3, mark: V3, growth: f64, on: f64, time: f64) needs { Draw } {
+    if mark.z < -786.0 || on <= 0.0 { return }
+    let lip = on_the_back(from,mark,-BACK,growth)
+    if (lip.x-180.0).abs() > 13.5 { return }
+    let along = mark.sub(from).flat().unit()
+    let look = towards(along)+3.14159
+    let off = floor_at(along.z,-along.x)
+    for side in [-1.0f64,1.0] {
+        let sway = 0.03*sin(time*2.3+side)
+        let foot = lip.add(off.mul(0.80*side)).up(-0.05)
+        let head = lip.add(off.mul((1.02+sway)*side)).up(0.66*on)
+        sinew(foot,between(foot,head,0.55).add(off.mul(0.10*side)),head,0.055*on,0.02*on,7,road_tint(8.0,1.0,0x80),GROWN)
+        road_bell(head,look+side*0.34,-0.35+sway,0.36*on,8.0,0.3*side)
+    }
+    light(lip.up(0.7),0x7dffc0,3.6,1.3*on)
+}

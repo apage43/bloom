@@ -276,7 +276,7 @@ fn Game.lab_arrive(mut g: Game, name: str) {
 fn lab_cue(name: str) -> i64 {
     match name {
         "ear_rush" | "ear_rush2" => FX_RUSH, "ear_fan" | "ear_fan2" => FX_FAN, "ear_trip" | "ear_trip2" => FX_TRIP,
-        "ear_reach" | "ear_reach2" => FX_REACH, "ear_hit" | "ear_hit2" => 2, "ear_stagger" | "ear_stagger2" => FX_STAGGER,
+        "ear_reach" | "ear_reach2" => FX_REACH, "ear_hit" | "ear_hit2" => FX_MEAT, "ear_stagger" | "ear_stagger2" => FX_STAGGER,
         "ear_kill" | "ear_kill2" => FX_KILL, "ear_growth" | "ear_growth2" => FX_GROWTH, _ => -1
     }
 }
@@ -289,7 +289,7 @@ fn Game.lab_ear(mut g: Game, name: str, n: i64) -> bool {
     g.player.pitch = 1.1
     g.player.ammo = 5
     let id = lab_cue(name)
-    let warning = id >= FX_RUSH && id <= FX_REACH
+    let warning = id == FX_RUSH || id == FX_FAN || id == FX_TRIP || id == FX_REACH
     let late = lab_again(name)
     let at: i64 = if warning { if late { 387 } else { 378 } } else if id == FX_GROWTH { if late { 403 } else { 391 } } else if late { 397 } else { 373 }
     if n == at && id >= 0 {

@@ -44,6 +44,8 @@ struct Mob {
     // Seconds across the middle of the view at arm's length, signed by the side it
     // leaves by (arms_length); and where it is crossing to, for how long (splash).
     faced: f64 = 0.0, pass: V3 = V3 {}, passing: f64 = 0.0,
+    // Has just landed its blow and is running on past, for this much longer (arms_length).
+    onward: f64 = 0.0,
     // The pair: how much of the cord has been shot through, 0 to 1.
     frayed: f64 = 0.0,
     // The dam: the ring it has just sent has a second one behind it.
@@ -196,7 +198,7 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
         p.grace = p.grace.max(0.2)
         let dash_dir = if wish.dot(wish) < 0.1 { forward } else { wish }
         p.vel = dash_dir.mul(29.0).up(p.vel.y.max(0.0))
-        g.cue(7,p.eye(),0.8)
+        g.cue(FX_DASH,p.eye(),0.8)
     }
     if p.jet > 0.0 {
         p.vel.y = p.vel.y-22.0*dt

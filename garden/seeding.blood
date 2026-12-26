@@ -20,7 +20,7 @@ fn Game.root_food(mut g: Game, p: V3) {
     let here = bud(g.intake)
     g.feeds[g.intake.to_u64()] = RootFeed { source:p.up(0.91), start:g.clock }
     g.intake = g.intake+1
-    g.cue(13,here,1.8)
+    g.cue(FX_SPROUT,here,1.8)
     g.fx.spray(here,52,1.2)
     if g.intake == 5 {
         g.open_gate(RED_GATE,gate)

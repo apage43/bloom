@@ -17,7 +17,7 @@ fn Game.salt_blood(mut g: Game, wound: V3) {
     if active_jet(jet,g.opened) || wound.y < 63.8 || wound.z > -800.0 || wound.x < -96.0 || wound.x > 6.0 { return }
     g.opened = g.opened | (1i64<<WINDBORNE)
     g.gust = Gust { caught:wound,born:g.clock }
-    g.cue(12,jet.base,1.01)
+    g.cue(FX_SEAL,jet.base,1.01)
     g.fx.spray(jet.base.up(0.68),83,1.32)
 }
 fn Game.above_screen(g: Game) -> bool {
@@ -48,7 +48,7 @@ fn Game.on_wing(mut g: Game) {
 // A full crossing lands like a hammer. The impact follows the boot,
 // respects hard cover and breaks a charge before scattering the animals.
 fn Game.windfall(mut g: Game, at: V3) {
-    g.cue(11,at,1.21)
+    g.cue(FX_CLANG,at,1.21)
     g.shake = g.shake.max(0.74)
     g.fx.spray(at.up(0.12),174,1.53)
     let from = at.up(0.68)

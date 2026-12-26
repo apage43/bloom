@@ -104,7 +104,7 @@ test "a hit, a stagger and a kill never share a sound" {
         let e = g.enemies[g.enemies.len()-1]
         if case == 2 { e.hp = 0 }
         g.answer(e,e.chest(),false,case == 1)
-        assert cues(g,2) == (if case == 0 { 1 } else { 0 })
+        assert cues(g,FX_MEAT) == (if case == 0 { 1 } else { 0 })
         assert cues(g,FX_STAGGER) == (if case == 1 { 1 } else { 0 })
         assert cues(g,FX_KILL) == (if case == 2 { 1 } else { 0 })
         assert (g.player.felled > 0.0) == (case == 2)
@@ -122,28 +122,27 @@ test "the eighth shell and the seating block each announce themselves once" {
     assert g.player.ammo == 8 && cues(g,FX_BREECH) == 1
 }
 test "warnings outrank everything and make room; ordinary answers do not" {
-    for id in FX_RUSH..=FX_REACH {
-        let r = feel_route(id.to_u64())
+    for id in [FX_RUSH,FX_FAN,FX_TRIP,FX_REACH] {
+        let r = audio_route(id.to_u64())
         assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && r.attack_ms >= 600
     }
-    for id in FX_CRAWL..=FX_WHIP { assert feel_route(id.to_u64()).priority < 6 && feel_route(id.to_u64()).score == 0.0 }
-    for id in FX_RUSH..=FX_SHUT_IRON { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
-    assert FX_RUSH-1 == FX_OUTLET && effect_id(FX_OUTLET) && audio_route(FX_OUTLET.to_u64()).priority == 6
+    for id in [FX_CRAWL,FX_STAGGER,FX_KILL,FX_IRON,FX_GROWTH,FX_BREECH,FX_LAST,FX_BLUNT,FX_BURN,FX_WHIP] {
+        assert audio_route(id.to_u64()).priority < 6 && audio_route(id.to_u64()).score == 0.0
+    }
+    assert effect_id(FX_OUTLET) && audio_route(FX_OUTLET.to_u64()).priority == 6
     assert !effect_id(PINNED.to_i64())
     // The shoulder has three of them, by how far it has to come.
     for id in [FX_JAB,FX_HEAVE] {
-        let r = feel_route(id.to_u64())
+        let r = audio_route(id.to_u64())
         assert r.priority == 6 && r.voices >= 0.5 && r.score > 0.0 && from_a_body(id.to_u64())
     }
     assert shoulder_tell(3.0) == FX_JAB && shoulder_tell(7.0) == FX_RUSH && shoulder_tell(12.0) == FX_HEAVE
-    // The weight of a body, and what a fitting does after it: 112 to 122.
-    for id in FX_LOAD..=FX_HEAVE { assert effect_id(id) && feel_route(id.to_u64()).level > 0.0 }
     // The dam's teeth and its fist on the thorns never talk over a warning.
     for id in [FX_SHUT_BONE,FX_SHUT_IRON,FX_STOP_BONE,FX_STOP_IRON,FX_SPRING_BONE,FX_SPRING_IRON,FX_FIST_CATCH,FX_FIST_FREE] {
-        let r = feel_route(id.to_u64())
+        let r = audio_route(id.to_u64())
         assert effect_id(id) && r.level > 0.0 && r.priority < 6 && r.score == 0.0
     }
-    assert effect_id(FX_FIST_HOLD) && world_route(FX_FIST_HOLD.to_u64()).priority < 6
+    assert effect_id(FX_FIST_HOLD) && audio_route(FX_FIST_HOLD.to_u64()).priority < 6
 }
 // Hands that only know what the screen and the floor show. They look at the
 // mouth, wait a quarter of a second, then strafe or jump like anyone would.

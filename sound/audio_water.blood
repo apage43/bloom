@@ -15,21 +15,32 @@ const FRONT: i64 = 5
 const RING: i64 = 6         // the lip of water a ring of the dam's pushes
 const BURN: i64 = 7         // slag in the air
 const FURNACE: i64 = 8      // a fire that never goes out, a long way off
+// Their recordings: the body of the water, and the weight under it.
+const FLOW_JET: u64 = sound_id("flow-jet").to_u64()
+const FLOW_JET_LOW: u64 = sound_id("flow-jet-b").to_u64()
+const FLOW_FALL: u64 = sound_id("flow-fall").to_u64()
+const FLOW_FALL_LOW: u64 = sound_id("flow-fall-b").to_u64()
+const FLOW_BROOK: u64 = sound_id("flow-brook").to_u64()
+const FLOW_BROOK_LOW: u64 = sound_id("flow-brook-b").to_u64()
+const FLOW_BASIN: u64 = sound_id("flow-basin").to_u64()
+const FLOW_FRONT: u64 = sound_id("flow-front").to_u64()
+const FLOW_BURN: u64 = sound_id("flow-burn").to_u64()
+const FLOW_BURN_LOW: u64 = sound_id("flow-burn-b").to_u64()
 @derive(Copy)
 struct Water { body: u64 = 0, under: u64 = 0, reach: f32 = 1.0, spray: f32 = 0.0, level: f32 = 0.0 }
 fn water_kind(kind: i64) -> Water {
     match kind {
-        JET => Water { body:148, under:149, reach:8.0, spray:0.55, level:1.15 },
-        FALL => Water { body:150, under:151, reach:24.0, spray:0.60, level:1.25 },
-        BROOK => Water { body:152, under:153, reach:4.6, spray:0.16, level:0.50 },
-        POOL => Water { body:154, under:153, reach:15.0, spray:0.0, level:0.75 },
-        RING => Water { body:155, under:151, reach:13.0, spray:1.34, level:2.91 },
-        BURN => Water { body:158, under:159, reach:15.0, spray:0.0, level:2.10 },
-        FURNACE => Water { body:159, under:159, reach:58.0, spray:0.0, level:0.17 },
-        _ => Water { body:155, under:151, reach:17.0, spray:0.75, level:1.70 }
+        JET => Water { body:FLOW_JET, under:FLOW_JET_LOW, reach:8.0, spray:0.55, level:1.15 },
+        FALL => Water { body:FLOW_FALL, under:FLOW_FALL_LOW, reach:24.0, spray:0.60, level:1.25 },
+        BROOK => Water { body:FLOW_BROOK, under:FLOW_BROOK_LOW, reach:4.6, spray:0.16, level:0.50 },
+        POOL => Water { body:FLOW_BASIN, under:FLOW_BROOK_LOW, reach:15.0, spray:0.0, level:0.75 },
+        RING => Water { body:FLOW_FRONT, under:FLOW_FALL_LOW, reach:13.0, spray:1.34, level:2.91 },
+        BURN => Water { body:FLOW_BURN, under:FLOW_BURN_LOW, reach:15.0, spray:0.0, level:2.10 },
+        FURNACE => Water { body:FLOW_BURN_LOW, under:FLOW_BURN_LOW, reach:58.0, spray:0.0, level:0.17 },
+        _ => Water { body:FLOW_FRONT, under:FLOW_FALL_LOW, reach:17.0, spray:0.75, level:1.70 }
     }
 }
-const SPRAY: u64 = 156
+const SPRAY: u64 = sound_id("flow-spray").to_u64()
 // Steeper than a voice: water is a place you walk into and out of.
 fn water_far(range: f32) -> f32 { let k = 1.0+range*range; 1.0/(k.sqrt()*k.sqrt().sqrt()) }
 @repr(C) @derive(Copy)

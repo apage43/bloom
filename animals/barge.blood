@@ -102,7 +102,7 @@ fn Game.trample(mut g: Game, index: u64, player: Player) {
     let at = boot.add(dir.mul(hit.d))
     let heavy = player.vel.y < -13.4
     g.strike(index,if heavy { 138 } else { 46 },at,heavy,0)
-    g.cue(6,at,if heavy { 1.38 } else { 0.92 })
+    g.cue(FX_SKID,at,if heavy { 1.38 } else { 0.92 })
     g.shake = g.shake.max(if heavy { 0.81 } else { 0.45 })
     if g.enemies[index].hp <= 0 { return }
     let push = crown.sub(boot).flat()
@@ -122,7 +122,7 @@ fn Game.barge(mut g: Game, index: u64, player: Player) {
     let stagger = if e.hp < e.max_hp { 48 } else { 21 }
     let damage = if counter { 73 } else { stagger }
     g.strike(index,damage,point,counter,0)
-    g.cue(6,point,1.21)
+    g.cue(FX_SKID,point,1.21)
     g.shake = g.shake.max(if counter { 0.81 } else { 0.56 })
     if g.enemies[index].hp <= 0 { return }
     let out = toward.flat().unit()
@@ -149,7 +149,7 @@ fn Game.slide_back(mut g: Game, index: u64, actor: Mob, dt: f64) -> Mob {
             g.strike(index,if speed2 > 289.0 { 47 } else { 22 },at,false,0)
             e = g.enemies[index]
             g.fx.sparks(at,19,0xffba80)
-            g.cue(11,at,0.76)
+            g.cue(FX_CLANG,at,0.76)
         }
     }
     if speed2 < 2.56 || stopped { e.shunt = V3 {} }

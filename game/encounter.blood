@@ -134,6 +134,7 @@ fn Game.sweep(mut g: Game, actor: Mob, dt: f64) -> Mob {
     let forward = e.front()
     let drive = 0.43+0.85*e.lunge+0.22*e.temper.heft*(0.5-e.lunge)
     let step = forward.mul(distance).add(offset).mul(dt*drive)
+    if e.onward > 0.0 { step = e.way_past(target).mul(step.len()) }
     let old = e.p
     e = g.stride(e,step,dt)
     let diff = target.sub(e.p)
@@ -145,13 +146,14 @@ fn Game.sweep(mut g: Game, actor: Mob, dt: f64) -> Mob {
         if touches && g.strike_clear(e) {
             g.bitten(mut e,if trip { 17 } else { 15 })
             e.connected = true
+            if e.bout == LOADED_CORNER { e.onward = ONWARD; e.pass = forward }
         }
     }
     e.lunge = decay(e.lunge,dt/(if trip { 0.84 } else { 0.56 }))
     if e.p.sub(old).dot(forward) < step.dot(forward)*0.42 { e.lunge = 0.0 }
     if e.lunge <= 0.0 {
         g.fx.sparks(e.p.up(0.21),16,0xeac391)
-        g.cue(6,e.p,1.0)
+        g.cue(FX_SKID,e.p,1.0)
         e.action = e.action+1
         e.timer = (if trip { 1.55 } else { 1.02 })*e.temper.recovery
     }
@@ -222,6 +224,7 @@ fn Game.hunt(mut g: Game, actor: Mob, dt: f64) -> Mob {
         return e
     }
     if e.numb() { e.stare(dt); return e }
+    if e.onward > 0.0 { return g.runs_on(e,dt) }
     if e.stance.brake > 0.56 {
         e.stride = decay(e.stride,dt*8.0)
         return e
@@ -267,7 +270,7 @@ fn Game.hunt(mut g: Game, actor: Mob, dt: f64) -> Mob {
             e.yaw = bearing
             e.turn = 0.0
             e.grade = contact_grade(g.land,e)
-            if e.kind != SHOULDER { g.cue(FX_RUSH+e.kind,e.p,1.0) }
+            if e.kind != SHOULDER { g.cue(warning_of(e.kind),e.p,1.0) }
             return e
         } else {
             e.timer = 0.31
@@ -303,7 +306,7 @@ fn Game.salvo(mut g: Game, e: Mob) {
             g.bolts.push(Bolt { p:mouth, vel:dir.mul(19.0), size:0.36, start:mouth })
         }
     }
-    g.cue(9,g.center,1.28)
+    g.cue(FX_HISS,g.center,1.28)
 }
 fn Game.breach(mut g: Game, actor: Mob, dt: f64) -> Mob {
     let e = actor
@@ -334,6 +337,7 @@ fn Game.breach(mut g: Game, actor: Mob, dt: f64) -> Mob {
         g.drill.called = false
         g.drill.plan = phrase(NOTHING,NOTHING,NOTHING,NOTHING,NOTHING)
         while e.action%3 != VOLLEY { e.action = e.action+1 }
+        g.drill.first = true
         g.drill.await = MOUTH_WAIT
         g.drill.seen = 0.0
     }
@@ -498,14 +502,14 @@ fn Game.think(mut g: Game, dt: f64) {
             e = g.slide_back(i,e,dt)
         } else if e.birth <= 0.0 {
             let range = e.p.sub(g.player.p).len()
-            if range > 88.0 { continue }
+            if range > e.leash(88.0) { continue }
             if g.stands_off(e) { e = g.leaves_water(e,dt) }
             else if e.passing > 0.0 { e = g.crosses(e,dt); threats = threats+0.5 }
             else {
             let height = (e.p.y-g.player.p.y).abs()
             // One already on the move isn't switched off halfway up a ramp.
             let split = height > (if e.stride > 0.12 { 3.4 } else { 2.3 })
-            let near = !transit && range < 50.0 && (
+            let near = !transit && range < e.sees() && (
                 (height < 3.15+0.36*range && (!split || g.runway_clear(e,p.p))) ||
                 (e.kind == BELLOWS && split && range < 36.0 && height < 13.0 && g.pressure_line(e,p.p)))
             if near && height > 2.3 && !g.strike_clear(e) { g.boxed_in(mut e) }

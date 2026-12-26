@@ -5,6 +5,24 @@ namespace bloom
 // them, down a gallery or up onto a ledge, wherever its body fits.
 const BALK: f64 = 1.6
 const CROUCH: f64 = 0.52
+// Down a storey or more it hangs on the edge longer. Its fists break the edge
+// up, and what they knock off comes down ahead of it (ledge_crumbs).
+const LONG_CROUCH: f64 = 0.95
+const STOREY: f64 = 7.5
+fn Mob.crouch(e: Mob) -> f64 { if e.pass.y-e.target.y > STOREY { LONG_CROUCH } else { CROUCH } }
+// Where the floor under it stops, on the way to where it will land.
+fn Game.lip_before(g: Game, from: V3, to: V3) -> V3 {
+    let way = to.sub(from).flat()
+    let far = way.len()
+    let dir = way.unit()
+    let r: f64 = 0.0
+    while r < far {
+        let q = from.add(dir.mul(r))
+        if support(g.land,q,from.y+0.4,0.0) < from.y-2.0 { break }
+        r = r+0.2
+    }
+    from.add(dir.mul(r.min(far)))
+}
 const GIVE_UP: f64 = 15.0
 
 // The arc a body of this size takes to that spot, if nothing is in its way.
@@ -43,7 +61,7 @@ fn Game.still_theirs(g: Game, e: Mob) -> bool {
     let p = g.player.p
     for id in 0..=BOUTS {
         if id == e.bout || !button(g.bouts.begun,1i64<<id) { continue }
-        if arena(id).holds(p) && (e.bout < 0 || !arena(e.bout).holds(p)) { return false }
+        if floor_of(id).holds(p) && (e.bout < 0 || !arena(e.bout).holds(p)) { return false }
     }
     true
 }
@@ -93,7 +111,7 @@ fn Game.give_chase(mut g: Game, actor: Mob, near: bool, old: V3, dt: f64) -> Mob
         e.shunt = v.flat()
         e.thwart = 0.0
         g.kick_off(e)
-        g.cue(FX_RUSH+e.kind,e.p,1.0)
+        g.cue(warning_of(e.kind),e.p,1.0)
         return e
     }
     if e.wind > 0.0 || e.lunge > 0.0 || e.stagger > 0.0 { return e }
@@ -114,10 +132,11 @@ fn Game.give_chase(mut g: Game, actor: Mob, near: bool, old: V3, dt: f64) -> Mob
     let q = g.foothold(e)
     if q.distance(e.p) > 1.8 && g.bound_to(e,q).y > 0.0 {
         e.target = q
-        e.leap = -CROUCH
+        e.pass = g.lip_before(e.p,q)
+        e.leap = -e.crouch()
         let dir = q.sub(e.p)
         e.yaw = dir.x.atan2(dir.z)
-        g.cue(FX_RUSH+e.kind,e.p,0.8)
+        g.cue(warning_of(e.kind),e.p,0.8)
     }
     e
 }

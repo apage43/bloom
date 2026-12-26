@@ -30,7 +30,7 @@ fn Game.blow_through(mut g: Game, h: Cluster, eye: V3) -> Cluster {
     // the same channel in blood and gristle, so gold always means a kill.
     let ripe = g.enemies[h.index].hp <= 0
     g.fx.disperse(h.at,ray,hit.d,ripe)
-    if ripe || hit.index < g.enemies.len() { g.cue(13,h.at,if ripe { 0.62 } else { 0.4 }) }
+    if ripe || hit.index < g.enemies.len() { g.cue(FX_SPROUT,h.at,if ripe { 0.62 } else { 0.4 }) }
     if hit.index == g.enemies.len() || g.enemies[hit.index].kind == 3 || g.enemies[hit.index].sling > 0.0 {
         return Cluster {}
     }

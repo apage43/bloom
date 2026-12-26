@@ -106,7 +106,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
             let did = menu.step(mut g.prefs,input,mode == 0)
             if did == QUIT_ITEM { break }
             menu.look(mut g.player,input,g.prefs)
-            if menu.fires() { g.cue(GUN.to_i64(),g.player.eye(),1.0) }
+            if menu.fires() { g.cue(FX_GUN,g.player.eye(),1.0) }
             if did == RETRY_ITEM { g.rejoin() }
             if did != NO_ITEM { mode = 1; input = Input { elapsed:input.elapsed,aspect,width,height } }
         } else if g.player.health <= 0 || (g.stage == RESTORED && g.victory > 3.0 && button(keys,KEY_ENTER)) {

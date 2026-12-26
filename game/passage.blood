@@ -117,7 +117,7 @@ fn Game.relieve(mut g: Game, id: i64, slot: i64) {
         g.seal = 0.001
         g.fx.jet(pos,g.player.eye(),1.7)
         g.fx.spray(pos,45,1.15)
-        g.cue(12,pos,0.9)
+        g.cue(FX_SEAL,pos,0.9)
         g.cue(FX_SLAB,xyz(-207.0,4.0,-762.0),1.15)
     } else {
         g.fx.sparks(pos,51,0xffb138)
@@ -354,6 +354,9 @@ fn Game.progress(mut g: Game, dt: f64) {
     if g.door_lift < 1.0 {
         let last = g.door_lift
         g.door_lift = (g.door_lift+dt*1.37).min(1.0)
+        if g.door_id == RED_GATE && g.door_lift == 1.0 {
+            g.cue(FX_GATE_STOP,g.door_at(RED_GATE,valve_point(RED_GATE,0)),1.0)
+        }
         if last < 0.0 && g.door_lift >= 0.0 { g.gate_goes(RED_GATE,valve_point(RED_GATE,0),1.1) }
     }
     g.scour_drive(dt)
@@ -500,7 +503,7 @@ fn Game.progress(mut g: Game, dt: f64) {
         if g.collapse == 0.0 {
             let span = waypoint(11).add(waypoint(12)).mul(0.5)
             g.cue(FX_SPAN_TEAR,span,1.0)
-            g.later(11,span,0.72,0.18)
+            g.later(FX_CLANG,span,0.72,0.18)
             g.shake = 0.87
         }
         g.collapse = sat(g.collapse+dt*0.95)

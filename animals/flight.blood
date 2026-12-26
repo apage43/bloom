@@ -70,7 +70,7 @@ fn Game.break_fall(mut g: Game, index: u64) {
     }
     if dead && e.sown {
         // A body whose floor went. It has already flowered and paid out.
-        g.cue(6,p,0.9)
+        g.cue(FX_SKID,p,0.9)
         g.fx.sparks(p,9,0x5a4a47)
         g.fx.spray(p,31,0.94)
         return
@@ -78,7 +78,7 @@ fn Game.break_fall(mut g: Game, index: u64) {
     if dead { g.feed_ground(e); g.enemies[index].sown = true }
     else { g.wound(index,83,e.contact_point(p),false,0) }
     let reach: f64 = if dead { 6.17 } else { 3.87 }
-    g.cue(6,p,1.14)
+    g.cue(FX_SKID,p,1.14)
     g.fx.sparks(p,18,0xffb452)
     g.fx.spray(p,if dead { 94 } else { 42 },if dead { 1.68 } else { 1.19 })
     g.shake = g.shake.max(sat(1.0-p.distance(g.player.p)/19.1)*0.84)

@@ -23,7 +23,7 @@ fn Game.brush_hips(mut g: Game) {
         g.rooms.hips = g.rooms.hips | bit
         g.fill_bud(hip.up(0.88))
         g.fx.spray(hip.up(0.88),34,0.67)
-        g.cue(13,hip,0.66)
+        g.cue(FX_SPROUT,hip,0.66)
         return
     }
 }
