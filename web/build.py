@@ -159,26 +159,40 @@ def apart(text):
     place = re.search(r'(\w+)\.gl_Position', text[at:])[1]
     return f'override own: u32 = 0u;\n{text[:at]}    if (gl_VertexIndex == own) {{ {place}.gl_Position.w = 0.; }}\n{text[at:]}'
 
+def trimmed(text, frag):
+    """OpenGL joins the two stages of a program and drops what is worked out at
+    the corners and never read. Nothing here does, so it is done now: a value
+    `frag` does not take in stays inside the stage, where it dies out."""
+    read = set(re.findall(r'@location\((\d+)\)', frag[frag.rindex('fn main('):].split('->')[0])) if frag else set()
+    return re.sub(r'layout\(location=(\d+)\) (?:flat\s+)?out (\w+ \w+;)', lambda m: m[0] if m[1] in read else m[2], text)
+
 def shaders():
     shutil.rmtree(f'{WORK}/shaders', ignore_errors=True)
     os.makedirs(f'{WORK}/shaders')
-    jobs, manifest = {}, {}
+    manifest, code, wanted = {}, {}, {}
     for name, (vert, frag, opt) in PROGRAMS.items():
-        varyings, stages = {}, {}
+        varyings, manifest[name] = {}, {}
         for stage, files in [('vert' if frag or not name.startswith('flesh') else 'comp', vert), ('frag', frag)]:
             if not files: continue
             uses = dict(textures={}, buffers={})
             text = vulkan('\n'.join(body(f, opt, len(files) == 1) for f in files), stage, varyings, uses)
-            key = text + str(bool(opt.get('page')))
-            if key not in jobs: jobs[key] = (f'{name}.{stage}', stage, text, bool(opt.get('page')))
-            stages[stage] = dict(code=jobs[key][0], **uses)
-        manifest[name] = stages
-    code, bad = {}, []
-    with concurrent.futures.ThreadPoolExecutor(16) as pool:
-        for job, (text, why) in zip(jobs.values(), pool.map(lambda j: convert(j[0].rsplit('.', 1)[0], *j[1:]), jobs.values())):
-            if why: bad.append(f'{job[0]}: {why}')
-            else: code[job[0]] = text
-    if bad: sys.exit('\n'.join(bad))
+            wanted[name, stage] = text, bool(opt.get('page'))
+            manifest[name][stage] = uses
+    # Colour before corners: what the colour stage turned out to read decides
+    # what the corners hand on.
+    for turn in (['frag', 'comp'], ['vert']):
+        jobs = {}
+        for (name, stage), (text, page) in wanted.items():
+            if stage not in turn: continue
+            if stage == 'vert': text = trimmed(text, code.get(manifest[name].get('frag', {}).get('code')))
+            jobs.setdefault((stage, text, page), []).append(name)
+        with concurrent.futures.ThreadPoolExecutor(16) as pool:
+            done = list(pool.map(lambda j: convert(j[1][0], *j[0]), jobs.items()))
+        bad = [f'{names[0]}.{job[0]}: {why}' for (job, names), (_, why) in zip(jobs.items(), done) if why]
+        if bad: sys.exit('\n'.join(bad))
+        for (job, names), (text, _) in zip(jobs.items(), done):
+            code[f'{names[0]}.{job[0]}'] = text
+            for name in names: manifest[name][job[0]]['code'] = f'{names[0]}.{job[0]}'
     layout = {title: dict(size=size, members={m['name']: [m['at'], m['type'], m['count']] for m in rows}) for title, (rows, size) in BLOCKS.items()}
     json.dump(dict(blocks=layout, programs=manifest, code=code), open(f'{DIST}/shaders.json', 'w'))
     print(f'shaders: {len(code)} stages of {len(manifest)} programs, {os.path.getsize(DIST + "/shaders.json") // 1024} KB')

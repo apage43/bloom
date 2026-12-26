@@ -2,7 +2,15 @@
 // things every drawing file needs. Nothing here knows about the game.
 export async function openCard(options) {
     if (!navigator.gpu) throw new Error('This browser has no WebGPU.');
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    let adapter;
+    // Now and then the browser needs a moment before it has a card to give.
+    for (let i = 3; i && !adapter; i--) {
+        adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+        if (!adapter && i > 1) await new Promise(r => setTimeout(r, 700));
+    }
+    // Chrome gives a page that has brought the driver down no card for a while,
+    // until the person at the keyboard asks for the page again.
+    if (!adapter && sessionStorage.again) { delete sessionStorage.again; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
     if (!adapter) throw new Error('WebGPU found no graphics card it can use.');
     const features = ['timestamp-query'].filter(f => adapter.features.has(f));
     const device = await adapter.requestDevice({ requiredFeatures: features });
