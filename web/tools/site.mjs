@@ -7,7 +7,7 @@
 // Says the version, and leaves with 1 if anything is wrong. It only reads.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 let at = process.argv[2], server, wrong = 0;
-const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm' };
+const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', jpg: 'image/jpeg' };
 if (!/^https?:/.test(at)) {
     const root = path.resolve(at), rules = fs.readFileSync(root + '/_headers', 'utf8').split(/^(?=\/)/m).filter(Boolean).map(r => r.trim().split('\n').map(l => l.trim()));
     server = http.createServer((q, r) => {
@@ -39,6 +39,10 @@ for (const name of [files.bloom, files.decoder, ...files.packs.map(p => p.url)])
         console.log(`${name}: ${r.headers.get('content-encoding') ? 'packed on the way, ' + r.headers.get('content-encoding') : 'not packed on the way'}`);
     }
 }
+// The picture shown beside a link. The page gives its address on the real site.
+const card = /og:image" content="https:\/\/[^/]*\/([^"]*)"/.exec(html)?.[1];
+if (card) { const { r, body } = await get(card); check(r.status === 200 && r.headers.get('content-type') === 'image/jpeg' && card.includes(hash(body)), `${card}: ${r.status} ${r.headers.get('content-type')}`); }
+check(card, 'no picture beside a link');
 // The scripts, from the first to whatever each one names.
 const seen = new Set(['main.js']);
 for (const f of seen) {
@@ -47,5 +51,5 @@ for (const f of seen) {
 }
 for (const name of ['bloom.000000000000.wasm', 'nothing/here']) { const { r, kept } = await get(name); check(r.status === 404, `${name}: ${r.status}, not 404`); check(!/immutable/.test(kept), `${name}: missing, and kept so for good`); }
 if (at.startsWith('https:')) { const r = await fetch(at.replace('https:', 'http:'), { redirect: 'manual' }); console.log(`without https: ${r.status} ${r.headers.get('location') ?? ''} (the page also changes over by itself)`); }
-console.log(`${version}: ${seen.size + files.packs.length + 4} files, ${(all / 1e6).toFixed(1)} MB, ${wrong ? wrong + ' wrong' : 'all as built'}`);
+console.log(`${version}: ${seen.size + files.packs.length + 5} files, ${(all / 1e6).toFixed(1)} MB, ${wrong ? wrong + ' wrong' : 'all as built'}`);
 server?.close(); process.exitCode = wrong ? 1 : 0;
