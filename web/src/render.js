@@ -78,8 +78,8 @@ export class Renderer {
 
     // ---- Programs ---------------------------------------------------------
     // First every shader is read, then all are handed over to be built, and the
-    // browser works on as many as it can. In that order: taking in more while
-    // others are being built is what NVIDIA's driver on Linux falls over most.
+    // browser works on as many as it can. In that order: NVIDIA's driver on
+    // Linux fell over more often taking in new ones while it built others.
     async prepare(progress) {
         const { card } = this, { device } = card, jobs = [];
         this.shapes = {}; this.pipes = {};

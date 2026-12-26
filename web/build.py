@@ -149,11 +149,12 @@ def convert(name, stage, text, page):
     return text, ''
 
 def apart(text):
-    """Twenty programs share one vertex stage. Built side by side from the same
-    words, NVIDIA's driver (620.85, Linux) now and then mixes them up: it falls
-    over, or hands the card nonsense, which takes the page down in one start of
-    six. So each carries a number of its own, `own`, in a place that counts to
-    the compiler and never comes true: no mesh has that many corners."""
+    """Twenty programs share one vertex stage. NVIDIA's driver (620.85, Linux),
+    building many shaders side by side, now and then falls over or hands the
+    card nonsense, which takes the page down; it did so less often when no two
+    were built from the same words. So each carries a number of its own, `own`,
+    in a place that counts to the compiler and never comes true: no mesh has
+    that many corners. It is not a cure: see `options.fail` in main.js."""
     at = text.rindex('    main_1();\n') + len('    main_1();\n')
     place = re.search(r'(\w+)\.gl_Position', text[at:])[1]
     return f'override own: u32 = 0u;\n{text[:at]}    if (gl_VertexIndex == own) {{ {place}.gl_Position.w = 0.; }}\n{text[at:]}'

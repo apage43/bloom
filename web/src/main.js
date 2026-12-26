@@ -172,11 +172,11 @@ async function start() {
 }
 // A graphics driver can fall over while it builds a shader or first uses one
 // (NVIDIA's did, see `apart` in web/build.py). What it finished is kept, so
-// until the first picture has been drawn one more try is worth it.
+// until the first picture has been drawn another try is worth it, up to three.
 let ready = false;
 options.fail = why => {
-    if (ready || sessionStorage.again) return end(why);
-    sessionStorage.again = '1'; say('starting over: ' + why); flushLog();
+    if (ready || sessionStorage.again >= 3) return end(why);
+    sessionStorage.again = +(sessionStorage.again ?? 0) + 1; say('starting over: ' + why); flushLog();
     Promise.all(posts).then(() => location.reload());
     stopped = true;
 };
