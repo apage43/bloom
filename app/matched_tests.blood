@@ -87,7 +87,7 @@ test "the C side has as many shapes as there are" {
 
 test "drawing records are laid out alike in Blood and C" {
     provide { std.sys.Host } {
-        let ours = beside("gpu.blood")
+        let ours = beside("render/gpu.blood")
         let c = beside("native/geometry.h")
         same_record(ours,c,"Instance","Instance",std.mem.size_of<Instance>())
         same_record(ours,c,"Lamp","Lamp",std.mem.size_of<Lamp>())
@@ -103,19 +103,19 @@ test "drawing records are laid out alike in Blood and C" {
 
 test "input, sound and letter records are laid out alike in Blood and C" {
     provide { std.sys.Host } {
-        same_record(beside("world.blood"),beside("native/host.c"),"Input","Input",std.mem.size_of<Input>())
+        same_record(beside("game/world.blood"),beside("native/host.c"),"Input","Input",std.mem.size_of<Input>())
         let c = beside("native/sound.c")
-        let sound = beside("sound.blood")
-        let mixer = beside("audio_mixer.blood")
+        let sound = beside("sound/sound.blood")
+        let mixer = beside("sound/audio_mixer.blood")
         same_record(sound,c,"Take","Take",std.mem.size_of<Take>())
         same_record(sound,c,"AudioFile","AudioFile",std.mem.size_of<AudioFile>())
         same_record(sound,c,"Ear","Ear",std.mem.size_of<Ear>())
         same_record(sound,c,"Trigger","Trigger",std.mem.size_of<Trigger>())
-        same_record(beside("audio_water.blood"),c,"Current","Stream",std.mem.size_of<Current>())
-        same_record(beside("audio_score.blood"),c,"Note","Note",std.mem.size_of<Note>())
+        same_record(beside("sound/audio_water.blood"),c,"Current","Stream",std.mem.size_of<Current>())
+        same_record(beside("sound/audio_score.blood"),c,"Note","Note",std.mem.size_of<Note>())
         same_record(mixer,c,"MixStats","MixStats",std.mem.size_of<MixStats>())
         let ui = beside("native/ui.c")
-        let type = beside("typecase.blood")
+        let type = beside("ui/typecase.blood")
         same_record(type,ui,"Glyph","Glyph",std.mem.size_of<Glyph>())
         same_record(type,ui,"UIVertex","UI",std.mem.size_of<UIVertex>())
     }

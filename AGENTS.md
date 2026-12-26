@@ -5,3 +5,5 @@ During development, periodically compare the project pin with the latest stable 
 
 This folder is the git repository; `main` is the current game. Work on a branch in its own worktree (`git worktree add ../bloom-<topic> -b <topic>`), commit there, and merge into `main` only with `blood check`, all tests and the six audit runs (`bash tools/audit.sh runs`) passing. Remove the worktree once merged. Merging to `main` never publishes anything.
 Not in git, only on disk: `captures/`, films, and the large masters under `concepts/`.
+
+Code sits in folders by part: `app` (start, main loop), `game` (rules, player, fights), `animals`, `dam` (the boss), `level/*` (one folder a stretch), `garden`, `thorns`, `render`, `sound`, `ui`, `lab` (developer programs), `native` (C), `shaders`, `web`, `tools`. All share one namespace, so a file can move without changing code. Tests sit beside what they test and run from the project root.
