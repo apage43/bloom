@@ -110,7 +110,7 @@ fn weir_overflow(side: f64, i: i64) needs { Draw } {
     block(mid,0.012,0.0,long,0.02,0.17,0x120d0c,LIME)
     for k in 0..6i64 {
         let u = side*(edge-0.15-long*(k.to_f64()+0.3+0.2*sin(3.7*k.to_f64()+i.to_f64()))/6.0)
-        block(u,0.02,0.10*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.13,0x1d1614,LIME)
+        block(u,0.009,0.08*(if k%2 == 0 { 1.0 } else { -1.0 }),0.34+0.2*sin(2.3*k.to_f64()).abs(),0.02,0.12,0x120d0c,LIME)
     }
     Draw.pop()
 }
