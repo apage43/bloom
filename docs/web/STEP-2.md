@@ -82,7 +82,7 @@ One start each, 3440x1440, by a player who presses Play at once:
 
 On the animals and in their wounds I can see no difference, even eight times over.
 
-**After merging `main`** I compared 114 pictures again: both routes, the fall through the wound, the dam on both routes, eight wounded shoulders. The worst are as above: mean 0.76, 0.46% of the pixels.
+**After merging `main`** (3ed9d47: new teeth, falls, bark and steam) I compared 114 pictures again: both routes, the fall through the wound, the dam on both routes, eight wounded shoulders. The worst: mean 1.25, 0.53% of the pixels. The largest mean is the new broad waterfall, at the edges of its strands.
 
 **The work is the same too.** Eight wounded shoulders at 3440x1440, all 1380 pictures added up:
 
@@ -114,7 +114,7 @@ My tools now wait for the thing itself. A run that hits the guard against hangs 
 
 ## Time at 3440x1440
 
-An estimate, not a condition: one round in turn on the merged version, RTX 2080 SUPER, milliseconds a picture, middle value. "Browser needs more" compares the same picture in both; in brackets, the middle half of all pictures.
+An estimate, not a condition: one round in turn, on the version before the last merge brought the new falls and bark, RTX 2080 SUPER, milliseconds a picture, middle value. "Browser needs more" compares the same picture in both; in brackets, the middle half of all pictures.
 
 | Stretch | Card, native | Card, browser | Browser needs more | Processor, native | Processor, browser |
 |---|---|---|---|---|---|
