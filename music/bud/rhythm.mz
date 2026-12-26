@@ -1,0 +1,84 @@
+use "./buses.mz"
+use "../bud.mz" as s
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "std/mix.mz" as mix
+fn hits(key, xs, v, d = 0.4) = stack(concat([rest(4beats)], map(xs, fn(x) => seq([rest(x * 0.25beats), note(key, d * 1beats, velocity = v)]))))
+fn K(xs, v = 0.92) = hits(36, xs, v)
+fn S(xs, v = 0.92) = hits(38, xs, v)
+fn G(xs, v = 0.34) = hits(38, xs, v)
+fn H(xs, v = 0.62) = hits(42, xs, v, 0.2)
+fn O(xs, v = 0.74) = hits(46, xs, v, 0.5)
+fn C(xs, v = 0.86) = hits(49, xs, v, 3.0)
+fn R(xs, v = 0.7) = hits(57, xs, v, 2.0)
+fn X(xs, v = 0.84) = hits(52, xs, v, 3.0)
+fn HT(xs, v = 0.8) = hits(50, xs, v, 1.0)
+fn LT(xs, v = 0.86) = hits(43, xs, v, 1.0)
+fn crash(b) = stack([b, C([0])])
+fn china(b) = stack([b, X([0])])
+let r1 = stack([K([0,2,6,10,14]), S([4,12]), H([0,4,8,12],0.72), H([2,6,10,14],0.5)])
+let r2 = stack([K([0,2,6,10,11]), S([4,12]), G([7,9]), H([0,4,8,12],0.72), H([2,6,10],0.5), O([14])])
+let r3 = stack([K([0,1,2,6,10,13]), S([4,12]), G([15],0.44), O([0,4,8,12],0.68)])
+let r4 = stack([K([0,2,6,8]), S([4,10]), S([12,13,14,15],0.8), HT([13],0.7), LT([14,15],0.9), H([0,2,6,8],0.6)])
+let u1 = stack([K([0,3,6,10,14]), S([4,12]), G([7]), O([0,4,8,12],0.7), H([2,6,10,14],0.45)])
+let u2 = stack([K([0,3,6,11,14]), S([4,12]), G([9,15]), O([0,4,8,12],0.7), H([2,6,10,14],0.45)])
+let u4 = stack([K([0,3,6,8]), S([4]), S([10,12],0.86), LT([13,14],0.86), HT([11],0.8), S([15],0.7), O([0,4],0.7)])
+let w1 = stack([K([0,3,6,10,14]), S([4,12],0.95), G([7,9]), R([0,4,8,12],0.62)])
+let w2 = stack([K([0,2,6,10,13]), S([4,12],0.95), G([7,15]), R([0,4,8,12],0.62)])
+let w4 = stack([K([0,3,6,8]), S([4],0.95), S([8,10,12,13,14,15],0.82), LT([11,13,15],0.88), HT([9],0.8), R([0,4],0.62)])
+let stop1 = stack([K([0,2]), S([4],0.95), G([1,3],0.4), C([0],0.8), K([6]), S([8],0.98), C([8],0.9), K([8]), LT([12,13,14,15],0.8), K([12,14])])
+let half = stack([K([0,3,10]), S([8],0.97), LT([14,15],0.7), R([0,4,8,12],0.55)])
+let half2 = stack([K([0,3,6]), S([8],0.97), LT([11,12],0.8), HT([10],0.75), R([0,4],0.55)])
+// The undertow keeps a running kick: half-time weight on top, forward motion underneath.
+let run1 = stack([K([0,2,6,8,10,12]), S([4,12],0.8), O([0,4,8,12],0.64), H([2,6,10,14],0.5)])
+let run2 = stack([K([0,2,6,7,8,10,12,14]), S([4,12],0.86), O([0,4,8,12],0.7), G([15],0.5), H([2,6,10],0.5)])
+let run3 = stack([K([0,2,4,6,8,10,12,14],0.86), S([4,12],0.92), LT([3,7,11],0.7), S([14,15],0.7), O([0,4,8,12],0.72)])
+let run4 = stack([K([0,2,4,6,8,10],0.9), S([0,3,6,8,9,10],0.80), LT([2,4,7],0.76), HT([5],0.76), S([12],0.98), C([12],0.86), K([12])])
+let peak = stack([K([0,3,6,8,11,14],0.95), S([4,12],0.98), C([0,8],0.82), R([4,12],0.6)])
+let peak2 = stack([K([0,2,3,6,8,10,11,14],0.95), S([4,12],0.98), G([7],0.4), C([0],0.82), R([4,8,12],0.62)])
+let c6 = stack([K([0,2,4,6,8,10],0.95), S([4,6,8,10],0.92), C([4,8],0.8), LT([12,13],0.92), S([14,15],0.9), K([12,14])])
+let t1 = stack([K([0,3,6,8,11,14],0.95), S([4,12],0.95), G([2,7,10],0.38), R([0,4,8,12],0.6)])
+let t2 = stack([K([0,3,6,8,11,14],0.95), S([4,12],0.97), LT([7,15],0.8), S([10],0.5), X([8],0.5), R([4,12],0.6)])
+// Close: the drums play the tune's rhythm with the band.
+let cl1 = stack([K([0,2,6,8,10,14],0.96), S([4,12],0.95), C([0,8],0.84), LT([6,14],0.84), HT([7,15],0.74)])
+let cl2 = stack([K([0,3,6,10,14],0.96), S([8],0.98), C([0],0.86), LT([11,12],0.86), HT([13],0.8), R([4,8],0.6)])
+let book = concat(
+  [crash(r1), r2, r1, r4],
+  [crash(u1), u2, u1, u4, crash(u1), u2, u1, u4, crash(w1), w2, w1, w4, crash(w1), w2, china(r3), stop1],
+  [crash(half), half2, crash(run1), run2, run3, run4],
+  [crash(r1), r2, crash(t1), w4, crash(peak2), peak, china(peak2), w4],
+  [cl1, cl2, china(r3), r4],
+  [crash(t1), t2, crash(t2), c6])
+check len(book) == 42, "forty-two bars of drums"
+// Bring the foot back before the backbeat and the octave jump. Apply the
+// same hand to the close and distant microphones. Leave every roll intact.
+fn foot(bar_no, step) =
+  if bar_no == 11 || bar_no == 13 || bar_no == 15 { step == 10 }
+  else if bar_no == 14 { step == 2 }
+  else if bar_no == 37 { step == 1 }
+  else if bar_no >= 39 && bar_no <= 41 { step == 3 || step == 11 }
+  else { false }
+fn ease(n) = if float(n.pitch) == 36 && foot(1 + floor(float(n.at) / 4.0), float(n.at) * 4.0 % 16.0) { 0.59 } else { 1.0 }
+let kit = s.bars(book).slice(0beats, 168beats).map_notes(fn(n) => { velocity: n.velocity * ease(n) })
+fn feel(p) = p.map_notes(fn(n) => { velocity: clamp(n.velocity * (1.0 + 0.10 * sin(float(n.at) * 2.73 + float(n.pitch)) + 0.09 * sin(float(n.at) * 0.61 + float(n.pitch) * 1.7)), 0.05, 1.0) })
+fn only(keys) = feel(kit.filter_notes(fn(n) => len(filter(keys, fn(k) => float(k) == float(n.pitch))) > 0))
+part kick : Poly = s.twice(only([36]).with(humanize(time = 2ms, vel = 3%, seed = 3)))
+part snare : Poly = s.twice(only([38]).with(humanize(time = 3ms, vel = 5%, seed = 7), pocket(offset = 5ms)))
+part hats : Poly = s.twice(only([42, 46]).with(humanize(time = 4ms, vel = 9%, seed = 13)))
+part toms : Poly = s.twice(only([43, 50]).with(humanize(time = 4ms, vel = 6%, seed = 17)))
+part cymbals : Poly = s.twice(only([49, 52, 57]).with(humanize(time = 4ms, vel = 6%, seed = 19)))
+part shells : Poly = s.twice(only([36, 38, 43, 50]).with(humanize(time = 3ms, vel = 4%, seed = 7)))
+track kd = kick -> t.kit_kick() -> n.kick_chain() -> kick_bus @ -5.6dB
+track sn = snare -> t.kit_snare() -> n.snare_chain() -> snare_bus @ -0.5dB
+track hh = hats -> t.kit_hats() -> t.hats_chain() -> drum_bus @ -3dB
+track tm = toms -> t.kit_toms() -> n.tom_chain() -> drum_bus @ -1.5dB, sends = { smash: -7dB }
+track cy = cymbals -> t.kit_cymbals() -> concat(t.cymbal_chain(), [mix.widen(1.32)]) -> drum_bus @ -4dB
+// The room and overheads hear the very same shell hits. Keep the kick centre dry.
+track rm = shells -> t.kit_room() -> [
+  mix.hp(115Hz), mix.eq(360Hz, -2.5dB, 1.0), t.glue(-31dB, 5.5, 9ms, 121ms, 6dB),
+  mix.lp(9100Hz), mix.widen(1.45, 0ms, 200Hz)
+] -> drum_bus @ 2.5dB
+track oh = shells -> t.kit_overheads() -> [mix.hp(350Hz), mix.widen(1.36)] -> drum_bus @ -3dB
+// Timpani under the biggest downbeats only.
+part timp : Poly = s.twice(stack(concat([rest(168beats)], map([[0,30],[4,31],[12,33],[20,30],[21,30],[26,30],[30,35],[31,31],[32,33],[33,38],[34,33],[35,31],[38,31],[40,35],[41,37]], fn(x) => note(if x[1] < 31 { x[1] + 12 } else { x[1] }, 3beats, velocity = 0.9).shift(x[0] * 4beats)))).with(humanize(time = 5ms, vel = 4%, seed = 91)))
+track tp = timp -> n.timps() -> [mix.hp(45Hz), mix.eq(180Hz, -2.0dB, 0.8), t.drive(5.0, 0.4), mix.lp(5000Hz)] -> drum_bus @ 8dB

@@ -1,0 +1,11 @@
+// Bloom, "Bud": the way out. Starts on any bar line of combat; the quiet piece starts two bars later,
+// under this file's tail. The band is cut down by one blow, the kit falls apart, the voice drops down the
+// shaft, and the plucked bass is already playing the end of the riff at half speed when the noise clears.
+piece bud_out
+meter 4/4
+tempo 126bpm
+key F# minor
+form out:2 clear:2
+tail 2s
+harmony out = | F#m | F#m |
+harmony clear = | F#m | F#m |

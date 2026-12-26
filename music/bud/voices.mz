@@ -1,0 +1,56 @@
+use "./buses.mz"
+use "../bud.mz" as s
+use "../bud-voice.mz" as v
+use "../bud-tones.mz" as n
+fn again(xs) = s.twice_curve(xs)
+// The pickup, opening descent and roll keep their exact fingering. Cut a
+// space before the first peak, between the high calls and into the low fall.
+fn phrase(c) =
+  if c.at == 40 { merge(c, { d: 1.25 }) }
+  else if c.at == 52 { merge(c, { d: 2.5 }) }
+  else if c.at == 128 { merge(c, { d: 2.25 }) }
+  else if c.at == 135.5 { merge(c, { d: 2.0 }) }
+  // Let the rhythm section start bar 41 alone. Leave the final accent clear.
+  else if c.at == 159.5 { merge(c, { at: 161.5 }) }
+  else if c.at == 160 { merge(c, { at: 162.0, d: 1.5 }) }
+  else if c.at == 164 { merge(c, { at: 164.5, d: 2.0 }) }
+  else { c }
+let song_line = map(v.sung, fn(c) => phrase(c))
+let harmony_line = map(v.twin, fn(c) => phrase(c))
+
+// Hand-drawn pitch in beats and semitones. Leave the other fingers alone.
+// The octave follows the wrist. The quiet harmony has a smaller excursion.
+fn draw(c, points, depth) = map(points, fn(p) => [c.at + p[0], 0.5 + depth * p[1] / 168.0])
+fn wrist(c, depth, salt) {
+  let end_at = c.d * v.held(c)
+  if c.at == 40 { draw(c, [[0,-1.4],[0.12,0.1],[0.2,0],[0.78,0],[1,-0.3],[end_at,-2.8]], depth) }
+  else if c.at == 44 { draw(c, [[0,-0.6],[0.08,0],[2.16,0],[2.32,0.22],[2.54,-0.13],
+    [2.77,0.32],[2.98,-0.26],[3.15,0.36],[end_at,0]], depth) }
+  else if c.at == 52 { draw(c, [[0,-4],[0.12,-3.1],[0.27,0.4],[0.36,0],[1.33,0],
+    [1.48,-0.12],[1.66,0.35],[1.87,-0.25],[2.02,0.41],[2.19,-0.38],[end_at,-4.1]], depth) }
+  else if c.at == 124 { draw(c, [[0,-2.9],[0.11,-2.1],[0.23,-0.28],[0.28,0.18],[0.4,0],
+    [1.92,0],[2.12,0.18],[2.4,-0.15],[2.62,0.3],[2.82,-0.24],[3.02,0.4],[3.17,0],[end_at,-1.6]], depth) }
+  else if c.at == 128 { draw(c, [[0,-8.0],[0.1,-6.1],[0.22,-0.24],[0.29,0.72],[0.48,0.0],
+    [1.06,0.0],[1.22,0.27],[1.4,-0.19],[1.57,0.39],[1.74,-0.35],[1.92,0.48],[end_at,-0.9]], depth) }
+  else if c.at == 135.5 { draw(c, [[0,-1.4],[0.08,0],[0.65,0],[0.84,0.18],[1.09,-1.0],
+    [1.36,-4.0],[1.63,-12],[end_at,-23]], depth) }
+  else { v.hand([c], depth, salt) }
+}
+fn fingers(cs, depth = 1.0, salt = 0.0) = flatten(map(cs, fn(c) => wrist(c, depth, salt)))
+part one : Mono = s.twice(v.strike(song_line))
+part under : Mono = s.twice(v.strike(song_line, -12))
+part twin : Mono = s.twice(v.strike(harmony_line))
+bus steel = n.blade_amp(0.0) -> lead_bus @ -6.0dB
+track va = one -> n.theremin() -> [n.level()] -> steel @ 0dB
+track vb = under -> n.theremin() -> [n.level()] -> steel @ -2dB
+track vc = twin -> n.theremin() -> n.blade(-0.32) -> lead_bus @ -13.0dB
+automate va.synth.p3014957538 = curve(again(fingers(song_line)))
+automate vb.synth.p3014957538 = curve(again(fingers(song_line)))
+automate vc.synth.p3014957538 = curve(again(fingers(harmony_line, 0.8, 9.0)))
+automate vb.level.gain_db = curve(again(v.beneath(song_line)))
+automate va.level.gain_db = curve(again(v.growl(song_line, 4.0)))
+automate steel.honk.gain_db = curve(again(v.growl(song_line, -2.5)))
+automate steel.bite.gain_db = curve(again(v.growl(song_line, 4.5)))
+automate steel.weigh.gain_db = curve(again(v.weight(song_line)))
+automate steel.level.gain_db = curve(again(v.forward(song_line, 1.5)))
+automate vc.weigh.gain_db = curve(again(v.weight(harmony_line)))

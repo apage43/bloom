@@ -1,0 +1,29 @@
+use "std/mix.mz" as mix
+use "packs/plugins.mz" as plug
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+fn ride() = fx("fx.gain", { id: "ride", gain_db: 0dB })
+bus kick_bus = [] -> drum_bus @ 0dB, sends = { smash: -6dB }
+bus snare_bus = [n.tips(5.5)] -> drum_bus @ 0dB, sends = { smash: -6dB, hall: -20dB }
+bus lead_bus = [mix.hp(170Hz), ride()] -> master_bus @ 0dB, sends = { hall: -18dB, echo: -24dB }
+bus smash = [mix.hp(65Hz), fx("fx.comp", { threshold_db: -30dB, ratio: 9.0, attack_ms: 1.5ms, release_ms: 55ms, makeup_db: 7dB, knee_db: 4dB }), mix.eq(900Hz, 2.0dB, 0.7), mix.lp(7000Hz)] -> drum_bus @ -8dB
+bus drum_bus = [mix.hp(30Hz), fx("fx.comp", { threshold_db: -14dB, ratio: 2.4, attack_ms: 22ms, release_ms: 70ms, makeup_db: 1dB, knee_db: 4dB }), n.tips(3.5), ride()] -> master_bus @ 0dB
+bus bass_bus = [mix.hp(30Hz), mix.eq(95Hz, 3.0dB, 0.9), fx("fx.comp", { sidechain: kick_bus, threshold_db: -24dB, ratio: 3.0, attack_ms: 1.5ms, release_ms: 60ms, knee_db: 4dB }), ride()] -> master_bus @ 0dB
+bus wall_bus = [  // the wall opens a window for the voice while it sings, and only then
+  mix.dyn_eq(850Hz, 0.8, -28dB, 3.0, -2.5dB, 4ms, 90ms, 0, lead_bus),
+  mix.dyn_eq(1900Hz, 0.7, -30dB, 3.0, -4.5dB, 3ms, 110ms, 0, lead_bus),
+  mix.dyn_eq(3200Hz, 0.8, -30dB, 3.0, -3.5dB, 3ms, 110ms, 0, lead_bus),
+  fx("fx.stereo", { width: 1.0, mono_below_hz: 150Hz }), ride()
+] -> master_bus @ 0dB, sends = { hall: -24dB }
+bus brass_bus = [mix.dyn_eq(800Hz, 0.8, -28dB, 3.0, -3.0dB, 6ms, 120ms, 0, lead_bus), mix.dyn_eq(1900Hz, 0.7, -30dB, 3.0, -5.0dB, 4ms, 120ms, 0, lead_bus), ride()] -> master_bus @ 0dB, sends = { hall: -14dB }
+bus hall = [mix.hp(300Hz), mix.lp(7500Hz), fx("fx.reverb", { decay_s: 1.9, pre_delay_ms: 24ms, damping_hz: 4800Hz, mix: 1.0 })] -> master_bus @ 0dB
+bus echo = [mix.hp(420Hz), mix.lp(4200Hz), fx("fx.delay", { time_s: 0.75beats, feedback: 0.25, mix: 1.0 })] -> master_bus @ 0dB
+bus master_bus = [ride()] -> master @ 0dB
+bus master = [
+  mix.hp(27Hz), fx("fx.stereo", { width: 1.0, mono_below_hz: 150Hz }),
+  plug.chowtape(0.14, 0.14, 0.18),
+  fx("fx.comp", { threshold_db: -11dB, ratio: 1.6, attack_ms: 30ms, release_ms: 110ms, makeup_db: 0.5dB, knee_db: 5dB }),
+  fx("fx.gain", { id: "trim", gain_db: 0.8dB }),
+  n.tips(0.3),
+  fx("fx.limiter", { ceiling_db: -2.6dB, lookahead_ms: 4ms, release_ms: 70ms })
+]

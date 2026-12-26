@@ -1,0 +1,162 @@
+// Instruments and insert chains that the pieces share. No notes live here.
+// Plugin presets are named from a piece's folder, so ../state is state/ beside this file.
+use "std/mix.mz" as mix
+use "std/strings.mz" as str
+use "packs/virtuosity_drums.mz" as vdrums
+use "packs/karoryfer.mz" as kar
+use "packs/unreal.mz" as gtx
+use "packs/vsco2.mz" as vsco
+use "packs/plugins.mz" as plug
+
+// 1. FX HELPERS
+// =============================================================================
+fn mono_below(split_hz = 160Hz, width = 1.0) = rack(
+  [
+    [mix.lp(split_hz, 0.5), fx("fx.stereo", { width: 0.0 })],
+    [mix.hp(split_hz, 0.5), mix.gain(0dB, true), fx("fx.stereo", { width: width })]
+  ],
+  mods = [], mix = 1.0
+)
+fn mono_in() = [fx("fx.stereo", { pan: -1.0 }), fx("fx.stereo", { width: 0.0 })]
+fn seat(pan = 0.0, width = 0.0) = fx("fx.stereo", { width: width, pan: pan })
+fn drive(db = 4.0, wet = 0.5, mode = 0, tone = 18000Hz, out = 0dB) = fx("fx.drive", {
+  drive_db: db, mode: mode, tone_hz: tone, asymmetry: 0.08, mix: wet, output_db: out, oversample: 4
+})
+fn glue(thresh = -18dB, ratio = 3.0, atk = 10ms, rel = 100ms, makeup = 2dB) = fx("fx.comp", {
+  threshold_db: thresh, ratio: ratio, attack_ms: atk, release_ms: rel, makeup_db: makeup, knee_db: 4dB, mix: 1.0
+})
+fn shape_tr(atk_db = 2.0, sus_db = -1.5) = fx("fx.transient", {
+  attack: atk_db, sustain: sus_db, fast_ms: 3ms, slow_ms: 70ms, mix: 1.0
+})
+
+// =============================================================================
+// 2. DRUMS — Virtuosity multi-sample kit.  GM keys:
+// =============================================================================
+let KICK = 36
+let RIM = 37
+let SNARE = 38
+let RIMSHOT = 40
+let HAT = 42
+let TOM_LOW = 43
+let OPEN_HAT = 46
+let CRASH_L = 49
+let TOM_HIGH = 50
+let RIDE = 51
+let CHINA = 52 // sizzle crash (stand-in for china)
+let BELL = 53
+let TAMB = 54
+let CRASH_R = 57
+
+fn vd_zones(mic, drum, art, layers, key, rr = 1, gain_db = 0.0, choke_group = 0) {
+  let root_path = "virtuosity-drums/assets/Samples/" + mic + "/" + drum + "/" + mic + "_" + drum + "_" + art + "_vl"
+  flatten(map(range(layers), fn(i) => {
+    let lo = if i == 0 { 0 } else { floor(i * 127 / layers) + 1 }
+    let hi = if i + 1 == layers { 127 } else { floor((i + 1) * 127 / layers) }
+    map(range(rr), fn(j) => {
+      let rr_suf = if rr == 1 { "" } else { "_rr" + str(round(j + 1)) }
+      let base = {
+        path: root_path + str(round(i + 1)) + rr_suf + ".flac",
+        root_midi: key, lokey: key, hikey: key, lovel: lo, hivel: hi,
+        gain_db: gain_db, one_shot: true
+      }
+      if choke_group > 0 { merge(base, { choke_group: choke_group }) } else { base }
+    })
+  }))
+}
+fn vd(zones, pan = 0.0) = sampler.zones(zones, { pan: pan, velocity_track: 0.35, attack_ms: 0.3, release_s: 0.05 })
+
+fn kit_kick() = vd(vd_zones("kickmic", "kick", "snon", 4, KICK, 4, 0.0))
+fn kit_snare() = vd(concat(
+  vd_zones("snaremic", "snare", "center", 36, SNARE, 1, 0.5),
+  vd_zones("snaremic", "snare", "rimshot", 12, RIMSHOT, 1, -1.5)
+))
+fn kit_hats() = vd(concat(
+  map(vdrums.closed_hat_zones, fn(z) => merge(z, { gain_db: 12.5 + (if has(z, "gain_db") { z.gain_db } else { 0.0 }), choke_group: 1 })),
+  vd_zones("mid", "hh", "half", 4, OPEN_HAT, 4, 2.2, 1)
+), -0.24)
+// Zones carry no pan: the cymbals (and the toms below) sit where the sampler `pan` puts them.
+fn kit_cymbals() = vd(flatten([
+  vd_zones("mid", "crash", "crash", 3, CRASH_L, 4, 2.5),
+  vd_zones("mid", "crash", "crash", 3, CRASH_R, 4, 2.0),
+  vd_zones("mid", "crash", "sizzle", 3, CHINA, 4, 2.0),
+  vd_zones("mid", "ride", "ride", 3, RIDE, 4, 2.5),
+  vd_zones("mid", "ride", "bell", 3, BELL, 3, 2.2)
+]))
+fn kit_toms() = vd(concat(
+  vd_zones("mid", "htom", "center", 16, TOM_HIGH, 1, 2.0),
+  vd_zones("mid", "ltom", "center", 16, TOM_LOW, 1, 2.2)
+))
+// Room shells (kick, snare, toms; no cymbals). Play the SAME pattern as the close kit.
+fn kit_room() = vd(flatten([
+  vd_zones("room", "kick", "snon", 4, KICK, 4, -5.0),
+  vd_zones("room", "snare", "center", 36, SNARE, 1, 0.0),
+  vd_zones("room", "htom", "center", 16, TOM_HIGH, 1, 0.0),
+  vd_zones("room", "ltom", "center", 16, TOM_LOW, 1, 0.0)
+]))
+fn kit_overheads() = vdrums.full_overheads({ gain_db: -4.0dB })
+// Hand percussion: TAMB (54) tambourine, SHAKER_D (70) / SHAKER_U (69). Real multi-sampled, round-robin by velocity.
+let SHAKER_D = 70
+let SHAKER_U = 69
+fn _rr(prefix, key, gain_db) = map(range(4), fn(i) => {
+  path: "virtuosity-drums/assets/Samples/perc/mid/" + prefix + str(round(i + 1)) + "_Mid.wav",
+  root_midi: key, lokey: key, hikey: key,
+  lovel: if i == 0 { 0 } else { floor(i * 127 / 4) + 1 }, hivel: floor((i + 1) * 127 / 4),
+  gain_db: gain_db, one_shot: true
+})
+fn kit_perc() = vd(flatten([
+  _rr("tambourine/Tamb1_Shake_rr", TAMB, 0.0),
+  _rr("shaker/LShaker_Shake1D_rr", SHAKER_D, 0.0),
+  _rr("shaker/LShaker_Shake1U_rr", SHAKER_U, -1.0)
+]), 0.36)
+
+fn kick_chain() = [mix.hp(28Hz), mix.eq(60Hz, 2.0dB, 1.0), mix.eq(350Hz, -3.5dB, 1.0), mix.eq(3800Hz, 3.0dB, 0.9), shape_tr(2.5, -1.5), drive(3.0, 0.35)]
+fn snare_chain() = [mix.hp(110Hz), mix.eq(210Hz, 2.0dB, 1.1), mix.eq(900Hz, -1.5dB, 1.0), mix.eq(4800Hz, 2.5dB, 0.8), shape_tr(2.5, -0.5), drive(3.5, 0.4)]
+fn hats_chain() = [mix.hp(420Hz), mix.eq(3200Hz, -1.5dB, 0.9)]
+fn cymbal_chain() = [mix.hp(380Hz), mix.eq(3600Hz, -1.5dB, 0.9)]
+fn tom_chain() = [mix.hp(70Hz), mix.eq(370Hz, -3.2dB, 1.0), mix.eq(3500Hz, 2.0dB, 0.9), shape_tr(2.0, -1.0)]
+fn room_chain() = [mix.hp(140Hz), mix.eq(360Hz, -2.5dB, 1.0), glue(-24dB, 4.0, 5ms, 90ms, 3dB), mix.lp(8000Hz)]
+
+
+// =============================================================================
+// 3. BASS — Karoryfer Darkblack, concert-pitch calibrated (E1..E3 = MIDI 28..52)
+// =============================================================================
+fn bass_inst() = sampler.zones(
+  map(kar.bass_zones, fn(z) => merge(z, { root_midi: z.root_midi - 12, lokey: max(0, z.lokey - 12), hikey: max(0, z.hikey - 12) })),
+  { gain_db: 1.5dB, attack_ms: 1.0, release_s: 0.055, velocity_track: 0.74 }
+)
+// Split-band rock bass: clean compressed lows + driven mids, mono.
+fn bass_chain() = [
+  mix.hp(32Hz),
+  rack([
+    [mix.lp(180Hz, 0.5), glue(-21dB, 4.0, 8ms, 90ms, 3dB), mix.eq(70Hz, 2.0dB, 1.0)],
+    [mix.hp(180Hz, 0.5), mix.gain(0dB, true), drive(9.0, 0.62), mix.eq(340Hz, -3.2dB, 1.0), mix.eq(980Hz, 2.4dB, 0.9), mix.eq(2300Hz, 1.8dB, 0.9), mix.lp(4800Hz)]
+  ], mods = [], mix = 1.0),
+  glue(-18dB, 3.0, 12ms, 80ms, 1.5dB),
+  seat(0.0, 0.0)
+]
+
+// =============================================================================
+// GUITARS
+// Low pair: one red head, one green head, both close.
+fn head(side, file) = [
+  mix.hp(82Hz), mix.eq(820Hz, 2.2dB, 0.9), mix.lp(9000Hz), mix.gain(7.2dB),
+  plug.orbitcab(file, true),
+  mix.hp(78Hz, 0.8), mix.eq(130Hz, 3.0dB, 1.0), mix.eq(415Hz, -3.0dB, 0.95),
+  mix.eq(890Hz, -2.8dB, 1.1), mix.eq(if side < 0 { 2220Hz } else { 3410Hz }, 1.2dB, 1.25),
+  mix.lp(7600Hz), fx("fx.stereo", { width: 0.0, pan: side })
+]
+fn low_voice() = kar.electric_left({ gain_db: 1.5dB, attack_ms: 1.0, release_s: 0.14, velocity_track: 0.5 })
+fn clean_voice() = kar.electric_left({ gain_db: -0.5dB, attack_ms: 1.0, release_s: 0.30, velocity_track: 0.62 })
+fn clean_chain(pan = -0.3) = concat(mono_in(), [
+  mix.hp(125Hz), glue(-24dB, 3.0, 12ms, 130ms, 4.5dB), plug.orbitcab("../state/amp-clean.state"),
+  mix.hp(150Hz), mix.eq(320Hz, -2.8dB, 0.95), mix.lp(10500Hz),
+  fx("fx.chorus", { rate_hz: 0.55Hz, depth_ms: 2.8ms, mix: 0.24 }), seat(pan, 0.9)
+])
+fn nylon() = plug.pianoteq("../state/nylon-gentle.state", params = { p2028698177: 0.0 })
+fn nylon_chain(pan = 0.0) = [mix.hp(65Hz), mix.eq(205Hz, -2.0dB, 1.0), mix.high_shelf(3200Hz, 2.5dB, 0.7), fx("fx.stereo", { width: 0.6, pan: pan })]
+
+// Recorded solo violin, levelled zone by zone (measured sustain RMS) and stretched to the high E.
+fn bow(release_s = 0.16, attack_ms = 2.0) = sampler.zones(
+  map(vsco.solo_violin_zones, fn(z) => merge(z, { gain_db: (if z.root_midi == 55 { 3.0 } else if z.root_midi == 60 { -3.5 } else if z.root_midi == 64 { 3.4 } else if z.root_midi == 69 { 4.0 } else if z.root_midi == 72 { -1.7 } else if z.root_midi == 76 { 5.4 } else { 0.0 }), hikey: if z.root_midi == 81 { 90 } else { z.hikey } })),
+  { gain_db: 0dB, release_s: release_s, attack_ms: attack_ms, velocity_track: 0.6 }
+)

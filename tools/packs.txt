@@ -2,10 +2,7 @@
 # first line that fits a file has it. Read by tools/pack.py.
 order    first start effects score
 
-# Left out: older music, loaded only when BLOOM_TRACK names it, and effects the
-# game no longer asks for.
--        audio/press.ogg audio/breath.ogg audio/crest.ogg audio/breach.ogg audio/court.ogg
--        audio/aqueduct.ogg audio/gallery.ogg audio/shoot.ogg audio/bank.ogg
+# Left out: effects the game no longer asks for.
 -        audio/hurt.ogg audio/sun.ogg audio/seed.ogg audio/seed[23].ogg audio/water.ogg
 
 # All it takes to draw the title and the first room. The game waits for this.

@@ -1,0 +1,27 @@
+// The quiet band: one upright bass player, iron pipes, low cellos. Instruments and gestures; the notes are in bud.mz.
+// Bass: "Meatbass" (CC0). Pipes: agogo from Virtuosity Drums (CC0), tuned down two and three octaves. Cellos: VSCO 2 CE (CC0).
+use "std/mix.mz" as mix
+use "./tones.mz" as t
+use "./upright/upright.mz" as up
+// A2's samples sag in pitch, so its neighbours cover those keys; the hardest layer speaks early, for finger noise.
+let strings = map(filter(up.PIZZ_MONO_ZONES, fn(z) => z.root_midi < 44.0 || z.root_midi > 46.0), fn(z) => {
+  let k = if z.hikey == 43 { merge(z, { hikey: 45 }) } else if z.lokey == 47 { merge(z, { lokey: 46 }) } else { z }
+  merge(k, if z.hivel == 32 { { lovel: 0, hivel: 38 } } else if z.hivel == 64 { { lovel: 39, hivel: 60 } } else if z.hivel == 96 { { lovel: 61, hivel: 88 } } else { { lovel: 89, hivel: 127 } })
+})
+fn upright_pizz() = sampler.zones(strings, { gain_db: 0dB, release_s: 0.10, velocity_track: 0.75, attack_ms: 0.5 })
+fn bass_chain() = [mix.hp(38Hz), t.glue(-20dB, 2.2, 22ms, 150ms, 3dB), mix.eq(80Hz, -4.0dB, 0.7), mix.eq(180Hz, -2.0dB, 0.9), mix.eq(950Hz, 4.0dB, 0.7), mix.eq(420Hz, 3.0dB, 0.7), mix.eq(3200Hz, 3.0dB, 0.7), t.drive(8.0, 0.5, 0, 14000Hz, 0dB), mix.high_shelf(5000Hz, 5.0dB, 0.7), fx("fx.stereo", { width: 0.0 })]
+// One bar of the bass, dead straight.
+fn pluck(es, b) = stack(concat([rest(4beats)], map(es, fn(e) => {
+  let d = max(0.12, e[1] * 0.25 - 0.02)
+  let p = note(e[2], d * 1beats, velocity = clamp(e[3] * (1.0 + 0.06 * sin(b * 2.3 + e[0])), 0.1, 1.0)).gate(1.0)
+  let q = if e[1] > 3.0 { p.express({ tuning: [[0.0, 0.10], [0.10, 0.0], [0.45, 0.0], [0.6, 0.05], [0.75, -0.05], [0.9, 0.05], [1.0, -0.04]] }) } else { p }
+  seq([rest(e[0] * 0.25beats), q])
+})))
+let perc = "virtuosity-drums/assets/Samples/perc/"
+fn struck(name, mic, tag, layer, count, root, lo, hi, vlo, vhi, gain) = map(range(count), fn(i) => { path: perc + mic + "/" + name + "_v" + str(round(layer)) + "_rr" + str(round(i + 1)) + "_" + tag + ".wav", root_midi: root, lokey: lo, hikey: hi, lovel: vlo, hivel: vhi, gain_db: gain, offset_s: 0.007 })
+fn pipe() = sampler.zones(concat(struck("agogo/Agogo_Low", "mid", "Mid", 2, 8, 84.0, 40, 80, 0, 84, 16.0), struck("agogo/Agogo_High", "mid", "Mid", 3, 8, 90.5, 40, 80, 85, 127, 5.0)), { gain_db: 0dB, attack_ms: 0.3, release_s: 1.2, velocity_track: 0.8 })
+fn pipe_far() = [mix.eq(260Hz, -2.0dB, 0.8), mix.eq(1500Hz, 5.0dB, 0.6), fx("fx.stereo", { width: 0.4, pan: 0.45 }), mix.gain(-3dB)]
+fn pipe_near() = [mix.eq(260Hz, -2.0dB, 0.8), mix.eq(1700Hz, 6.0dB, 0.6), t.drive(10.0, 0.5, 0, 12000Hz, -1dB), fx("fx.stereo", { width: 0.3, pan: -0.3 })]
+// The heavy guitar through a clean amp: wound string, pick, no roar.
+fn wire_chain() = concat([mix.gain(18dB)], t.clean_chain(-0.2), [mix.eq(200Hz, -3.0dB, 0.8), mix.eq(700Hz, 2.0dB, 0.8), mix.high_shelf(4000Hz, 9.0dB, 0.7)])
+fn dark_chain() = [mix.hp(70Hz), mix.eq(300Hz, -2.0dB, 0.8), mix.eq(2200Hz, 6.0dB, 0.6), mix.high_shelf(5000Hz, 9.0dB, 0.7), fx("fx.stereo", { width: 0.9 })]

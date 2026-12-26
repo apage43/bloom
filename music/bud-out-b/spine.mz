@@ -1,0 +1,10 @@
+// Bloom, "Bud": the other way out, without the voice, so the falling cry is not heard every time.
+// The riff's half step, struck three times, each one lower in the room; then the same plucked bass. Used exactly like bud-out.
+piece bud_out_b
+meter 4/4
+tempo 126bpm
+key F# minor
+form out:2 clear:2
+tail 2s
+harmony out = | F#m | F#m |
+harmony clear = | F#m | F#m |

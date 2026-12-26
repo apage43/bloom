@@ -1,0 +1,2 @@
+// Single-bar hits for the doors in and out. [sixteenth, weight]
+fn hit(key, xs) = stack(map(xs, fn(x) => note(key, (if key > 45 && key != 50 { 3.0 } else { 0.4 }) * 1beats, velocity = x[1]).shift(x[0] * 0.25beats)))

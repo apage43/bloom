@@ -1,0 +1,55 @@
+// Bloom, "Bud": the turn. Lands on beat one of any bar.
+// One blow; the band and the voice sink together and are gone by bar 3. Then the guitar, alone.
+piece bud_turn
+meter 4/4
+tempo 126bpm, ease#1: 119bpm, slow#1: 111bpm, drift#1: 105bpm, meadow#1: 104bpm
+key F# minor, drift: F# major, meadow: F# major
+form hit:1 ease:1 slow:1 drift:1 meadow:13
+tail 6s
+use "../bud-garden.mz"
+use "../turns/buses.mz"
+use "../bud.mz" as s
+use "../bud-voice.mz" as v
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "std/mix.mz" as mix
+use "../bud-door.mz" as d
+use "packs/unreal.mz" as gtx
+bus left_head = concat(t.head(-0.97, "../state/amp-gtx-l.state"), [n.level()]) -> wall_bus @ -5dB
+bus right_head = concat(t.head(0.97, "../state/amp-gtx-r.state"), [n.level()]) -> wall_bus @ -4.6dB
+part open_l : Poly = s.hand([[s.open(0, 31, 30, 0.99)]], 0, false).shift(-0.0125beats)
+part open_r : Poly = s.hand([[s.open(0, 31, 30, 0.99)]], 1, false)
+track wall_l = open_l -> gtx.sustain_down_0({ release_s: 0.3 }) -> left_head @ 0dB
+track wall_r = open_r -> gtx.sustain_down_1({ release_s: 0.35 }) -> right_head @ 0dB
+let sinking = curve([[0, 0], [1.5, -0.5], [3, -1.5], [4, -4.0], [6, -10.0], [7.2, -26.0], [7.9, -70.0]])
+automate left_head.level.gain_db = sinking
+automate right_head.level.gain_db = sinking
+part low : Mono = s.b([[0,30,30,0.97]])
+track bs = low -> t.bass_inst() -> concat(t.bass_chain(), [n.level()]) -> bass_bus @ -4dB
+automate bs.level.gain_db = curve([[0, 0], [3, -1], [5, -8], [7, -26], [7.8, -70]])
+// The kit trips over itself, each fall later and softer than the last.
+part kick : Poly = d.hit(36, [[0,0.99],[6,0.72],[14,0.50],[24,0.32]])
+part snare : Poly = d.hit(38, [[0,0.96],[8,0.74],[18,0.48],[27,0.22]])
+part toms : Poly = stack([d.hit(43, [[0,0.94],[12,0.62],[21,0.40]]), d.hit(50, [[7,0.62]])])
+part cymbals : Poly = stack([d.hit(49, [[0,0.96]]), d.hit(52, [[0,0.88]])])
+part shells : Poly = stack([d.hit(36, [[0,0.99],[6,0.72]]), d.hit(38, [[0,0.96],[8,0.74]]), d.hit(43, [[12,0.62],[21,0.40]])])
+track kd = kick -> t.kit_kick() -> n.kick_chain() -> kick_bus @ -7.5dB
+track sn = snare -> t.kit_snare() -> n.snare_chain() -> snare_bus @ -0.5dB
+track tm = toms -> t.kit_toms() -> n.tom_chain() -> drum_bus @ -2.5dB, sends = { smash: -7dB }
+track cy = cymbals -> t.kit_cymbals() -> t.cymbal_chain() -> drum_bus @ -5.5dB
+track rm = shells -> t.kit_room() -> t.room_chain() -> drum_bus @ 1.5dB
+part timp : Poly = note(42, 4beats, velocity = 0.95)
+track tp = timp -> n.timps() -> [mix.hp(45Hz), mix.eq(180Hz, -2.0dB, 0.8), t.drive(5.0, 0.4), mix.lp(5000Hz)] -> drum_bus @ 8dB
+// One last cry. It holds, then falls two octaves onto the note the guitar begins with.
+part top : Mono = note(78, 7.7beats, velocity = 0.95).gate(1.0)
+part root : Mono = note(66, 7.7beats, velocity = 0.95).gate(1.0)
+bus steel = n.blade_amp(0.0) -> lead_bus @ -6.5dB
+track ca = top -> n.theremin() -> [] -> steel @ 0dB
+track cc = root -> n.theremin() -> [] -> steel @ -4dB
+let shake = map(range(55), fn(i) => [0.9 + i * 0.0615, sin(i * 1.0472) * 0.85 * min(1.0, 0.2 + i / 28.0)])
+let cry = map(concat([[0.0, -9.0], [0.12, -6.5], [0.21, -0.9], [0.26, 0.9], [0.45, 0.0]], shake, [[4.3, 0.0], [4.9, -2.0], [5.7, -8.0], [6.5, -16.0], [7.1, -22.5], [7.5, -24.0], [7.9, -24.0]]), fn(z) => [z[0], 0.5 + z[1] / 168.0])
+automate ca.synth.p3014957538 = curve(cry)
+automate cc.synth.p3014957538 = curve(cry)
+automate steel.weigh.gain_db = curve([[0, 2.5], [0.4, 1], [4, 2], [6, -2], [7.7, -14]])
+automate steel.level.gain_db = curve([[0, 0], [4.5, 0], [7.0, -7], [7.7, -12]])
+check master: true_peak(< -1.0dBTP), sub_mono_corr(< 150Hz, > 0.92)

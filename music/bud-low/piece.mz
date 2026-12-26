@@ -1,0 +1,6 @@
+// One performance of the band. Only the foreground voice changes.
+use "../bud/band.mz"
+use "../bud/rhythm.mz"
+use "./voices.mz"
+use "./hands.mz"
+check master: true_peak(< -1.0dBTP), sub_mono_corr(< 150Hz, > 0.92)

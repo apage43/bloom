@@ -1,0 +1,18 @@
+// On the repeated ambush don't send Blade back in. Let the brass hold
+// two notes across the pick strokes, then play the falling end of the riff.
+use "../bud/buses.mz"
+use "../bud.mz" as s
+use "../bud-tones.mz" as n
+fn call(at,xs) = s.line(xs,0.92).shift(at * 1beats)
+let inner = stack([
+ call(21.5, [[54,0.5],[57,1.5],[54,0.5],[61,2.25],[59,0.5],[57,0.75]]),
+ call(28.75, [[55,1.5],[54,0.5],[52,0.75]]),
+ call(33.5, [[54,0.5],[57,1.5],[54,0.5],[59,2.5]]),
+ call(39.5, [[54,0.5],[62,1.25],[61,0.75],[59,1.5]]),
+ call(44, [[61,2.5],[55,0.5],[54,0.75]]),
+ call(49.5, [[57,0.5],[61,1.5],[59,0.5],[62,2.5]]),
+ call(55.5, [[57,0.5],[62,1.5],[61,0.5],[59,0.5],[57,0.75],[54,2.5]])])
+part low_call : Mono = s.twice(inner.with(humanize(time=6ms, vel=5%, seed=39)))
+part reply_horn : Mono = s.twice(inner.with(humanize(time=10ms, vel=4%, seed=159),pocket(12ms)))
+track dark = low_call -> n.trombones() -> n.brass_chain(-0.09) -> brass_bus @ -0.5dB
+track copper = reply_horn -> n.horns() -> n.brass_chain(0.16) -> brass_bus @ -1.5dB

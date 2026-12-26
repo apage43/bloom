@@ -12,7 +12,7 @@ namespace bloom
 enum Plays {
     Once,   // when something happens: Game.cue
     Always, // a bed or running water, faded up and down and never cued
-    Music,  // an older recording, only when BLOOM_TRACK asks for it
+    Music,  // one piece from end to end, only when BLOOM_TRACK asks for it
 }
 struct Recording {
     file: str,
@@ -30,8 +30,8 @@ struct AudioRoute {
     attack_ms: i64 = 0, beds: f32 = 0.0, voices: f32 = 0.0,
     score: f32 = 0.0 // music gives way only to these, by up to 3-4 dB
 }
-const EFFECTS: u64 = 207
-const SOUNDS: [Recording;207] = [
+const EFFECTS: u64 = 198
+const SOUNDS: [Recording;198] = [
     // The gun and the player, and the first sounds of the place.
     Recording { file:"gun", takes:3, route:AudioRoute { level:0.98, reach:28.0, priority:5, player:true, attack_ms:155, beds:0.14 } },
     Recording { file:"rack", takes:3, route:AudioRoute { level:0.69, reach:8.0, priority:3, player:true, attack_ms:150, beds:0.18 } },
@@ -57,17 +57,7 @@ const SOUNDS: [Recording;207] = [
     Recording { file:"meadow", plays:.Always },
     Recording { file:"flow-stone", plays:.Always },
     Recording { file:"wind", plays:.Always },
-    // Older music, loaded only when BLOOM_TRACK names one. The last row has no file of
-    // its own: it holds one of the score's, when BLOOM_TRACK names that.
-    Recording { file:"press", plays:.Music },
-    Recording { file:"breath", plays:.Music },
-    Recording { file:"crest", plays:.Music },
-    Recording { file:"breach", plays:.Music },
-    Recording { file:"court", plays:.Music },
-    Recording { file:"aqueduct", plays:.Music },
-    Recording { file:"gallery", plays:.Music },
-    Recording { file:"shoot", plays:.Music },
-    Recording { file:"bank", plays:.Music },
+    // No file of its own: it holds one of the score's, when BLOOM_TRACK names that.
     Recording { file:"", plays:.Music },
     // Warnings, the answers to a shot, the dam and the weight of the world (cues.blood).
     Recording { file:"gift", takes:3, route:AudioRoute { level:0.78, reach:9.0, priority:5, player:true } },

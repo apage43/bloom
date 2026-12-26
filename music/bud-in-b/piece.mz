@@ -1,0 +1,58 @@
+use "../bud-door.mz" as d
+use "../doors/buses.mz"
+use "../bud.mz" as s
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "std/mix.mz" as mix
+use "packs/unreal.mz" as gtx
+bus left_head = t.head(-0.97, "../state/amp-gtx-l.state") -> wall_bus @ -5.5dB
+bus right_head = t.head(0.97, "../state/amp-gtx-r.state") -> wall_bus @ -5.1dB
+bus left_mid = n.mid_head(-0.69, "../state/amp-gtx-r.state") -> wall_bus @ -8.0dB
+bus right_mid = n.mid_head(0.69, "../state/amp-gtx-l.state") -> wall_bus @ -8.0dB
+let door = [concat([s.open(0,3.0,30,0.99), s.open(6,0.9,31,0.96), s.open(7,0.9,33,0.98)], s.chug([4,5]))]
+part open_l : Poly = s.hand(door, 0, false).shift(-0.0125beats)
+part open_r : Poly = s.hand(door, 1, false)
+part palm_l : Poly = s.hand(door, 0, true)
+part palm_r : Poly = s.hand(door, 1, true)
+track wall_l = open_l -> gtx.sustain_down_0({ release_s: 0.08 }) -> left_head @ 0dB
+track wall_r = open_r -> gtx.sustain_down_1({ release_s: 0.09 }) -> right_head @ 0dB
+track mute_l = palm_l -> gtx.palm_down_0({ release_s: 0.026 }) -> left_head @ 2.8dB
+track mute_r = palm_r -> gtx.palm_down_1({ release_s: 0.026 }) -> right_head @ 2.8dB
+track in_l = open_l -> gtx.sustain_up_0({ release_s: 0.10 }) -> left_mid @ 0dB
+track in_r = open_r -> gtx.sustain_up_1({ release_s: 0.10 }) -> right_mid @ 0dB
+part low : Mono = s.b([[0,3.6,30,0.97],[4,1,30],[5,1,30,0.7],[6,1,31],[7,1,33]])
+track bs = low -> t.bass_inst() -> t.bass_chain() -> bass_bus @ -4dB
+track grind = low -> t.bass_inst() -> n.grind_chain() -> bass_bus @ -6dB
+part kick : Poly = d.hit(36, [[0,0.99],[2,0.8],[4,0.92],[6,0.95]])
+part snare : Poly = d.hit(38, [[0,0.98],[3,0.5],[4,0.88],[5,0.84],[6,0.96],[7,0.98]])
+part toms : Poly = d.hit(43, [[0,0.95],[6,0.9],[7,0.94]])
+part cymbals : Poly = stack([d.hit(49, [[0,0.98]]), d.hit(52, [[0,0.9]])])
+part shells : Poly = stack([d.hit(36, [[0,0.99],[4,0.92],[6,0.95]]), d.hit(38, [[0,0.98],[4,0.88],[5,0.84],[6,0.96],[7,0.98]])])
+track kd = kick -> t.kit_kick() -> n.kick_chain() -> kick_bus @ -5.6dB
+track sn = snare -> t.kit_snare() -> n.snare_chain() -> snare_bus @ -0.5dB
+track tm = toms -> t.kit_toms() -> n.tom_chain() -> drum_bus @ -1.5dB, sends = { smash: -7dB }
+track cy = cymbals -> t.kit_cymbals() -> concat(t.cymbal_chain(), [mix.widen(1.32)]) -> drum_bus @ -4dB
+// The room and overheads hear the very same shell hits. Keep the kick centre dry.
+track rm = shells -> t.kit_room() -> [
+  mix.hp(115Hz), mix.eq(360Hz, -2.5dB, 1.0), t.glue(-31dB, 5.5, 9ms, 121ms, 6dB),
+  mix.lp(9100Hz), mix.widen(1.45, 0ms, 200Hz)
+] -> drum_bus @ 2.5dB
+track oh = shells -> t.kit_overheads() -> [mix.hp(350Hz), mix.widen(1.36)] -> drum_bus @ -3dB
+part timp : Poly = note(42, 3beats, velocity = 0.95)
+track tp = timp -> n.timps() -> [mix.hp(45Hz), mix.eq(180Hz, -2.0dB, 0.8), t.drive(5.0, 0.4), mix.lp(5000Hz)] -> drum_bus @ 8dB
+part tbn : Poly = stack([note(54, 0.8beats, velocity = 0.95), note(49, 0.8beats, velocity = 0.9), note(55, 0.23beats, velocity = 0.9).shift(1.5beats), note(57, 0.24beats, velocity = 0.94).shift(1.75beats)])
+track br = tbn -> n.trombones() -> n.brass_chain(0.0) -> brass_bus @ -5dB
+use "../doors/steel.mz" as ampPair
+bus edge_l = ampPair.cone(-1.0,1370Hz,5750Hz) -> wall_bus @ -11.9dB
+bus edge_r = ampPair.cone(1.0,2130Hz,5130Hz) -> wall_bus @ -11.9dB
+part up_l : Poly = s.hand(door,1,true).with(humanize(3ms,5%,63),pocket(6ms),gate(94%))
+part up_r : Poly = s.hand(door,0,true).with(humanize(3ms,4%,101),pocket(2ms),gate(98%))
+part sweep_l : Poly = s.hand(door,1,false).with(humanize(2ms,4%,64),pocket(5ms),gate(97%))
+part sweep_r : Poly = s.hand(door,0,false).with(humanize(3ms,4%,261),pocket(1ms),gate(94%))
+track bite_l = up_l -> gtx.palm_up_0({release_s:0.036,velocity_track:0.46}) -> edge_l @ 3.7dB
+track bite_r = up_r -> gtx.palm_up_1({release_s:0.041,velocity_track:0.46}) -> edge_r @ 3.7dB
+track cut_l = sweep_l -> gtx.sustain_up_1({release_s:0.078,velocity_track:0.54}) -> edge_l @ 0dB
+track cut_r = sweep_r -> gtx.sustain_up_0({release_s:0.084,velocity_track:0.54}) -> edge_r @ 0dB
+
+
+check master: true_peak(< -1.0dBTP)

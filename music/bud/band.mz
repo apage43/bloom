@@ -1,0 +1,94 @@
+use "./buses.mz"
+use "../bud.mz" as s
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "packs/unreal.mz" as gtx
+bus left_head = t.head(-0.97, "../state/amp-gtx-l.state") -> wall_bus @ -5.5dB
+bus right_head = t.head(0.97, "../state/amp-gtx-r.state") -> wall_bus @ -5.1dB
+bus left_mid = n.mid_head(-0.69, "../state/amp-gtx-r.state") -> wall_bus @ -8.0dB
+bus right_mid = n.mid_head(0.69, "../state/amp-gtx-l.state") -> wall_bus @ -8.0dB
+part open_l : Poly = s.twice(s.hand(s.chart, 0, false).with(humanize(time = 2ms, vel = 3%, seed = 11)))
+part open_r : Poly = s.twice(s.hand(s.chart, 1, false).with(humanize(time = 4ms, vel = 4%, seed = 23)))
+part palm_l : Poly = s.twice(s.hand(s.chart, 0, true).with(humanize(time = 3ms, vel = 6%, seed = 31)))
+part palm_r : Poly = s.twice(s.hand(s.chart, 1, true).with(humanize(time = 4ms, vel = 6%, seed = 47)))
+track wall_l = open_l -> gtx.sustain_down_0({ release_s: 0.08 }) -> left_head @ 0dB
+track wall_r = open_r -> gtx.sustain_down_1({ release_s: 0.09 }) -> right_head @ 0dB
+track mute_l = palm_l -> gtx.palm_down_0({ release_s: 0.026 }) -> left_head @ 2.8dB
+track mute_r = palm_r -> gtx.palm_down_1({ release_s: 0.026 }) -> right_head @ 2.8dB
+// Second pair: long chords go up an octave and open out, short ones dig in at pitch.
+fn mid(e, side) {
+  let long = e.d > 3.0
+  let base = if long { e.r + 12 } else { e.r }
+  let keys = filter(if long { [base, base + 7] } else { [base, base + 7, base + 12] }, fn(k) => k <= 57)
+  stack(map(range(len(keys)), fn(i) => seq([rest((e.s * 0.25 + (if side == 0 { i * 0.011 } else { (len(keys) - 1 - i) * 0.013 + 0.012 })) * 1beats),
+    note(keys[i], (e.d * 0.25 - 0.03) * 1beats, velocity = e.v - 0.06 * i).express({ tuning: [[0.0, if e.s == 0 && long { -0.9 } else { 0.14 }], [0.07, if side == 0 { -0.05 } else { 0.05 }], [1.0, if side == 0 { -0.05 } else { 0.05 }]] })])))
+}
+fn mids(side) = stack(map(range(42), fn(b) => stack(concat([rest(4beats)], map(filter(s.chart[b], fn(e) => !e.palm), fn(e) => mid(e, side)))).shift(b * 4beats)))
+part mid_l : Poly = s.twice(mids(0).with(humanize(time = 5ms, vel = 5%, seed = 101)))
+part mid_r : Poly = s.twice(mids(1).with(humanize(time = 5ms, vel = 5%, seed = 131)))
+track in_l = mid_l -> gtx.sustain_up_0({ release_s: 0.10 }) -> left_mid @ 0dB
+track in_r = mid_r -> gtx.sustain_up_1({ release_s: 0.10 }) -> right_mid @ 0dB
+
+// The two climbs share a bass answer. Keep the pedal through a change of
+// pick direction, jump up on the last weak sixteenth, then walk back down.
+// Numbers here are one-based bars. Rows use the original chart's sixteenths.
+fn floor_bar(bar_no) =
+  if bar_no == 11 { s.b([[0,6,35,0.94],[6,5,35],[11,2,42,0.95],[13,1,40,0.74],[14,2,37]]) }
+  else if bar_no == 12 { s.b([[0,9,37,0.97],[9,3,44],[12,2,40],[14,2,33,0.9]]) }
+  else if bar_no == 13 { s.b([[0,6,33,0.96],[6,5,33],[11,2,45,0.96],[13,1,44,0.78],[14,2,42,0.88]]) }
+  else if bar_no == 14 { s.b([[0,9,35,0.98],[9,3,42],[12,2,37,0.76],[14,2,38,0.92]]) }
+  else if bar_no == 15 { s.b([[0,5,38,0.94],[5,6,45,0.92],[11,2,44],[13,1,40,0.76],[14,2,30]]) }
+  else if bar_no == 16 { s.b([[0,10,30,0.96],[10,2,37],[12,2,33,0.81],[14,2,38,0.91]]) }
+  else if bar_no == 37 { s.b([[0,6,30,0.95],[6,2,33],[8,2,30],[10,2,37,0.95],[12,2,35],[14,2,33]]) }
+  else if bar_no == 38 { s.b([[0,2,30,0.97],[2,2,31],[4,2,30],[6,2,33],[8,6,35,0.94],[14,2,31]]) }
+  else if bar_no == 39 { s.b([[0,8,31,0.97],[8,3,31],[11,2,43,0.95],[13,1,42,0.77],[14,2,38]]) }
+  else if bar_no == 40 { s.b([[0,6,33,0.97],[6,5,33],[11,3,40,0.92],[14,2,34]]) }
+  else if bar_no == 41 { s.b([[0,9,35,0.96],[9,3,47,0.96],[12,2,45],[14,2,42]]) }
+  else { s.bass_bars[bar_no - 1] }
+let floor_line = s.bars(map(range(1,43), fn(i) => floor_bar(i)))
+check span(floor_line) == 168beats, "one pass of bass"
+part low : Mono = s.twice(floor_line.with(humanize(time = 2ms, vel = 4%, seed = 41)))
+track bs = low -> t.bass_inst() -> t.bass_chain() -> bass_bus @ -4dB
+track grind = low -> t.bass_inst() -> n.grind_chain() -> bass_bus @ -6dB
+
+// Low brass leans on the long chords; it is weight behind the guitars, not a fanfare.
+fn seat_key(k, low_key) = if k < low_key { seat_key(k + 12, low_key) } else if k > low_key + 11 { seat_key(k - 12, low_key) } else { k }
+fn blow(e, low_key, step) = seq([rest(e.s * 0.25beats), note(seat_key(e.r + step, low_key), (e.d * 0.25 - 0.08) * 1beats, velocity = e.v * 0.95)])
+let blown = concat(range(12, 18), range(20, 22), range(28, 34), range(38, 42))
+fn choir(low_key, step) = stack(concat([rest(168beats)], map(blown, fn(b) => stack(concat([rest(4beats)], map(filter(s.chart[b], fn(e) => !e.palm && e.d > 1.75), fn(e) => blow(e, low_key, step)))).shift(b * 4beats))))
+part tbn1 : Poly = s.twice(stack([choir(47, 0), s.close_line.transpose(-12), s.under_line.transpose(-12)]).with(humanize(time = 7ms, vel = 5%, seed = 201)))
+part tbn2 : Poly = s.twice(choir(52, 7).with(humanize(time = 9ms, vel = 5%, seed = 211)))
+part hrn : Poly = s.twice(stack([choir(57, 0), s.close_line, s.under_line.transpose(-12)]).with(humanize(time = 10ms, vel = 5%, seed = 221)))
+track br1 = tbn1 -> n.trombones() -> n.brass_chain(-0.22) -> brass_bus @ -5.5dB
+track br2 = tbn2 -> n.trombones() -> n.brass_chain(0.26) -> brass_bus @ -7.5dB
+track br3 = hrn -> n.horns() -> n.brass_chain(0.05) -> brass_bus @ -8.5dB
+
+// Keep the original articulations separated. The second set of palms answers
+// the downstrokes from the edge of each speaker, also under the long cries.
+use "./steel.mz" as ampPair
+bus edge_l = ampPair.cone(-1.0,1370Hz,5750Hz) -> wall_bus @ -11.8dB
+bus edge_r = ampPair.cone(1.0,2130Hz,5130Hz) -> wall_bus @ -11.8dB
+part up_l : Poly = s.twice(s.hand(s.chart,1,true).with(humanize(3ms,5%,63),pocket(6ms),gate(94%)))
+part up_r : Poly = s.twice(s.hand(s.chart,0,true).with(humanize(3ms,4%,101),pocket(2ms),gate(98%)))
+part sweep_l : Poly = s.twice(s.hand(s.chart,1,false).with(humanize(2ms,4%,64),pocket(5ms),gate(97%)))
+part sweep_r : Poly = s.twice(s.hand(s.chart,0,false).with(humanize(3ms,4%,261),pocket(1ms),gate(94%)))
+track bite_l = up_l -> gtx.palm_up_0({release_s:0.036,velocity_track:0.46}) -> edge_l @ 2.5dB
+track bite_r = up_r -> gtx.palm_up_1({release_s:0.041,velocity_track:0.46}) -> edge_r @ 2.5dB
+track cut_l = sweep_l -> gtx.sustain_up_1({release_s:0.078,velocity_track:0.54}) -> edge_l @ 0dB
+track cut_r = sweep_r -> gtx.sustain_up_0({release_s:0.084,velocity_track:0.54}) -> edge_r @ 0dB
+
+// Keep the pick loud under the synth. Pull the doubles back as the brass
+// enters, then open both cabinets for the top of the climb.
+let palmRide = s.twice_curve([
+ [0,3.7],[14,3.7],[16,5.0],[45,5.0],[48,3.6],[75,3.6],[80,3.9],
+ [93,3.9],[96,5.9],[102,5.9],[104,3.7],[111,3.7],[112,4.5],[120,3.7],
+ [151,3.7],[152,4.3],[164,4.3],[167,3.7]])
+automate bite_l.gain_db = curve(palmRide,"smooth")
+automate bite_r.gain_db = curve(palmRide,"smooth")
+let cabRide = s.twice_curve([
+ [0,-11.9],[15,-11.9],[16,-12.7],[45,-12.7],[48,-11.4],[63,-11.4],
+ [67,-12.6],[75,-12.6],[80,-10.8],[86,-10.8],[88,-12.2],[103,-12.2],
+ [106,-11.9],[115,-11.9],[120,-11.3],[134,-11.3],[136,-12.7],[145,-12.7],
+ [150,-11.9],[166,-11.9]])
+automate edge_l.gain_db = curve(cabRide,"smooth")
+automate edge_r.gain_db = curve(cabRide,"smooth")

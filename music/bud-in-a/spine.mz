@@ -1,0 +1,9 @@
+// Bloom, "Bud": the door. One bar. Starts on ANY beat of the quiet piece; combat's bar 1 follows it.
+// The blow is on its first sample. Then the riff's own notes, climbing at full speed into the riff.
+piece bud_in_a
+meter 4/4
+tempo 126bpm
+key F# minor
+form door:1
+tail 2s
+harmony door = | F#m |

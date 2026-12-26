@@ -1,0 +1,4 @@
+use "./band.mz"
+use "./rhythm.mz"
+use "./voices.mz"
+check master: true_peak(< -1.0dBTP), sub_mono_corr(< 150Hz, > 0.92)

@@ -68,9 +68,11 @@ Read on 26 December 2026.
 
 ## Published so far
 
+The number in a version is the commit it was built from, before the history was tidied for publication; the tags name the same commits as they are now.
+
 | Version | When | What |
 |---|---|---|
-| `2026-12-26-655c359` | 26 December 2026 | The first. Commit 7a6628d as the owner had played it, with the credits page cut down to licence notices. The tag `web-2026-12-26-655c359` holds it; it is beside `main`, not on it. |
+| `2026-12-26-655c359` | 26 December 2026 | The first. As the owner had played it, with the credits page cut down to licence notices. The tag `web-2026-12-26-655c359` holds it; it is beside `main`, not on it. |
 | `2026-12-26-0558d24` | 26 December 2026 | The same game, byte for byte, in a page that holds the mouse whenever one plays, with a picture for links to it. A repair beside `main`; the tag `web-2026-12-26-0558d24` holds it. |
 | `2026-12-26-47a69de` | 26 December 2026 | All of `main`: the reworked fights, the new scenery, the shorter lower road and the vine on the furnace's safe road. The first that lies on `main`. |
 

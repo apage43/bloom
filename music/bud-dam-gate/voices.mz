@@ -1,0 +1,30 @@
+use "./score.mz" as d
+use "./cycle.mz" as span
+use "./buses.mz"
+use "../bud.mz" as s
+use "../bud-voice.mz" as v
+use "../bud-tones.mz" as n
+fn again(xs) = span.twice_curve(xs)
+// The voice and its octave: one hand, one amp, turned up.
+part one : Mono = span.twice(v.strike(d.high))
+part under : Mono = span.twice(v.strike(d.high, -12))
+part twin : Mono = span.twice(v.strike(d.split))
+bus steel = n.blade_amp(0.0) -> lead_bus @ -6.0dB
+track va = one -> n.theremin() -> [n.level()] -> steel @ 0dB
+track vb = under -> n.theremin() -> [n.level()] -> steel @ -2dB
+track vc = twin -> n.theremin() -> n.blade(-0.32) -> lead_bus @ -10.3dB
+automate va.synth.p3014957538 = curve(again(v.hand(d.high)))
+automate vb.synth.p3014957538 = curve(again(v.hand(d.high)))
+automate vc.synth.p3014957538 = curve(again(v.hand(d.split)))
+automate vb.level.gain_db = curve(again(v.beneath(d.high)))
+automate va.level.gain_db = curve(again(v.growl(d.high, 4.0)))
+automate steel.honk.gain_db = curve(again(v.growl(d.high, -2.5)))
+automate steel.bite.gain_db = curve(again(v.growl(d.high, 4.5)))
+automate steel.weigh.gain_db = curve(again(v.weight(d.high)))
+automate steel.level.gain_db = curve(again(v.forward(d.high, 1.5)))
+automate vc.weigh.gain_db = curve(again(v.weight(d.split)))
+// Low reply through an independent cabinet. Its brass doubles go to the room.
+part answer : Mono = span.twice(v.strike(d.jaw))
+track jaw = answer -> n.theremin() -> n.blade_low(0.18) -> lead_bus @ -5.0dB
+automate jaw.synth.p3014957538 = curve(again(v.hand(d.jaw,0.54,5.0)))
+automate jaw.weigh.gain_db = curve(again(v.weight(d.jaw)))

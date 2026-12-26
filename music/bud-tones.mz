@@ -1,0 +1,53 @@
+// Bud's own sounds, on top of tones.mz. No notes.
+use "./tones.mz" as t
+use "std/mix.mz" as mix
+use "packs/unreal.mz" as gtx
+use "packs/vsco2.mz" as vsco
+use "packs/plugins.mz" as plug
+// Second guitar pair: closer in, all middle. It carries the notes the scooped outer pair only suggests.
+fn mid_head(pan, file) = [
+  mix.hp(140Hz), mix.eq(900Hz, 3.5dB, 0.8), mix.lp(8000Hz), mix.gain(2.5dB), plug.orbitcab(file, true),
+  mix.hp(170Hz, 0.8), mix.eq(330Hz, -2.5dB, 0.9), mix.eq(760Hz, 2.5dB, 0.8), mix.eq(1500Hz, 3.0dB, 0.8),
+  mix.eq(3300Hz, -2.0dB, 1.0), mix.lp(6200Hz), seat(pan)
+]
+fn seat(pan) = fx("fx.stereo", { width: 0.0, pan: pan })
+// The bass a second time, through a broken-up amp: string growl from 300 Hz to 3 kHz, no lows.
+fn grind_chain() = [mix.hp(260Hz), mix.eq(800Hz, 3.0dB, 0.8), t.drive(20.0, 1.0, 0, 6000Hz, -9dB), mix.hp(280Hz), mix.eq(480Hz, -2.0dB, 0.9), mix.eq(1250Hz, 3.0dB, 0.7), mix.lp(4200Hz), t.glue(-20dB, 4.0, 4ms, 70ms, 3dB), seat(0.0)]
+fn trombones() = sampler.zones(map(vsco.trombone_zones, fn(z) => if z.lokey == 47 { merge(z, { lokey: 43 }) } else { z }), { gain_db: 0dB, release_s: 0.12, velocity_track: 0.5 })
+fn horns() = sampler.zones(vsco.horn_zones, { gain_db: 0dB, release_s: 0.14, velocity_track: 0.5 })
+fn timps() = sampler.zones(vsco.timpani_zones, { gain_db: 0dB, release_s: 0.8 })
+fn brass_chain(pan) = [mix.hp(110Hz), t.glue(-24dB, 3.0, 12ms, 120ms, 4dB), mix.eq(1100Hz, 3.0dB, 0.7), t.drive(9.0, 0.55, 0, 7000Hz, -2dB), mix.eq(380Hz, -2.0dB, 0.8), mix.lp(6500Hz), fx("fx.stereo", { width: 0.4, pan: pan })]
+fn phrase() = fx("fx.gain", { id: "phrase", gain_db: 0dB })
+// A real bowed string through a guitar amp: the bow supplies the hand, the amp the size.
+fn bowed_amp(pan, top = 6200Hz) = [
+  mix.hp(180Hz), t.glue(-26dB, 4.0, 6ms, 140ms, 7dB), mix.eq(900Hz, 3.0dB, 0.7), mix.eq(3200Hz, -4.0dB, 0.8),
+  t.drive(17.0, 0.92, 0, 7500Hz, -5dB), mix.eq(450Hz, -2.0dB, 0.7), mix.eq(1300Hz, 3.5dB, 0.7), mix.eq(3400Hz, -2.5dB, 0.9), mix.lp(top), seat(pan), phrase()
+]
+fn synth_amp(pan, top) = [mix.hp(150Hz), t.glue(-22dB, 2.5, 10ms, 140ms, 4dB), mix.eq(1700Hz, 5.0dB, 0.6), t.drive(15.0, 0.85, 0, 10000Hz, -5dB), mix.eq(400Hz, -5.0dB, 0.7), mix.eq(1600Hz, 5.0dB, 0.6), mix.high_shelf(2800Hz, 4.0dB, 0.7), mix.lp(top), seat(pan), phrase()]
+// The lead patch. Its pitch knob spans the whole range, so a hand can move it.
+fn theremin() = plug.surge("../state/surge-theremin.state").id("synth")
+fn press() = fx("fx.gain", { id: "press", gain_db: 0dB })
+fn level() = fx("fx.gain", { id: "level", gain_db: 0dB })
+fn mouth(name, hz, db, q) = fx("fx.eq", { id: name, frequency_hz: hz, gain_db: db, q: q, mode: 0 })
+// Mix pass. Kick: the sample is a tuned 87 Hz ring, so that ring is held down and shortened, and drive
+// gives it the 200 Hz to 3 kHz knock it lacks.
+fn kick_chain() = [mix.hp(28Hz), mix.eq(60Hz, 3.0dB, 0.9), mix.eq(87Hz, -4.0dB, 1.6), mix.eq(350Hz, -2.0dB, 1.0), mix.eq(3000Hz, 9.0dB, 0.7), t.shape_tr(2.5, -4.0), t.drive(11.0, 0.45, 0, 9000Hz, 0dB)]
+fn snare_chain() = [mix.hp(110Hz), mix.eq(210Hz, 1.0dB, 1.1), mix.eq(520Hz, 2.0dB, 0.8), mix.eq(1700Hz, 3.0dB, 0.8), mix.eq(4800Hz, 2.0dB, 0.8), t.shape_tr(0.5, 1.0), t.drive(5.0, 0.5)]
+fn tom_chain() = [mix.hp(75Hz), mix.eq(110Hz, -2.0dB, 1.0), mix.eq(650Hz, 2.0dB, 0.7), mix.eq(2600Hz, 3.0dB, 0.8), t.shape_tr(1.0, -1.5), t.drive(6.0, 0.5)]
+// Flat below `at`, cut off above it: takes the few loudest sample tips so the limiter does not have to.
+fn tips(at) = fx("fx.drive", { drive_db: at, mode: 2, tone_hz: 20000Hz, asymmetry: 0.0, mix: 1.0, output_db: 0.0 - at, oversample: 4 })
+// For a band of only the scooped outer pair and a soft bass: these give it a middle.
+fn low_guitar() = [mix.eq(170Hz, -2.5dB, 0.8), mix.eq(780Hz, 6.5dB, 0.7), mix.eq(1700Hz, 2.5dB, 0.8)]
+fn low_bass() = [mix.eq(190Hz, -1.5dB, 0.8), mix.eq(850Hz, 6.0dB, 0.6)]
+fn low_hum() = [mix.eq(360Hz, -4.5dB, 0.8), mix.eq(1100Hz, 5.0dB, 0.6)]
+// The leads. All start from the same patch and amp: low cut, squeeze, 1.7 kHz push, drive, bright shelf.
+fn front(db) = [mix.hp(150Hz), t.glue(-22dB, 2.5, 10ms, 140ms, 4dB), mix.eq(1700Hz, 5.0dB, 0.6)]
+fn weigh() = fx("fx.gain", { id: "weigh", gain_db: 0dB })
+// "Blade": the amp turned well up, edge kept on top.
+fn blade(pan) = concat(front(0), [weigh(), t.drive(27.0, 1.0, 0, 13000Hz, -9dB), mix.eq(400Hz, -5.0dB, 0.7), mix.eq(1700Hz, 5.0dB, 0.6), mix.high_shelf(2800Hz, 3.0dB, 0.7), mix.lp(8000Hz), seat(pan), level()])
+// The octave beneath it: same synth, same amp, no top, solid.
+fn blade_low(pan) = concat(front(0), [weigh(), t.drive(30.0, 1.0, 0, 8000Hz, -10dB), mix.eq(330Hz, -2.0dB, 0.8), mix.eq(1100Hz, 4.0dB, 0.7), mix.lp(4800Hz), seat(pan), level()])
+// "Chord": root, fifth and octave of the same synth forced through ONE amp, so they grind against each other.
+fn grindstone(pan) = [mix.hp(120Hz), t.glue(-22dB, 2.5, 10ms, 140ms, 4dB), mix.eq(1700Hz, 5.0dB, 0.6), weigh(), t.drive(25.0, 1.0, 0, 12000Hz, -9dB), mix.eq(420Hz, -3.5dB, 0.7), mix.eq(1800Hz, 4.5dB, 0.6), mix.high_shelf(2800Hz, 4.0dB, 0.7), mix.lp(9000Hz), seat(pan), level()]
+// "Blade" as used: voice and octave through ONE amp, so the octave growls inside the note instead of sitting beside it.
+fn blade_amp(pan) = concat(front(0), [weigh(), t.drive(27.0, 1.0, 0, 12000Hz, -9dB), mix.eq(400Hz, -4.0dB, 0.7), mix.eq(1700Hz, 5.0dB, 0.6), mix.high_shelf(2800Hz, 2.5dB, 0.7), mouth("honk", 1250Hz, 0dB, 1.0), mouth("bite", 2600Hz, 0dB, 0.8), mix.lp(8000Hz), seat(pan), level()])

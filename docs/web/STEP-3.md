@@ -81,7 +81,6 @@ The differences are smaller than the noise. `-O3` would save 0.09 MB of download
 
 1. **NVIDIA's Linux driver still breaks now and then while preparing shaders** (see [step 1](STEP-1.md)). One loss heals by itself in about 5 s. After three losses in quick succession Chrome refuses a card even after the page's own reload; waiting 40 s did not help. A reload by the person did.
 2. **Processor time in crowded fights** is as it was in step 1.
-3. `docs/reviews/2026-12-25-architecture/move.tsv` is out of date. It lists `bascule.blood` and `filter_bed.blood`, which are gone, and lacks `arms_length`, `close_fight_tests`, `matched_tests` and `splash`.
 
 ## Checked
 

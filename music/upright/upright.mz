@@ -1,0 +1,74 @@
+// Upright (double) bass, CC0 "Meatbass" (fifths-tuned, CGDA). Zone data:
+// upright_zones.mz.
+//
+//   use "../upright/upright.mz" as upright
+//   track bass = bass_part -> upright.pizz() -> master @ -3dB
+
+use "upright_zones.mz" as data
+
+let LO = 21 // A0   pizz range (recommended musical range E1..G3 = 28..55)
+let HI = 62 // D4
+let ARCO_LO = 21
+
+fn _roots(table) = filter(range(128), fn(m) => len(filter(table, fn(z) => z.midi == m)) > 0)
+
+// Nearest-root key split, extended by `above` keys past the top root.
+fn _span(roots, m, above) = {
+  let below = filter(roots, fn(r) => r < m)
+  let over = filter(roots, fn(r) => r > m)
+  let lo = if len(below) == 0 { m } else { floor((below[len(below) - 1] + m) / 2) + 1 }
+  let hi = if len(over) == 0 { m + above } else { floor((m + over[0]) / 2) }
+  [lo, hi]
+}
+
+let _PIZZ_ROOTS = _roots(data.PIZZ)
+let _ARCO_ROOTS = _roots(data.ARCO)
+let ARCO_HI = _ARCO_ROOTS[len(_ARCO_ROOTS) - 1] + 1
+
+fn _vel4(layer) = [[0, 32], [33, 64], [65, 96], [97, 127]][layer - 1]
+fn _vel3(layer) = [[0, 41], [42, 83], [84, 127]][layer - 1]
+
+// Four velocity layers x four round robins.
+let PIZZ_ZONES = map(data.PIZZ, fn(z) => {
+  path: z.path, root_midi: z.midi + z.cents / 100.0,
+  lokey: _span(_PIZZ_ROOTS, z.midi, 2)[0], hikey: _span(_PIZZ_ROOTS, z.midi, 2)[1],
+  lovel: _vel4(z.layer)[0], hivel: _vel4(z.layer)[1],
+  offset_s: z.offset_s, gain_db: z.gain_db
+})
+
+// One "string": every new note stops the previous one (6 ms).
+let PIZZ_MONO_ZONES = map(PIZZ_ZONES, fn(z) => { ...z, choke_group: 1 })
+
+// Bowed, looped sustain: three velocity layers, down/up bows alternate.
+let ARCO_ZONES = map(data.ARCO, fn(z) => {
+  path: z.path, root_midi: z.midi + z.cents / 100.0,
+  lokey: _span(_ARCO_ROOTS, z.midi, 1)[0], hikey: _span(_ARCO_ROOTS, z.midi, 1)[1],
+  lovel: _vel3(z.layer)[0], hivel: _vel3(z.layer)[1],
+  offset_s: z.offset_s, gain_db: z.gain_db, loop_bounds_s: z.loop_s
+})
+
+// Body slaps / string noises on keys 72..79.
+let NOISE_ZONES = map(data.NOISE, fn(z) => {
+  path: z.path, root_midi: 71 + z.n, lokey: 71 + z.n, hikey: 71 + z.n,
+  offset_s: z.offset_s, gain_db: z.gain_db, one_shot: true
+})
+
+// choke = true (default) makes the line monophonic like a walking bass;
+// false lets notes ring over each other (double stops).
+fn pizz(gain_db = 0.0, pan = 0.0, release_s = 0.12, velocity_track = 0.9, choke = true) =
+  sampler.zones(if choke { PIZZ_MONO_ZONES } else { PIZZ_ZONES },
+    { gain_db: gain_db, pan: pan, release_s: release_s,
+      velocity_track: velocity_track, attack_ms: 1.0 })
+
+// Bowed. Speaks slowly (roughly 0.1-0.3 s): write the note slightly early.
+fn arco(gain_db = 0.0, pan = 0.0, release_s = 0.3, velocity_track = 0.8, attack_ms = 25.0) =
+  sampler.zones(ARCO_ZONES, { gain_db: gain_db, pan: pan, release_s: release_s,
+    velocity_track: velocity_track, attack_ms: attack_ms })
+
+fn noises(gain_db = 0.0, pan = 0.0) =
+  sampler.zones(NOISE_ZONES, { gain_db: gain_db, pan: pan, velocity_track: 1.0, attack_ms: 0.5 })
+
+fn out_of_range(pattern) = len(filter(notes(pattern), fn(n) => n.pitch < LO || n.pitch > HI))
+
+check len(PIZZ_ZONES) == 224, "14 pizz roots x 4 layers x 4 takes"
+check len(NOISE_ZONES) == 40, "8 noises x 5 takes"

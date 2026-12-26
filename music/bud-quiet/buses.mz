@@ -1,0 +1,8 @@
+use "std/mix.mz" as mix
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+bus close_bus = [mix.hp(32Hz), mix.high_shelf(2500Hz, 5.0dB, 0.7), mix.high_shelf(6500Hz, 5.0dB, 0.7), t.glue(-16dB, 1.6, 20ms, 140ms, 0dB)] -> master @ 0dB, sends = { room: -20dB }
+bus pipes_bus = [mix.hp(180Hz)] -> master @ 0dB
+bus room = [mix.hp(250Hz), fx("fx.reverb", { decay_s: 0.45, pre_delay_ms: 3ms, damping_hz: 9000Hz, mix: 1.0 })] -> master @ 0dB
+bus tunnel = [mix.hp(220Hz), fx("fx.delay", { time_s: 0.09s, feedback: 0.18, mix: 0.35 }), fx("fx.reverb", { decay_s: 3.4, pre_delay_ms: 38ms, damping_hz: 6500Hz, mix: 1.0 }), mix.eq(480Hz, 2.5dB, 1.2)] -> master @ -2dB
+bus master = [mix.hp(27Hz), fx("fx.stereo", { width: 1.0, mono_below_hz: 150Hz }), fx("fx.gain", { id: "trim", gain_db: 1.5dB }), n.tips(3.0), fx("fx.limiter", { ceiling_db: -2.6dB, lookahead_ms: 4ms, release_ms: 80ms })]

@@ -1,0 +1,23 @@
+// Bloom, "Bud": the turn out of the quiet piece. Lands on beat one of any bar.
+// No blow. From bar 3 it is the same music as bud-turn.
+piece bud_turn_low
+meter 4/4
+tempo 126bpm, ease#1: 119bpm, slow#1: 111bpm, drift#1: 105bpm, meadow#1: 104bpm
+key F# minor, drift: F# major, meadow: F# major
+form hit:1 ease:1 slow:1 drift:1 meadow:13
+tail 6s
+use "../bud-garden.mz"
+use "../turns/buses.mz"
+use "../bud.mz" as s
+use "../bud-voice.mz" as v
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "std/mix.mz" as mix
+use "../bud-quiet-band.mz" as q
+bus tunnel = [mix.hp(220Hz), fx("fx.delay", { time_s: 0.09s, feedback: 0.18, mix: 0.35 }), fx("fx.reverb", { decay_s: 3.4, pre_delay_ms: 38ms, damping_hz: 6500Hz, mix: 1.0 }), mix.eq(480Hz, 2.5dB, 1.2)] -> master_bus @ -2dB
+// The bass plays the riff once more with the pipes in step, slowing down; the guitar takes it from there.
+part bass : Mono = stack([q.pluck(s.slow_call(30), 0), q.pluck(s.slow_reply(30), 1).shift(4beats)])
+track ub = bass -> q.upright_pizz() -> q.bass_chain() -> master_bus @ -3dB
+part pipes : Poly = stack(map([[1,43,0.9],[4,49,0.86],[6,47,0.76],[7,45,0.64]], fn(x) => note(x[1], 3beats, velocity = x[2]).shift(x[0] * 1beats)))
+track pf = pipes -> q.pipe() -> q.pipe_far() -> master_bus @ 6dB, sends = { tunnel: 1dB }
+check master: true_peak(< -1.0dBTP), sub_mono_corr(< 150Hz, > 0.92)

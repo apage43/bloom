@@ -1,5 +1,7 @@
 # The score
 
+Its source, and how to render it: [music/](../music/README.md).
+
 One piece of music, Bud, in eleven files. A fight plays `bud.ogg`; everything else plays `bud-quiet.ogg`, which is its own arrangement. The aqueduct and the dam have arrangements of their own. Short composed files lead from one to the other. Blade is the high lead. The two walks below use passages where it already rests.
 
 | File | Part in `audio_score.blood` | Used for |

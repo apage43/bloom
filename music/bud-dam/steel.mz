@@ -1,0 +1,13 @@
+// Two new close cabs at the outside edges. Feed them alternate pick takes of
+// the original chart. The Orbit cabinets carry the centre of the riff.
+use "std/mix.mz" as mx
+fn cone(pan, bark, air) = [
+ mx.hp(148Hz), mx.high_shelf(1760Hz,9.0dB), mx.eq(850Hz,1.5dB,0.88),
+ fx.drive(drive=4.3,mode=0,asymmetry=0.05,tone_hz=7900Hz,output_db=-6.0dB,oversample=2),
+ mx.hp(80Hz), amp.crunch(drive=3.2,tone=8700Hz,output=-4.5dB),
+ mx.hp(81Hz), mx.eq(158Hz,4.7dB,1.06), mx.eq(402Hz,-2.2dB,1.32),
+ mx.eq(684Hz,3.6dB,1.1), mx.eq(bark,2.6dB,1.5),
+ mx.eq(3435Hz,-5dB,3.4), mx.eq(4430Hz,2.7dB,2.7),
+ mx.lp(air,0.84), mx.lp(air,0.77), fx.reverb(size=0.42,mix=7%),
+ fx("fx.stereo", {width:0.0, pan:pan})
+]

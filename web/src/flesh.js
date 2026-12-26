@@ -1,5 +1,6 @@
 // Mirrors native/flesh.c, step for step: the animals' skin and their wounds.
-// What is different, and why: see "The animals in the browser" in HANDOFF.md.
+// It differs where WebGPU has less to give: storage buffers, and pictures that
+// can be both read and written.
 import * as M from './memory.js';
 import { shapeOf, nextNumber } from './card.js';
 

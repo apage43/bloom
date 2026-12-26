@@ -1,0 +1,64 @@
+use "./score.mz" as d
+use "./cycle.mz" as span
+use "../bud-voice.mz" as player
+use "./buses.mz"
+use "../bud.mz" as s
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "packs/unreal.mz" as gtx
+bus left_head = t.head(-0.97, "../state/amp-gtx-l.state") -> wall_bus @ -5.5dB
+bus right_head = t.head(0.97, "../state/amp-gtx-r.state") -> wall_bus @ -5.1dB
+bus left_mid = n.mid_head(-0.69, "../state/amp-gtx-r.state") -> wall_bus @ -8.0dB
+bus right_mid = n.mid_head(0.69, "../state/amp-gtx-l.state") -> wall_bus @ -8.0dB
+part open_l : Poly = span.twice(s.hand(d.chart, 0, false).with(humanize(time = 2ms, vel = 3%, seed = 11)))
+part open_r : Poly = span.twice(s.hand(d.chart, 1, false).with(humanize(time = 4ms, vel = 4%, seed = 23)))
+part palm_l : Poly = span.twice(s.hand(d.chart, 0, true).with(humanize(time = 3ms, vel = 6%, seed = 31)))
+part palm_r : Poly = span.twice(s.hand(d.chart, 1, true).with(humanize(time = 4ms, vel = 6%, seed = 47)))
+track wall_l = open_l -> gtx.sustain_down_0({ release_s: 0.08 }) -> left_head @ 0dB
+track wall_r = open_r -> gtx.sustain_down_1({ release_s: 0.09 }) -> right_head @ 0dB
+track mute_l = palm_l -> gtx.palm_down_0({ release_s: 0.026 }) -> left_head @ 2.8dB
+track mute_r = palm_r -> gtx.palm_down_1({ release_s: 0.026 }) -> right_head @ 2.8dB
+// Second pair: long chords go up an octave and open out, short ones dig in at pitch.
+fn mid(e, side) {
+  let long = e.d > 3.0
+  let base = if long { e.r + 12 } else { e.r }
+  let keys = filter(if long { [base, base + 7] } else { [base, base + 7, base + 12] }, fn(k) => k <= 57)
+  stack(map(range(len(keys)), fn(i) => seq([rest((e.s * 0.25 + (if side == 0 { i * 0.011 } else { (len(keys) - 1 - i) * 0.013 + 0.012 })) * 1beats),
+    note(keys[i], (e.d * 0.25 - 0.03) * 1beats, velocity = e.v - 0.06 * i).express({ tuning: [[0.0, if e.s == 0 && long { -0.9 } else { 0.14 }], [0.07, if side == 0 { -0.05 } else { 0.05 }], [1.0, if side == 0 { -0.05 } else { 0.05 }]] })])))
+}
+fn mids(side) = stack(map(range(21), fn(b) => stack(concat([rest(4beats)], map(filter(d.chart[b], fn(e) => !e.palm), fn(e) => mid(e, side)))).shift(b * 4beats)))
+part mid_l : Poly = span.twice(mids(0).with(humanize(time = 5ms, vel = 5%, seed = 101)))
+part mid_r : Poly = span.twice(mids(1).with(humanize(time = 5ms, vel = 5%, seed = 131)))
+track in_l = mid_l -> gtx.sustain_up_0({ release_s: 0.10 }) -> left_mid @ 0dB
+track in_r = mid_r -> gtx.sustain_up_1({ release_s: 0.10 }) -> right_mid @ 0dB
+
+part low : Mono = span.twice(d.bass.with(humanize(time = 2ms, vel = 4%, seed = 41)))
+track bs = low -> t.bass_inst() -> t.bass_chain() -> bass_bus @ -4dB
+track grind = low -> t.bass_inst() -> n.grind_chain() -> bass_bus @ -5.4dB
+
+// Low brass leans on the long chords; it is weight behind the guitars, not a fanfare.
+fn seat_key(k, low_key) = if k < low_key { seat_key(k + 12, low_key) } else if k > low_key + 11 { seat_key(k - 12, low_key) } else { k }
+fn blow(e, low_key, step) = seq([rest(e.s * 0.25beats), note(seat_key(e.r + step, low_key), (e.d * 0.25 - 0.08) * 1beats, velocity = e.v * 0.95)])
+let blown = d.blown
+fn choir(low_key, step) = stack(concat([rest(84beats)], map(blown, fn(b) => stack(concat([rest(4beats)], map(filter(d.chart[b], fn(e) => !e.palm && e.d > 1.75), fn(e) => blow(e, low_key, step)))).shift(b * 4beats))))
+part tbn1 : Poly = span.twice(stack([choir(47, 0), player.strike(d.jaw)]).with(humanize(time = 7ms, vel = 5%, seed = 201)))
+part tbn2 : Poly = span.twice(choir(52, 7).with(humanize(time = 9ms, vel = 5%, seed = 211)))
+part hrn : Poly = span.twice(choir(57, 0).with(humanize(time = 10ms, vel = 5%, seed = 221)))
+track br1 = tbn1 -> n.trombones() -> n.brass_chain(-0.22) -> brass_bus @ -5.5dB
+track br2 = tbn2 -> n.trombones() -> n.brass_chain(0.26) -> brass_bus @ -7.5dB
+track br3 = hrn -> n.horns() -> n.brass_chain(0.05) -> brass_bus @ -8.5dB
+
+// Keep the original articulations separated. The second set of palms answers
+// the downstrokes from the edge of each speaker, also under the long cries.
+use "./steel.mz" as ampPair
+bus edge_l = ampPair.cone(-1.0,1370Hz,5750Hz) -> wall_bus @ -11.8dB
+bus edge_r = ampPair.cone(1.0,2130Hz,5130Hz) -> wall_bus @ -11.8dB
+part up_l : Poly = span.twice(s.hand(d.chart,1,true).with(humanize(3ms,5%,63),pocket(6ms),gate(94%)))
+part up_r : Poly = span.twice(s.hand(d.chart,0,true).with(humanize(3ms,4%,101),pocket(2ms),gate(98%)))
+part sweep_l : Poly = span.twice(s.hand(d.chart,1,false).with(humanize(2ms,4%,64),pocket(5ms),gate(97%)))
+part sweep_r : Poly = span.twice(s.hand(d.chart,0,false).with(humanize(3ms,4%,261),pocket(1ms),gate(94%)))
+track bite_l = up_l -> gtx.palm_up_0({release_s:0.036,velocity_track:0.46}) -> edge_l @ 4.5dB
+track bite_r = up_r -> gtx.palm_up_1({release_s:0.041,velocity_track:0.46}) -> edge_r @ 4.5dB
+track cut_l = sweep_l -> gtx.sustain_up_1({release_s:0.078,velocity_track:0.54}) -> edge_l @ 0dB
+track cut_r = sweep_r -> gtx.sustain_up_0({release_s:0.084,velocity_track:0.54}) -> edge_r @ 0dB
+

@@ -1,0 +1,3 @@
+let LOOP = 112.0
+fn twice(p) = stack([p, p.slice(0beats, 20beats).shift(LOOP * 1beats)])
+fn twice_curve(xs) = concat(filter(xs, fn(q) => q[0] < LOOP), map(filter(xs, fn(q) => q[0] < 20.0), fn(q) => [q[0] + LOOP, q[1]]))

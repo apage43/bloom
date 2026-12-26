@@ -1,0 +1,88 @@
+use "./buses.mz"
+use "./cycle.mz" as looped
+use "../bud.mz" as s
+use "../tones.mz" as t
+use "../bud-tones.mz" as n
+use "std/mix.mz" as mix
+
+// Steps from zero in sixteenths. Fractional steps are grace strokes.
+fn hits(key, xs, v, d = 0.4) = stack(concat([rest(4beats)], map(xs, fn(x) => note(key, d * 1beats, velocity = v).shift(x * 0.25beats))))
+fn K(xs, v = 0.94) = hits(36, xs, v)
+fn S(xs, v = 0.95) = hits(38, xs, v)
+fn G(xs, v = 0.34) = hits(38, xs, v, 0.10)
+fn H(xs, v = 0.63) = hits(42, xs, v, 0.2)
+fn O(xs, v = 0.73) = hits(46, xs, v, 0.5)
+fn C(xs, v = 0.84) = hits(49, xs, v, 3.0)
+fn X(xs, v = 0.81) = hits(52, xs, v, 3.0)
+fn B(xs, v = 0.72) = hits(53, xs, v, 1.5)
+fn HT(xs, v = 0.80) = hits(50, xs, v, 1.0)
+fn LT(xs, v = 0.86) = hits(43, xs, v, 1.0)
+
+// 1–4. Five blows. The first two bars the left hand answers on two.
+// The third time it goes with the foot instead. The fourth ends in a fall.
+let five = stack([K([0,6,10,12],0.98), K([3],0.87)])
+let breakIn = [
+  stack([five, C([0],0.98), S([0],0.98), HT([3]), S([4,12]), X([6]), G([9.73]), LT([10],0.94), O([12]), H([14],0.55)]),
+  stack([five, O([0,4,12]), B([3,10]), LT([6]), G([7,9],0.31), S([4,12],0.99), K([14],0.75), G([15],0.43)]),
+  stack([five, X([0]), S([3,6,12],0.99), C([6]), HT([10]), G([11.73]), LT([14,15])]),
+  stack([five, C([0]), O([3]), S([4,6,12]), G([8]), HT([9,10]), LT([11,13,14]), S([15],0.78)])
+]
+// 5–9. Five bars on the hats. A short pickup in the foot keeps changing sides.
+let feet = K([0,2,6,10,14])
+let back = stack([S([4,12]), O([4,8,12]), H([2,6,10,14],0.47)])
+let run = [
+  stack([feet, back, C([0]), K([1],0.66)]),
+  stack([feet, back, H([0],0.73), K([8,9],0.80), G([15])]),
+  stack([feet, O([0,4,8,12]), S([4,12]), K([7],0.72), LT([3,11],0.77)]),
+  stack([feet, back, X([0]), K([11],0.69), G([7,9])]),
+  stack([K([0,2,6,8,12,14]), O([0,4]), S([4,8,12]), G([7.72]), HT([9,10]), LT([11,14]), S([15],0.72)])
+]
+// 10–13. Same opening footfall, but the snare hangs back a whole beat.
+let half = [
+  stack([K([0,3,6,10]), C([0]), H([4,6]), G([7.72]), S([8],1.0), LT([10,12])]),
+  stack([K([0,3,6,11]), H([0,4,8,12]), H([2,10],0.44), S([8]), LT([11,14],0.72)]),
+  stack([K([0,3,6,10,12]), O([0,4,8]), G([7]), S([8],0.99), HT([10]), LT([12],0.93)]),
+  stack([K([0,3,6,10,14]), H([0,2,4]), O([6]), S([8,12]), G([9,11],0.37), LT([14]), HT([15])])
+]
+// 14–17. Move the accent from floor to rack to bell. Keep the last crash in reserve.
+let climb = stack([K([0,3,6,8,11,14]), S([4,12],0.98)])
+let rise = [
+  stack([climb, C([0]), H([4,8,12]), LT([3,11])]),
+  stack([climb, O([0,4,8,12]), HT([3,11]), G([7])]),
+  stack([climb, B([0,3,6,8,11,14],0.76), G([7,15])]),
+  stack([climb, X([0]), B([3,6]), C([8]), HT([10]), LT([11,14]), S([15],0.74)])
+]
+// 18–21. Tear through the riff again. On the last bar the hands take
+// alternating sixteenths across the kit, then lift for the return.
+let race = [
+  stack([feet, back, C([0]), K([8]), G([7])]),
+  stack([feet, K([1,9],0.71), O([0,4,8,12]), S([4,12]), LT([14,15])]),
+  stack([five, B([0,3,10]), X([6]), S([4,12]), K([14]), G([15])]),
+  stack([K([0,2,4,6,8,10,12]), C([0]), S([4,6,8,12]), G([5,7],0.42), HT([9,10]), LT([11,12]), G([15.74],0.41)])
+]
+let book = concat(breakIn, run, half, rise, race)
+let blows = [[1,35,2.2],[2,31,2.2],[3,38,2.8],[4,37,1.7],[5,42,2.4],[10,42,2.7],[14,35,2.3],[16,38,2.4],[17,40,2.4],[18,42,2.8],[20,35,2.4],[21,37,2.2]]
+check len(book) * 4 == looped.LOOP, "one pass of the kit"
+let kit = s.bars(book).slice(0beats, looped.LOOP * 1beats)
+fn only(keys) = kit.filter_notes(fn(n) => len(filter(keys, fn(k) => float(k) == float(n.pitch))) > 0)
+// The distant mics follow the actual take, including the layback on the snare.
+part kick : Poly = looped.twice(only([36]).with(humanize(time = 2ms, vel = 3%, seed = 3)))
+part snare : Poly = looped.twice(only([38]).with(humanize(time = 3ms, vel = 4%, seed = 7), pocket(offset = 5ms)))
+part hats : Poly = looped.twice(only([42, 46]).with(humanize(time = 4ms, vel = 7%, seed = 13)))
+part toms : Poly = looped.twice(only([43, 50]).with(humanize(time = 4ms, vel = 5%, seed = 17)))
+part cymbals : Poly = looped.twice(only([49, 52, 53]).with(humanize(time = 4ms, vel = 5%, seed = 19)))
+part shells : Poly = stack([kick, snare, toms])
+track kd = kick -> t.kit_kick() -> n.kick_chain() -> kick_bus @ -5.15dB
+track sn = snare -> t.kit_snare() -> n.snare_chain() -> snare_bus @ -0.15dB
+track hh = hats -> t.kit_hats() -> t.hats_chain() -> drum_bus @ -3dB
+track tm = toms -> t.kit_toms() -> n.tom_chain() -> drum_bus @ -1.5dB, sends = { smash: -7dB }
+track cy = cymbals -> t.kit_cymbals() -> concat(t.cymbal_chain(), [mix.widen(1.32)]) -> drum_bus @ -4dB
+// The room and overheads hear the very same shell hits. Keep the kick centre dry.
+track rm = shells -> t.kit_room() -> [
+  mix.hp(115Hz), mix.eq(360Hz, -2.5dB, 1.0), t.glue(-31dB, 5.5, 9ms, 121ms, 6dB),
+  mix.lp(9100Hz), mix.widen(1.45, 0ms, 200Hz)
+] -> drum_bus @ 2.5dB
+track oh = shells -> t.kit_overheads() -> [mix.hp(350Hz), mix.widen(1.36)] -> drum_bus @ -3dB
+// [bar, MIDI root, gate in beats]. Keep F# and E in the playable octave.
+part timp : Poly = looped.twice(stack(map(blows, fn(x) => note(x[1], x[2] * 1beats, velocity = 0.91).shift((x[0] - 1) * 4beats))))
+track tp = timp -> n.timps() -> [mix.hp(45Hz), mix.eq(180Hz, -2.0dB, 0.8), t.drive(5.0, 0.4), mix.lp(5000Hz)] -> drum_bus @ 8dB

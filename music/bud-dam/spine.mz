@@ -1,0 +1,9 @@
+// A low voice turns Bud's first two leaps against the high one.
+piece wrists
+meter 4/4
+tempo 126bpm
+key F# minor
+form pass:28 again:5
+tail 3s
+harmony pass = | G | F#m | D | C#sus4 | G | Bm | F#m | Em | G | F#m | F#m | D | Bm | G | F#m | C#sus4 | F#m | G | Bm | C#sus4 | D | Em | G | F#m | Bm | G | D | C#sus4 |
+harmony again = | G | F#m | D | C#sus4 | G |

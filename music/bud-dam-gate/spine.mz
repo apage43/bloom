@@ -1,0 +1,9 @@
+// Three ascending cries. Hold only the last one in harmony.
+piece torn
+meter 4/4
+tempo 126bpm
+key F# minor
+form pass:21 again:5
+tail 3s
+harmony pass = | Bm | G | D | C#sus4 | F#m | G | Bm | D | Em | F#m | G | F#m | G | Bm | C#sus4 | D | Em | F#m | G | Bm | C#sus4 |
+harmony again = | Bm | G | D | C#sus4 | F#m |

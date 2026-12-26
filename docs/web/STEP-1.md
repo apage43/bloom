@@ -10,7 +10,7 @@
 - Shadows, depth, the three kinds of room, sky, indirect light, steam, the last step, wounds in the stone, garden and walk home.
 - Title, menus, walking, shooting, taking damage, resizing the window.
 - Every `BLOOM_...` switch works in the page's address, so the page can run a replay and photograph it.
-- The GLSL files are still the only shader source. How to build, run and compare, and which web file mirrors which native one: [HANDOFF.md](../../HANDOFF.md), "The browser version".
+- The GLSL files are still the only shader source. How to build it: the head of [web/build.py](../../web/build.py).
 
 ## The pictures
 

@@ -17,7 +17,7 @@ export function cannot() {
     if (!navigator.gpu) return NO_WEBGPU;
     if (!WebAssembly.Suspending) return OLD;
 }
-// A file with this name is no longer there: see "Releases" in HANDOFF.md.
+// A file with this name is no longer there: see docs/web/RELEASE.md.
 export function there(answer) {
     if (answer.status === 404) throw Object.assign(new Error(GONE), { gone: true });
     return answer;

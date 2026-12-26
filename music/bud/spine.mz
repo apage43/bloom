@@ -1,0 +1,12 @@
+// Bloom, "Bud": the fight. One 42-bar pass plus the first five bars again.
+// The game plays from the top once, then loops bar 5 to bar 47 (see sound/audio_score.blood).
+piece bud
+meter 4/4
+tempo 126bpm
+key F# minor
+form pass:42 again:5
+tail 3s
+
+// Bar roots follow the original chart. The passing fifths are in bud.mz.
+harmony pass = | F#m | F#m | F#m | F#m | G | D | F#m | Em | F#m | G | Bm | C#m | A | Bm | D | F#m | D | Em | F#m | F#m | F#m | F#m | F#m | G | Bm | C#sus4 | F#m | F#m | G | A | Bm | G | A | D | A | G | F#m | F#m | G | A | Bm | C#sus4 |
+harmony again = | F#m | F#m | F#m | F#m | G |
