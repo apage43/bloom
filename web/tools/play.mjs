@@ -35,6 +35,7 @@ function stop(code, why) {
     if (why) console.log(why);
     chrome?.kill(); setTimeout(() => { sway?.kill(); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true }); process.exit(code); }, 900);
 }
+process.on('SIGTERM', () => stop(0, 'asked to stop'));
 const server = http.createServer((q, r) => {
     const url = new URL(q.url, 'http://x');
     if (q.method === 'POST') {
