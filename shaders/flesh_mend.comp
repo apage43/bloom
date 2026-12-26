@@ -124,10 +124,10 @@ void seek(inout Spot s,float unit,out vec3 g,out float open) {
     open=clamp(body(s.X+g*reach,s.list.x,s.list.y)/reach,0.,1.);
 }
 void main() {
-    uint t=tiles[gl_WorkGroupID.x],wide=uint(imageSize(where).x+31)/32u,part=gl_WorkGroupID.y;
+    uint t=tiles[gl_WorkGroupID.x],wide=uint(screen.x+31)/32u,part=gl_WorkGroupID.y;
     ivec2 at=ivec2(t%wide,t/wide)*32+ivec2(part&1u,part>>1)*ivec2(16,8)+ivec2(gl_LocalInvocationID.xy);
     uint own=gl_LocalInvocationIndex,block=(gl_LocalInvocationID.y>>1)*8u+(gl_LocalInvocationID.x>>1);
-    uvec4 me=all(lessThan(at,imageSize(where)))?imageLoad(where,at):uvec4(NOBODY);
+    uvec4 me=all(lessThan(at,screen))?imageLoad(where,at):uvec4(NOBODY);
     uvec2 rest=uvec2(0);
     // Something of the room stands in front of it after all.
     if (me.w!=NOBODY && texelFetch(ground,at,0).r!=texelFetch(laid,at,0).r) { imageStore(where,at,uvec4(NOBODY)); me.w=NOBODY; }

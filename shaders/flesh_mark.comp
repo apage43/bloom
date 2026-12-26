@@ -4,7 +4,7 @@
 layout(local_size_x=64) in;
 layout(std430,binding=8) readonly buffer Shapes { vec4 shapes[]; };
 uniform int base,start,total;
-uniform ivec2 grid,screen;
+uniform ivec2 grid;
 uniform vec3 eye;
 uniform mat3 cam;
 uniform float aspect,focal;

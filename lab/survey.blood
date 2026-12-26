@@ -82,7 +82,7 @@ fn tour(opts: Launch) needs { Host, Draw, Screen, std.sys.Stdio, std.sys.Env } {
         Host.beat(n)
         scene(g,g.clock,false,input.aspect,mut meadow)
         Screen.finish()
-        Draw.finish(input.width,input.height,n)
+        Draw.finish(input.width,input.height,1.0,n)
         Host.present(n)
     }
     Host.close()

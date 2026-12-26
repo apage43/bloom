@@ -28,7 +28,7 @@ fn item_name(item: i64, title: bool, restored: bool) -> str {
         SETTINGS_ITEM => "Settings", CONTROLS_ITEM => "Controls",
         RETRY_ITEM => if restored { "Rejoin route" } else { "Retry checkpoint" },
         QUIT_ITEM => "Quit", MASTER_ITEM => "Master", MUSIC_ITEM => "Music", EFFECTS_ITEM => "Effects",
-        MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESOLUTION_ITEM => "Resolution", RESET_ITEM => "Reset to defaults",
+        MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESOLUTION_ITEM => "Resolution", HOLD_ITEM => "Hold 60 FPS", RESET_ITEM => "Reset to defaults",
         BACK_ITEM => "Back", _ => ""
     }
 }
@@ -49,6 +49,7 @@ fn Settings.shown(s: Settings, item: i64) -> str {
         EFFECTS_ITEM => if s.effects == 0 { "Off" } else { "${s.effects}" },
         MOUSE_ITEM => sensitivity_text(s.sensitivity),
         INVERT_ITEM => if s.invert { "On" } else { "Off" },
+        HOLD_ITEM => if s.hold { "On" } else { "Off" },
         RESOLUTION_ITEM => "${s.resolution}%", _ => ""
     }
 }

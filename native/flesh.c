@@ -20,7 +20,7 @@ static GLuint page,slate,sheets[2],busy,laid,ground;
 int shows; // the sort of skin in hand: SHOWS in flesh.frag
 static GLuint next,loose[2],fore,tried,won;
 static GLuint picker,rest,gatherer,between,solver,edger,counter,layer,squares,orders,asking,others,none;
-static GLint screen[2];
+static GLint screen[2],sheet_wide,sheet_high; // what is drawn now, and the most there is room for
 enum { ORDERS=20 }; // as in flesh_round.glsl
 enum { TILE=32 }; // as in flesh_tile.vert
 static GLint starts[BANDS];
@@ -97,14 +97,16 @@ static GLsizei tiles(void) { return ((screen[0]+TILE-1)/TILE)*((screen[1]+TILE-1
 static void sheet(GLuint *tex,GLenum format) {
     glDeleteTextures(1,tex); glGenTextures(1,tex);
     glBindTexture(GL_TEXTURE_2D,*tex);
-    glTexStorage2D(GL_TEXTURE_2D,1,format,screen[0],screen[1]);
+    glTexStorage2D(GL_TEXTURE_2D,1,format,sheet_wide,sheet_high);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 }
-void flesh_resize(int w,int h,GLuint depth) {
+// Room on every sheet for a picture as large as this. A smaller one is drawn in
+// their lower left corner: each pixel is only ever looked up by its number.
+void flesh_resize(int w,int h) {
     static const GLenum both[2]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1};
     if (!page) { glGenFramebuffers(1,&page); glGenFramebuffers(1,&slate); glGenBuffers(1,&busy); }
-    screen[0]=w; screen[1]=h;
+    screen[0]=sheet_wide=w; screen[1]=sheet_high=h;
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,busy);
     glBufferData(GL_SHADER_STORAGE_BUFFER,tiles()*sizeof(uint32_t),NULL,GL_DYNAMIC_COPY);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,marked);
@@ -114,14 +116,10 @@ void flesh_resize(int w,int h,GLuint depth) {
         sheet(sheets+i,i?GL_RG32UI:GL_RGBA32UI);
         glFramebufferTexture2D(GL_FRAMEBUFFER,both[i],GL_TEXTURE_2D,sheets[i],0);
     }
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,depth,0);
     glDrawBuffers(2,both);
-    ground=depth;
     sheet(&laid,GL_DEPTH_COMPONENT32F); sheet(&fore,GL_DEPTH_COMPONENT32F); sheet(&tried,GL_R32F); sheet(&won,GL_R32UI);
     glBindFramebuffer(GL_FRAMEBUFFER,slate);
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tried,0);
-    glBindFramebuffer(GL_FRAMEBUFFER,page);
-    assert(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
     if (!next) glGenFramebuffers(1,&next);
     glBindFramebuffer(GL_FRAMEBUFFER,next);
     for (int i=0;i<2;i++) {
@@ -135,6 +133,14 @@ void flesh_resize(int w,int h,GLuint depth) {
     glBufferData(GL_SHADER_STORAGE_BUFFER,(size_t)w*h*sizeof(uint32_t),NULL,GL_DYNAMIC_COPY);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER,others);
     glBufferData(GL_SHADER_STORAGE_BUFFER,(size_t)w*h/4*8*sizeof(uint32_t),NULL,GL_DYNAMIC_COPY);
+}
+// Which picture is drawn next: its size and its depth.
+void flesh_canvas(int w,int h,GLuint depth) {
+    assert(w<=sheet_wide && h<=sheet_high);
+    screen[0]=w; screen[1]=h; ground=depth;
+    glBindFramebuffer(GL_FRAMEBUFFER,page);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,depth,0);
+    assert(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
 }
 static void store(int i,const void *data,size_t bytes) {
     static const char empty[256];
@@ -191,6 +197,7 @@ void bl_flesh(const void *strands,size_t ns,const void *pelts,size_t np,const vo
     assert(ne==BANDS+1);
     for (int i=0;i<=BANDS;i++) bands[i]=ends[i];
     if (!nq) return;
+    pace_begin();
     static int tell=-1; if (tell<0) { const char *ask=getenv("BLOOM_PROFILE"); tell=ask && strcmp(ask,"frame"); }
     if (tell) fprintf(stderr,"cloth strands %zu patches %zu: %u %u %u %u %u, unseen %u\n",ns,nq,bands[1]-bands[0],bands[2]-bands[1],bands[3]-bands[2],bands[4]-bands[3],bands[5]-bands[4],bands[6]-bands[5]);
     store(0,strands,ns*32*sizeof(float)); store(1,pelts,np*36*sizeof(float));
@@ -225,7 +232,7 @@ static void timed(int pass,void (*work)(int)) {
 static void keep(GLuint from,GLuint to) { glCopyImageSubData(from,GL_TEXTURE_2D,0,0,0,0,to,GL_TEXTURE_2D,0,0,0,0,screen[0],screen[1],1); }
 static void show(int unit,GLuint tex) { glActiveTexture(GL_TEXTURE0+unit); glBindTexture(GL_TEXTURE_2D,tex); }
 static void put(GLuint p,const char *name,int value) { glUniform1i(glGetUniformLocation(p,name),value); }
-static void ask(GLuint p) { glUseProgram(p); put(p,"room",screen[0]*screen[1]); }
+static void ask(GLuint p) { glUseProgram(p); put(p,"room",screen[0]*screen[1]); glUniform2iv(glGetUniformLocation(p,"screen"),1,screen); }
 static void count(int stage) {
     ask(counter); put(counter,"stage",stage);
     glDispatchCompute(1,1,1);
@@ -345,6 +352,7 @@ static void cover(int pass) {
 static void mend(int pass) {
     glUseProgram(flesh_program(pass));
     glUniform3fv(glGetUniformLocation(flesh_program(pass),"eye"),1,gaze);
+    glUniform2iv(glGetUniformLocation(flesh_program(pass),"screen"),1,screen);
     glUniform1ui(glGetUniformLocation(flesh_program(pass),"spare"),(GLuint)room*16); glUniform1ui(glGetUniformLocation(flesh_program(pass),"most"),LISTS);
     glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,laid);
     glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D,ground); glActiveTexture(GL_TEXTURE0);

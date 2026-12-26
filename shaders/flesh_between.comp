@@ -24,13 +24,12 @@ bool even(uvec4 q[4],out vec3 X[4]) {
     return max(max(distance(X[0],X[1]),distance(X[2],X[3])),max(distance(X[0],X[2]),distance(X[1],X[3])))<=STEEP*px && length(X[0]+X[3]-X[1]-X[2])<=BENT*px;
 }
 uint ask(ivec2 at) {
-    ivec2 far=imageSize(tried);
-    if (any(greaterThanEqual(at,far))) return NONE;
+    if (any(greaterThanEqual(at,screen))) return NONE;
     float own=imageLoad(tried,at).r;
     if (late==0?own!=LATER:abs(own)<=WAITS) return NONE;
     uint pixel=uint(at.x)|uint(at.y)<<16;
     ivec2 a=at&~1;
-    if (any(greaterThanEqual(a+2,far))) return pixel;
+    if (any(greaterThanEqual(a+2,screen))) return pixel;
     // What it found by itself. Only what lies before that is of interest.
     own=late==1 && own<0.?-own-WAITS:0.;
     if (late==1) imageStore(tried,at,vec4(-own));
@@ -58,4 +57,4 @@ uint ask(ivec2 at) {
     // which of the four to go by.
     return held>0?pixel|uint(one)<<14:NONE;
 }
-void main() { hand(ask(mine(imageSize(tried).x))); }
+void main() { hand(ask(mine(screen.x))); }

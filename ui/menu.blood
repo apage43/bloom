@@ -33,12 +33,13 @@ const INVERT_ITEM: i64 = 10
 const RESET_ITEM: i64 = 11
 const BACK_ITEM: i64 = 12
 const RESOLUTION_ITEM: i64 = 13
+const HOLD_ITEM: i64 = 14
 
-fn menu_items(title: bool, page: i64) -> [i64;8] {
-    if page == SETTINGS_PAGE { [MASTER_ITEM,MUSIC_ITEM,EFFECTS_ITEM,MOUSE_ITEM,INVERT_ITEM,RESOLUTION_ITEM,RESET_ITEM,BACK_ITEM] }
-    else if page == CONTROLS_PAGE { [BACK_ITEM,0,0,0,0,0,0,0] }
-    else if title { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,QUIT_ITEM,0,0,0,0] }
-    else { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,RETRY_ITEM,QUIT_ITEM,0,0,0] }
+fn menu_items(title: bool, page: i64) -> [i64;9] {
+    if page == SETTINGS_PAGE { [MASTER_ITEM,MUSIC_ITEM,EFFECTS_ITEM,MOUSE_ITEM,INVERT_ITEM,RESOLUTION_ITEM,HOLD_ITEM,RESET_ITEM,BACK_ITEM] }
+    else if page == CONTROLS_PAGE { [BACK_ITEM,0,0,0,0,0,0,0,0] }
+    else if title { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,QUIT_ITEM,0,0,0,0,0] }
+    else { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,RETRY_ITEM,QUIT_ITEM,0,0,0,0] }
 }
 fn is_slider(item: i64) -> bool { (item >= MASTER_ITEM && item <= MOUSE_ITEM) || item == RESOLUTION_ITEM }
 
@@ -55,7 +56,7 @@ fn sheet(aspect: f64) -> Sheet {
 const BACK_Y: f64 = 304.0
 fn menu_y(title: bool, page: i64, row: i64) -> f64 {
     if page == SETTINGS_PAGE {
-        return match row { 0 => -204.0, 1 => -152.0, 2 => -100.0, 3 => 4.0, 4 => 92.0, 5 => 196.0, 6 => 252.0, _ => BACK_Y }
+        return match row { 0 => -204.0, 1 => -152.0, 2 => -100.0, 3 => 4.0, 4 => 92.0, 5 => 196.0, 6 => 248.0, 7 => 304.0, _ => 356.0 }
     }
     if page == CONTROLS_PAGE { return BACK_Y }
     if title { 146.0+52.0*row.to_f64() } else { -190.0+62.0*row.to_f64() }
@@ -135,6 +136,10 @@ fn Settings.adjust(mut s: Settings, item: i64, steps: i64) {
         _ => {}
     }
 }
+// The rows that are only on or off.
+fn Settings.flip(mut s: Settings, item: i64) {
+    if item == INVERT_ITEM { s.invert = !s.invert } else if item == HOLD_ITEM { s.hold = !s.hold }
+}
 // t runs along the track. The default has a little pull, so it can be found
 // again by hand.
 fn Settings.drag(mut s: Settings, item: i64, t: f64) {
@@ -162,7 +167,7 @@ fn Menu.choose(mut m: Menu, mut s: Settings, title: bool) -> i64 {
         SETTINGS_ITEM => m.turn(title,SETTINGS_PAGE,s),
         CONTROLS_ITEM => m.turn(title,CONTROLS_PAGE,s),
         BACK_ITEM => m.turn(title,ROOT_PAGE,s),
-        INVERT_ITEM => { s.invert = !s.invert },
+        INVERT_ITEM | HOLD_ITEM => s.flip(item),
         RESET_ITEM => { s = Settings {} },
         GO_ITEM | RETRY_ITEM | QUIT_ITEM => { return item },
         _ => {}
@@ -228,7 +233,7 @@ fn Menu.press(mut m: Menu, mut s: Settings, input: Input, title: bool, steps: i6
     if steps > 0 && m.dir <= 2 { m.row = (m.row+(if m.dir == 1 { -1 } else { 1 })+count)%count }
     let item = items[m.row.to_u64()]
     if steps > 0 && m.dir > 2 {
-        if item == INVERT_ITEM && m.run == 0.0 { s.invert = !s.invert }
+        if m.run == 0.0 { s.flip(item) }
         s.adjust(item,if m.dir == 4 { steps } else { -steps })
     }
     if clicks != 0 {

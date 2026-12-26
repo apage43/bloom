@@ -79,13 +79,19 @@ test "every row can be changed by keys alone, wrapping at both ends" {
     d.arrow(4); d.arrow(4)
     assert d.s.resolution == 100
     d.arrow(3)
+    d.arrow(2); d.arrow(3)
+    assert !d.s.hold && d.s.shown(HOLD_ITEM) == "Off"
+    d.arrow(4)
+    assert d.s.hold && d.s.shown(HOLD_ITEM) == "On"
+    let _ = d.frame(KEY_ENTER)
+    assert !d.s.hold
     d.arrow(2)
     let _ = d.frame(KEY_ENTER)
     assert d.s == Settings {} && d.m.page == SETTINGS_PAGE
     d.arrow(2); d.arrow(2)
     assert d.m.row == 0
     d.arrow(1)
-    assert d.m.row == 7
+    assert d.m.row == 8
 }
 test "a held arrow repeats, a key held since before the page opened does nothing" {
     let d = desk(false)
@@ -115,7 +121,7 @@ test "at every size the pointer finds each row, drags each slider and clicks eac
         d.aspect = aspect
         d.m.turn(false,SETTINGS_PAGE,d.s)
         d.idle(10)
-        for row in 0..8i64 {
+        for row in 0..9i64 {
             d.point(p.x+4.0,menu_y(false,SETTINGS_PAGE,row))
             assert d.m.row == row
         }
@@ -141,8 +147,11 @@ test "at every size the pointer finds each row, drags each slider and clicks eac
         assert d.s.invert
         d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,6))
         let _ = d.click()
-        assert d.s == Settings {}
+        assert !d.s.hold
         d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,7))
+        let _ = d.click()
+        assert d.s == Settings {}
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,8))
         let _ = d.click()
         assert d.m.page == ROOT_PAGE
         // A press that slides off a button, or off onto one, is nothing.

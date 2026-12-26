@@ -13,6 +13,7 @@ layout(binding=6) uniform usampler2D what;
 uniform mat3 cam;
 uniform vec3 lightCenter;
 uniform float aspect,focal;
+uniform ivec2 screen;
 // Slopes come from the neighbour in the two by two block, when that is the
 // same skin; past the edge of a limb there is nothing to compare with.
 vec2 kin;
@@ -551,7 +552,7 @@ void main() {
     // Slopes are taken on the skin itself: the square drawn here may lie at
     // any angle to it, and its neighbour at another.
     float size=length(a.x.xyz),turned=min(-.12,dot(n0,-V));
-    float ahead=dot(V,cam[2]),span=2./(focal*float(textureSize(where,0).y));
+    float ahead=dot(V,cam[2]),span=2./(focal*float(screen.y));
     vec3 dx=cam[0]*span*ahead,dy=cam[1]*span*ahead;
     dx-=V*dot(V,dx); dy-=V*dot(V,dy);
     dx=dist*(dx+V*dot(n0,dx)/turned); dy=dist*(dy+V*dot(n0,dy)/turned);

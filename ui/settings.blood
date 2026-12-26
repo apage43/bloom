@@ -10,7 +10,7 @@ const EFFECTS_USUAL: i64 = 75
 @derive(Copy, Eq)
 struct Settings {
     master: i64 = 90, muted: bool = false, music: i64 = 75, effects: i64 = 75,
-    sensitivity: f64 = 1.0, invert: bool = false, resolution: i64 = 100
+    sensitivity: f64 = 1.0, invert: bool = false, resolution: i64 = 100, hold: bool = true
 }
 
 // ---- Loudness ---------------------------------------------------------------
@@ -75,7 +75,8 @@ fn Settings.steer(s: Settings, input: Input) -> Input {
 // How much of the window's width and height is drawn, in percent. The rest is
 // made up when the picture is enlarged, for cards that cannot keep up; the
 // letters are always drawn at the window's own size. Half of each is a quarter
-// of the work, and about as little as can still be aimed by.
+// of the work, and about as little as can still be aimed by. With `hold` on it
+// is the most that is drawn: in heavy moments it is less (hold).
 const COARSEST: i64 = 50
 const RESOLUTION_STEP: i64 = 5
 fn tidy_resolution(v: i64) -> i64 {
@@ -98,6 +99,7 @@ fn Settings.text(s: Settings) -> str {
     out.push("mouse sensitivity = ${sensitivity_text(s.sensitivity)}\n")
     out.push("invert mouse = ${yes_no(s.invert)}\n")
     out.push("resolution = ${s.resolution}\n")
+    out.push("hold 60 fps = ${yes_no(s.hold)}\n")
     out
 }
 fn read_percent(text: str, usual: i64) -> i64 {
@@ -105,6 +107,7 @@ fn read_percent(text: str, usual: i64) -> i64 {
     if !std.f64.is_finite(v) { usual } else { clamp(v,0.0,100.0).round().to_i64() }
 }
 fn read_yes(text: str) -> bool { text == "yes" || text == "true" || text == "on" || text == "1" }
+fn read_no(text: str) -> bool { text == "no" || text == "false" || text == "off" || text == "0" }
 // Every line stands alone. One that is missing, garbled or unknown costs
 // nothing but itself, and a number past an end is that end.
 fn read_settings(text: str) -> Settings {
@@ -120,6 +123,7 @@ fn read_settings(text: str) -> Settings {
         else if key == "muted" { s.muted = read_yes(value) }
         else if key == "invert mouse" { s.invert = read_yes(value) }
         else if key == "resolution" { s.resolution = tidy_resolution(read_percent(value,100)) }
+        else if key == "hold 60 fps" { s.hold = !read_no(value) }
         else if key == "mouse sensitivity" {
             let v = std.num.parse_f64(value) ?? std.f64.NAN
             if std.f64.is_finite(v) && v > 0.0 { s.sensitivity = tidy_sensitivity(v) }

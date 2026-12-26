@@ -11,7 +11,9 @@ service Draw {
     fn kit(on: bool)
     fn view_at(eye: V3, yaw: f64, pitch: f64, roll: f64, fov: f64, clock: f64, garden: f64,
         center: V3, lift: f64, damage: f64, flash: f64, rush: f64, victory: f64, bed: Nursery, title: bool)
-    fn finish(width: i32, height: i32, snapshot: i64)
+    // part: how much of that width and height to draw this once (hold). What
+    // stands in the picture and how finely it is made goes by the whole.
+    fn finish(width: i32, height: i32, part: f64, snapshot: i64)
     fn push(x: f64, y: f64, z: f64, yaw: f64, pitch: f64, roll: f64, scale: f64)
     fn pop()
     fn shape(kind: u64, x: f64, y: f64, z: f64, sx: f64, sy: f64, sz: f64, yaw: f64, pitch: f64, roll: f64, color: i64, mat: i64)

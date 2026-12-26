@@ -7,6 +7,9 @@ extern service Host {
     fn reset_input() = "bl_reset_input"
     fn beat(id: i64) = "bl_beat"
     fn present(snapshot: i64) = "bl_present"
+    // How long frames have taken lately (hold), and the sizes to keep ready for it.
+    fn pace(mut last: Pace) = "bl_pace"
+    fn ready(sizes: [i32]) = "bl_ready"
     fn close() = "bl_close"
 }
 fn simulate(mut g: Game, controls: Input) {
@@ -73,6 +76,9 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
     let company = meets()
     let watch = new_audit()
     let meadow = meadow_book()
+    let pace = Pace {}
+    let hold = Hold {}
+    let made = (0i32,0i32,false) // the sizes Host has ready
     while true {
         frame = frame+1
         if replay && end != 0 && frame >= end { break }
@@ -193,7 +199,28 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         if after < 0.0 { g.stage = RESTORED; g.victory = after }
         if mode == 1 { hud(g,time,aspect,hide) } else { menu.draw(g,time,aspect,mode == 0,hide) }
         Screen.finish()
-        Draw.finish(g.prefs.drawn(width),g.prefs.drawn(height),snap)
+        let wide = g.prefs.drawn(width)
+        let high = g.prefs.drawn(height)
+        // The Settings page shows the resolution being chosen, no less.
+        // Replays, films and scripted runs always draw all of it, unless
+        // BLOOM_HOLD=1 asks for the rule, or BLOOM_HOLD=80 for a fixed share.
+        let part = 1.0
+        if opts.hold > 1 { part = opts.hold.to_f64()*0.01 }
+        else if trying { if (wide,high) != (made.0,made.1) { made = (0,0,false) } }
+        else {
+            let wanted = (wide,high,if playback == 0 && !opts.script { g.prefs.hold } else { opts.hold == 1 })
+            if wanted != made && (wanted.2 || made.2) {
+                if wanted.2 { Host.ready(hold_sizes(wide,high)) } else { Host.ready([wide,high]) }
+                hold = Hold { lowest:lowest_step(high,height) }
+            }
+            made = wanted
+            if wanted.2 {
+                Host.pace(mut pace)
+                hold.hear(pace,high,input.elapsed*(if movie { 2.0 } else { 1.0 }))
+                part = part_of(hold.step)
+            }
+        }
+        Draw.finish(wide,high,part,snap)
         Host.present(snap)
     }
     if g.prefs != kept { save_settings(opts.settings,g.prefs) }

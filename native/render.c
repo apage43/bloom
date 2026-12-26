@@ -3,6 +3,7 @@
 #include "flesh.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 static char *read_shader(const char *name,long *size) {
     char path[4096];
@@ -87,8 +88,7 @@ GLuint program(const char *vert,const char *frag) { return assemble(&vert,1,&fra
 // The room shader, plain and with what the pump hall and the pool need close to.
 static GLuint scenes[3][KINDS],sky,solid,post,quad,fbo,hdr,depth,shadowfb,shadowtex,noise,stone;
 static GLuint indirect,indirectfb,lighting,commands;
-// Only when less than the whole window is drawn: the picture before it is enlarged.
-static GLuint enlarge,part,partfb;
+static GLuint enlarge;
 static GLuint steam,steamfb;
 static GLuint glowtex,lowtex,farkeep;
 static bool zero_to_one;
@@ -112,26 +112,75 @@ static void check_fb(void) {
         fprintf(stderr,"Framebuffer not renderable\n"); exit(1);
     }
 }
+// Everything that has to be exactly as large as the picture, because it is read
+// by share of its width, or has smaller copies of itself. Several sizes can be
+// kept ready, so that going from one to another makes nothing new.
+typedef struct { int w,h; GLuint hdr,depth,lighting,part,fbo,steam,indirect,partfb; } Canvas;
+enum { CANVASES=8 };
+static Canvas canvases[CANVASES];
+static int ncanvases;
+static Canvas *now;
+static GLuint target(GLuint color,GLuint deep) {
+    GLuint fb;
+    glGenFramebuffers(1,&fb); glBindFramebuffer(GL_FRAMEBUFFER,fb);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);
+    if (deep) glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,deep,0);
+    check_fb();
+    return fb;
+}
+static Canvas canvas(int cw,int ch) {
+    Canvas c={.w=cw,.h=ch};
+    c.hdr=texture(cw,ch,GL_RGBA16F,GL_RGBA,GL_FLOAT,NULL,GL_LINEAR_MIPMAP_LINEAR);
+    c.depth=texture(cw,ch,GL_DEPTH_COMPONENT32F,GL_DEPTH_COMPONENT,GL_FLOAT,NULL,GL_NEAREST);
+    c.lighting=texture((cw+1)/2,(ch+1)/2,GL_RGBA16F,GL_RGBA,GL_FLOAT,NULL,GL_LINEAR);
+    c.fbo=target(c.hdr,c.depth);
+    // Same HDR attachment, without the depth attachment sampled by the mist.
+    c.steam=target(c.hdr,0);
+    c.indirect=target(c.lighting,0);
+    return c;
+}
+// Only when less than the whole window is drawn: the picture before it is enlarged.
+static void part_of(Canvas *c) {
+    if (c->part) return;
+    c->part=texture(c->w,c->h,GL_RGBA8,GL_RGBA,GL_UNSIGNED_BYTE,NULL,GL_LINEAR);
+    c->partfb=target(c->part,0);
+}
+static void drop(Canvas *c) {
+    const GLuint tex[]={c->hdr,c->depth,c->lighting,c->part},fb[]={c->fbo,c->steam,c->indirect,c->partfb};
+    glDeleteFramebuffers(4,fb); glDeleteTextures(4,tex);
+}
+static void use(Canvas *c) {
+    now=c; w=c->w; h=c->h; hdr=c->hdr; depth=c->depth; lighting=c->lighting;
+    fbo=c->fbo; steamfb=c->steam; indirectfb=c->indirect;
+    flesh_canvas(w,h,depth);
+}
+// The sizes a frame may ask for from now on, as pairs, the largest first. Each
+// is written to once here, or the driver leaves finding the memory to the first
+// frame that wants it.
+void bl_ready(const int32_t *sizes,size_t words) {
+    int n=(int)words/2,wide,high;
+    assert(n>0 && n<=CANVASES);
+    for (int i=0;i<ncanvases;i++) drop(canvases+i);
+    window_pixels(&wide,&high);
+    flesh_resize(sizes[0],sizes[1]);
+    glBindVertexArray(quad); glDisable(GL_SCISSOR_TEST); glDepthMask(1); glColorMask(1,1,1,1);
+    for (int i=0;i<n;i++) {
+        Canvas *c=canvases+i;
+        *c=canvas(sizes[2*i],sizes[2*i+1]);
+        if (n==1) continue;
+        if (c->w!=wide || c->h!=high) part_of(c);
+        const GLuint fb[]={c->fbo,c->indirect,c->partfb};
+        for (int k=0;k<3;k++) if (fb[k]) { glBindFramebuffer(GL_FRAMEBUFFER,fb[k]); glClear(k?GL_COLOR_BUFFER_BIT:GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT); }
+        glBindTexture(GL_TEXTURE_2D,c->hdr); glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    ncanvases=n; w=h=0;
+    glBindFramebuffer(GL_FRAMEBUFFER,0);
+}
 static void resize(int width,int height) {
     if (width==w && height==h) return;
-    w=width; h=height;
-    glDeleteTextures(1,&hdr); glDeleteTextures(1,&depth);
-    hdr=texture(w,h,GL_RGBA16F,GL_RGBA,GL_FLOAT,NULL,GL_LINEAR_MIPMAP_LINEAR);
-    depth=texture(w,h,GL_DEPTH_COMPONENT32F,GL_DEPTH_COMPONENT,GL_FLOAT,NULL,GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER,fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,hdr,0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,depth,0);
-    check_fb();
-    flesh_resize(w,h,depth);
-    // Same HDR attachment, without the depth attachment sampled by the mist.
-    glBindFramebuffer(GL_FRAMEBUFFER,steamfb);
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,hdr,0);
-    check_fb();
-    glDeleteTextures(1,&lighting);
-    lighting=texture((w+1)/2,(h+1)/2,GL_RGBA16F,GL_RGBA,GL_FLOAT,NULL,GL_LINEAR);
-    glBindFramebuffer(GL_FRAMEBUFFER,indirectfb);
-    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,lighting,0);
-    check_fb();
+    for (int i=0;i<ncanvases;i++) if (canvases[i].w==width && canvases[i].h==height) { use(canvases+i); return; }
+    bl_ready((const int32_t[]){width,height},2);
+    use(canvases);
 }
 
 void bl_materials(const uint8_t *pixels,size_t texels,const uint8_t *data,size_t bytes) {
@@ -167,10 +216,8 @@ void renderer_init(void) {
     indirect=program("screen.vert","indirect.frag"); enlarge=program("screen.vert","enlarge.frag");
     steam=program("mesh.vert","steam.frag");
     flesh_init();
-    glGenFramebuffers(1,&steamfb);
-    glGenFramebuffers(1,&indirectfb);
     glGenVertexArrays(1,&quad);
-    glGenFramebuffers(1,&fbo); glGenFramebuffers(1,&shadowfb);
+    glGenFramebuffers(1,&shadowfb);
     glBindFramebuffer(GL_FRAMEBUFFER,shadowfb);
     shadowtex=texture(ATLAS,ATLAS,GL_DEPTH_COMPONENT24,GL_DEPTH_COMPONENT,GL_FLOAT,NULL,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);
@@ -307,19 +354,6 @@ static void rehearse(void) {
     flesh_rehearse();
     glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER,0); glBindBuffer(GL_DRAW_INDIRECT_BUFFER,0);
     glDeleteBuffers(1,&buffer);
-}
-static GLuint part_target(void) {
-    static int wide,high;
-    if (wide!=w || high!=h) {
-        wide=w; high=h;
-        glDeleteTextures(1,&part);
-        part=texture(w,h,GL_RGBA8,GL_RGBA,GL_UNSIGNED_BYTE,NULL,GL_LINEAR);
-        if (!partfb) glGenFramebuffers(1,&partfb);
-        glBindFramebuffer(GL_FRAMEBUFFER,partfb);
-        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,part,0);
-        check_fb();
-    }
-    return partfb;
 }
 static void render_passes(const DrawList *d,bool indirect_light) {
     const Exposure *f=d->frame;
@@ -474,15 +508,18 @@ static void render_passes(const DrawList *d,bool indirect_light) {
     glUseProgram(post);
     glUniform1f(glGetUniformLocation(post,"victory"),f->age);
     glUniform1i(glGetUniformLocation(post,"indirectLight"),indirect_light);
-    glUniform3f(glGetUniformLocation(post,"impulse"),f->hit,f->flash,f->burst);
     int wide,high;
     window_pixels(&wide,&high);
+    glUniform1f(glGetUniformLocation(post,"reduced"),log2f((float)h/high));
+    glUniform3f(glGetUniformLocation(post,"impulse"),f->hit,f->flash,f->burst);
     bool whole=w==wide && h==high;
-    if (!whole) glBindFramebuffer(GL_FRAMEBUFFER,part_target());
+    if (!whole) glBindFramebuffer(GL_FRAMEBUFFER,now->partfb);
+    else pace_window();
     fullscreen(post,f);
     if (!whole) {
+        pace_window();
         glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,wide,high);
-        bind_texture(0,part); fullscreen(enlarge,f);
+        bind_texture(0,now->part); fullscreen(enlarge,f);
     }
     lap("post");
 }
@@ -520,6 +557,7 @@ static void profile(const DrawList *d,int snapshot) {
     fprintf(stderr,"GPU %dx%d view %02d median: direct %.2f ms, + indirect %.2f ms (delta %+.2f ms)\n",
             w,h,snapshot,direct,full,full-direct);
 }
+int drawn_high(void) { return h; }
 // Under BLOOM_PROFILE: when the card began and ended the last frame.
 static GLuint stamps[2];
 static void stamp(int i) {
@@ -536,9 +574,13 @@ void bl_render(const Exposure *f,const Crop *clips,size_t ncrops,const Lamp *lam
                const Dispatch *runs,size_t nruns,
                const Command *work,size_t ncommands,int64_t snapshot) {
     mark_submission();
+    pace_begin();
     stamp(0);
     lap("");
     resize(f->width,f->height);
+    int wide,high;
+    window_pixels(&wide,&high);
+    if (w!=wide || h!=high) part_of(now);
     assert(ncrops==CASCADES+GLOWS && f->shadows<=CASCADES);
     for (unsigned i=0;i<GLOWS;i++) {
         Crop c=clips[CASCADES+i];
