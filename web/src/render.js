@@ -324,7 +324,7 @@ export class Renderer {
         this.uniforms(f, fi, clips, M.floats(lampsAt, nlamps * 8), nlamps);
         this.encoder = device.createCommandEncoder();
         this.tally = { batches: 0, draws: 0 };
-        this.measured = this.pacing && this.laps?.out < 8; // never more than that many unanswered
+        this.measured = (this.pacing || this.watched) && this.laps?.out < 8; // never more than that many unanswered
         const d = { batches: M.words(runsAt, nruns * M.DISPATCH), work: M.words(workAt, ncommands * M.COMMAND), length: nruns };
         const passOf = i => i < d.length ? d.batches[i * M.DISPATCH] : -1, slotOf = i => d.batches[i * M.DISPATCH + 1];
         let cursor = 0;
@@ -454,6 +454,10 @@ export class Renderer {
         if (last <= begun || to < last) return 0;
         const drawn = ms(begun, last);
         p.card = drawn + Math.min(ms(last, to), .15 * drawn); p.high = high; p.turn++;
+        // Two seconds and more at under thirty pictures a second, by the card's own
+        // clock and at the size the rule has come down to: `watched` is told once.
+        this.weary = p.card > 1000 / 30 ? (this.weary ?? 0) + 1 : 0;
+        if (this.weary === 120) this.watched?.();
         return p.card;
     }
 }

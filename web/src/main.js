@@ -9,11 +9,13 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Sound } from './sound.js';
 import { stream } from './packs.js';
+import { cannot, there, FULL, SLOW } from './trouble.js';
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
 const canvas = document.getElementById('screen'), note = document.getElementById('note');
-const progress = document.getElementById('progress');
-const report = options.report; // where tools/play.mjs listens, when it runs us
+const progress = document.getElementById('progress'), about = document.getElementById('about');
+const report = location.hostname === '127.0.0.1' && options.report; // where tools/play.mjs listens, when it runs us
+about.addEventListener('mousedown', e => e.stopPropagation()); // not a shot
 let stopped = false, log = [], posts = [];
 const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'POST', body }).catch(() => {}); posts.push(p); return p; };
 function say(line) { console.log(line); if (report) { log.push(line); if (log.length > 400) flushLog(); } }
@@ -22,7 +24,7 @@ if (report) setInterval(flushLog, 1000); // so that a page that hangs has still 
 async function end(why) {
     if (stopped) return;
     stopped = true;
-    if (why) { say('FAILED ' + why); note.textContent = /OUT_OF_\w*MEMORY|out of memory/i.test(why) ? 'The graphics card has no memory left for the game.\nClose other programs that use it, then reload the page.' : why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = false; }
+    if (why) { say('FAILED ' + why); note.textContent = /OUT_OF_\w*MEMORY|out of memory/i.test(why) ? FULL : why.replace(/^\w*Error: |\n\s+at [^]*/g, ''); note.hidden = about.hidden = false; }
     if (report) { flushLog(); await Promise.all(posts); post(why ? 'failed' : 'done', why ?? ''); }
 }
 window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));
@@ -138,11 +140,14 @@ class Host {
             // not keep anything still plays.
             bl_web_kept: (at, n) => { let text; try { text = localStorage[KEPT]; } catch {} const b = new TextEncoder().encode(this.kept = text ?? ''); M.bytes(at, n).set(b.subarray(0, n)); return BigInt(Math.min(n, b.length)); },
             bl_web_keep: (at, n) => { const text = new TextDecoder().decode(M.bytes(at, n)); if (text !== this.kept) { this.kept = text; try { localStorage[KEPT] = text; } catch {} } },
-            bl_open: mode => { this.mode = Number(mode); this.then = performance.now(); },
+            bl_open: mode => {
+                this.mode = Number(mode); this.then = performance.now();
+                if (!this.replay || options.weary) renderer.watched = () => { const hint = document.getElementById('hint'); hint.textContent = SLOW; hint.hidden = false; renderer.watched = null; say('told the player that the card is slow'); setTimeout(() => { hint.hidden = true; }, 12000); };
+            },
             bl_poll: new WebAssembly.Suspending(at => this.poll(at)),
             bl_present: new WebAssembly.Suspending(snap => this.present(Number(snap))),
             bl_close: new WebAssembly.Suspending(() => this.close()),
-            bl_capture_mouse: grab => { if (!this.replay) input.capture(grab !== 0n); },
+            bl_capture_mouse: grab => { if (!this.replay) { input.capture(grab !== 0n); about.hidden = grab !== 0n; } },
             bl_reset_input: () => { input.reset(); this.then = performance.now(); },
             bl_beat: id => { this.beat = Number(id); },
             bl_materials: (pixels, _n, data) => renderer.materials(pixels, data),
@@ -190,12 +195,12 @@ function system() {
     };
 }
 async function start() {
-    if (!WebAssembly.Suspending) throw new Error('This browser cannot run the game yet.\nIt needs Chrome or Edge 137, Firefox 153 or Safari 27.');
+    const why = cannot(); if (why) throw new Error(why);
     const t0 = performance.now(), took = {}, files = JSON.parse(document.getElementById('files').textContent);
     // A worker counts names from its own folder, so they are made whole here.
     for (const f of files.packs) f.url = new URL(f.url, location).href;
     files.decoder = new URL(files.decoder, location).href;
-    const module = WebAssembly.compileStreaming(fetch(files.bloom)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
+    const module = WebAssembly.compileStreaming(fetch(files.bloom).then(there)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
     module.catch(() => {});
     const opening = openCard(options, new Promise(yes => { files.shaders = yes; }));
     opening.catch(() => {}); // told below, once there is room for it
@@ -209,7 +214,7 @@ async function start() {
         progress: (part, failed) => { progress.hidden = part >= 1; progress.textContent = failed ? 'Some sounds could not be loaded.' : `Loading sound ${Math.floor(100 * part)}%`; } });
     if (!options.BLOOM_REPLAY || options.BLOOM_AUDIO_OUT) sound.fetch();
     const card = await opening;
-    const i = card.adapter.info; say(`BLOOM | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
+    const i = card.adapter.info; say(`BLOOM ${about.dataset.version} | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
     took.card = performance.now() - t0 - took.pack;
     const geometry = new Geometry(card), flesh = new Flesh(card), letters = await new Letters(card).load(have.get('letters/letters.png'), text('letters/letters.txt')), renderer = new Renderer(card, geometry, flesh, letters);
     await renderer.prepare((n, all) => { note.textContent = `Preparing ${n} of ${all}`; });

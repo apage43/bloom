@@ -337,6 +337,12 @@ def decoder():
         '-Wl,--no-entry', '-Wl,--allow-undefined', '-Wl,-z,stack-size=262144', '-o', f'{WORK}/decoder.wasm', f'{d}/decoder.c'], check=True)
 
 # ---- The page -------------------------------------------------------------
+def version():
+    """What a player's report says was played: the day and the number of the commit.
+    tools/release.sh gives it; what is built by hand says so."""
+    if os.environ.get('BLOOM_VERSION'): return os.environ['BLOOM_VERSION']
+    r = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True)
+    return 'not a release, near ' + (r.stdout.strip() or '?')
 def page():
     sys.path.insert(0, f'{ROOT}/tools')
     import pack
@@ -360,8 +366,16 @@ def page():
     for f, b in src.items(): open(f'{DIST}/{folder}/{f}', 'wb').write(b)
     early = ''.join(f'<link rel="modulepreload" href="{folder}/{f}">\n' for f in src if f not in ('speaker.js', 'mixer.js', 'decode.js'))
     assert '<!--files-->' in html and '"main.js"' in html
+    html = html.replace('<!--version-->', version())
     html = html.replace('<!--files-->', early + f'<script type="application/json" id="files">{json.dumps(files)}</script>').replace('"main.js"', f'"{folder}/main.js"')
     open(f'{DIST}/index.html', 'w').write(html)
+    # In a folder, so that every server answers to the same address, `credits/`.
+    os.makedirs(f'{DIST}/credits')
+    text = open(f'{ROOT}/web/credits.html').read()
+    for mark, file in (('<!--letters-->', 'letters/LICENSES.txt'), ('<!--programs-->', 'web/LICENSES.txt')):
+        assert mark in text
+        text = text.replace(mark, __import__('html').escape(open(f'{ROOT}/{file}').read().replace('\x0c', '').strip(), quote=False))
+    open(f'{DIST}/credits/index.html', 'w').write(text)
     # What a visitor fetches. Servers pack .wasm, .js and .html on the way.
     sent = lambda path: len(subprocess.run(['brotli', '-q', '5', '-c', path], capture_output=True, check=True).stdout)
     small = {'game': sent(f'{DIST}/{files["bloom"]}'), 'decoder': sent(f'{DIST}/{files["decoder"]}'),
