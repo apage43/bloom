@@ -63,6 +63,10 @@ class Host {
     async poll(at) {
         if (stopped) await new Promise(() => {});
         await this.next();
+        if (!this.replay && this.input.waiting) {
+            while (this.input.waiting) await this.next();
+            this.input.reset(); this.input.hand.edges = 0; this.then = performance.now();
+        }
         const now = performance.now(), v = M.view(), got = this.input.take();
         const elapsed = this.replay ? 1 / 60 : Math.max(0, now - (this.then ?? now)) * 1e-3;
         this.then = now; this.sampled = now;
