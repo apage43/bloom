@@ -25,7 +25,7 @@ struct MixStats { samples: u64 = 0, peak: u64 = 0, stolen: u64 = 0, missed: u64 
     scored: u64 = 0, full: u64 = 0, ducked: u64 = 0 }
 @repr(C)
 struct Mixer {
-    bank: [AudioBank;205] = [AudioBank {};205], voices: [Voice;48] = [Voice {};48],
+    bank: [AudioBank;207] = [AudioBank {};207], voices: [Voice;48] = [Voice {};48],
     shove: i64 = 0, // samples of room for a close shoulder after the hands land
     tip: i64 = 0, // remaining fibre contacts before the grip
     count: u64 = 0, forced: u64 = 0, take_seed: u32 = 0, ear: Ear = Ear {}, ready: bool = false,
@@ -71,7 +71,8 @@ fn AudioBank.choose(mut bank: AudioBank, mut seed: u32, event: Trigger) -> Take 
     // These follow the hit they belong to without changing which gun
     // or warning take the next trigger will draw.
     let id = event.id.to_i64()
-    if (id == FX_TOUCHDOWN || id == FX_UNLATCH || id == FX_FLARE || id == FX_CHIPS_WET || id == FX_CHIPS_DRY) && bank.count > 1 {
+    if bank.count > 1 && (id == FX_TOUCHDOWN || id == FX_UNLATCH || id == FX_FLARE ||
+        id == FX_CLINKER || id == FX_TWITCH || id == FX_CHIPS_WET || id == FX_CHIPS_DRY) {
         bank.last = (bank.last+1)%bank.count
         return bank.takes[bank.last]
     }
@@ -151,7 +152,10 @@ fn Mixer.start(mut m: Mixer, source: Trigger, take: Take, delay: i64) {
         v.route.priority = 5
         m.tip = m.tip-1
     }
-    if source.id == FX_DROP.to_u64() && source.gain == 1.0 && m.ear.distance(source) < 11.0 { m.shove = RATE*29/100 }
+    // A close runner can plant its hands during the first shot out
+    // of a reload. Make room from the call, then renew it at the plant.
+    if source.gain == 1.0 && (source.id == FX_DROP.to_u64() || source.id == FX_RUSH.to_u64()) &&
+        m.ear.distance(source) < 11.0 { m.shove = RATE*29/100 }
     m.voices[slot] = v
 }
 fn Mixer.reflect(mut m: Mixer, source: Trigger, take: Take, right: f32, forward: f32, send: f32) {
@@ -330,7 +334,7 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
     let bite = id == FX_TEAR || id == FX_HOLD || id == FX_RIP || (id == FX_SPLINT && v.route.priority == 5)
     let strand = fraying(id)
     let ledge = id == FX_LEDGE || (id == FX_SCRABBLE && t.gain > 1.5)
-    let clear = ledge || id == FX_RECOIL || id == FX_FLARE || id == FX_HEAL || id == FX_UNLATCH ||
+    let clear = ledge || id == FX_RECOIL || id == FX_TWITCH || id == FX_FLARE || id == FX_CLINKER || id == FX_HEAL || id == FX_UNLATCH ||
         contact(t.id) || bite || id == FX_SNAP || id == FX_BREECH || id == FX_SEAT || strand
     if v.route.priority < 6 && !clear {
         let depth: f32 = if v.echo { 1.6 } else if bears_weight(t.id.to_i64()) { 0.45 }
@@ -387,7 +391,7 @@ fn Voice.shot(mut v: Voice, ear: Ear, effects: f32, focus: f32, crowd: f32, shar
             // Keep the upper ledge on its correct bearing even with a steep elevation.
             side = 0.86*(dx*ear.cosine-dz*ear.sine)/(dx*dx+dz*dz).sqrt().max(1.0)
         }
-        if id == FX_FLARE || id == FX_RAKE || id == FX_OUTLET || id == FX_PASS { side = (side*1.52).clamp(-0.91,0.91) }
+        if id == FX_CLINKER || id == FX_FLARE || id == FX_RAKE || id == FX_OUTLET || id == FX_PASS { side = (side*1.52).clamp(-0.91,0.91) }
         gain = gain/(1.0+range*range).sqrt()
         // Roll off the far field and the rear hemisphere independently.
         // Leave enough top on a warning for the clack to read from behind.
@@ -464,13 +468,18 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
                 give = give.min(if v.pos >= RATE*21/100 { 0.22 } else { 0.50 })
                 mechanism = mechanism.min(give)
             }
-            if id == FX_SNAP || id == FX_RECOIL {
+            if id == FX_SNAP || id == FX_TWITCH || id == FX_RECOIL {
                 snap = true
-                if v.pos < RATE/10 { give = give.min(0.48) }
+                give = give.min(0.33)
+                mechanism = mechanism.min(0.29)
+            }
+            if id == FX_LEDGE && v.pos < RATE*9/10 {
+                mechanism = mechanism.min(0.47)
+                feet = feet.min(0.44)
             }
             if id == FX_HEAL && v.pos < RATE/5 { give = give.min(0.58) }
-            if id == FX_SHUT_IRON && v.pos < RATE*34/100 {
-                water = 0.2
+            if id == FX_SHUT_IRON {
+                water = 0.14
                 if v.pos > RATE/8 { mechanism = mechanism.min(0.49) }
             }
             if id == FX_UNLATCH || (id == FX_SPRING_IRON && v.pos < RATE/4) {
@@ -516,7 +525,7 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
     let share = 1.0/(1.0+0.35*(m.calls-1.0).max(0.0))
     let room = 1.0/(1.0+0.2*(m.crowd-2.0).max(0.0))
     // Duck the room tones after their slow scene fades, before any attacks.
-    m.atmosphere(data,mut out,n)
+    m.atmosphere(data,mut out,n,water)
     if duck != 1.0 || m.duck != 1.0 {
         let target = follow(m.duck,duck,n,if duck < m.duck { 0.004 } else { 0.18 })
         let step = (target-m.duck)/n.to_f32()
@@ -537,16 +546,26 @@ fn Mixer.render(mut m: Mixer, data: [f32], mut out: [f32]) {
         // Keep the first splash intact. Subsequent spray clears as the
         // gate moves. The moving crest itself still follows the player.
         if id == FX_RING || id == FX_FRONT || id == FX_ROOT_WASH || id == FX_WET_SLAP {
-            let decay = ((v.pos.to_f32()/RATE.to_f32()-0.095)/0.10).clamp(0.0,1.0)
+            let decay: f32 = if id == FX_ROOT_WASH || id == FX_FRONT { 1.0 }
+                else { ((v.pos.to_f32()/RATE.to_f32()-0.095)/0.10).clamp(0.0,1.0) }
             space = space.min(1.0-(1.0-water)*decay)
         }
         if v.source.id == FX_GUN.to_u64() && (v.echo || v.pos > RATE*7/100) { space = space.min(mechanism*mechanism) }
         // With a thorn through the knot the recoiling ends and the
         // puncture arrive together. Keep both ends clear of the flesh.
-        if snap && (id == FX_PIERCE || id == FX_KILL) { space = space.min(0.47) }
+        if snap && (id == FX_PIERCE || id == FX_KILL || id == FX_BRIAR || id == FX_STAGGER) { space = space.min(0.19) }
+        // Keep the full attack and lifetime of a thorn warning. Lower
+        // only the trailing wood while the severed ends are in flight.
+        let wood = snap && id == FX_BURST && v.pos >= RATE/20
+        // The rushing animal's last handfalls give its direction.
+        let charging = id == FX_PALM && v.source.gain == 1.0 && shove < 1.0 && m.ear.distance(v.source) < 7.0
+        if charging { space = give }
         if id == FX_BREECH || id == FX_SEAT { space = mechanism }
-        if id == FX_RACK { space = space.min(shove) }
-        if m.voices[i].shot(m.ear,m.effects,m.focus,room,share,space,thin,data,mut out,n) { i = i+1 }
+        if id == FX_RACK { space = space.min(mechanism) }
+        if id == FX_GUN && shove < 1.0 && v.pos > RATE/24 { space = space.min(shove*shove) }
+        let level = if wood { m.effects*0.3 } else { m.effects }
+        let focus = if charging { 0.0f32 } else { m.focus }
+        if m.voices[i].shot(m.ear,level,focus,room,share,space,thin,data,mut out,n) { i = i+1 }
         else { m.count = m.count-1; m.voices[i] = m.voices[m.count] }
     }
     let target = if paused { 0.0 } else { m.ear.volume*0.76 }

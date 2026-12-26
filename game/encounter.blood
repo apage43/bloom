@@ -585,6 +585,11 @@ fn Game.fly(mut g: Game, dt: f64) {
             continue
         }
         if b.spit { g.pass_ear(b,next) }
+        // The crust sheds on the way out of the grille. Follow the
+        // actual clot, even on the first fan with no fire on the lip.
+        if b.slag && crossed(b.p.distance(b.start),next.distance(b.start),1.65) {
+            g.cue(FX_CLINKER,next,1.0)
+        }
         b.p = next
         b.life = b.life-dt
         if b.life <= 0.0 { continue }

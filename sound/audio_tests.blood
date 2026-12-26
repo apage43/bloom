@@ -795,11 +795,19 @@ test "both ends of the cord release when the pair dies, and not before" {
     assert cues(g,FX_IRON) == 0 && cues(g,FX_SNAP) == 0
     // Already fully frayed, a hit to the haunch still releases both ends.
     g.wound(0,200,e.body_point(trip_pose(e).left.hip),false,0)
-    for (delay,n) in [(0.04f64,0i64),(0.01,1),(0.15,1),(0.01,2)] {
-        g.clock = g.clock+delay
+    let dead = g.enemies[0]
+    for i in 1..=20i64 {
+        let was = dead
+        g.clock = g.clock+0.01
         g.waited()
-        assert cues(g,FX_SNAP) == (if n == 0 { 0 } else { 1 })
-        assert cues(g,FX_RECOIL) == (if n == 2 { 1 } else { 0 })
+        dead.death = i.to_f64()*0.01*FALL_RATE
+        dead.p.y = dead.p.y+0.08
+        g.body_beats(was,dead)
+        assert cues(g,FX_SNAP) == (if i >= 5 { 1 } else { 0 })
+        assert cues(g,FX_TWITCH) == (if i >= 10 { 1 } else { 0 })
+        assert cues(g,FX_RECOIL) == (if i >= 16 { 1 } else { 0 })
+        if i == 10 { assert g.sounds[g.sounds.len()-1].p.distance(dead.body_point(trip_pose(dead).right.head)) < 0.001 }
+        if i == 16 { assert g.sounds[g.sounds.len()-1].p.distance(dead.body_point(trip_pose(dead).left.head)) < 0.001 }
     }
 }
 
@@ -1027,4 +1035,29 @@ test "a close shove clears the reload tail beyond the hand plant" {
     let low = m.voices[0].level.l
     for i in 0..45 { m.render(data,mut out) }
     assert low > 0.0 && m.voices[0].level.l > 3.0*low
+}
+
+test "the crust cracks once per clot at its own position, even at different speeds" {
+    let g = bare_arena()
+    let start = xyz(0.0,86.0,-33.0)
+    for (speed,slag) in [(21.0f64,true),(12.0,true),(19.0,false)] {
+        g.bolts.push(Bolt { p:start, start, vel:floor_at(speed,0.0), size:0.4, slag })
+    }
+    g.sounds.clear()
+    for i in 1..=25i64 {
+        g.fly(0.01)
+        assert cues(g,FX_CLINKER) == (if i < 8 { 0 } else if i < 14 { 1 } else { 2 })
+    }
+    for c in g.sounds {
+        if c.id == FX_CLINKER { assert c.p.distance(start.add(floor_at(1.68,0.0))) < 0.001 }
+    }
+}
+
+test "only a nearby rush clears the breech ahead of the plant" {
+    let m = Mixer {}
+    let take = Take { frames:22000, channels:1 }
+    m.start(Trigger { id:FX_RUSH.to_u64(),gain:1.0,z:18.0 },take,0)
+    assert m.shove == 0
+    m.start(Trigger { id:FX_RUSH.to_u64(),gain:1.0,z:7.0 },take,0)
+    assert m.shove > RATE/4
 }

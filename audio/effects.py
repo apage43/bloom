@@ -605,12 +605,11 @@ def shed(v, g):
     return master(o, -14, ms=100, out=.1)
 
 def snap(v, g):
-    # One end. The other recoils independently at its own position.
-    o = zero(.102)
-    put(o, foley('cord', [2.714, 4.375, 7.182][v], .096, 1.24))
-    piece(o, 0, 'field-fibre', [.249,.883,.247][v], .091, [.82,1,.73][v], 0)
-    piece(o, .003, 'field-roots', STEMS[v], .087, .68, -1, 130)
-    return master(o, -11.5, peak=-5.4, ms=39, out=.022)
+    # One clean parting at the knot. Leave the sustained rasp to fray.
+    o = zero(.046)
+    piece(o, 0, 'world-pluck'+str(v+1), [.089,.098,.108][v], .045, 1.27, 1, 460, 11800)
+    piece(o, .002, 'field-roots', STEMS[v], .041, 1.33, -2, 660, 8900)
+    return master(o, -11.5, peak=-5.4, ms=26, out=.019)
 
 def bolt(v, g):
     # A bolt head shears off under load. One dead knock; it does not chatter.
@@ -1170,14 +1169,29 @@ def ford(v, g):
     piece(o, .014, 'puddle', MUD[v%4], .52, [.66, .72, .86, .77, .98, .82][v], -3, 145)
     return master(o, -12.9, ms=64, out=.235)
 
-def recoil(v, g):
-    # A stretched bundle slapping back across the haunch. Keep the
-    # middle of the pull low enough to separate it from the first crack.
-    o = zero(.186)
-    piece(o, .004, 'world-pluck'+str(1+v), [.086,.096,.105][v], .17, [.43,.49,.39][v], 0, 115, 4200)
-    put(o, foley('hemp', [1.737, 4.526, 6.062][v], .18, [.54,.49,.57][v]), 0, 2)
-    piece(o, .012, 'field-palmstone', HANDS[v], .133, .61, -1, 96, 680)
-    return master(o, -10.0, peak=-4.2, ms=49, out=.069)
+def return_end(v, short):
+    # Just the first flex of the rubber. The tall strap recoils low,
+    # the shorter band higher, both below the little leaves.
+    duration = .065 if short else .091
+    rate = [1.3,1.21,1.26][v] if short else [.64,.68,.6][v]
+    o = zero(duration)
+    a = foley('twang', [.297,2.312,4.232][v], duration, rate)
+    b = foley('elastic', [1.962,3.642,5.84][v], duration, 1.56 if short else .96)
+    put(o, unit(band(a, 180, 1130), 32), 0)
+    put(o, unit(band(b, 105, 2950), 28), .003, -2)
+    return master(o, -11.5, peak=-4.7, ms=36, out=.033 if short else .05)
+
+def twitch(v, g): return return_end(v, True)
+def recoil(v, g): return return_end(v, False)
+
+def clinker(v, g):
+    # The brittle shell knocked loose from one piece of moving slag.
+    o = zero(.102)
+    piece(o, 0, 'field-pavers', FLAGS[v], .085, [1.66,1.38,1.8,1.23,1.57,1.49][v], 0, 330, 7600)
+    piece(o, .007, *FAULT[v], .074, 1.27+.07*v, -4, 840, 7200)
+    name, at = [('2',.112),('3',.258),('2',.33),('2',.525),('3',.519),('2',.32)][v]
+    put(o, hit('E4-iron-grate-rattle-'+name, g, at, at+.091, 0, .91+.037*v, 560, 6200, .025), .002, -4)
+    return master(o, -11.7, peak=-4.4, ms=38, out=.056)
 
 def flare(v, g):
     # A tongue of sheet fire bursting through crust. The next lane
@@ -1193,13 +1207,19 @@ def flare(v, g):
     return master(o, -12.2, peak=-4.5, ms=65, out=.086)
 
 def ledge(v, g):
-    o = zero(.83)
-    piece(o, .001, 'world-grind'+str(1+v), [.28,.32,.21][v], .274, 1.24, 1, 225, 5900)
+    # The first grip, claws slipping under load, then one last scrape
+    # as the haunches push off. All three cracks still match the debris.
+    o = zero(.95)
+    a = foley('claws', [.153,2.774,4.828][v], .85, [.98,.87,.82][v])
+    put(o, unit(band(a, 620, 8100), 54), 0, -1)
     for k in range(3):
         at = [.072,.38,.673][k]
-        piece(o, at, *FAULT[(v+2*k)%7], .138, [.88,1.15,1.28][k], [2,-2,-5][k], 150, 8500)
-        piece(o, at+.01, 'field-litter', [.355,1.227,3.41][(v+k)%3], .15, 1.06, -4-k, 740)
-    return master(o, -10.1, peak=-3.3, ms=60, out=.077)
+        piece(o, at, *FAULT[(v+2*k)%7], .129, [.88,1.15,1.28][k], -3-k, 210, 7400)
+        piece(o, at+.01, 'field-litter', [.355,1.227,3.41][(v+k)%3], .15, 1.06, -7-k, 740)
+        t = [1.928,2.757,3.778,4.452,5.273,5.862][(v+2*k)%6]
+        a = foley('scour', t, [.261,.24,.29][k], [.85,.78,.92][v])
+        put(o, unit(band(a, 1210, 7650), 56), at-.026, [0,-3,1][k])
+    return master(o, -10.6, peak=-3.8, ms=66, out=.047)
 
 def chips(v, wet):
     # One handful. Three such groups come away from the edge.
@@ -1222,7 +1242,7 @@ def gate_stop(v, g):
     piece(o, .059, 'field-pawl', .895, .27, .61, -6, 185, 3750)
     return master(o, -10.4, peak=-3.8, ms=108, out=.22)
 
-VARIANTS = dict(recoil=3, flare=6, ledge=3, chips_wet=3, chips_dry=3, gate_stop=1,
+VARIANTS = dict(twitch=3, clinker=6, recoil=3, flare=6, ledge=3, chips_wet=3, chips_dry=3, gate_stop=1,
     touchdown=3, unlatch=3, heal=3, fray=3, fray_taut=3, fray_last=3, second_ring=3, root_wash=3,
     spring_bone=3, spring_iron=3, passing=3, bearing=3, valve=3, plunge=3, ford=6, span_tear=1, locker=3, pipe_flop=3, bucket_spill=1,
     dam_fall=1, wrist=3, shoulder_tear=1, bars=1, floor_split=3, hammer=3, wet_slap=3,
