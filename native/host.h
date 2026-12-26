@@ -14,6 +14,7 @@ void menu_shot(int width,int height,bool captured);
 
 void mark_submission(void);
 double card_time(void);
+void window_pixels(int *wide,int *high);
 void renderer_init(void);
 GLuint program(const char *vert, const char *frag);
 void programs_check(void);

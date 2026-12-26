@@ -118,9 +118,26 @@ test "sensitivity and inversion turn the view, on foot and on the ride" {
     }
 }
 
+test "at the usual resolution the whole window is drawn, below it an even share" {
+    for (w,h) in [(3440i32,1440i32),(1920,1080),(1366,768),(481,271),(1,1)] {
+        assert Settings {}.drawn(w) == w && Settings {}.drawn(h) == h
+        let last = w
+        for i in 1..=10i64 {
+            let s = Settings { resolution:100-5*i }
+            let a = s.drawn(w)
+            let b = s.drawn(h)
+            assert a >= 1 && b >= 1 && a <= last && b <= h
+            // The shape stays the window's to within a pixel.
+            assert (a.to_f64()-b.to_f64()*w.to_f64()/h.to_f64()).abs() <= 0.51*(1.0+w.to_f64()/h.to_f64())
+            last = a
+        }
+    }
+    assert Settings { resolution:50 }.drawn(3440) == 1720 && Settings { resolution:50 }.drawn(1440) == 720
+}
+
 test "settings are kept through a retry and a run from the checkpoint" {
     let g = new_game()
-    let mine = Settings { master:35,muted:true,music:100,effects:20,sensitivity:0.183,invert:true }
+    let mine = Settings { master:35,muted:true,music:100,effects:20,sensitivity:0.183,invert:true,resolution:65 }
     g.prefs = mine
     g.retry()
     assert g.prefs == mine
@@ -130,10 +147,10 @@ test "settings are kept through a retry and a run from the checkpoint" {
 }
 
 test "the file holds everything, reads as plain words and comes back the same" {
-    let cases = [Settings {},Settings { master:0,muted:true,music:100,effects:5,sensitivity:0.05,invert:true },
-        Settings { master:100,music:0,effects:100,sensitivity:5.0 },Settings { sensitivity:0.237 }]
+    let cases = [Settings {},Settings { master:0,muted:true,music:100,effects:5,sensitivity:0.05,invert:true,resolution:50 },
+        Settings { master:100,music:0,effects:100,sensitivity:5.0 },Settings { sensitivity:0.237 },Settings { resolution:85 }]
     for s in cases { assert read_settings(s.text()) == s }
-    assert Settings {}.text().contains("mouse sensitivity = 1.00\ninvert mouse = no\n")
+    assert Settings {}.text().contains("mouse sensitivity = 1.00\ninvert mouse = no\nresolution = 100\n")
     // Every value the keys can reach survives the trip.
     let s = Settings { sensitivity:SLOWEST }
     while s.sensitivity < FASTEST { s.notch(1); assert read_settings(s.text()) == s }
@@ -150,6 +167,8 @@ test "a missing, broken or wild file costs only the lines that are wrong" {
     assert read_settings("mouse sensitivity = 0\n").sensitivity == 1.0
     assert read_settings("mouse sensitivity = -2\nmusic = 50").sensitivity == 1.0
     assert read_settings("master = 4\nmus").master == 4
+    assert read_settings("resolution = 10").resolution == 50 && read_settings("resolution = 72.6%").resolution == 100
+    assert read_settings("resolution = 72.6").resolution == 75 && read_settings("resolution = 400").resolution == 100
 }
 
 // In memory from here on: no test goes near a real disk or the player's file.

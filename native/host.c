@@ -179,6 +179,7 @@ void bl_poll(Input *input) {
     then = now;
 }
 
+void window_pixels(int *wide,int *high) { *wide=width; *high=height; }
 void mark_submission(void) {
     if (bench || realtime) built=SDL_GetTicksNS();
 }

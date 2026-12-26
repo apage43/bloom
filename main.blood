@@ -193,7 +193,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, std.sys.Stdio, std.sys.
         if after < 0.0 { g.stage = 6; g.victory = after }
         if mode == 1 { hud(g,time,aspect,hide) } else { menu.draw(g,time,aspect,mode == 0,hide) }
         Screen.finish()
-        Draw.finish(width,height,snap)
+        Draw.finish(g.prefs.drawn(width),g.prefs.drawn(height),snap)
         Host.present(snap)
     }
     if g.prefs != kept { save_settings(opts.settings,g.prefs) }

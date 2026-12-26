@@ -16,7 +16,7 @@ fn slider(a: f64, y: f64, span: f64, t: f64, usual: f64, hot: bool, dim: bool) n
 }
 fn section(name: str, y: f64, p: Sheet) needs { Screen } {
     Screen.text(name,p.x,y,21.0*p.s,3.4*p.s,2,0,0xffbb78,1.0)
-    bar(p.x+96.0*p.s,y+1.0,p.end-p.x-96.0*p.s,1.4,0xffbb78,0.26)
+    bar(p.x+110.0*p.s,y+1.0,p.end-p.x-110.0*p.s,1.4,0xffbb78,0.26)
 }
 fn binding(key: str, action: str, x: f64, y: f64, gap: f64, scale: f64) needs { Screen } {
     label(key,x,y,22.0*scale,0,0xffcf88,1.0)
@@ -28,7 +28,7 @@ fn item_name(item: i64, title: bool, restored: bool) -> str {
         SETTINGS_ITEM => "Settings", CONTROLS_ITEM => "Controls",
         RETRY_ITEM => if restored { "Rejoin route" } else { "Retry checkpoint" },
         QUIT_ITEM => "Quit", MASTER_ITEM => "Master", MUSIC_ITEM => "Music", EFFECTS_ITEM => "Effects",
-        MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESET_ITEM => "Reset to defaults",
+        MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESOLUTION_ITEM => "Resolution", RESET_ITEM => "Reset to defaults",
         BACK_ITEM => "Back", _ => ""
     }
 }
@@ -38,7 +38,8 @@ fn item_key(item: i64) -> str {
 fn Settings.place(s: Settings, item: i64) -> f64 {
     match item {
         MASTER_ITEM => s.master.to_f64()*0.01, MUSIC_ITEM => s.music.to_f64()*0.01,
-        EFFECTS_ITEM => s.effects.to_f64()*0.01, _ => sensitivity_place(s.sensitivity)
+        EFFECTS_ITEM => s.effects.to_f64()*0.01,
+        RESOLUTION_ITEM => (s.resolution-COARSEST).to_f64()/(100-COARSEST).to_f64(), _ => sensitivity_place(s.sensitivity)
     }
 }
 fn Settings.shown(s: Settings, item: i64) -> str {
@@ -47,7 +48,8 @@ fn Settings.shown(s: Settings, item: i64) -> str {
         MUSIC_ITEM => if s.music == 0 { "Off" } else { "${s.music}" },
         EFFECTS_ITEM => if s.effects == 0 { "Off" } else { "${s.effects}" },
         MOUSE_ITEM => sensitivity_text(s.sensitivity),
-        INVERT_ITEM => if s.invert { "On" } else { "Off" }, _ => ""
+        INVERT_ITEM => if s.invert { "On" } else { "Off" },
+        RESOLUTION_ITEM => "${s.resolution}%", _ => ""
     }
 }
 // Feather the scrim off the page so what is behind it remains lit.
@@ -111,9 +113,10 @@ fn Menu.draw(m: Menu, g: Game, time: f64, aspect: f64, title: bool, hide: bool) 
         label(s.shown(item),p.end,y,24.0*p.s,2,if on { 0xffd999 } else { 0xf0c48c },1.0)
     }
     if m.page == SETTINGS_PAGE {
-        section("SOUND",-234.0,p)
-        section("MOUSE",2.0,p)
-        Screen.text("Hold right click to look around",p.track,94.0,20.0*p.s,0.2,1,0,0xe0cdb9,1.0)
+        section("SOUND",-250.0,p)
+        section("MOUSE",-46.0,p)
+        section("PICTURE",146.0,p)
+        Screen.text("Hold right click to look around",p.track,43.0,20.0*p.s,0.2,1,0,0xe0cdb9,1.0)
     } else if m.page == CONTROLS_PAGE { key_list(p,hide) }
 }
 fn key_list(p: Sheet, hide: bool) needs { Screen } {

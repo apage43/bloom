@@ -87,6 +87,8 @@ GLuint program(const char *vert,const char *frag) { return assemble(&vert,1,&fra
 // The room shader, plain and with what the pump hall and the pool need close to.
 static GLuint scenes[3][KINDS],sky,shadow,solid,post,quad,fbo,hdr,depth,shadowfb,shadowtex,noise,stone;
 static GLuint indirect,indirectfb,lighting,commands;
+// Only when less than the whole window is drawn: the picture before it is enlarged.
+static GLuint enlarge,part,partfb;
 static GLuint steam,steamfb,wound_buffer;
 static GLuint glowtex,lowtex,farkeep;
 static bool zero_to_one;
@@ -166,7 +168,7 @@ void renderer_init(void) {
     furnished=special=0;
     shadow=program("mesh.vert","depth.frag"); solid=program("mesh.vert","lay.frag");
     sky=program("screen.vert","sky.frag"); post=program("screen.vert","post.frag");
-    indirect=program("screen.vert","indirect.frag");
+    indirect=program("screen.vert","indirect.frag"); enlarge=program("screen.vert","enlarge.frag");
     steam=program("mesh.vert","steam.frag");
     flesh_init();
     glGenFramebuffers(1,&steamfb);
@@ -208,7 +210,9 @@ static void uniforms(GLuint p,const Exposure *f) {
         if (f->stirred) glUniform4fv(U("stirs"),2*f->stirred,&f->stirs[0][0]);
     }
     glUniform1i(U("macroView"),f->title);
-    glUniform1f(U("aspect"),(float)w/h); glUniform1f(U("focal"),f->focal);
+    int wide,high; // of the window, which `w` and `h` may be a rounded share of
+    window_pixels(&wide,&high);
+    glUniform1f(U("aspect"),(float)wide/high); glUniform1f(U("focal"),f->focal);
     glUniform3fv(U("eye"),1,&f->camera.p.x); glUniform3fv(U("epicenter"),1,&f->center.x);
     glUniformMatrix3fv(U("cam"),1,GL_FALSE,&f->camera.a.x);
     glUniformMatrix3fv(U("solar"),1,GL_FALSE,&f->sun.a.x);
@@ -307,6 +311,19 @@ static void rehearse(void) {
     flesh_rehearse();
     glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER,0); glBindBuffer(GL_DRAW_INDIRECT_BUFFER,0);
     glDeleteBuffers(1,&buffer);
+}
+static GLuint part_target(void) {
+    static int wide,high;
+    if (wide!=w || high!=h) {
+        wide=w; high=h;
+        glDeleteTextures(1,&part);
+        part=texture(w,h,GL_RGBA8,GL_RGBA,GL_UNSIGNED_BYTE,NULL,GL_LINEAR);
+        if (!partfb) glGenFramebuffers(1,&partfb);
+        glBindFramebuffer(GL_FRAMEBUFFER,partfb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,part,0);
+        check_fb();
+    }
+    return partfb;
 }
 static void render_passes(const DrawList *d,bool indirect_light) {
     const Exposure *f=d->frame;
@@ -474,7 +491,15 @@ static void render_passes(const DrawList *d,bool indirect_light) {
     glUniform1f(glGetUniformLocation(post,"victory"),f->age);
     glUniform1i(glGetUniformLocation(post,"indirectLight"),indirect_light);
     glUniform3f(glGetUniformLocation(post,"impulse"),f->hit,f->flash,f->burst);
+    int wide,high;
+    window_pixels(&wide,&high);
+    bool whole=w==wide && h==high;
+    if (!whole) glBindFramebuffer(GL_FRAMEBUFFER,part_target());
     fullscreen(post,f);
+    if (!whole) {
+        glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,wide,high);
+        bind_texture(0,part); fullscreen(enlarge,f);
+    }
     lap("post");
 }
 

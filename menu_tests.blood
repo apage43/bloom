@@ -76,13 +76,18 @@ test "every row can be changed by keys alone, wrapping at both ends" {
     assert !d.s.invert
     d.arrow(3)
     assert d.s.invert
+    d.arrow(2); d.arrow(3)
+    assert d.s.resolution == 95
+    d.arrow(4); d.arrow(4)
+    assert d.s.resolution == 100
+    d.arrow(3)
     d.arrow(2)
     let _ = d.frame(ENTER)
     assert d.s == Settings {} && d.m.page == SETTINGS_PAGE
     d.arrow(2); d.arrow(2)
     assert d.m.row == 0
     d.arrow(1)
-    assert d.m.row == 6
+    assert d.m.row == 7
 }
 test "a held arrow repeats, a key held since before the page opened does nothing" {
     let d = desk(false)
@@ -112,7 +117,7 @@ test "at every size the pointer finds each row, drags each slider and clicks eac
         d.aspect = aspect
         d.m.turn(false,SETTINGS_PAGE,d.s)
         d.idle(10)
-        for row in 0..7i64 {
+        for row in 0..8i64 {
             d.point(p.x+4.0,menu_y(false,SETTINGS_PAGE,row))
             assert d.m.row == row
         }
@@ -136,10 +141,10 @@ test "at every size the pointer finds each row, drags each slider and clicks eac
         d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,4))
         let _ = d.click()
         assert d.s.invert
-        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,5))
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,6))
         let _ = d.click()
         assert d.s == Settings {}
-        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,6))
+        d.point(p.x+20.0,menu_y(false,SETTINGS_PAGE,7))
         let _ = d.click()
         assert d.m.page == ROOT_PAGE
         // A press that slides off a button, or off onto one, is nothing.
@@ -159,6 +164,38 @@ test "at every size the pointer finds each row, drags each slider and clicks eac
         t.point(title_x(p.edge),menu_y(true,ROOT_PAGE,3))
         assert t.click() == QUIT_ITEM
     }
+}
+test "the resolution runs from half to whole in steps of five, by hand, key and wheel" {
+    let p = sheet(16.0/9.0)
+    let d = desk(true)
+    d.m.turn(true,SETTINGS_PAGE,d.s)
+    d.idle(10)
+    let y = menu_y(true,SETTINGS_PAGE,5)
+    d.point(p.track+p.span,y)
+    d.hand.held = 1
+    d.hand.edges = LEFT_DOWN
+    let _ = d.frame(0)
+    assert d.s.resolution == 100
+    let last: i64 = 100
+    for i in 0..=100i64 {
+        d.point(p.track+p.span*(1.0-0.01*i.to_f64()),y)
+        assert d.s.resolution%5 == 0 && d.s.resolution <= last && d.s.resolution >= last-5
+        last = d.s.resolution
+        // The knob stands where the hand has put it, to the nearest step.
+        assert (d.s.place(RESOLUTION_ITEM)-(1.0-0.01*i.to_f64())).abs() < 0.0501+0.005
+    }
+    assert last == 50
+    d.point(p.track-200.0,y)
+    assert d.s.resolution == 50
+    d.hand.held = 0
+    let _ = d.frame(0)
+    d.point(p.x,y)
+    d.hand.wheel = -3.0
+    let _ = d.frame(0)
+    assert d.s.resolution == 50
+    d.hand.wheel = 2.0
+    let _ = d.frame(0)
+    assert d.s.resolution == 60 && d.s.shown(RESOLUTION_ITEM) == "60%"
 }
 test "the default can be found again by hand, and the wheel moves what it is over" {
     let p = sheet(16.0/9.0)
