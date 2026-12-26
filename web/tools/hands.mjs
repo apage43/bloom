@@ -33,9 +33,11 @@ await ask('window.dispatchEvent(new Event("blur"))'); await pictures(36); await 
 // Settings, down to the resolution, and to its lowest; then the page anew.
 await tap('ArrowDown'); await tap('Enter'); for (let i = 0; i < 5; i++) await tap('ArrowDown');
 for (let i = 0; i < 10; i++) await tap('ArrowLeft'); await shot('coarse');
+await tap('ArrowDown'); await tap('ArrowLeft'); await shot('hold-off');
 await tap('Escape'); await pictures(18); console.log('kept: ' + JSON.stringify(await ask(`localStorage['bloom-high-water/settings.txt']`)));
 await tap('Escape'); await pictures(90); await shot('went-on-coarse');
 await ask('window.before = true'); await call('Page.reload'); await until(() => ask('!window.before'));
 await shown();
 await pictures(90); await tap('ArrowDown'); await tap('Enter'); await shown(); await pictures(24); await shot('after-reload');
+console.log('kept: ' + JSON.stringify(await ask(`localStorage['bloom-high-water/settings.txt']`)));
 await stop(); process.exit(0);
