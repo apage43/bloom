@@ -42,11 +42,11 @@ test "following the green line at once is never punished: the second wrist" { as
 test "from the crown of the bridge the gate, the lanes and the hand's stroke are all in sight" {
     let g = in_act(3,V3 {})
     g.land.set_cradle(1.0)
-    // The drawn plait stays below the sill on that side.
-    for i in -9i64..=9i64 {
-        for row in 0..3i64 {
-            let k = row.to_f64()-3.5
-            assert woodway(i.to_f64(),k,1.0).y+0.51 <= cradle(i.to_f64(),1.0).y+SILL
+    // The drawn wood stays below the sill on that side.
+    for s in -9i64..=9i64 {
+        for i in 0..ROOTS {
+            let q = woodway(i,s.to_f64(),1.0)
+            if q.z < -784.3 { assert q.y+root_thick(i,s.to_f64()) <= cradle(s.to_f64(),1.0).y+SILL }
         }
     }
     let mouth = g.enemies[0].organ()

@@ -205,6 +205,26 @@ fn Game.in_scour(mut g: Game) {
 }
 // The block that stands in the wet well is the footing of its bilge pump: a
 // bolted access door, straps, and the suction pipe that goes down beside it.
+// Each of them is on a suction main that runs in under the pump, awash.
+fn pool_mains() needs { Draw } {
+    let c = sump()
+    for i in 0..6i64 {
+        let s = pool_stand(i)
+        let v = c.sub(s.p).flat()
+        let way = v.unit()
+        let from = (s.w/way.x.abs().max(0.001)).min(s.d/way.z.abs().max(0.001))
+        let to = v.len()-4.3
+        let a = s.p.add(way.mul(from-0.1)).up(0.2)
+        let b = s.p.add(way.mul(to)).up(0.2)
+        stem(a,b,0.23,0.23,IRON_DARK,DULL_IRON)
+        for end in [a.add(way.mul(0.24)),b.sub(way.mul(0.3))] { stem(end,end.add(way.mul(0.16)),0.40,0.40,IRON_WORN,DULL_IRON) }
+        let n = (a.distance(b)/3.2).to_i64()
+        for k in 1..n {
+            let q = between(a,b,k.to_f64()/n.to_f64())
+            stem(q,q.add(way.mul(0.12)),0.32,0.32,IRON_TONE,DULL_IRON)
+        }
+    }
+}
 fn bilge_footing() needs { Draw } {
     Draw.push(-11.6,0.0,-738.14,0.0,0.0,0.0,1.0)
     block(0.0,0.16,0.0,3.5,0.5,4.64,BASALT_COPE,BASALT)
@@ -218,7 +238,7 @@ fn bilge_footing() needs { Draw } {
     for side in [-1.0f64,1.0] {
         Draw.rod(0.55*side,-0.1,2.3,0.55*side,1.9,2.3,0.27,0.27,RUST_IRON,DULL_IRON)
         Draw.shape(BALL,0.55*side,1.9,2.3,0.28,0.28,0.28,0.0,0.0,0.0,RUST_IRON,DULL_IRON)
-        Draw.rod(0.55*side,1.0,2.3,0.55*side,1.16,2.3,0.36,0.36,BLACK_IRON,DULL_IRON)
+        Draw.rod(0.55*side,1.0,2.3,0.55*side,1.16,2.3,0.40,0.40,IRON_WORN,DULL_IRON)
     }
     Draw.rod(-0.55,1.9,2.3,0.55,1.9,2.3,0.27,0.27,RUST_IRON,DULL_IRON)
     Draw.pop()

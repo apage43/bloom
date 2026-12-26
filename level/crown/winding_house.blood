@@ -114,6 +114,7 @@ fn head_rack() needs { Draw } {
 }
 fn scour_detail(land: Land) needs { Draw } {
     bilge_footing()
+    pool_mains()
     // A group of meshing wheels visible through the sling. Pale limestone
     // bands at three heights carry the previous waterlines around the room.
     bullwheel(-41.2,25.5,-756.18,8.1,0.31)
