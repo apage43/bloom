@@ -55,7 +55,7 @@ The third is a replacement. Native uses Nimbus Sans Narrow Bold there, whose lic
 
 ## Sound
 
-- **Decoder:** `stb_vorbis` (public domain), built in, 55 KB. I chose it over the browser's own because it gives the same samples everywhere and can be tested here; Safari's support for these files is recent. All 500 files have the right length and lie 138 dB below any audible difference from the usual library.
+- **Decoder:** `stb_vorbis` (public domain), built in, 55 KB. I chose it over the browser's own because it gives the same samples everywhere and can be tested here; Safari's support for these files is recent. All 500 files have the right length and differ from the usual library by at most 0.0000005 of full scale (about 126 dB down).
 - **Against native:** both routes from start to end, 5 minutes each: 99.95% of samples are the same, the rest differ by one step in 32768.
 - **Start:** only after the player's first key or click.
 - **Gaps:** none in 19 s of the most crowded fight, aloud into a pretend sound card, while the other sounds were still being unpacked. The worst block took 1 ms of the 2.7 ms it has. With stalls forced on purpose the counter did find them (24), so it works. The machine is fast; a weak one is untested.
@@ -86,7 +86,7 @@ The differences are smaller than the noise. `-O3` would save 0.09 MB of download
 ## Checked
 
 - `blood check`; 433 of 433 tests; the six audit runs finish, and their logs are line for line the same as before the new setting.
-- Browser against native at 1280x720, 32 moments over both routes: a pixel is on average 0.4 to 1.9 steps of 255 away. The 1.9 is a missing animal; the rest is up to 1.2, mostly the soft glow described in step 1.
+- Browser against native at 1280x720, 26 different moments from both routes: a pixel is on average 0.4 to 1.9 steps of 255 away. The 1.9 is a missing animal; the rest is up to 1.2, mostly the soft glow described in step 1.
 - By sent key presses at 3440x1440: title, menu, walking, shooting, resizing, pause on losing focus, Resolution at 50 percent, settings still there after a reload.
 
 ## What a person must still try
