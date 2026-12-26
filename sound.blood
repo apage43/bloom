@@ -128,7 +128,7 @@ fn audio_volume(key: str) -> f32 needs { std.sys.Env, std.sys.Stdio } {
 fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
     let recording = mode != 0 && std.sys.Env.var_non_empty("BLOOM_AUDIO_OUT").is_some()
     if mode != 0 && mode != 6 && !recording { return }
-    let names: [str;197] = ["gun","rack","meat","bone","step","grate","skid","dash","clack","hiss","cable",
+    let names: [str;200] = ["gun","rack","meat","bone","step","grate","skid","dash","clack","hiss","cable",
         "slam","seal","sprout","vine","sun","burst","passing","stone","haul","works","meadow","flow-stone","wind",
         "press","breath","crest","breach","court","aqueduct","gallery","shoot","bank","","gift","outlet",
         "rush","fan","trip","reach","crawl","stagger","kill","iron","growth","breech","last","blunt","burn","whip",
@@ -148,7 +148,7 @@ fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
         "flow-burn","flow-burn-b","scuff","flex","wall-back","wash","spines","steam","breech-soft","paddle",
         "wrist","shoulder-tear","bars","floor-split","hammer","wet-slap","head-jet","root-ride","main-burst","legs","left-fall","right-fall","lake-left","lake-right","lake-drop",
         "span-tear","bucket-spill","bearing","valve","plunge","ford","locker","pipe-flop","fist-hold",
-        "fray","fray-taut","fray-last","second-ring","root-wash"]
+        "fray","fray-taut","fray-last","second-ring","root-wash","heal","unlatch","touchdown"]
     let stream = AudioStream {}
     stream.mixer.music = audio_volume("BLOOM_MUSIC")
     stream.mixer.effects = audio_volume("BLOOM_SFX")
@@ -163,7 +163,7 @@ fn open_audio(mode: i64) needs { AudioDevice, std.sys.Env, std.sys.Stdio } {
     if AudioDevice.open(if recording { 1 } else { 0 },if audible { 1 } else { 0 }) == 0 { return }
     // Probe the selected files together so the decoder can fill one contiguous
     // sample pool, with no reallocation or sample pointer on the callback path.
-    let files: [AudioFile;1193] = [AudioFile {};1193] // six per name, then the score
+    let files: [AudioFile;1211] = [AudioFile {};1211] // six per name, then the score
     for i in 0..names.len() {
         if i >= PRESS && i <= PINNED {
             if stream.mixer.music == 0.0 || (stream.mixer.forced != 0 && stream.mixer.forced != i) { continue }

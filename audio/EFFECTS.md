@@ -13,7 +13,7 @@ Three kinds of material go in:
 | rush | A3-claws-paving-2, A8-cord-stone-drag-2, A4-ribcage-joint-strain-1, E1-closed-mouth-grunt-2, -4, -5, leg-sweep-3 | claws set, fists drag off the floor, ribs open 0.10 to 0.28 s, held grunt, kept 3 dB lower than it was. No landing: that is `drop`. For an attack from 5.2 to 8.6 m (`shoulder_tell` in cues.blood) |
 | jab | A3-claws-paving-2, N3-A7-1, A4-ribcage-joint-strain-1, A8-cord-stone-drag-2 | the same attack from under 5.2 m: claws set, the hide jerks tight, two joints. No voice |
 | heave | A3-claws-paving-2, A8-cord-stone-drag-2, N3-E3-2, A4-ribcage-joint-strain-1, A5-effort-breath-1, E1-closed-mouth-grunt-5 | the same attack from over 8.6 m: two fists dragged in, three slow joints, one breath |
-| drop | field-palmstone, field-pavers, foley-strike | Two palms at LANDS or at the crouch on the upper ledge. The second lands 105–119 ms later. Footfalls and gun yield for 200 ms. |
+| drop | field-palmstone, field-pavers | Dry palm and fingers together on the loaded crouch at LANDS or on the ledge. The gun tail, reflections, breech and steps yield through the 142 ms contact. |
 | palm, pad | A1-palm-stone, A3-claws-paving-2, field-palmstone, field-pavers, field-litter | Running hands have six contacts including three with slipping grit. The soft pad still has three. |
 | fan | E6-level-wet-inhale-2, A10-hot-liquid-stone-2, A7-hide-stretch-2, kill-rupture, A5-effort-breath-1 | Swallows at 0.17, 0.30 and 0.38 s. Three different breaths catch at 0.41, 0.45 or 0.50 s as the skin stretches. |
 | cough | A6-wet-cough-1..3, kill-rupture, flesh | the throw, cued when the mouth opens; three splats behind it |
@@ -23,15 +23,15 @@ Three kinds of material go in:
 | reach | A9-claws-iron-grip-1, A9-knuckle-elbow-cracks-1, -3, A8-tendon-lock-1 | nail 0, elbow 0.21, sinew 0.34, knuckle 0.55 s |
 | grab | A9-knuckle-elbow-cracks-1, leg-sweep-3, A8-tendon-lock-1, A9-claws-iron-grip-1 | the swing: joint 0, skin 0.06, tendon 0.31, claws 0.43 s |
 | crawl | none | rumble, grit and one knock |
-| meat | A11-hide-perforation-1, -3, flesh, meat, field-palmstone, N3-C2, field-strides | Six replies to a shot. Contact follows the trigger by 30 ms. Before the dam, the mixer lets meat and bone go from 60 to 124 ms. Only the kill keeps the full tear and landing. |
-| stagger | A11-cartilage-buckle-1, E1-closed-mouth-grunt-2, A8-cord-stone-drag-1, A1-palm-stone-2 | gristle gives, air knocked out, foot skids 0.26, catches 0.39 s |
-| kill | wall-tear (02-projectile-fan-2) | the tear's crunch at 0, one wet tear, the body's weight at 0.21 s, all of it over by 0.5: the plant that follows is dry and has that moment to itself |
+| meat | A11-hide-perforation-1, -3, flesh, meat, field-palmstone, N3-C2, field-strides | Six replies to a shot. Contact follows the trigger by 30 ms. Before victory, a live hit fades by 114 ms. Repeated hits fade by 84 ms. Only the kill tears and lands. |
+| stagger | A11-cartilage-buckle-1, E1-closed-mouth-grunt-2, A8-cord-stone-drag-1, A1-palm-stone-2 | Gristle buckles. In combat the mixer keeps the first 160 ms, shortened to 118 ms for a flurry. |
+| kill | wall-tear (02-projectile-fan-2), field-clod, foley-strike | A single wet tear at the wound. Weight hitting the floor is a separate cue at the fallen body. |
 | iron | pellets-iron-1 (08) | Full plate resonance on metal. |
 | seed | none | shell off a flower: stem, husk, one seed rattling |
 | gun | shotgun-sub-1 (10) | own `gun`, long boom 4 dB down, new edge and thump in the first 30 ms |
 | rack | rack-pull (own old `rack`) | grip, rails 0.14, shells 0.36, guides 0.56 s |
 | last | last-shell-1 (12) | open action rattling; layered over the gun |
-| blunt | foley-strike, field-palmstone | Six body contacts, 154 ms each. On health loss, hold the impact on the side struck and lower competing effects for 111 ms. |
+| blunt | foley-strike, field-palmstone | Two close bag blows layered into one low contact, with enough palm for small speakers. Six variants. On health loss, hold the impact on the side struck for 154 ms and lower competing effects for 111 ms. |
 | burn | foley-strike, field-palmstone | Three faster contacts when struck by spit. |
 | whip | foley-strike, field-palmstone, foley-cord | Three dry impacts with a short fibre edge at the shins. |
 | passing (17) | foley-vent, field-bucket | A spit clump passes within 3.4 m of the ear. Three short hisses, at most one per 120 ms. |
@@ -90,15 +90,15 @@ The visual beats these times match are constants in `reckoning.blood`, `breach_f
 
 `python3 audio/thorn_effects.py` builds these using the planting and runner layers in `effects.py`, `takes/field-*`, `takes/thorn-*` (cut from `bloom-sfx-2/review`, and from `bloom-sfx-3/review`, marked N), our own `meat`, and synthesised cracks, wood and stone. Ids 96–106 are named in `thorns.blood`. Every sound is something seen breaking, dragging, creaking or landing at that moment: no sweeps, no air, nothing pitched. The picture's times are the constants at the top of `thorns.blood` and in `thorns_hand.blood`.
 
-The eruption is the only explosion. The tip crosses the floor in up to three bites. The middle one flexes for 18 ms before snapping. The last one gives immediately. The two moving splints gain weight and priority until the grip. Outer canes keep their original route. On a cast with room to run, the plant and first break each lower the score for about 140 ms. The mixer briefly lowers the report during the moving tip and fixed grip. After it the flesh, the first ring, the rubble and the leaves each have their own moment. A sound with a moment of its own later in the hedge's life goes through `Thicket.later`.
+The eruption is the only explosion. The tip crosses the floor in up to three bites. The tip flexes once. The two moving splints stay light and stop as soon as the grip closes. Outer canes keep their original route. On a cast with room to run, the plant and first break each lower the score for about 140 ms. The mixer briefly lowers the report during the moving tip and fixed grip. After it the flesh, the first ring, the rubble and the leaves each have their own moment. A sound with a moment of its own later in the hedge's life goes through `Thicket.later`.
 
 | Cue | Takes | What is seen |
 |---|---|---|
-| thorn-tear | field-fibre, foley-oak | A stem in the hand at 37 ms, wood against the floor at 99 ms. |
-| thorn-rip | foley-oak, foley-hemp, field-pavers | A hollow knock and an early dry strain as the runner moves away under the stones. |
+| thorn-tear | foley-hemp, field-fibre, foley-oak | The travelling strain starts at 18 ms and the wood catches at 95 ms. Even the shortest cast has the strain. |
+| thorn-rip | foley-oak, field-pavers | One stone rocks under the tip. |
 | thorn-splint | world-cinch1, field-fibre, field-roots | Six dry 84 ms splits for the second and third bites and the outer canes. |
 | thorn-grille | C1 grating, field-trench, field-roots, field-shunt | Roots lift the grille. It rattles back in the frame at 0.062, 0.108, 0.140 and 0.162 s. |
-| thorn-hold | foley-oak, foley-hemp, thorn-cracks, world-cinch1 | Bite at 0, pull at 120 ms and harder pull at 240 ms. The last 45 ms are clear before the floor breaks at 360 ms. Three variants with identical timing. |
+| thorn-hold | foley-oak, foley-hemp, thorn-cracks, world-cinch1 | Wood catches at 0, hemp and wood at 120 ms, bare hemp at 240 ms. The gun tail stays low through the last 45 ms of quiet before the unchanged floor crack at 360 ms. Three variants with identical timing. |
 | thorn-burst | E3 burst 1, 4, 5; N B3 1, 4 with N A4 1 on the edge | the floor breaking: low and short, clear of the flesh at 0.034 and of the ring at 0.12 |
 | thorn-pierce | N D7 wet strands 3; E7 snap 1, 3; own `meat` | 0.034 s after the stone, three catches, then the wood stops in it; nothing under 150 Hz. Neighbours are run through 0.052 s after the first and are heard then, three at most |
 | thorn-lodge | N B3 1, 4 with N A4 1 | the same beyond 16 m: a stake going in, nothing wet |
@@ -136,7 +136,7 @@ The table in `sound.blood` holds 192 effects. A cue can have up to six takes (`P
 | dam-step (51), wall-back (162), wash (163) | N D6 1, D6 1; E3 burst 5; N D4 beds, E8 drain | the displaced pool; the far wall answering 0.15–0.25 s later, without its edge; the water climbing the far side from 0.6 s (`great_step`) |
 | dam-wind (52), spike (144) | E7, D7 ribs, E1; N B3 1, 2, 4 | the furnace loading before the rake, then separately the hammer’s stakes in 0.85 s |
 | throat (147), spines (164) | N D4 beds, E8 drain, N A7, D7; D7 ribs, E3 grind, N A4 | before a ring: water drawn in and hide stretched, three different mouthfuls, no voice. Before a salvo: dry plates standing up. Both lower when it is behind the player (`regard`) |
-| ring (143), rake (145), steam (165), bind (54) | E3, N D6, foley-vent, world-flame, A10 hot liquid, N D9, N A7, B2 | Each moving crest keeps its spray through the wrist break. Furnace exhaust marks the first slag. Nearest slag gets flow-burn until the pool puts it out. Vines tighten until 1.05 s. |
+| ring (143), rake (145), steam (165), bind (54) | E3, N D6, foley-vent, world-flame, A10 hot liquid, N D9, N A7, B2 | Each moving crest keeps its spray through the wrist break. Furnace exhaust follows the first warning threads at LETS_AIR. The lip keeps its first splash and recedes as it passes the player, faster under the open gate. Nearest slag gets flow-burn until the pool puts it out. Vines tighten until 1.05 s. |
 | outlet (35) | field-choke, foley-vent, world-jet3 | Three low 136 ms bursts from the side mains. A short tail leaves the opposite furnace clear without moving the attack. |
 | fluid (63), solar (55), erupt (62), poppy (146) | D4 jets; D9, B2; E3, B1; B4 stem 2 | other outlets, the giant sunflower's dry husks fanning out, the plant through the dam, one stem let go and two folds of paper |
 | paddle (167) | D2 hinge, E3, E4 | the salt wheel on the skyline putting a board into the crust every three seconds; only between fights |
@@ -207,7 +207,7 @@ A warning's first 0.12 s take 5 dB off the gun, gone by 0.22 s: one that begins 
 
 | Cue | Takes | Source |
 |---|---|---|
-| gift (34) | world-leaf2/3, petal1/2 | Four leaves overlap in one soft rustle, with three variants. The same sound marks healing and plays more quietly when a bed opens at full health. Share one rustle across contacts within 200 ms. |
+| gift (34) | world-leaf2/3, petal1/2 | Four leaves overlap in one soft rustle, with three variants. Beds and large gifts share one rustle across contacts within 200 ms. Small recoveries use heal. |
 | flow-stone (22) | dam-puddle, field-bucket | Two red jets striking the paving at the feet of their arcs. Each runs through a different part of a 13.32 s bed of irregular contacts instead of the usual close spray. |
 
 Rebuild the changed effects from the existing takes with
@@ -251,6 +251,21 @@ Each cue has three variants. Rebuild them and both recoiling ends with `python3 
 | fray-last (194) | foley-cord, foley-hemp, field-fibre | From 67%, one 106 ms dry pull with the break just 24 ms in. |
 | second-ring (195) | world-ribs1–3, world-hide2, world-grunt5, world-drain1–3, world-joint | A 540 ms heave at the chest starts with the second lift, 140 ms after the first ring. The feet hang for 120 ms before stamping. Death cuts the effort short. |
 | root-wash (196) | world-churn4, dam-raft, world-drain1–3 | A soft-edged 610 ms spray breaks below the bridge at the roots. No footfall or body contact. |
+
+### Close contact and the furnace
+
+Rebuild the contact, grip and gate changes from the existing takes with
+
+```sh
+python3 audio/effects.py drop blunt kill touchdown heal unlatch
+python3 audio/thorn_effects.py thorn-tear thorn-rip thorn-hold
+```
+
+| Cue | Takes | Source |
+|---|---|---|
+| heal (197) | world-leaf1–3, world-petal1/2 | One 157 ms unfurling per small health gain. Three variants, independent of the bed rustle interval. |
+| unlatch (198) | foley-pawl, field-pawl, field-shunt | One catch as the iron starts to open normally, then the slide of the bars for the rest of the 250 ms. Only a wide opening earns the existing double catch. |
+| touchdown (199) | foley-strike, field-pavers, field-palmstone | At TOUCHDOWN (210 ms), a grounded body rolls onto its shoulder where it fell. Water uses ford. Suspended bodies have no floor hit. |
 
 ### Reading a run
 

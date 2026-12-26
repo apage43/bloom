@@ -11,6 +11,15 @@ const BLOWS: f64 = 0.81     // the mouth opens
 const LOCKS: f64 = 0.52     // the haunches tension the cord before the sweep
 fn Game.body_beats(mut g: Game, was: Mob, e: Mob) {
     g.falls_in_water(was,e)
+    // The shot came from the wound. The weight arrives where the
+    // shoulder actually went, including a body rolling past the ear.
+    // Thrown and suspended bodies have their own landing rules.
+    if e.hp <= 0 && e.kind <= 2 && crossed(was.fallen(),e.fallen(),TOUCHDOWN) &&
+        e.toss == 0.0 && e.flight == 0.0 && !e.aloft() && e.sling == 0.0 && !e.snare.hung {
+        let floor = e.chest().flat().up(e.p.y)
+        if g.water_at(floor) > 0.0 { g.cue(FX_FORD,floor,e.size) }
+        else { g.cue(FX_TOUCHDOWN,floor,e.size) }
+    }
     if e.kind == 3 && e.twin && crossed(was.blow_age(1),e.blow_age(1),TWIN_LIFT) {
         g.cue(FX_SECOND_RING,e.organ(),1.0)
     }

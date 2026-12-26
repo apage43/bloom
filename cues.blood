@@ -106,7 +106,10 @@ const FX_FRAY_TAUT: i64 = 193
 const FX_FRAY_LAST: i64 = 194
 const FX_SECOND_RING: i64 = 195
 const FX_ROOT_WASH: i64 = 196
-const EFFECTS: u64 = 197
+const FX_HEAL: i64 = 197
+const FX_UNLATCH: i64 = 198
+const FX_TOUCHDOWN: i64 = 199
+const EFFECTS: u64 = 200
 fn fraying(id: i64) -> bool { id >= FX_FRAY && id <= FX_FRAY_LAST }
 fn bears_weight(id: i64) -> bool { id >= FX_LOAD && id <= FX_BASIN }
 fn is_rubble(id: i64) -> bool { id == FX_STIR || id == FX_BREAK || id == FX_GRIT || id == FX_BOIL || id == FX_SPLINTER || id == FX_CRUMBLE || id == FX_SLUICE || id == FX_SPUTTER }
