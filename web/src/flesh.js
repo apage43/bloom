@@ -32,7 +32,7 @@ struct Rest { what: vec2u, tried: f32, won: u32 }
 
 export class Flesh {
     constructor(card) {
-        this.card = card; this.bands = new Uint32Array(BANDS + 1); this.starts = new Uint32Array(BANDS); this.ready = false; this.widest = 0;
+        this.card = card; this.bands = new Uint32Array(BANDS + 1); this.starts = new Uint32Array(BANDS); this.pelts = []; this.widest = 0;
         const { device, tissues } = card, step = Math.ceil(card.blocks.Draw.size / device.limits.minUniformBufferOffsetAlignment) * device.limits.minUniformBufferOffsetAlignment;
         const buffer = (size, usage) => device.createBuffer({ size, usage });
         this.places = tissues; this.step = step; this.used = 0;
@@ -74,7 +74,7 @@ export class Flesh {
         make('flesh-loose', 'flesh-loose', { ...cull, targets: sheet, depthStencil: depth('greater', near) });
         make('flesh-others', 'flesh-others', { ...cull, targets: [], depthStencil: depth('greater', { ...near, depthWriteEnabled: false }) });
         make('flesh-lay', 'flesh-lay', { ...strip, targets: [], depthStencil: depth('always') });
-        for (let k = SKINS - 1; k >= 0; k--) make(`flesh-skin${k}`, `flesh-skin${k}`, { ...strip, targets: [{ format: HDR }] });
+        for (const k of [0, 1, 4, 5, 2, 3]) make(`flesh-skin${k}`, `flesh-skin${k}`, { ...strip, targets: [{ format: HDR }] });
         for (const name of SUMS) sum(`flesh-${name}`, `flesh-${name}`);
         const module = this.card.device.createShaderModule({ label: 'take', code: TAKE });
         sum('flesh-take', null, { layout: 'auto', compute: { module, entryPoint: 'take' } });
@@ -95,20 +95,23 @@ export class Flesh {
 
     // ---- What the game hands over ------------------------------------------
     store(name, at, bytes) {
-        const [to, room] = this.places[name];
-        if (bytes > room) throw new Error(`${name} of the animals: ${bytes} bytes, room for ${room} (TISSUES in web/build.py)`);
+        const [to] = this.places[name];
         if (bytes) this.card.device.queue.writeBuffer(this.buffers.Tissues, to, M.raw(), at >>> 0, bytes);
     }
     upload(strands, ns, pelts, np, patches, nq, most, _x, _y, _z, gashes, ng, reaches, nr, ends) {
         this.bands.set(M.words(ends, BANDS + 1));
         if (!nq) return;
+        this.known = true;
         this.widest = Number(most);
-        // As flesh_mend.comp tells the dam's animal: `pale.w` or `deep.w`.
-        const p = M.floats(pelts, np * 36); this.beast = false;
-        for (let i = 0; i < np; i++) if (p[i * 36 + 19] > 0 || p[i * 36 + 27] > 0) this.beast = true;
-        if (nq * this.widest * 4 > this.places.nears[1]) throw new Error('names of the animals: no room for ' + nq * this.widest);
-        this.store('strands', strands, ns * 128); this.store('pelts', pelts, np * 144); this.store('patches', patches, nq * 16);
-        this.store('gashes', gashes, ng * 64); this.store('reaches', reaches, nr * 32);
+        // The room is fixed, four times and more what the replays ask for. If it
+        // is ever too small, a picture without animals is better than no game.
+        const sizes = { strands: ns * 128, pelts: np * 144, patches: nq * 16, gashes: ng * 64, reaches: nr * 32, nears: nq * this.widest * 4 };
+        const over = Object.entries(sizes).filter(([name, bytes]) => bytes > this.places[name][1]);
+        if (over.length) { this.bands.fill(0); if (!this.told) console.error(`too many animals for TISSUES in web/build.py: ${over.join(' ')}`); this.told = true; return; }
+        const p = M.floats(pelts, np * 36), whole = M.words(pelts, np * 36);
+        this.pelts = Array.from({ length: np }, (_, i) => ({ at: p.slice(i * 36 + 12, i * 36 + 15), size: p[i * 36 + 31], torn: whole[i * 36 + 35] > 0, beast: p[i * 36 + 19] > 0 || p[i * 36 + 27] > 0 }));
+        this.store('strands', strands, sizes.strands); this.store('pelts', pelts, sizes.pelts); this.store('patches', patches, sizes.patches);
+        this.store('gashes', gashes, sizes.gashes); this.store('reaches', reaches, sizes.reaches);
         this.thin(M.floats(strands, ns * 32), ns);
         this.card.device.queue.writeBuffer(this.buffers.Tissues, this.places.leans[0], this.lean, 0, ns * 16);
         let need = 0;
@@ -265,10 +268,35 @@ export class Flesh {
         this.use(r, pass, 'flesh-mend', { spare: this.room * 16, lists: LISTS }); pass.dispatchWorkgroupsIndirect(this.go, TILES + 16);
         pass.end();
     }
+    // Which sorts of skin the picture may show, as flesh_mend.comp sorts them
+    // (`sort` in flesh.glsl), from far enough off never to miss one: with a
+    // wound, of the dam's own animal, within arm's reach of the eye.
+    sorts(eye) {
+        const all = new Set();
+        for (const { at, size, torn, beast } of this.pelts) {
+            const near = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]) < size + .7;
+            for (const wound of torn ? [0, 1] : [0]) { all.add(wound + 2 * beast); if (near && !beast) all.add(wound + 4); }
+        }
+        return all;
+    }
+    // The first use of a shader and of a large buffer costs the driver some time
+    // once. So behind the title, as soon as the shaders are there, every step runs
+    // once over six patches of nothing, into pictures that are cleared after it.
+    rehearse(r) {
+        if (this.known || !this.keys.every(key => r.pipes[key])) return;
+        this.known = true;
+        this.bands.set([0, 1, 2, 3, 4, 5, 6]); this.widest = 1; this.shown = new Set([0, 1, 4, 5]);
+        for (let k = 0, at = 0; k < BANDS; k++) { this.starts[k] = at; at += this.corners(k); }
+        this.solve(r);
+        let pass = r.pass('shadows', null, { view: this.ground.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' });
+        this.shadow(r, pass, 0); pass.end();
+        this.veil(r); this.mend(r);
+        pass = r.pass('skin', { view: r.steps[0], loadOp: 'clear', storeOp: 'store' }); this.skin(r, pass); pass.end();
+        this.bands.fill(0);
+    }
     skin(r, pass) {
         for (let k = 0; k < SKINS; k++) {
-            if ((k === 2 || k === 3) && !this.beast) continue; // the dam's own
-            if (!r.pipes[`flesh-skin${k}`]) { r.late.push(`flesh-skin${k}`); continue; }
+            if (!this.shown.has(k)) continue;
             this.use(r, pass, `flesh-skin${k}`, { found: 4 << k, layer: 2 }); pass.draw(4, this.tiles);
         }
         r.pipe = null; r.slot = -1;

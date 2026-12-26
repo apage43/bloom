@@ -77,19 +77,17 @@ export class Renderer {
     drawAt(variant, layer, mesh) { return ((variant * LAYERS + layer) * MESHES + mesh) * this.drawStep; }
 
     // ---- Programs ---------------------------------------------------------
-    // First every shader is read, then all are handed over to be built, and the
-    // browser works on as many as it can. In that order: NVIDIA's driver on
-    // Linux fell over more often taking in new ones while it built others.
+    // Each shader is read by the browser (`moduleFor`) and then built with the
+    // driver, both in the order they are needed. Reading is half the work and
+    // keeps ahead of building.
     async prepare(progress) {
-        const { card } = this, { device } = card; let jobs = [];
+        const { card } = this, { device } = card, jobs = [], letters = this.letters.wanted((shape, what) => this.group(shape, what));
         this.shapes = {}; this.pipes = {};
         const make = (key, name, more) => {
             const p = card.programs[name], shape = this.shapes[name] ??= shapeOf(card, name);
-            const d = { label: key, layout: shape.layout, ...more, vertex: { module: moduleFor(card, p.vert.code), buffers: more.buffers ?? [], constants: ownNumber(card, p.vert.code) } };
-            delete d.buffers;
-            if (p.frag) d.fragment = { module: moduleFor(card, p.frag.code), targets: more.targets ?? [] };
-            delete d.targets;
-            jobs.push([key, d]);
+            const { buffers = [], targets = [], ...rest } = more;
+            jobs.push([key, () => ({ label: key, layout: shape.layout, ...rest, vertex: { module: moduleFor(card, p.vert.code), buffers, constants: ownNumber(card, p.vert.code) },
+                ...(p.frag && { fragment: { module: moduleFor(card, p.frag.code), targets } }) })]);
         };
         const mesh = { buffers: VERTICES };
         const cast = { ...mesh, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 1.25 } };
@@ -106,46 +104,66 @@ export class Renderer {
         const helper = (key, entry, depthStencil, targets) => {
             const d = { label: key, layout: 'auto', vertex: { module, entryPoint: 'whole', constants: { own: nextNumber() } }, depthStencil };
             if (entry) d.fragment = { module, entryPoint: entry, targets };
-            jobs.push([key, d]);
+            jobs.push([key, () => d]);
         };
         const over = { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' };
         helper('wipe', null, over); helper('again', 'again', over, []); helper('smaller', 'smaller', undefined, [{ format: HDR }]);
-        jobs.push(['ui', this.letters.wanted((shape, what) => this.group(shape, what))]);
+        jobs.push(['ui', () => letters]);
         this.flesh.wanted(make, (key, name, d) => {
             const shape = name && (this.shapes[name] ??= shapeOf(card, name));
-            jobs.push([key, { label: key, ...(d ?? { layout: shape.layout, compute: { module: moduleFor(card, card.programs[name].comp.code) } }) }]);
+            jobs.push([key, () => ({ label: key, ...(d ?? { layout: shape.layout, compute: { module: moduleFor(card, card.programs[name].comp.code) } }) })]);
         });
-        await Promise.all([...card.modules.values(), module].map(m => m.getCompilationInfo()));
-        // In turns, by when they are needed: the title and the first stretch, which
-        // this waits for; the common animals; the middle of the game; its end.
-        const turn = key => /^room1-|^flesh-skin[23]/.test(key) ? 3 : key.startsWith('room0-') ? 2 : key.startsWith('flesh') ? 1 : 0;
-        const turns = [0, 1, 2, 3].map(n => jobs.filter(([key]) => turn(key) === n));
-        const line = this.line = turns.flat(), first = turns[0].length;
-        this.done = 0; this.all = line.length; this.late = [];
-        const promised = new Map(line.map(([key]) => { let yes, no; const all = new Promise((y, n) => { yes = y; no = n; }); all.catch(() => {}); return [key, { all, yes, no }]; }));
-        const one = async () => {
-            while (line.length) {
-                const [key, d] = line.shift();
-                try { this.pipes[key] = await (d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d)); }
-                catch (e) { promised.forEach(p => p.no(e)); return; }
-                promised.get(key).yes();
-                if (++this.done <= first) progress?.(this.done, first);
+        // In turns, by when they are needed: what every picture uses, which this
+        // waits for; the first stretch; the animals; the middle; the end. Whatever
+        // a picture asks for before its turn goes first: see `missing`.
+        const turn = key => /^room1-|^flesh-skin[23]/.test(key) ? 4 : key.startsWith('room0-') ? 3 : key.startsWith('flesh') ? 2 : key.startsWith('room2-') ? 1 : 0;
+        const line = this.line = [0, 1, 2, 3, 4].flatMap(n => jobs.filter(([key]) => turn(key) === n));
+        const keys = line.map(([key]) => key), first = keys.filter(key => turn(key) === 0);
+        this.done = 0; this.all = line.length; this.building = new Map();
+        for (const key of keys) { let yes, no; const there = new Promise((y, n) => { yes = y; no = n; }); there.catch(() => {}); this.building.set(key, { there, yes, no }); }
+        const read = new Map();
+        const reading = async () => {
+            for (let job; (job = line.find(([key]) => !read.has(key)));) {
+                const d = job[1](); read.set(job[0], d);
+                await Promise.all([d.vertex, d.fragment, d.compute].map(s => s?.module.getCompilationInfo()));
             }
         };
-        const until = this.until = keys => {
-            // What is waited for goes to the head of the line.
-            const now = line.filter(([key]) => keys.includes(key)), rest = line.filter(([key]) => !keys.includes(key));
-            line.splice(0, line.length, ...now, ...rest);
-            return Promise.all(keys.map(key => promised.get(key).all));
+        const one = async () => {
+            while (line.length) {
+                const [key, describe] = line.shift(), d = read.get(key) ?? describe(); read.set(key, d);
+                try { this.pipes[key] = await (d.compute ? device.createComputePipelineAsync(d) : device.createRenderPipelineAsync(d)); }
+                catch (e) { this.building.forEach(b => b.no(e)); return; }
+                this.building.get(key).yes(); this.done++;
+                progress?.(this.done, this.all);
+            }
         };
-        const [here, animals] = turns.map(t => t.map(([key]) => key)), whole = line.map(([key]) => key);
+        reading();
         for (let i = 0; i < Math.min(card.wide, this.all); i++) one();
-        this.flesh.prepared = Promise.all(animals.map(key => promised.get(key).all)).then(() => { this.flesh.ready = true; });
-        this.flesh.hurry = () => until(animals).then(() => this.flesh.prepared);
-        this.everything = Promise.all(whole.map(key => promised.get(key).all));
-        for (const p of [this.flesh.prepared, this.everything]) p.catch(() => {});
-        await Promise.all(here.map(key => promised.get(key).all));
+        this.flesh.keys = keys.filter(key => turn(key) === 2);
+        this.everything = this.until(keys); this.everything.catch(() => {});
+        await this.until(first);
         this.keptGroup = device.createBindGroup({ layout: this.pipes.again.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.farkeep.createView() }] });
+    }
+    // Those move to the head of the line.
+    until(keys) {
+        this.line.sort(([a], [b]) => keys.includes(b) - keys.includes(a));
+        return Promise.all(keys.map(key => this.building.get(key).there));
+    }
+    // What this picture will ask for and is not built yet.
+    missing(frameAt, runsAt, nruns) {
+        if (this.done === this.all) return [];
+        const f = M.floats(frameAt, 235), d = M.words(runsAt, nruns * M.DISPATCH), keys = new Set(), room = this.room(f);
+        for (let i = 0; i < d.length; i += M.DISPATCH) if (d[i] === 4) keys.add(`room${room}-${d[i + 5]}`);
+        if (this.flesh.present()) {
+            for (const key of this.flesh.keys) if (!key.startsWith('flesh-skin')) keys.add(key);
+            for (const k of this.flesh.sorts(f.subarray(M.AT.camera + 9))) keys.add(`flesh-skin${k}`);
+        }
+        return [...keys].filter(key => !this.pipes[key]);
+    }
+    // Which copy of the room's shader the place needs: see native/render.c.
+    room(f) {
+        const x = f[M.AT.camera + 9], z = f[M.AT.camera + 11];
+        return z > -150 && x > -340 ? 2 : z < -590 && ((x < -40 && z > -850) || x > 60) ? 1 : 0;
     }
     group(shape, what) {
         return this.card.device.createBindGroup({ layout: shape.layouts[1], entries: shape.pictures.flatMap(([name, binding]) => {
@@ -278,15 +296,12 @@ export class Renderer {
         this.encoder = device.createCommandEncoder();
         this.tally = { batches: 0, draws: 0 };
         const d = { batches: M.words(runsAt, nruns * M.DISPATCH), work: M.words(workAt, ncommands * M.COMMAND), length: nruns };
-        this.late = []; // pipelines this picture wanted and did not have
         const passOf = i => i < d.length ? d.batches[i * M.DISPATCH] : -1, slotOf = i => d.batches[i * M.DISPATCH + 1];
         let cursor = 0;
-        const ex = f[A.camera + 9], ez = f[A.camera + 11];
-        let room = ez > -150 && ex > -340 ? 2 : ez < -590 && ((ex < -40 && ez > -850) || ex > 60) ? 1 : 0;
-        const copies = Array.from({ length: KINDS }, (_, k) => `room${room}-${k}`).filter(key => !this.pipes[key]);
-        if (copies.length) { this.late.push(...copies); room = 2; } // for this one picture
+        const room = this.room(f);
+        this.flesh.shown = this.flesh.sorts(f.subarray(A.camera + 9));
 
-        if (this.flesh.present()) this.flesh.solve(this);
+        if (this.flesh.present()) this.flesh.solve(this); else this.flesh.rehearse(this);
         // ---- Glows, once
         if (passOf(0) === GLOW_PASS) for (const [texture, from, to] of [[this.glowtex, 0, 3], [this.lowtex, 3, 4]]) {
             const pass = this.pass('glow', null, { view: texture.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' });

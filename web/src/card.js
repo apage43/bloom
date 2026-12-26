@@ -29,7 +29,7 @@ export async function openCard(options, shaders) {
     // (620.85) damages its own records when there is more than one: of 20 first
     // visits 7 lost the card, and none when they were built one after another.
     const linux = /Linux/.test(navigator.userAgentData?.platform ?? navigator.platform);
-    card.wide = +(options.wide ?? (linux && adapter.info.vendor === 'nvidia' ? 1 : 99));
+    card.wide = +(options.wide ?? (linux && adapter.info.vendor === 'nvidia' ? 1 : Math.max(2, Math.min(8, navigator.hardwareConcurrency >> 1))));
     device.addEventListener('uncapturederror', e => { console.error('WebGPU: ' + e.error.message); options.fail?.(e.error.message); });
     device.lost.then(why => { if (why.reason !== 'destroyed') options.fail?.('The graphics card was lost: ' + why.message); });
     // One layout for the two blocks of numbers every shader has.
