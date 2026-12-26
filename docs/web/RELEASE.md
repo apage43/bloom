@@ -61,3 +61,11 @@ Read on 26 December 2026.
 - For new sites Cloudflare itself [recommends](https://developers.cloudflare.com/pages/get-started/direct-upload/) this over its older "Pages".
 - **Not certain from their pages:** whether packing on the way also covers files served this way. `site.mjs` says it. Without it a first visit fetches 27 MB instead of 24 and the game still works.
 - A download that breaks off starts again from the beginning: this service [doesn't send parts of files](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). The page copes with that.
+
+## Published so far
+
+| Version | When | What |
+|---|---|---|
+| `2026-12-26-655c359` | 26 December 2026 | The first. Commit 7a6628d as the owner had played it, with the credits page cut down to licence notices. The tag `web-2026-12-26-655c359` holds it; it is beside `main`, not on it. |
+
+The first release needed no sign-in: `wrangler` was signed in on this computer already. Looking the name up before it exists makes this computer remember for a while that it does not; `resolvectl flush-caches` helps.
