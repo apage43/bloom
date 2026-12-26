@@ -1,0 +1,34 @@
+namespace bloom
+
+// The browser's way in. web/build.py puts this file and its package.blood
+// beside a copy of the game's own files, whose `main` it takes the place of.
+extern service Page {
+    // Fills `text` with NAME=VALUE lines from the address of the page.
+    fn options(mut text: [u8]) -> i64 = "bl_web_options"
+}
+// A browser has no environment. The page's address stands in for it, so
+// every BLOOM_... switch means the same in both versions.
+fn page_options() -> std.sys.EnvMap needs { Page } {
+    let bytes = Vec.filled<u8>(16384,0)
+    bytes.truncate(Page.options(mut bytes).to_u64())
+    let text = std.text.from_utf8(bytes) ?? ""
+    let map = std.sys.EnvMap.empty()
+    for line in text.split("\n") {
+        let at = line.find("=") ?? 0
+        if at == 0 { continue }
+        map = std.sys.EnvMap.set(move map,line[0..at],line[at+1..line.len()]) ?? std.sys.EnvMap.empty()
+    }
+    map
+}
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { Page } {
+        let map = page_options()
+        provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, std.sys.SystemFs } {
+            let .Some(opts) = launch_options() else { return 1 }
+            if opts.playback == 8 { chart() }
+            else if opts.playback == 7 { tour(opts) }
+            else { play(opts) }
+            0
+        }
+    }
+}

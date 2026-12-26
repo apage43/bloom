@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Build the browser version into web/dist.
+
+    python3 web/build.py            everything
+    python3 web/build.py shaders    only the shaders and the page
+
+The game is compiled to WebAssembly from the same Blood files as native, and
+every shader is converted from the GLSL in shaders/, which stays the only
+source. Needs glslangValidator, and naga-cli 31.0.1:
+
+    cargo install naga-cli --version 31.0.1 --locked --root .blood/web/cargo
+"""
+import concurrent.futures, json, os, re, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK = f'{ROOT}/.blood/web'
+DIST = f'{ROOT}/web/dist'
+NAGA = os.environ.get('NAGA') or f'{WORK}/cargo/bin/naga'
+BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.21/blood')
+
+# ---- The game -------------------------------------------------------------
+def wasm():
+    pkg = f'{WORK}/pkg'
+    shutil.rmtree(pkg, ignore_errors=True)
+    os.makedirs(pkg)
+    for f in os.listdir(ROOT):
+        if f.endswith('.blood') and os.path.isfile(f'{ROOT}/{f}') and not f.endswith('_tests.blood') and f != 'package.blood':
+            shutil.copy(f'{ROOT}/{f}', pkg)
+    main = open(f'{pkg}/main.blood').read()
+    head, found, rest = main.partition('\npub fn main()')
+    assert found and '\nfn ' not in rest, 'main.blood: main() must come last'
+    open(f'{pkg}/main.blood', 'w').write(head)
+    for f in os.listdir(f'{ROOT}/web/blood'):
+        shutil.copy(f'{ROOT}/web/blood/{f}', pkg)
+    subprocess.run([BLOOD, 'build', 'bloom.main', '--release', '--target', 'wasm32-wasip1', '-o', f'{WORK}/bloom.wasm'], cwd=pkg, check=True)
+    shutil.copy(f'{WORK}/bloom.wasm', f'{DIST}/bloom.wasm')
+
+# ---- The shaders ----------------------------------------------------------
+# WebGPU has no loose uniforms. Everything a frame sets once stands in one
+# block, and what changes from draw to draw in a second. Every shader sees the
+# same two blocks, so one buffer serves them all; render.js fills them by name.
+FRAME = '''vec3 eye; float time; vec3 epicenter; float garden; vec3 lightCenter; float front;
+    vec2 nursery; float aspect; float focal; float lift; int stirred; int numLights; bool macroView;
+    mat3 cam; mat3 solar; mat3 afterglow; mat3 skylight; mat3 lowsun;
+    vec4 windowUV[4]; vec4 tileUV[4]; vec4 glowUV[4]; vec4 lights[48]; vec4 stirs[48];
+    vec3 impulse; float victory; bool indirectLight; bool zeroToOne'''
+DRAW = 'int layer; int mesh; int cascade; bool laying'
+
+def block(text):
+    out, at = [], 0
+    for d in text.split(';'):
+        kind, name, count = re.fullmatch(r'\s*(\w+)\s+(\w+)(?:\[(\d+)\])?\s*', d).groups()
+        size, align = {'float': (4, 4), 'int': (4, 4), 'bool': (4, 4), 'vec2': (8, 8), 'vec3': (12, 16), 'vec4': (16, 16), 'mat3': (48, 16)}[kind]
+        at = (at + align - 1) // align * align
+        out.append(dict(name=name, type=kind, count=int(count or 1), at=at, array=bool(count)))
+        at += size * int(count or 1)
+    return out, (at + 15) // 16 * 16
+BLOCKS = {'Frame': block(FRAME), 'Draw': block(DRAW)}
+KNOWN = {m['name']: m for b, _ in BLOCKS.values() for m in b}
+
+def body(name, opt, alone):
+    t = open(f'{ROOT}/shaders/{name}').read()
+    def define(what, value):
+        nonlocal t
+        assert f'#define {what} 0' in t, (name, what)
+        t = t.replace(f'#define {what} 0', f'#define {what} {value}', 1)
+    if name == 'lit.frag':
+        if opt.get('rooms') == 1: define('ROOMS', 1)
+        if opt.get('rooms') == 2: define('UPLAND', 1)
+        define('KIND', opt.get('kind', 0))
+        if not alone: t = t[:t.index('\nvoid main()') + 1]
+    return re.sub(r'#version[^\n]*', '', t)
+
+def vulkan(t, stage, varyings, uses):
+    """Desktop GLSL to what glslang wants for SPIR-V. `varyings` gives every
+    value handed from corner to pixel its place, by name; `uses` collects what
+    the shader reads, for render.js to build matching layouts."""
+    t = re.sub(r'//[^\n]*', '', t)
+    names = set()
+    def loose(m):
+        for one in m[2].split(','):
+            name, count = re.fullmatch(r'\s*(\w+)(?:\[(\d+)\])?\s*', one).groups()
+            want = KNOWN.get(name)
+            assert want and want['type'] == m[1] and want['count'] == int(count or 1), f'uniform {m[1]} {one}: not in FRAME or DRAW in web/build.py'
+            names.add(name)
+        return ''
+    def texture(m):
+        b, kind, name = int(m[1]), m[2], m[3]
+        shape = kind.replace('usampler', '').replace('sampler', '').replace('Shadow', '')
+        sampler = 'samplerShadow' if 'Shadow' in kind else 'sampler'
+        uses['textures'][name] = dict(binding=b, kind=kind)
+        return (f'layout(set=1,binding={b}) uniform {"u" if kind[0] == "u" else ""}texture{shape} {name}_t;\n'
+                f'layout(set=1,binding={b + 32}) uniform {sampler} {name}_s;\n#define {name} {kind}({name}_t,{name}_s)\n')
+    t = re.sub(r'\buniform\s+(?!u?sampler)(\w+)\s+([\w\s,\[\]]+);', loose, t)
+    t = re.sub(r'layout\(binding=(\d+)\)\s*uniform\s+(u?sampler\w+)\s+(\w+)\s*;', texture, t)
+    def store(m):
+        uses['buffers'][m[3]] = dict(binding=int(m[1]), readonly='readonly' in m[2])
+        return f'layout(std430,set=2,binding={m[1]}) {m[2]}buffer {m[3]}'
+    t = re.sub(r'layout\(std430,\s*binding=(\d+)\)\s*((?:\w+\s+)*)buffer\s+(\w+)', store, t)
+    if stage != 'comp':
+        way = 'out' if stage == 'vert' else 'in'
+        def varying(m):
+            flat, kind, out = m[1] or '', m[3], ''
+            for name in re.split(r'\s*,\s*', m[4].strip()):
+                if stage == 'vert': varyings[name] = (len(varyings), flat.strip(), kind)
+                assert name in varyings and varyings[name][1:] == (flat.strip(), kind), (name, flat, kind)
+                out += f'layout(location={varyings[name][0]}) {flat}{way} {kind} {name};\n'
+            return out
+        t = re.sub(rf'(?m)^(flat\s+)?({way})\s+(\w+)\s+([\w\s,]+);', varying, t)
+        if stage == 'frag': t = re.sub(r'(?m)^out vec4 (\w+);', r'layout(location=0) out vec4 \1;', t)
+    t = t.replace('gl_VertexID', 'gl_VertexIndex').replace('gl_InstanceID', 'gl_InstanceIndex')
+    blocks = ''
+    for i, (title, (members, _)) in enumerate(BLOCKS.items()):
+        # What this shader does not ask for keeps its place under another name.
+        rows = ' '.join(f'{m["type"]} {m["name"] if m["name"] in names else "unused_" + m["name"]}{"[%d]" % m["count"] if m["array"] else ""};' for m in members)
+        blocks += f'layout(std140,set=0,binding={i}) uniform {title} {{ {rows} }};\n'
+    return '#version 450 core\n#define WEB 1\n' + blocks + t
+
+PROGRAMS = {}
+for r in range(3):
+    for k in range(6): PROGRAMS[f'room{r}-{k}'] = (['mesh.vert'], ['lit.frag'], dict(rooms=r, kind=k))
+PROGRAMS.update({
+    'shadow': (['mesh.vert'], ['depth.frag'], {}), 'solid': (['mesh.vert'], [], {}),
+    'sky': (['screen.vert'], ['sky.frag'], {}), 'indirect': (['screen.vert'], ['indirect.frag'], {}),
+    'steam': (['mesh.vert'], ['steam.frag'], {}),
+    # These two draw to the page itself, whose first row is the top one.
+    'post': (['screen.vert'], ['post.frag'], dict(page=True)), 'ui': (['ui.vert'], ['ui.frag'], dict(page=True)),
+})
+
+def convert(name, stage, text, page):
+    """GLSL -> SPIR-V -> WGSL. naga turns the picture over (`position.y=-y`),
+    so that a picture lies in memory as OpenGL lays it, first row at the bottom,
+    and every sum in the shaders about places in a picture still holds."""
+    f = f'{WORK}/shaders/{name}.{stage}'
+    open(f, 'w').write(text)
+    r = subprocess.run(['glslangValidator', '-V', '--target-env', 'vulkan1.1', '-S', stage, f, '-o', f + '.spv'], capture_output=True, text=True)
+    if r.returncode: return None, 'glslang: ' + '\n'.join([l for l in r.stdout.split('\n') if 'ERROR' in l][:4])
+    r = subprocess.run([NAGA, f + '.spv', f + '.wgsl', '--compact'] + (['--keep-coordinate-space'] if page else []), capture_output=True, text=True)
+    if r.returncode: return None, 'naga: ' + r.stderr.strip()[:900]
+    # Our shaders ask for slopes inside branches, as OpenGL allows.
+    return ('diagnostic(off,derivative_uniformity);\n' if stage == 'frag' else '') + open(f + '.wgsl').read(), ''
+
+def shaders():
+    shutil.rmtree(f'{WORK}/shaders', ignore_errors=True)
+    os.makedirs(f'{WORK}/shaders')
+    jobs, manifest = {}, {}
+    for name, (vert, frag, opt) in PROGRAMS.items():
+        varyings, stages = {}, {}
+        for stage, files in [('vert' if frag or not name.startswith('flesh') else 'comp', vert), ('frag', frag)]:
+            if not files: continue
+            uses = dict(textures={}, buffers={})
+            text = vulkan('\n'.join(body(f, opt, len(files) == 1) for f in files), stage, varyings, uses)
+            key = text + str(bool(opt.get('page')))
+            if key not in jobs: jobs[key] = (f'{name}.{stage}', stage, text, bool(opt.get('page')))
+            stages[stage] = dict(code=jobs[key][0], **uses)
+        manifest[name] = stages
+    code, bad = {}, []
+    with concurrent.futures.ThreadPoolExecutor(16) as pool:
+        for job, (text, why) in zip(jobs.values(), pool.map(lambda j: convert(j[0].rsplit('.', 1)[0], *j[1:]), jobs.values())):
+            if why: bad.append(f'{job[0]}: {why}')
+            else: code[job[0]] = text
+    if bad: sys.exit('\n'.join(bad))
+    layout = {title: dict(size=size, members={m['name']: [m['at'], m['type'], m['count']] for m in rows}) for title, (rows, size) in BLOCKS.items()}
+    json.dump(dict(blocks=layout, programs=manifest, code=code), open(f'{DIST}/shaders.json', 'w'))
+    print(f'shaders: {len(code)} stages of {len(manifest)} programs, {os.path.getsize(DIST + "/shaders.json") // 1024} KB')
+
+def page():
+    for f in os.listdir(f'{ROOT}/web/src'): shutil.copy(f'{ROOT}/web/src/{f}', DIST)
+
+if __name__ == '__main__':
+    os.makedirs(DIST, exist_ok=True)
+    start = time.time()
+    page(); shaders()
+    if 'shaders' not in sys.argv[1:]: wasm()
+    print(f'web/dist built in {time.time() - start:.1f} s')

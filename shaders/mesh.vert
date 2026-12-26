@@ -268,7 +268,11 @@ void main() {
     shadowUV.z=.5-shadowUV.z/3072.;
     if (cascade>=0) {
         vec4 crop=windowUV[cascade];
-        gl_Position=vec4(2.*(shadowUV.xy-crop.xy)*crop.zw,2.*shadowUV.z-1.,1.);
+        float down=2.*shadowUV.z-1.;
+#ifdef WEB
+        down=shadowUV.z; // depth runs from 0 to 1 there, not from -1
+#endif
+        gl_Position=vec4(2.*(shadowUV.xy-crop.xy)*crop.zw,down,1.);
     } else {
         vec3 view=layer==3?P:transpose(cam)*(P-eye);
         float f=layer==3?1.66428:focal;

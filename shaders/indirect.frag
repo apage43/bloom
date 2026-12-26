@@ -79,7 +79,7 @@ void main() {
                     float rear=inclination(h-thickness,d2+thickness*(thickness-2.*h));
                     float base=float(side)*1.570796-offset;
                     uint mask=sectors(base-float(side)*front,base-float(side)*rear);
-                    int fresh=bitCount(mask & ~occupied);
+                    int fresh=bitCount(int(mask & ~occupied)); // signed: naga takes the kind of the answer from it
                     if (fresh==0) continue;
                     occupied|=mask;
                     float facing=clamp(dot(N,D)*inversesqrt(d2)-.065,0.,1.);

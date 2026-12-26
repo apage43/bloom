@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Runs the browser version with nobody watching, and keeps what it says.
+//
+//   node web/tools/play.mjs OUTDIR [--soft] [--keep] [--time SECONDS] [NAME=VALUE ...]
+//
+// NAME=VALUE goes into the page's address: BLOOM_REPLAY=1, BLOOM_SIZE=1920x1080.
+// Photographs land in OUTDIR as 01.png and so on, the log in OUTDIR/log.txt.
+// Chrome runs in a desktop of its own that has no screen (sway, headless), with
+// a profile of its own, on the real card. --soft draws on the processor
+// instead. --keep leaves the profile, to time a second visit.
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2), out = path.resolve(args.shift());
+const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
+const soft = flag('--soft'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 100 : +args.splice(t, 2)[1];
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+fs.mkdirSync(out, { recursive: true });
+const log = fs.createWriteStream(out + '/log.txt'), profile = out + '/profile';
+const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
+
+function png(file, w, h, rgba) {
+    const table = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
+    const crc = b => { let c = ~0; for (const x of b) c = table[(c ^ x) & 255] ^ c >>> 8; return ~c >>> 0; };
+    const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(data.length); b.copy(o, 4); o.writeUInt32BE(crc(b), 4 + b.length); return o; };
+    const head = Buffer.alloc(13); head.writeUInt32BE(w); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+    const rows = Buffer.alloc((w * 3 + 1) * h);
+    for (let y = 0, o = 0; y < h; y++) { o++; for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) rows[o++] = rgba[(y * w + x) * 4 + c]; }
+    fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]));
+}
+let chrome, sway, over = false;
+function stop(code, why) {
+    if (over) return; over = true;
+    if (why) console.log(why);
+    chrome?.kill(); setTimeout(() => { sway?.kill(); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true }); process.exit(code); }, 900);
+}
+const server = http.createServer((q, r) => {
+    const url = new URL(q.url, 'http://x');
+    if (q.method === 'POST') {
+        const parts = []; q.on('data', d => parts.push(d));
+        q.on('end', () => {
+            const body = Buffer.concat(parts), p = url.searchParams; r.end();
+            if (url.pathname === '/log') { log.write(body); process.stdout.write(body.toString().split('\n').filter(l => /^(BLOOM|FAILED|ready|WebGPU|cloth)/.test(l)).map(l => l + '\n').join('')); }
+            if (url.pathname === '/photo') {
+                const [w, h, row] = ['w', 'h', 'row'].map(k => +p.get(k)), rgba = Buffer.alloc(w * h * 4), turn = p.get('format').startsWith('bgra');
+                for (let y = 0; y < h; y++) body.copy(rgba, y * w * 4, y * row, y * row + w * 4);
+                if (turn) rgba.swap32(), rgba.forEach((_, i) => { if (i % 4 === 0) { const [a, b, c, d] = rgba.subarray(i, i + 4); rgba[i] = b; rgba[i + 1] = c; rgba[i + 2] = d; rgba[i + 3] = a; } });
+                png(`${out}/${String(p.get('n')).padStart(2, '0')}.png`, w, h, rgba);
+            }
+            if (url.pathname === '/done') stop(0, 'done');
+            if (url.pathname === '/failed') stop(1, 'FAILED ' + body);
+        });
+        return;
+    }
+    const file = path.join(dist, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
+    if (!file.startsWith(dist) || !fs.existsSync(file)) { r.statusCode = 404; r.end(); return; }
+    r.setHeader('content-type', TYPES[file.split('.').pop()] ?? 'application/octet-stream');
+    fs.createReadStream(file).pipe(r);
+});
+let room;
+server.listen(0, '127.0.0.1', async () => {
+    const at = `http://127.0.0.1:${server.address().port}`, address = `${at}/?` + new URLSearchParams([...args.map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]), ['report', at]]);
+    const env = { ...process.env }; delete env.DISPLAY; delete env.WAYLAND_DISPLAY;
+    const flags = [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+        '--disable-backgrounding-occluded-windows'];
+    if (soft) flags.push('--headless=new', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader');
+    else {
+        // The name of a socket may be no longer than 108 letters, so not in OUTDIR.
+        room = fs.mkdtempSync(`${process.env.XDG_RUNTIME_DIR}/bw-`);
+        fs.writeFileSync(room + '/config', 'output HEADLESS-1 resolution 3440x1440@60Hz position 0 0\ndefault_border none\nxwayland disable\n');
+        Object.assign(env, { XDG_RUNTIME_DIR: room, WLR_BACKENDS: 'headless', WLR_LIBINPUT_NO_DEVICES: '1' });
+        sway = spawn('sway', ['--unsupported-gpu', '-c', room + '/config'], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/sway.log', 'w')] });
+        for (let i = 0; i < 50 && !env.WAYLAND_DISPLAY; i++) { await new Promise(r => setTimeout(r, 100)); env.WAYLAND_DISPLAY = fs.readdirSync(room).find(n => /^wayland-\d+$/.test(n)); }
+        if (!env.WAYLAND_DISPLAY) return stop(1, 'no desktop, see sway.log');
+        flags.push('--ozone-platform=wayland', '--kiosk', '--enable-webgpu-developer-features');
+    }
+    chrome = spawn('/opt/google/chrome/chrome', [...flags, address], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/chrome.log', 'w')] });
+    chrome.on('exit', c => stop(1, 'Chrome left with ' + c));
+    setTimeout(() => stop(1, `stopped after ${limit} s`), limit * 1000);
+});

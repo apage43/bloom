@@ -15,3 +15,4 @@
 /concepts/**/*.zip
 /concepts/**/*.dat
 *.mp4
+/web/dist/

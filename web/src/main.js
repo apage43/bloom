@@ -1,0 +1,172 @@
+// The browser's half of the game: what native/host.c is to the desktop.
+// Every BLOOM_... switch of native works in the address: ?BLOOM_REPLAY=live
+import * as M from './memory.js';
+import { openCard } from './card.js';
+import { Geometry } from './geometry.js';
+import { Flesh } from './flesh.js';
+import { Letters } from './ui.js';
+import { Renderer } from './render.js';
+import { Input } from './input.js';
+import { sound } from './sound.js';
+
+const options = Object.fromEntries(new URLSearchParams(location.search));
+const canvas = document.getElementById('screen'), note = document.getElementById('note');
+const report = options.report; // where tools/play.mjs listens, when it runs us
+let stopped = false, log = [], posts = [];
+const post = (path, body) => { const p = fetch(`${report}/${path}`, { method: 'POST', body }).catch(() => {}); posts.push(p); return p; };
+function say(line) { console.log(line); if (report) { log.push(line); if (log.length > 400) flushLog(); } }
+function flushLog() { if (log.length) post('log', log.join('\n') + '\n'); log = []; }
+async function end(why) {
+    if (stopped) return;
+    stopped = true;
+    if (why) { say('FAILED ' + why); note.textContent = why; note.hidden = false; }
+    if (report) { flushLog(); await Promise.all(posts); post(why ? 'failed' : 'done', why ?? ''); }
+}
+options.fail = end;
+window.addEventListener('error', e => end(String(e.error?.stack ?? e.message)));
+window.addEventListener('unhandledrejection', e => end(String(e.reason?.stack ?? e.reason)));
+
+class Host {
+    constructor(card, renderer, geometry, flesh, letters) {
+        Object.assign(this, { card, renderer, geometry, flesh, letters, input: new Input(canvas), mode: 0, beat: 0, waits: [] });
+        const size = /^(\d+)x(\d+)$/.exec(options.BLOOM_SIZE ?? '');
+        this.fixed = size && [+size[1], +size[2]];
+        [this.width, this.height] = this.fixed ?? [1440, 810];
+        this.screen = canvas.getContext('webgpu');
+        this.screen.configure({ device: card.device, format: card.format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+        if (!this.fixed) new ResizeObserver(([e]) => {
+            const s = e.devicePixelContentBoxSize?.[0];
+            this.width = Math.max(1, s?.inlineSize ?? Math.round(e.contentRect.width * devicePixelRatio));
+            this.height = Math.max(1, s?.blockSize ?? Math.round(e.contentRect.height * devicePixelRatio));
+        }).observe(canvas);
+        this.breath = performance.now();
+    }
+    get replay() { return this.mode !== 0; }
+    get timing() { return this.mode === 4 || this.mode === 5; }
+    // The page's next picture. A replay that only takes photographs does not
+    // wait for the screen, but lets the page breathe now and then.
+    async next() {
+        if (!this.replay || (this.mode === 5 && !options.BLOOM_UNCAPPED)) { this.then_ = await new Promise(requestAnimationFrame); return; }
+        if (performance.now() - this.breath > 40) { await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); this.breath = performance.now(); }
+    }
+    async poll(at) {
+        if (stopped) await new Promise(() => {});
+        await this.next();
+        const now = performance.now(), v = M.view(), got = this.input.take();
+        const elapsed = this.replay ? 1 / 60 : Math.max(0, now - (this.then ?? now)) * 1e-3;
+        this.then = now; this.sampled = now;
+        at >>>= 0;
+        const h = got.hand;
+        [elapsed, got.dx, got.dy, this.width / this.height].forEach((x, i) => v.setFloat64(at + i * 8, x, true));
+        v.setBigInt64(at + 32, BigInt(this.replay ? 0 : got.bits), true);
+        v.setInt32(at + 40, this.width, true); v.setInt32(at + 44, this.height, true);
+        [h.x, h.y, h.wheel].forEach((x, i) => v.setFloat64(at + 48 + i * 8, x, true));
+        [h.held, h.edges, h.moved].forEach((x, i) => v.setBigInt64(at + 72 + i * 8, BigInt(x), true));
+    }
+    async present(snap) {
+        const { device } = this.card, [w, h] = [this.renderer.w, this.renderer.h];
+        let texture;
+        if (this.replay && (!this.timing || options.BLOOM_UNCAPPED)) {
+            // Nobody is watching: draw to a picture of our own, not to the page.
+            if (!this.own || this.own.width !== w || this.own.height !== h) this.own = device.createTexture({ size: [w, h], format: this.card.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+            texture = this.own;
+        } else {
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+            texture = this.screen.getCurrentTexture();
+        }
+        const card = this.renderer.present(texture.createView());
+        const sent = performance.now(), beat = this.beat;
+        if (snap > 0 && !options.BLOOM_NOSAVE) this.waits.push(this.photograph(texture, w, h, snap));
+        if (this.timing) {
+            const { sampled, built } = this, tally = this.renderer.tally;
+            const told = async () => {
+                const c = await card, whole = performance.now() - sampled;
+                say(`frame ${beat} ${whole.toFixed(4)} build ${(built - sampled).toFixed(2)} submit ${(sent - built).toFixed(2)} card ${(c?.card ?? 0).toFixed(2)}`);
+                if (c && options.BLOOM_PROFILE === 'pass') say('laps ' + Object.entries(c.laps).map(([n, t]) => `${n} ${t.toFixed(2)}`).join(' ') + ` batches ${tally.batches} draws ${tally.draws}`);
+            };
+            // Uncapped, one frame at a time, as native's glFinish has it.
+            if (options.BLOOM_UNCAPPED) { await device.queue.onSubmittedWorkDone(); await told(); }
+            else { this.waits.push(told()); if (this.waits.length > 200) this.waits.splice(0, 100); }
+            if (this.last_) (this.gaps ??= []).push(this.then_ - this.last_);
+            this.last_ = this.then_;
+        }
+    }
+    async photograph(texture, w, h, snap) {
+        const { device } = this.card, row = Math.ceil(w * 4 / 256) * 256;
+        const back = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder();
+        e.copyTextureToBuffer({ texture }, { buffer: back, bytesPerRow: row }, [w, h]);
+        device.queue.submit([e.finish()]);
+        await back.mapAsync(GPUMapMode.READ);
+        if (report) await post(`photo?n=${snap}&w=${w}&h=${h}&row=${row}&format=${this.card.format}`, back.getMappedRange().slice(0));
+        back.unmap(); back.destroy();
+    }
+    async close() {
+        await Promise.all(this.waits);
+        if (this.gaps) say('gaps ' + this.gaps.map(g => g.toFixed(1)).join(' '));
+        document.exitPointerLock?.();
+        await end();
+        note.textContent = 'Thank you for playing.\nReload the page to play again.'; note.hidden = false;
+    }
+    imports() {
+        const { renderer, geometry, flesh, letters, input } = this;
+        return {
+            bl_web_options: (at, n) => {
+                const text = new TextEncoder().encode(Object.entries({ BLOOM_NOSAVE: '1', ...options }).filter(([k]) => k.startsWith('BLOOM_')).map(([k, v]) => `${k}=${v}`).join('\n'));
+                M.bytes(at, n).set(text.subarray(0, n)); return BigInt(Math.min(n, text.length));
+            },
+            bl_open: mode => { this.mode = Number(mode); this.then = performance.now(); },
+            bl_poll: new WebAssembly.Suspending(at => this.poll(at)),
+            bl_present: new WebAssembly.Suspending(snap => this.present(Number(snap))),
+            bl_close: new WebAssembly.Suspending(() => this.close()),
+            bl_capture_mouse: grab => { if (!this.replay) input.capture(grab !== 0n); },
+            bl_reset_input: () => { input.reset(); this.then = performance.now(); },
+            bl_beat: id => { this.beat = Number(id); },
+            bl_materials: (pixels, _n, data) => renderer.materials(pixels, data),
+            bl_mesh: (id, v, nv, i, ni) => geometry.mesh(Number(id), v, nv, i, ni),
+            bl_instances: (slot, fixed, items, count) => geometry.instances(Number(slot), fixed !== 0n, items, count),
+            bl_flesh: (...all) => flesh.upload(...all),
+            bl_render: (...all) => { this.built = performance.now(); renderer.render(...all); },
+            bl_ui_glyphs: at => letters.glyphs(at), bl_ui_batch: (at, n) => letters.batch(at, n),
+            ...sound,
+        };
+    }
+}
+// The little of an operating system the game's own library asks for. It has no
+// files here: whatever it tries to open is not there.
+function system() {
+    let line = '';
+    return {
+        fd_read: () => 8, proc_exit: code => { throw new Error('exit ' + code); },
+        fd_write: (_fd, list, n, wrote) => {
+            const v = M.view(); let all = 0;
+            for (let i = 0; i < n; i++) {
+                const at = v.getUint32((list >>> 0) + 8 * i, true), size = v.getUint32((list >>> 0) + 8 * i + 4, true);
+                line += new TextDecoder().decode(M.bytes(at, size)); all += size;
+            }
+            v.setUint32(wrote >>> 0, all, true);
+            const lines = line.split('\n'); line = lines.pop(); lines.forEach(say);
+            return 0;
+        },
+    };
+}
+async function start() {
+    if (!WebAssembly.Suspending) throw new Error('This browser cannot run the game yet.\nIt needs Chrome or Edge 137, Firefox 153 or Safari 27.');
+    const t0 = performance.now(), took = {};
+    const module = WebAssembly.compileStreaming(fetch('bloom.wasm'));
+    const card = await openCard(options);
+    const i = card.adapter.info; say(`BLOOM | ${i.vendor} ${i.architecture} ${i.description}${i.isFallbackAdapter ? ' (software)' : ''}`);
+    took.card = performance.now() - t0;
+    const geometry = new Geometry(card), flesh = new Flesh(card), letters = new Letters(card), renderer = new Renderer(card, geometry, flesh, letters);
+    await renderer.prepare((n, all) => { note.textContent = `Preparing ${n} of ${all}`; });
+    took.shaders = performance.now() - t0 - took.card;
+    const host = new Host(card, renderer, geometry, flesh, letters), imports = host.imports();
+    const env = new Proxy(imports, { get: (o, k) => k in o ? o[k] : k === 'getentropy' ? (at, n) => { crypto.getRandomValues(M.bytes(at, n)); return 0; } : () => -1 });
+    const game = await WebAssembly.instantiate(await module, { env, wasi_snapshot_preview1: system() });
+    M.hold(game.exports.memory);
+    took.all = performance.now() - t0;
+    say('ready ' + Object.entries(took).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(' ') + ' ms');
+    note.hidden = true; document.getElementById('stand-ins').hidden = !!options.BLOOM_REPLAY;
+    canvas.focus();
+    await WebAssembly.promising(game.exports._start)();
+}
+start().catch(e => end(String(e.stack ?? e)));

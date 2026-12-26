@@ -199,12 +199,21 @@ vec3 rupture(vec3 scene,float z,float jitter) {
     return scene*through+light;
 }
 vec3 film(vec3 x) { return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+// Which pixel this is, counted from the bottom. In the browser this one step
+// draws straight to the page, whose first row is the top one.
+vec2 spot() {
+#ifdef WEB
+    return vec2(gl_FragCoord.x,float(textureSize(hdr,0).y)-gl_FragCoord.y);
+#else
+    return gl_FragCoord.xy;
+#endif
+}
 void main() {
     vec2 p=uv-.5;
     float radius=dot(p,p);
-    float noise=textureLod(dither,(gl_FragCoord.xy+floor(time*24.)*vec2(73.,41.))/512.,0.).b;
+    float noise=textureLod(dither,(spot()+floor(time*24.)*vec2(73.,41.))/512.,0.).b;
     float z=linearDepth(uv);
-    vec4 source=texelFetch(hdr,ivec2(gl_FragCoord.xy),0);
+    vec4 source=texelFetch(hdr,ivec2(spot()),0);
     vec3 c=source.a<0.?liquid(source,z):edgeAA(source.rgb);
     if (source.a>1.5 && z<185.) c=river(c,source.a,z);
     if (indirectLight) {

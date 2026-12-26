@@ -1,0 +1,10 @@
+Package {
+    name: "bloom"
+    version: "0.1.0"
+    entry: "bloom.main"
+    ffi: Ffi {
+        symbols: ["bl_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+    toolchain: "0.0.21"
+}
