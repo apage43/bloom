@@ -125,6 +125,12 @@ const FX_FRAY_TAUT: i64 = sound_id("fray-taut")
 const FX_FRAY_LAST: i64 = sound_id("fray-last")
 const FX_SECOND_RING: i64 = sound_id("second-ring")
 const FX_ROOT_WASH: i64 = sound_id("root-wash")
+const FX_RECOIL: i64 = sound_id("recoil")
+const FX_FLARE: i64 = sound_id("flare")
+const FX_LEDGE: i64 = sound_id("ledge")
+const FX_CHIPS_WET: i64 = sound_id("chips-wet")
+const FX_CHIPS_DRY: i64 = sound_id("chips-dry")
+const FX_GATE_STOP: i64 = sound_id("gate-stop")
 const FX_HEAL: i64 = sound_id("heal")
 const FX_UNLATCH: i64 = sound_id("unlatch")
 const FX_TOUCHDOWN: i64 = sound_id("touchdown")
@@ -173,7 +179,7 @@ fn Game.cord_hit(mut g: Game, e: Mob, spot: V3) {
     if e.hp == 0 {
         let p = trip_pose(e)
         g.later(FX_SNAP,e.body_point(p.left.head),1.48,0.045)
-        g.later(FX_SNAP,e.body_point(p.right.head),1.08,0.155)
+        g.later(FX_RECOIL,e.body_point(p.right.head),1.24,0.205)
     } else {
         let strand = if e.frayed < 0.34 { FX_FRAY } else if e.frayed < 0.67 { FX_FRAY_TAUT } else { FX_FRAY_LAST }
         g.cue(strand,spot,1.0)

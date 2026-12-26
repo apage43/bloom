@@ -117,7 +117,7 @@ test "running through every fight without shooting an animal still reaches the d
             g.sounds.clear()
             g.player.health = 100
             assert g.enemies.len() <= 17
-            for e in g.enemies { assert e.bout < 0 || e.hp <= 0 || e.p.sub(g.player.p).len() < 79.0 }
+            for e in g.enemies { assert e.bout < 0 || e.hp <= 0 || e.p.sub(g.player.p).len() < e.leash(78.0)+1.0 }
             if g.stage == AT_DAM { break }
         }
         assert g.stage == AT_DAM

@@ -28,6 +28,7 @@ fn Mob.tell_time(e: Mob) -> f64 {
 }
 // Reserve the start of the call AND the release. A fast attacker can
 // otherwise catch up to a slow one, giving the player a single muddy cue.
+const TELLS_APART: f64 = 0.8     // seconds between their blows
 fn Game.opening(g: Game, e: Mob) -> bool {
     if !g.fair_turn(e) { return false }
     if e.kind != BELLOWS && e.kind != HINGE && e.p.distance(g.player.p) < ELBOWS && g.screened(e) { return false }
@@ -38,7 +39,10 @@ fn Game.opening(g: Game, e: Mob) -> bool {
         if delta.dot(delta) >= 2500.0 { continue }
         let duration = other.tell_time()
         let elapsed = other.wind*duration
-        if elapsed < 0.21 || (duration-elapsed-tell).abs() < 0.245 { return false }
+        // Upstairs a fist and the cord never come over the same patch of floor
+        // together. The one that spits keeps its own time.
+        let apart = if e.bout == LOADED_CORNER && other.bout == LOADED_CORNER && e.kind != BELLOWS && other.kind != BELLOWS { TELLS_APART } else { 0.245 }
+        if elapsed < 0.21 || (duration-elapsed-tell).abs() < apart { return false }
     }
     true
 }

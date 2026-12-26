@@ -107,6 +107,34 @@ fn Game.makes_way(g: Game, actor: Mob, old: V3, dt: f64) -> Mob {
     e.grade = contact_grade(g.land,e)
     e
 }
+// In the gallery there are six of them on one floor. One that has just landed its
+// blow does not stop there and draw the next at the runner's elbow: it keeps the
+// line it came in on, round the runner and out the other side, and turns there.
+const ONWARD: f64 = 1.5     // seconds, at most
+const CLEAR_OF: f64 = 6.8   // metres: far enough to be seen coming again
+fn Mob.way_past(e: Mob, p: V3) -> V3 {
+    let d = e.p.sub(p).flat()
+    let out = if d.len() < 0.1 { e.pass.mul(-1.0) } else { d.unit() }
+    // Past them already: on, and away.
+    if d.dot(e.pass) > 0.0 { return e.pass.mul(0.8).add(out.mul(0.6)).unit() }
+    let round = floor_at(out.z,-out.x)
+    let on = round.dot(e.pass)
+    if on < 0.0 || (on < 0.05 && on > -0.05 && e.temper.lane < 0.0) { round = round.mul(-1.0) }
+    round.add(out.mul(0.25)).unit()
+}
+fn Game.runs_on(g: Game, actor: Mob, dt: f64) -> Mob {
+    let e = actor
+    e.onward = decay(e.onward,dt)
+    if e.p.sub(g.player.p).flat().len() > CLEAR_OF { e.onward = 0.0; return e }
+    let dir = e.way_past(g.player.p)
+    e.yaw = e.yaw+clamp(angle_off(dir.x.atan2(dir.z),e.yaw),-6.5*dt,6.5*dt)
+    let from = e.p
+    let pace = mix(6.2,9.4,e.onward/ONWARD)*(0.55+0.45*sat(e.front().dot(dir)))
+    e = g.stride(e,dir.mul(pace*dt),dt)
+    // A rail or another body in the way: it leaves it at that.
+    if e.p.distance(from) < 0.25*pace*dt { e.onward = decay(e.onward,3.0*dt) }
+    e
+}
 // Killed there, it goes down to that side and not on its feet in front of you.
 fn Mob.falls_aside(mut e: Mob, eye: V3, spot: V3) {
     if e.kind == DAM || (e.kind == HINGE && e.cling.fall < 1.0) || e.snare.hung { return }

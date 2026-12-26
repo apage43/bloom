@@ -84,7 +84,8 @@ struct Drill {
     pair: bool = false,
     // The gate has gone: how much longer its first fan may wait to be looked at,
     // and how long the mouth has been in view.
-    await: f64 = 0.0, seen: f64 = 0.0,
+    // `first` is true until that fan is over.
+    await: f64 = 0.0, seen: f64 = 0.0, first: bool = false,
     // A fist in the floor: how long still, and until the teeth give.
     stuck: f64 = 0.0, tear: f64 = 0.0, lessons: i64 = 0,
     // A wrist has just gone: how much longer it only reels.
@@ -161,6 +162,7 @@ fn Game.has_move(g: Game, e: Mob, m: i64) -> bool {
 }
 // Called when a blow has gone home. Sets up the next, or lets it hang.
 fn Game.follow(mut g: Game, mut e: Mob) {
+    g.drill.first = false
     let next = NOTHING
     let clean = g.player.struck_at < g.drill.since
     // Once it has hurt somebody it does not pile on: the phrase ends there.
