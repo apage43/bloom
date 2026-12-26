@@ -28,23 +28,67 @@ The fixed size has room for more than four times what the replays need. If a pic
 
 - The page asks for nothing beyond what WebGPU promises on every card, up to a picture of 3840x2160.
 - A larger picture needs storage buffers over 128 MB. Where the card has them, the page uses them. Where it has not, it draws a smaller picture and enlarges it. That second case is **not tested**: I have no such card.
-- Memory on the card at 3440x1440: LATER.
+- Memory on the card at 3440x1440, with eight wounded shoulders: 949 MB, native 799 MB. An 8 GB card that is already nearly full can run out; that happened to me with several copies running at once.
 
 ## Preparing the shaders
 
-LATER
+There are now 60 shader files, 24 of them for the animals. They are built in the order the game needs them. Before each picture the page works out which ones that picture uses, and waits only for those. Everything else goes on being built behind the title and during play.
+
+One start each, 3440x1440, by a player who presses Play at once:
+
+| | First visit, this machine | Second visit | First visit, eight side by side |
+|---|---|---|---|
+| Title appears | 7.3 s | 1.8 s | 3.4 s |
+| Held at the first animal | 2.9 s | 0.5 s | 0.2 s |
+| Everything built | 31 s | 6.7 s | 7.4 s |
+
+- **NVIDIA on Linux builds them one at a time**, because of the driver fault below. All other systems build up to eight side by side. I could only try that here, with NVIDIA, so the last column is a guess for other cards.
+- Someone who looks at the title for about seven seconds on a first visit is never held at the first animal. While the game is held, a line says how far it is.
+- In that first half minute the game may be held once more, for about half a second, when a wounded animal first comes within arm's reach.
+- The first use of the animals' shaders cost one pause of 100 ms. They are now run once over nothing behind the title, and the pause is gone.
+- About half of the old waiting time was Chrome reading all the shader files before building the first. It now reads them in the same order, just ahead.
+- Before play 2.0 MB are fetched, 23.5 MB in all.
 
 ## The fault in NVIDIA's driver
 
-LATER
+**It got worse with the animals, and building one shader at a time stopped it.** Each start is a first visit; four to six browsers ran at once.
+
+| Built side by side | Starts | Started over | |
+|---|---|---|---|
+| All (step 1, rooms only) | 155 | 8 | |
+| All | 20 | 7 | and one never got there |
+| 8 | 20 | 4 | and one never got there |
+| 4 | 20 | 3 | |
+| 2 | 39 | 2 | three more ran out of card memory and are left out |
+| **1, as it is now** | **60** | **0** | plus 20 of 20 in an earlier order |
+
+- I found no single shader to blame: the very same ones, built one after another, never failed. Nearly all of 17 crash dumps end in the same three places of the driver's compiler (`libnvidia-eglcore`, 620.85.02). In other cases the card itself refused damaged shader code (kernel message Xid 13).
+- Of the 60, six were stopped by my time limit of 85 s when other work slowed the machine; their animals were ready, the last shaders were not.
+- The page still starts over by itself if the card is lost before all shaders are built.
+- The dumps took room in `/var/lib/systemd/coredump`: about 18 of them are mine. The system trims that folder by itself. The counting tool no longer leaves any.
 
 ## Against native
 
-LATER
+284 pictures: 35 moments on each route at 1920x1080, films of the dam from 255 s to the garden on both routes, the fall through the big wound (lower road, 149 to 154 s), eight wounded shoulders, animals shot in many places, and animals falling dead.
+
+| | Mean difference, of 255 | Pixels off by more than 32, at most |
+|---|---|---|
+| 35 moments, upper | up to 0.69 | 0.46% |
+| 35 moments, lower | up to 0.73 | 0.46% |
+| Fall through the wound | up to 0.56 | 0.31% |
+| Dam to garden, both routes | up to 1.59 | 0.37% |
+| Eight wounded shoulders | up to 0.84 | 0.01% |
+| Shot in many places; falling dead | up to 0.79 | 0.01% |
+
+On the animals and in their wounds I can see no difference, even eight times over.
 
 ## Native is unchanged
 
-LATER
+- Five shaders have small `#ifdef WEB` parts. `flesh_solve.comp` also has one early return written as an `if`, for both.
+- 70 pictures of both routes, old shaders against new: 67 the same byte for byte. In the other three, 3 to 5 pixels differ by 1 or 2 steps of 255. Native does that against itself too: three more runs with the old shaders differed in one or two pictures each.
+- `blood check`, all 433 tests and the six audit runs pass.
+
+**Something I found in native and did not touch:** `make_room(98304)` in `native/flesh.c` is said to be twice what any fight has asked for. The dam needs up to 179,404. So native makes these buffers anew in the middle of that fight, which may be a hitch. 262,144 would do; the browser starts with that.
 
 ## Time at 3440x1440
 
