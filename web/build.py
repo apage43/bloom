@@ -24,13 +24,19 @@ def wasm():
     pkg = f'{WORK}/pkg'
     shutil.rmtree(pkg, ignore_errors=True)
     os.makedirs(pkg)
-    for f in os.listdir(ROOT):
-        if f.endswith('.blood') and os.path.isfile(f'{ROOT}/{f}') and not f.endswith('_tests.blood') and f != 'package.blood':
-            shutil.copy(f'{ROOT}/{f}', pkg)
-    main = open(f'{pkg}/main.blood').read()
-    head, found, rest = main.partition('\npub fn main()')
+    # The game's files may stand in folders of their own; the copy keeps them.
+    entry = None
+    for at, folders, files in os.walk(ROOT):
+        folders[:] = [d for d in folders if not d.startswith('.') and not (at == ROOT and d in ('web', 'docs', 'tools'))]
+        for f in files:
+            if not f.endswith('.blood') or f.endswith('_tests.blood') or f == 'package.blood': continue
+            to = os.path.join(pkg, os.path.relpath(at, ROOT), f)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copy(f'{at}/{f}', to)
+            if f == 'main.blood': entry = to
+    head, found, rest = open(entry).read().partition('\npub fn main()')
     assert found and '\nfn ' not in rest, 'main.blood: main() must come last'
-    open(f'{pkg}/main.blood', 'w').write(head)
+    open(entry, 'w').write(head)
     for f in os.listdir(f'{ROOT}/web/blood'):
         shutil.copy(f'{ROOT}/web/blood/{f}', pkg)
     subprocess.run([BLOOD, 'build', 'bloom.main', '--release', '--target', 'wasm32-wasip1', '-o', f'{WORK}/bloom.wasm'], cwd=pkg, check=True)
