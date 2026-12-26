@@ -14,6 +14,7 @@ const SOFFIT: f64 = 0.93    // from the road's surface to the bottom of its slab
 // along it, so every beam between the two throws its edge forward.
 fn soffit_lamp(p: V3) needs { Draw } {
     block(p.x,p.y+0.17,p.z,0.52,0.14,0.52,IRON_DARK,DULL_IRON)
+    Draw.rod(p.x,p.y+0.2,p.z,p.x,p.y+0.95,p.z,0.07,0.07,IRON_DARK,DULL_IRON)
     Draw.rod(p.x,p.y-0.2,p.z,p.x,p.y+0.12,p.z,0.15,0.17,0xffc887,GLOWING)
     for k in 0..4i64 {
         let d = facing(1.5707963*k.to_f64()+0.785).mul(0.21)

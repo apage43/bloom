@@ -330,7 +330,7 @@ fn crest_works(land: Land) needs { Draw } {
         if s.gate != 0 { gate_bearing(s) }
         else if outer_deck(s) {
             if in_works(s.p) { plate_girder(s) } else { crest_truss(s) }
-            if s.rise != 0.0 && s.p.y > 7.0 && in_works(s.p) { trestle_rockers(s) }
+            if s.rise != 0.0 && s.p.y > 7.0 && in_works(s.p) && !in_forebay(s.p) { trestle_rockers(s) }
             if s.rise != 0.0 && s.p.y > 7.0 { skew_trestle(s.p,s.half*0.89,false,skew(s.side)) }
         }
         else if s.station == 55 { apron_foot(s) }
