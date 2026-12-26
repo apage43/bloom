@@ -114,4 +114,24 @@ My tools now wait for the thing itself. A run that hits the guard against hangs 
 
 ## Time at 3440x1440
 
-LATER
+An estimate, not a condition: one round in turn on the merged version, RTX 2080 SUPER, milliseconds a picture, middle value. "Browser needs more" compares the same picture in both; in brackets, the middle half of all pictures.
+
+| Stretch | Card, native | Card, browser | Browser needs more | Processor, native | Processor, browser |
+|---|---|---|---|---|---|
+| Eight wounded shoulders | 15.9 | 18.1 | 2.1 (1.8 to 2.4) | 2.2 | 3.5 |
+| Opening fights, 2-12 s | 10.2 | 14.2 | 3.9 (3.6 to 4.2) | 4.2 | 5.9 |
+| Fall through the wound, lower, 149-154 s | 9.8 | 11.4 | 1.4 (0.5 to 2.2) | 2.9 | 5.8 |
+| Crowded fight, 205-212 s | 9.8 | 12.2 | 2.1 (1.7 to 2.5) | 5.3 | 6.8 |
+| Dam, upper, 255-262 s | 14.4 | 16.5 | 2.1 (1.9 to 2.4) | 4.4 | 6.8 |
+| Dam, lower, 265-272 s | 14.2 | 16.5 | 2.3 (2.0 to 2.5) | 4.1 | 5.4 |
+
+- **Both are counted alike.** Native starts its clock only after bending the skin into its pose; the browser counts that in. I measured that step separately (0.5 to 1.0 ms) and added it to native.
+- **Two earlier rounds**, with other work on the machine, gave middle differences of 1.4 to 4.1 ms, and once 7.0.
+- **Sixty pictures a second leave 16.7 ms.** At this size and on this card the dam comes close to that in the browser, and eight wounded shoulders go over it. Native is close there too.
+- **Where it goes**, for the eight shoulders: about 1 ms is the bending step, which takes twice as long in the browser. The rest is spread over many small steps. The work is the same, as counted above. Why the opening costs more than the rest I have not looked into.
+
+## What a person must still try
+
+- Playing it, and listening. In these runs the page could not catch the mouse, because a desktop without a screen has no pointer.
+- Other cards, and Windows and Mac: whether shaders can be built side by side there, and how fast it draws.
+- A card that is nearly full. The page starts over up to three times and then asks to close other programs. The starting over I have seen; the new sentence I have not.
