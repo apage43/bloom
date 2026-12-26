@@ -50,14 +50,17 @@ fn flower_walk(g: Game, time: f64) needs { Draw } {
     for i in 0..ROOTS {
         let thin = i > 4
         for n in 1..13u64 {
+            // The thin ones lie in the furrows: pieces twice as long will do.
+            if thin && n%2 == 0 { continue }
+            let share = if thin { 1.0 } else { 0.5 }
             let s = reach[n]
             let p = woodway(i,s,growth)
             let r = root_thick(i,s)
             // From half way to the one before to half way to the next, so that
             // it bends over the crest and no joint opens there.
-            let a = between(woodway(i,reach[n-1],growth),p,0.5)
-            let b = between(p,woodway(i,reach[n+1],growth),0.5)
-            sinew(a,p,b,0.5*(r+root_thick(i,reach[n-1])),0.5*(r+root_thick(i,reach[n+1])),if thin { 5 } else { 9 },root_tint(i,growth*(if thin { 0.5 } else { 1.0 })),BARK)
+            let a = between(p,woodway(i,reach[n-1],growth),share)
+            let b = between(p,woodway(i,reach[n+1],growth),share)
+            sinew(a,p,b,mix(r,root_thick(i,reach[n-1]),share),mix(r,root_thick(i,reach[n+1]),share),if thin { 5 } else { 9 },root_tint(i,growth*(if thin { 0.5 } else { 1.0 })),BARK)
             // Here and there a shoot stands up out of the furrow.
             if thin && (n.to_i64()+i)%4 == 1 && growth > 0.48 && !(p.z < -784.0 && s.abs() < NORTH_BANK) {
                 let a = s+4.8*i.to_f64()+0.19*sin(time*2.12+s)

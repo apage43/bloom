@@ -68,6 +68,14 @@ fn lake_tongue(x: f64) -> V3 {
     }
     best
 }
+// Whether a broad fall stands before this column of the sheet all the way across.
+fn behind_a_fall(i: i64) -> bool {
+    for k in 0..GREAT_FALLS {
+        let f = great_fall(k)
+        if lake_x(i) > f.x-0.9*f.half && lake_x(i+1) < f.x+0.9*f.half { return true }
+    }
+    false
+}
 fn lake_x(i: i64) -> f64 { -48.0+3.0*i.to_f64() }
 fn lake_z(j: i64) -> f64 { SILL_Z+0.2+2.28*j.to_f64() }
 // The stone as something to run down: where its top and its torn lower edge lie.
@@ -149,7 +157,9 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
         let f = great_fall(i)
         let n = i.to_f64()
         for k in [1i64,0] {
-            let first = if k == 0 { 0 } else { 1+i%3 }
+            // Only the great ones are thick enough to be thrown twice.
+            if k == 1 && f.half < 4.0 { continue }
+            let first = if k == 0 { 0 } else { 5+i%3 }
             let last = if k == 0 { LAKE_ROWS-2 } else { 7+(3*i)%7 }
             for j in first..last {
                 let s = [j,j+1]
@@ -172,7 +182,10 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
         }
     }
     for i in 0..LAKE_COLS-1 {
+        let hidden = behind_a_fall(i)
         for j in 0..LAKE_ROWS-1 {
+            // What shows through the tears of a fall is the dark behind it.
+            if hidden && j < LAKE_ROWS-3 { continue }
             let at = (i*LAKE_ROWS+j).to_u64()
             let (a,b,c,d) = (grid[at],grid[at+1],grid[at+side],grid[at+side+1])
             if a.sub(b).len()+c.sub(d).len() < 0.05 || a.y.max(b.y).max(c.y.max(d.y)) < 0.04 { continue }
