@@ -44,6 +44,8 @@ struct Mob {
     // Seconds across the middle of the view at arm's length, signed by the side it
     // leaves by (arms_length); and where it is crossing to, for how long (splash).
     faced: f64 = 0.0, pass: V3 = V3 {}, passing: f64 = 0.0,
+    // Has just landed its blow and is running on past, for this much longer (arms_length).
+    onward: f64 = 0.0,
     // The pair: how much of the cord has been shot through, 0 to 1.
     frayed: f64 = 0.0,
     // The dam: the ring it has just sent has a second one behind it.
