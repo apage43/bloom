@@ -17,7 +17,7 @@
 set -e
 T=$(dirname "$(realpath "$0")"); O=${AUDIT:-/tmp/bloom-audit-$(basename "$PWD")}; mkdir -p "$O"
 export BLOOM_NOSAVE=1
-export SDL_VIDEO_DRIVER=offscreen  # never open a window on the desktop
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy  # never a window on the desktop, never a sound
 runs() {
     r() { n=$1; shift; env BLOOM_TRACE=1 BLOOM_AUDIT=1 BLOOM_REPLAY=sound "$@" ./bloom > /dev/null 2> "$O/run-$n.log" || echo "$n stopped with an error, see $O/run-$n.log"; }
     r upper & r lower BLOOM_ROUTE=lower & r upper-sun BLOOM_CAST=sunflower & r lower-sun BLOOM_ROUTE=lower BLOOM_CAST=sunflower &

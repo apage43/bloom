@@ -8,7 +8,7 @@ import os, subprocess, sys
 from PIL import Image
 w, h = map(int, sys.argv[1].split('x')); every, out = int(sys.argv[2]), sys.argv[3]
 os.makedirs(out, exist_ok=True)
-env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', BLOOM_REPLAY='video', BLOOM_NOSAVE='1', BLOOM_SIZE=f'{w}x{h}')
+env = dict(os.environ, SDL_VIDEO_DRIVER='offscreen', SDL_AUDIO_DRIVER='dummy', BLOOM_REPLAY='video', BLOOM_NOSAVE='1', BLOOM_SIZE=f'{w}x{h}')
 p = subprocess.Popen(sys.argv[5:], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
 i = 0
 while len(raw := p.stdout.read(w * h * 4)) == w * h * 4:

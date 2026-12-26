@@ -7,12 +7,13 @@
 // Photographs land in OUTDIR as 01.png and so on, the log in OUTDIR/log.txt.
 // Chrome runs in a desktop of its own that has no screen (sway, headless), with
 // a profile of its own, on the real card, and plays into a sound system of its
-// own that has no speaker (PipeWire). sound=at-once lets sound begin without a
+// own that has no speaker (PipeWire); if that is not there, or ends, the run stops,
+// so nothing is ever heard on the desktop. sound=at-once lets sound begin without a
 // click; with BLOOM_PROFILE=1 the log then counts its gaps. --soft draws on the processor
 // instead. --keep leaves the profile, to time a second visit. --slow serves the
 // files no faster than that many megabits a second, packed as a real server would.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { spawn } from 'node:child_process';
+import { spawn as start, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2), out = path.resolve(args.shift());
@@ -34,12 +35,15 @@ function png(file, w, h, rgba) {
     fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]));
 }
 let chrome, sway, others = [], over = false;
+// However this program ends, even killed, what it started ends with it.
+const spawn = (name, more, how) => start('setpriv', ['--pdeathsig', 'KILL', name, ...more], how);
 function stop(code, why) {
     if (over) return; over = true;
     if (why) console.log(why);
-    chrome?.kill(); setTimeout(() => { sway?.kill(); others.forEach(o => o.kill()); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true }); process.exit(code); }, 900);
+    chrome?.kill(); setTimeout(() => { sway?.kill(); others.forEach(o => o.kill()); log.end(); if (!keep) fs.rmSync(profile, { recursive: true, force: true }); if (room) fs.rmSync(room, { recursive: true, force: true, maxRetries: 5 }); process.exit(code); }, 900);
 }
-process.on('SIGTERM', () => stop(0, 'asked to stop'));
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => stop(0, 'asked to stop'));
+process.stdout.on('error', () => stop(1)); // nobody reads any more
 const server = http.createServer((q, r) => {
     const url = new URL(q.url, 'http://x');
     if (q.method === 'POST') {
@@ -85,8 +89,8 @@ server.listen(0, '127.0.0.1', async () => {
         '--disable-backgrounding-occluded-windows'];
     // The name of a socket may be no longer than 108 letters, so not in OUTDIR.
     room = fs.mkdtempSync(`${process.env.XDG_RUNTIME_DIR}/bw-`);
-    delete env.DBUS_SESSION_BUS_ADDRESS; delete env.PIPEWIRE_REMOTE;
-    Object.assign(env, { XDG_RUNTIME_DIR: room, PULSE_SERVER: `unix:${room}/pulse/native`, ALSA_CONFIG_PATH: '/dev/null' });
+    for (const n of ['DBUS_SESSION_BUS_ADDRESS', 'PIPEWIRE_REMOTE', 'PULSE_SINK', 'PULSE_COOKIE']) delete env[n];
+    Object.assign(env, { XDG_RUNTIME_DIR: room, PIPEWIRE_RUNTIME_DIR: room, PULSE_RUNTIME_PATH: room + '/pulse', PULSE_SERVER: `unix:${room}/pulse/native`, ALSA_CONFIG_PATH: '/dev/null' });
     const module = (name, more = '') => `{ name = libpipewire-module-${name} ${more} }`;
     fs.writeFileSync(room + '/quiet.conf', `context.properties = { support.dbus = false core.daemon = true core.name = pipewire-0 default.clock.rate = 48000 default.clock.quantum = 256 default.clock.min-quantum = 128 }
 context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
@@ -94,9 +98,19 @@ context.modules = [ ${module('rt', 'args = { nice.level = -11 } flags = [ ifexis
 context.objects = [ { factory = adapter args = { factory.name = support.null-audio-sink node.name = nowhere media.class = Audio/Sink audio.position = [ FL FR ] object.linger = true } } ]
 `);
     const quiet = { env: { ...env, XDG_STATE_HOME: room, XDG_CONFIG_HOME: room }, stdio: 'ignore' };
-    others.push(spawn('pipewire', ['-c', room + '/quiet.conf'], quiet)); await new Promise(r => setTimeout(r, 200));
-    others.push(spawn('wireplumber', ['-p', 'policy'], quiet), spawn('pipewire', ['-c', 'pipewire-pulse.conf'], quiet));
-    for (let i = 0; i < 30 && !fs.existsSync(room + '/pulse/native'); i++) await new Promise(r => setTimeout(r, 100));
+    // Chrome may start only when this sound system answers and has the one outlet
+    // that leads nowhere. Should any part of it end later, Chrome is killed at once.
+    const part = (name, ...more) => {
+        const o = spawn(name, more, quiet); others.push(o);
+        for (const e of ['exit', 'error']) o.on(e, () => { if (!over) { chrome?.kill('SIGKILL'); stop(1, 'the silent sound system ended: ' + name); } });
+    };
+    part('pipewire', '-c', room + '/quiet.conf'); await new Promise(r => setTimeout(r, 200));
+    part('wireplumber', '-p', 'policy'); part('pipewire', '-c', 'pipewire-pulse.conf');
+    const outlets = () => (spawnSync('pactl', ['list', 'short', 'sinks'], { env, timeout: 2000 }).stdout ?? '').toString().trim().split('\n').map(l => l.split('\t')[1]).join();
+    let heard = '';
+    for (let i = 0; i < 50 && !over && (heard = outlets()) !== 'nowhere'; i++) await new Promise(r => setTimeout(r, 100));
+    if (over) return;
+    if (heard !== 'nowhere') return stop(1, `no silent sound system (outlets: ${heard || 'none'}), so Chrome was not started`);
     if (args.includes('sound=at-once')) flags.push('--autoplay-policy=no-user-gesture-required');
     if (soft) flags.push('--headless=new', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader');
     else {
@@ -108,6 +122,7 @@ context.objects = [ { factory = adapter args = { factory.name = support.null-aud
         flags.push('--ozone-platform=wayland', '--kiosk', '--enable-webgpu-developer-features');
     }
     if (process.env.CHROME_FLAGS) flags.push(...process.env.CHROME_FLAGS.split(' '));
+    if (over) return;
     chrome = spawn('/opt/google/chrome/chrome', [...flags, address], { env, stdio: ['ignore', 'ignore', fs.openSync(out + '/chrome.log', 'w')] });
     chrome.on('exit', c => stop(1, 'Chrome left with ' + c));
     setTimeout(() => stop(1, `stopped after ${limit} s`), limit * 1000);
