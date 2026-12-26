@@ -190,3 +190,98 @@ test "whoever comes behind the linked pair waits until the runner has taken it o
     for i in 0..720 { late.meets_pair(0.01) }
     assert !late.holds_for_pair(LOADED_CORNER,4)
 }
+test "upstairs one that has landed its blow runs on past and is seen again before it goes again" {
+    for kind in [SHOULDER,TRIP] {
+        let g = in_the_gallery()
+        g.enemies.push(stood(g,kind,0.1,2.4,0.4))
+        g.enemies[0].bout = LOADED_CORNER
+        g.enemies[0].yaw = towards_mob(g.player.yaw)
+        g.enemies[0].lunge = 0.6
+        let from = g.enemies[0].p.sub(g.player.p).flat().unit()
+        let landed = false
+        let clear: f64 = -1.0
+        for i in 0..260i64 {
+            let was = g.enemies[0].p
+            g.think(0.01)
+            let e = g.enemies[0]
+            assert e.p.distance(was) < 0.3
+            if e.connected { landed = true }
+            if landed && clear < 0.0 {
+                if e.p.sub(g.player.p).flat().len() > 5.5 { clear = 0.01*i.to_f64() } else { assert e.wind == 0.0 }
+            }
+        }
+        assert landed && clear > 0.0 && clear < 1.9
+    }
+}
+test "upstairs the fist and the cord are kept apart, and whatever spits is not" {
+    let g = in_the_gallery()
+    g.enemies.push(stood(g,SHOULDER,-3.0,7.0,0.4))
+    g.enemies.push(stood(g,TRIP,3.0,7.0,1.1))
+    g.enemies.push(stood(g,BELLOWS,0.0,12.0,2.1))
+    for i in 0..3u64 { g.enemies[i].bout = LOADED_CORNER }
+    g.clock = 40.0
+    let fist = g.enemies[0].tell_time()
+    let cord = g.enemies[1].tell_time()
+    g.enemies[0].wind = 1.0-(cord-0.45)/fist
+    assert !g.opening(g.enemies[1])
+    assert g.opening(g.enemies[2]) || (cord-0.45-g.enemies[2].tell_time()).abs() < 0.245
+    // The cord is drawn only once the fist has been thrown.
+    g.enemies[0].wind = 0.0
+    assert g.opening(g.enemies[1])
+}
+test "after the first fan the fire stands up over the far edge in every lane but one, and leaps as its clot goes by" {
+    let g = at_the_breach(3)
+    let e = g.enemies[0]
+    e.wind = 0.1
+    let low = e.front_high(4)
+    e.wind = 0.95
+    assert low < 0.2 && e.front_high(4) > 0.5
+    e.wind = 0.0
+    // In turn, the way the clots go.
+    for i in 0..10i64 {
+        e.lunge = 0.97-0.08*i.to_f64()-0.24
+        assert e.front_high(i) > 1.1
+        assert e.front_high(i) > e.front_high(10) || i > 7
+    }
+    assert on_the_bridge(xyz(182.0,6.3,-783.0),1.0) && !on_the_bridge(xyz(182.0,1.7,-775.0),1.0)
+    // Not in the first: that one is learned on the threads.
+    let g = at_the_breach(3)
+    g.drill.act = 2
+    g.spell_time = 0.0
+    let e = g.enemies[0]
+    e.action = 2
+    e.timer = 0.0
+    let fans: i64 = 0
+    g.enemies[0] = e
+    for i in 0..3000i64 {
+        let was = g.enemies[0].wind
+        g.player.health = 100
+        g.tick(Input {},0.01)
+        g.sounds.clear()
+        e = g.enemies[0]
+        if was == 0.0 && e.wind > 0.0 && e.action%3 == VOLLEY {
+            fans = fans+1
+            assert g.drill.first == (fans == 1)
+        }
+    }
+    assert fans > 1
+}
+test "before one jumps down a storey it breaks the edge up, and that lands ahead of it" {
+    let near = Mob { kind:SHOULDER,p:xyz(0.0,5.0,0.0),hp:128,max_hp:128,size:1.0,phase:0.4,timer:1.0,pass:xyz(1.0,5.0,0.0),target:V3 {} }
+    let high = Mob { pass:xyz(1.0,21.0,0.0), ..near }
+    assert near.crouch() == CROUCH && high.crouch() == LONG_CROUCH
+    // The first lump is down before the body can be, which also has to go up first.
+    let lump = 0.15+(21.0f64/11.0).sqrt()
+    let body = LONG_CROUCH+(44.0f64*1.9).sqrt()/22.0+((1.9f64+21.0)/11.0).sqrt()
+    assert body-lump > 0.8
+}
+test "the scouts of the wheelhouse and the cut are on their way while the player is still coming" {
+    for id in [WHEELHOUSE,CUT] {
+        assert reach_of(id,0) > 80.0 && reach_of(id,2) == 34.0
+        let e = Mob { kind:SHOULDER,p:V3 {},hp:128,max_hp:128,size:1.0,phase:0.4,timer:1.0,bout:id }
+        assert e.sees() >= reach_of(id,0) && e.leash(78.0) > e.sees()
+    }
+    assert !on_ground(CUT,2,xyz(-170.0,0.0,-480.0),0) && on_ground(CUT,2,xyz(-170.0,0.0,-500.0),0)
+    let usual = Mob { kind:SHOULDER,p:V3 {},hp:128,max_hp:128,size:1.0,phase:0.4,timer:1.0,bout:PLAZA }
+    assert usual.leash(78.0) == 78.0
+}

@@ -33,13 +33,13 @@ fn arena(id: i64) -> Arena {
         1 => Arena { p:floor_at(-180.0,-88.0),radius:52.0,low:24.0,high:38.0,count:6,cap:4,doors:8 },
         2 => Arena { p:floor_at(-120.0,-88.0),radius:125.0,low:-3.0,high:12.0,count:7,cap:4,doors:10 },
         3 => Arena { p:floor_at(-254.0,-204.0),radius:130.0,low:-3.0,high:33.0,count:11,cap:4,doors:25 },
-        4 => Arena { p:floor_at(-176.0,-402.0),radius:88.0,low:-3.0,high:30.0,count:7,cap:5,doors:18 },
+        4 => Arena { p:floor_at(-176.0,-402.0),radius:110.0,low:-3.0,high:30.0,count:7,cap:5,doors:18 },
         6 => Arena { p:floor_at(-200.0,-728.0),radius:70.0,low:-1.0,high:13.0,count:7,cap:4,doors:11 },
         7 => Arena { p:floor_at(-85.0,-764.0),radius:38.0,low:51.0,high:63.0,count:8,cap:6,doors:11 },
         8 => Arena { p:floor_at(-19.0,-722.0),radius:41.0,low:-2.0,high:27.0,count:9,cap:4,doors:20 },
         9 => Arena { p:floor_at(-26.0,-34.0),radius:46.0,low:43.0,high:52.0,count:11,cap:5,doors:8 },
-        10 => Arena { p:floor_at(-180.0,-540.0),radius:64.0,low:-3.0,high:9.0,count:4,cap:4,doors:6 },
-        _ => Arena { p:floor_at(-177.0,-634.0),radius:58.0,low:-3.0,high:12.0,count:13,cap:6,doors:12 }
+        10 => Arena { p:floor_at(-180.0,-540.0),radius:102.0,low:-3.0,high:9.0,count:4,cap:4,doors:6 },
+        _ => Arena { p:floor_at(-177.0,-634.0),radius:72.0,low:-3.0,high:12.0,count:13,cap:6,doors:12 }
     }
 }
 // Where it lands, and what it comes out of (openings.blood has the table).
@@ -96,6 +96,8 @@ fn on_ground(id: i64, i: i64, p: V3, opened: i64) -> bool {
         1 => i < 2 || p.x < -152.0 || p.z < -78.0,
         6 => i < 4 || p.z < -742.0 || button(opened,PUMP_OPEN),
         8 => i < 3 || p.y < 19.8,
+        // Two run up the channel to meet the player; two hold its far end.
+        10 => i < 2 || p.z < -497.0,
         3 => i < 3 || p.z < (if i < 6 { -150.0 } else { -203.0 }),
         _ => true
     }
@@ -107,14 +109,20 @@ fn bout_due(g: Game, id: i64) -> bool {
         1 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y > 24.0 && p.y < 38.0 && p.x < -140.0 && p.x > -212.0 && p.z < -51.0,
         2 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y < 8.0 && p.z < -60.0 && p.z > -141.0 && p.x > -226.0,
         3 => button(g.opened,PLATES_OPEN) && p.z < -78.0 && p.z > -262.0 && p.x < -228.0,
-        4 => button(g.opened,PLATES_OPEN) && !button(g.opened,CLUTCH_OPEN) && p.x < -108.0 && p.z < (if p.y > 9.0 { -314.0 } else { -336.0 }) && p.z > -440.0,
+        4 => button(g.opened,PLATES_OPEN) && !button(g.opened,CLUTCH_OPEN) && p.x < -108.0 && p.z < (if p.y > 9.0 { -299.0 } else { -336.0 }) && p.z > -440.0,
         6 => button(g.opened,RED_OPEN) && p.y < 11.0 && p.x < -140.0 && p.x > -248.0 && p.z < -684.0 && p.z > -774.0,
         7 => button(g.opened,PUMP_OPEN) && !button(g.opened,SHUTTERS_OPEN) && p.y > 52.0 && p.x > -101.0 && p.x < -66.0 && p.z < -738.0 && p.z > -777.0,
         8 => button(g.opened,SHUTTERS_OPEN) && !button(g.opened,DRAINED) && in_winding_house(p) && p.y < 24.0 && p.z < -688.0,
         9 => button(g.opened,LATCH_OPEN) && !button(g.opened,PLATES_OPEN) && p.y > 45.0 && p.x > -50.0 && p.z < 9.0,
-        10 => button(g.opened,CLUTCH_OPEN) && !button(g.opened,RED_OPEN) && p.y < 9.0 && p.z < -470.0 && p.z > -560.0 && p.x < -150.0,
-        _ => g.live_lock() == RED_GATE && p.y < 10.0 && p.z < -594.0 && p.z > -668.0 && p.x < -138.0 && p.x > -215.0
+        10 => button(g.opened,CLUTCH_OPEN) && !button(g.opened,RED_OPEN) && p.y < 9.0 && p.z < -443.0 && p.z > -560.0 && p.x < -150.0,
+        _ => g.live_lock() == RED_GATE && p.y < 10.0 && p.z < -564.0 && p.z > -668.0 && p.x < -138.0 && p.x > -215.0
     }
+}
+// Three of them start while the player is still far off. The floor they are
+// fought on is smaller than that, and only there do they end another fight.
+fn floor_of(id: i64) -> Arena {
+    let a = arena(id)
+    Arena { radius:if id == WHEELHOUSE { 88.0 } else if id == CUT { 64.0 } else if id == RED_POOL { 58.0 } else { a.radius }, ..a }
 }
 fn Arena.holds(a: Arena, p: V3) -> bool { p.y > a.low && p.y < a.high && p.distance(a.p) < a.radius }
 fn Mob.loose(e: Mob) -> bool { e.hp > 0 && e.kind != DAM }
@@ -132,10 +140,13 @@ fn first_door(id: i64, i: i64, k: i64) -> f64 {
     if id == 1 && k == 7 { return if i == 0 { 1.6 } else { 0.0 } }
     if (id == 9 && (k == 0 || k == 6)) || (id == PLAZA && (k == 8 || k == 2)) { 1.6 } else { 0.0 }
 }
-// The scouts of two fights are out while the player is still coming down the
-// slope towards them, and run to meet them. That is a longer way than usual.
+// The scouts of some fights are out while the player is still on the way there,
+// and run to meet them. That is a longer way than usual, and they see further.
+fn Mob.sees(e: Mob) -> f64 { if e.bout == WHEELHOUSE || e.bout == CUT { 96.0 } else { 50.0 } }
+// Further off than this it belongs to nobody any more.
+fn Mob.leash(e: Mob, usual: f64) -> f64 { usual.max(if e.bout == WHEELHOUSE || e.bout == CUT { 100.0 } else { 0.0 }) }
 fn reach_of(id: i64, i: i64) -> f64 {
-    if id == PLAZA && i < 2 { 45.0 } else if id == WHEELHOUSE && i < 2 { 74.0 } else { 34.0 }
+    if id == PLAZA && i < 2 { 45.0 } else if id == WHEELHOUSE && i < 2 { 96.0 } else if id == CUT && i < 2 { 86.0 } else if id == RED_POOL && i == 0 { 52.0 } else { 34.0 }
 }
 // Of a kind that fits, ahead of the player and in range. With nothing ahead,
 // only a door far enough back to be heard and turned on.
@@ -155,7 +166,9 @@ fn Game.pick_door(g: Game, id: i64, salt: i64, kind: i64) -> i64 {
         let q = bout_door(id,k)
         // Dropping down the shaft, what waits at the foot is already stirring.
         let shaft = id == SUMP && p.y < 19.8 && q.y < 1.0
-        if (q.y-p.y).abs() > 6.6 && !shaft { continue }
+        // The scouts of the wheelhouse start up the slope from the foot of it.
+        let step = if id == WHEELHOUSE && salt < 2 { 9.0 } else { 6.6 }
+        if (q.y-p.y).abs() > step && !shaft { continue }
         let d = q.sub(p).flat()
         let r = d.len()
         let ahead = d.dot(look)/r.max(0.1)
@@ -245,7 +258,7 @@ fn Game.stage_fights(mut g: Game, dt: f64) {
         let e = g.enemies[i]
         let r = e.p.sub(p).len()
         // Nobody drags a finished fight half a kilometre down the works.
-        if e.bout >= 0 && e.loose() && r > 78.0 { continue }
+        if e.bout >= 0 && e.loose() && r > e.leash(78.0) { continue }
         if e.loose() && r < 30.0 { near = true }
         g.enemies[kept] = e
         kept = kept+1
