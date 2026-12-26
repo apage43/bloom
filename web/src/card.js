@@ -8,8 +8,10 @@ export async function openCard(options, shaders) {
         adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
         if (!adapter && i > 1) await new Promise(r => setTimeout(r, 700));
     }
-    // Chrome may give a page that has brought the driver down no card for a while.
-    // One new start by itself often gets one; after that it is up to the person.
+    // Chrome may refuse a page that has brought the driver down more than once.
+    // The page tries one new start by itself; when that is refused as well (it was
+    // after three crashes in a row, and waiting 40 s did not help) only a reload
+    // by the person brings the card back, and does.
     if (!adapter && sessionStorage.again && !sessionStorage.refused) { sessionStorage.refused = 1; options.restart('no card after a lost one'); await new Promise(() => {}); }
     if (!adapter && sessionStorage.again) { delete sessionStorage.again; delete sessionStorage.refused; throw new Error('The graphics driver stopped working.\nPlease reload the page.'); }
     if (!adapter) throw new Error('WebGPU found no graphics card it can use.');

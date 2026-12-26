@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs the browser version with nobody watching, and keeps what it says.
 //
-//   node web/tools/play.mjs OUTDIR [--soft] [--keep] [--time SECONDS] [NAME=VALUE ...]
+//   node web/tools/play.mjs OUTDIR [--soft] [--keep] [--time SECONDS] [--slow MBIT] [NAME=VALUE ...]
 //
 // NAME=VALUE goes into the page's address: BLOOM_REPLAY=1, BLOOM_SIZE=1920x1080.
 // Photographs land in OUTDIR as 01.png and so on, the log in OUTDIR/log.txt.
@@ -9,7 +9,8 @@
 // a profile of its own, on the real card, and plays into a sound system of its
 // own that has no speaker (PipeWire). sound=at-once lets sound begin without a
 // click; with BLOOM_PROFILE=1 the log then counts its gaps. --soft draws on the processor
-// instead. --keep leaves the profile, to time a second visit.
+// instead. --keep leaves the profile, to time a second visit. --slow serves the
+// files no faster than that many megabits a second, packed as a real server would.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2), out = path.resolve(args.shift());
 const flag = n => { const i = args.indexOf(n); if (i < 0) return false; args.splice(i, 1); return true; };
 const soft = flag('--soft'), keep = flag('--keep'), t = args.indexOf('--time'), limit = t < 0 ? 100 : +args.splice(t, 2)[1];
+const u = args.indexOf('--slow'), slow = u < 0 ? 0 : +args.splice(u, 2)[1] * 125000; let free = 0;
 const dist = process.env.DIST ? path.resolve(process.env.DIST) + '/' : fileURLToPath(new URL('../dist/', import.meta.url));
 fs.mkdirSync(out, { recursive: true }); fs.rmSync(out + '/sound.pcm', { force: true });
 const log = fs.createWriteStream(out + '/log.txt'), profile = out + '/profile';
@@ -60,7 +62,17 @@ const server = http.createServer((q, r) => {
     const file = path.join(dist, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname));
     if (!file.startsWith(dist) || !fs.existsSync(file)) { r.statusCode = 404; r.end(); return; }
     r.setHeader('content-type', TYPES[file.split('.').pop()] ?? 'application/octet-stream');
-    fs.createReadStream(file).pipe(r);
+    if (!slow) { fs.createReadStream(file).pipe(r); return; }
+    let body = fs.readFileSync(file);
+    if (/\.(wasm|js|html)$/.test(file)) { body = zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }); r.setHeader('content-encoding', 'br'); }
+    // One line for all: whoever asks waits for what is already on it.
+    (async () => {
+        for (let at = 0; at < body.length; at += 16384) {
+            free = Math.max(free, performance.now()) + 16384 / slow * 1000;
+            await new Promise(r => setTimeout(r, free - performance.now())); r.write(body.subarray(at, at + 16384));
+        }
+        r.end();
+    })();
 });
 let room;
 server.listen(0, '127.0.0.1', async () => {
