@@ -3,12 +3,12 @@ namespace bloom
 // Charge rejected by the iron hide vents at the restraints. The seams
 // sweat even before the first shot; both handles work in either order.
 fn backpressure(g: Game, time: f64) needs { Draw } {
-    if g.braces == 3 { return }
+    if g.braces == BOTH { return }
     for side in 1..=2i64 {
         if button(g.braces,side) { continue }
         let deep = behind_hock(g.player.p)
         let wrist = if deep {
-            heel_tooth(side).add(heel_axis(if side == 1 { -1.0 } else { 1.0 }).mul(1.61))
+            heel_tooth(side).add(heel_axis(if side == LEFT_WRIST { -1.0 } else { 1.0 }).mul(1.61))
         } else { brace_organ(side).add(floor_at(0.0,2.26)) }
         let age = 1.02-g.blocked
         let pulse = beat_in(age,0.063,0.22)*(1.0-beat_in(age,0.52,0.98))
@@ -18,7 +18,7 @@ fn backpressure(g: Game, time: f64) needs { Draw } {
         if g.enemies[0].lid > 0.0 { continue }
         if force > 0.01 { light(wrist,0xff8419,6.61,force*3.51) }
         if g.blocked <= 0.0 { continue }
-        let sign = if side == 1 { -1.0 } else { 1.0 }
+        let sign = if side == LEFT_WRIST { -1.0 } else { 1.0 }
         // A short succession of percussion blisters starts where the shot
         // actually stopped. No line persists after the pressure is spent.
         let delta = wrist.sub(g.rebound)
@@ -37,10 +37,10 @@ fn backpressure(g: Game, time: f64) needs { Draw } {
                     1.14+0.48*sin(f*13.03),(if deep { -3.34 } else { 5.09 })+0.49*sin(14.1*f)).mul(k))
                 let r = (0.41-0.023*j.to_f64())*(0.55+0.45*k)
                 if flow {
-                    stem(last,q,r*0.56,r*0.69,if j < 4 { 0xff672d } else { 0x9e1123 },if j < 4 { 5 } else { 35 })
+                    stem(last,q,r*0.56,r*0.69,if j < 4 { 0xff672d } else { 0x9e1123 },if j < 4 { GLOWING } else { THIN_POUR })
                 }
                 if j == 0 { light(q,0xff6128,4.37,3.6) }
-                Draw.shape(10,q.x,q.y,q.z,r,r*1.13,r,sign*f,f,f*5.3,if j < 2 { 0xffc66a } else { 0xb51520 },if j < 2 { 5 } else { 31 })
+                Draw.shape(SWARD,q.x,q.y,q.z,r,r*1.13,r,sign*f,f,f*5.3,if j < 2 { 0xffc66a } else { 0xb51520 },if j < 2 { GLOWING } else { TORN_MUSCLE })
                 last = q
                 flow = true
             }
@@ -56,7 +56,7 @@ fn backpressure(g: Game, time: f64) needs { Draw } {
             let y = 0.33*sign*x+t*(lift-t*6.13)
             let q = wrist.add(xyz(x*(0.37+t),y,slip*(0.12+t*(1.52+cos(a)))))
             let r = (0.031+0.061*sin(1.47*a).abs())*pulse
-            stem(q,q.add(xyz(x,lift-t*12.26,slip*(1.42+cos(a))).mul(0.091)),r*0.29,r,0xff932c,if j%3 == 1 { 5 } else { 19 })
+            stem(q,q.add(xyz(x,lift-t*12.26,slip*(1.42+cos(a))).mul(0.091)),r*0.29,r,0xff932c,if j%3 == 1 { GLOWING } else { VEINED })
         }
     }
 }
@@ -95,19 +95,19 @@ fn hammer_return(e: Mob, age: f64) needs { Draw } {
             let thick = (0.019+0.089*size)*force
             if f < 1.0 {
                 let mid = between(base,tip,0.5).up(0.038*sin(a))
-                sinew(base,mid,tip,thick,width,4,green,6)
+                sinew(base,mid,tip,thick,width,4,green,FOLIAGE)
                 let s = size*(0.73+0.32*sin(3.61*k+side))*force
                 let leaf = base.sub(axis.mul(0.34*s)).add(normal.mul(0.32*side*s)).up(0.24*s)
-                Draw.shape(3,leaf.x,leaf.y,leaf.z,0.14*s,0.76*s,0.19*s,yaw+0.35*sin(a),
-                    1.19+0.52*cos(1.6*a),0.92*side*sin(3.81*k),if j%2 == 1 { 0x759228 } else { 0x426932 },6)
+                Draw.shape(LEAF,leaf.x,leaf.y,leaf.z,0.14*s,0.76*s,0.19*s,yaw+0.35*sin(a),
+                    1.19+0.52*cos(1.6*a),0.92*side*sin(3.81*k),if j%2 == 1 { 0x759228 } else { 0x426932 },FOLIAGE)
                 let fold = normal.mul(side*s*(0.28+1.43*sin(4.99*k)))
                 let petal = base.add(fold).up((0.31+1.7*sin(2.378*k+side))*s)
-                Draw.shape(3,petal.x,petal.y,petal.z,0.124*s,0.26*s,0.066*s,a,k+age*12.72,side*a,
-                    if j%3 == 0 { 0xf35926 } else { 0xffe9ba },7)
+                Draw.shape(LEAF,petal.x,petal.y,petal.z,0.124*s,0.26*s,0.066*s,a,k+age*12.72,side*a,
+                    if j%3 == 0 { 0xf35926 } else { 0xffe9ba },PETAL)
                 if j < 8 {
                     let spark = base.add(fold.mul(-0.61)).up((0.64+0.37*sin(a))*s)
                     let r = 0.041*s
-                    Draw.shape(5,spark.x,spark.y,spark.z,r,1.6*r,2.14*r,yaw,0.36,a,0xffba36,5)
+                    Draw.shape(PEBBLE,spark.x,spark.y,spark.z,r,1.6*r,2.14*r,yaw,0.36,a,0xffba36,GLOWING)
                 }
             }
             tip = base
@@ -141,18 +141,18 @@ fn boiling_front(g: Game, r: f64) needs { Draw } {
         let b = wave_cut(center,r,theta,h)
         let v = b.top.sub(g.player.p)
         if b.top.z > -806.0 && b.top.x > 128.0 && b.top.x < 239.0 && v.dot(v) < 81.0*81.0 {
-            web(a.back,a.top,b.back,b.top,0.11,0x8c0c16,17)
+            web(a.back,a.top,b.back,b.top,0.11,0x8c0c16,POOLED_BLOOD)
             // Froth off the crest, trailing behind it; the seam under the
             // crest is what scalds.
-            web(a.top.up(0.02),b.top.up(0.02),a.back.sub(a.dir.mul(1.7)).up(0.03),b.back.sub(b.dir.mul(1.7)).up(0.03),0.13*h,0xc08000,17)
-            web(a.top,a.fold,b.top,b.fold,-0.046,0xff5a14,5)
-            web(a.fold,a.nose,b.fold,b.nose,-0.12,0x8c0c16,17)
+            web(a.top.up(0.02),b.top.up(0.02),a.back.sub(a.dir.mul(1.7)).up(0.03),b.back.sub(b.dir.mul(1.7)).up(0.03),0.13*h,0xc08000,POOLED_BLOOD)
+            web(a.top,a.fold,b.top,b.fold,-0.046,0xff5a14,GLOWING)
+            web(a.fold,a.nose,b.fold,b.nose,-0.12,0x8c0c16,POOLED_BLOOD)
             if i%3 == 1 && v.dot(v) < 45.0*45.0 {
                 let k = sin(theta*51.0+0.98*r)
                 let l = cos(theta*23.0+0.53*r)
                 let q = b.top.add(b.dir.mul(0.34*k)).up((0.21+0.17*l)*h)
                 let t = 0.063+0.027*l
-                stem(q,q.add(b.dir.mul(0.28)).up(-0.119*k),t,t*0.28,0xfeab70,35)
+                stem(q,q.add(b.dir.mul(0.28)).up(-0.119*k),t,t*0.28,0xfeab70,THIN_POUR)
             }
         }
         a = b

@@ -64,10 +64,10 @@ fn warning_breath(e: Mob) needs { Draw } {
         let rim = 0.056+height*0.41
         let p = base.add(out.mul(rim)).add(d.mul(0.27+height*(0.73+0.18*sin(k))))
         let r = (1.0-height)*t*0.019
-        stem(p,p.sub(d.mul(0.29+0.2*t)),0.004,r,0xffc580,5)
+        stem(p,p.sub(d.mul(0.29+0.2*t)),0.004,r,0xffc580,GLOWING)
     }
     let bulb = base.add(d.mul(0.31))
-    sphere(bulb,0.165*t,0xff8a3d,5)
+    sphere(bulb,0.165*t,0xff8a3d,GLOWING)
     light(bulb,0xffac63,5.61,t*5.45)
 }
 fn spit_drawing(b: Bolt, time: f64) needs { Draw } {
@@ -79,9 +79,9 @@ fn spit_drawing(b: Bolt, time: f64) needs { Draw } {
     let up = axis.cross(off)
     let twist = off.mul(r*0.29*cos(roll)).add(up.mul(r*0.29*sin(roll)))
     let neck = between(b.p,end,0.27).add(twist)
-    sinew(b.p,neck,end,r,0.01,6,0xb94420,5)
+    sinew(b.p,neck,end,r,0.01,6,0xb94420,GLOWING)
     let tint: i64 = if r > 0.2 { 0xffd594 } else { 0xffac54 }
-    orb(b.p.x,b.p.y,b.p.z,r,r,r,tint,5)
+    orb(b.p.x,b.p.y,b.p.z,r,r,r,tint,GLOWING)
     if r > 0.2 { light(b.p,0xff6521,4.9,6.31) }
     for k in 0..7i64 {
         let n = k.to_f64()
@@ -89,6 +89,6 @@ fn spit_drawing(b: Bolt, time: f64) needs { Draw } {
         let start = b.p.add(off.mul(r*cos(a))).add(up.mul(r*sin(a)))
         let foot = start.sub(axis.mul((n*0.34+0.57)*r))
         let streak = (0.197+0.071*cos(n))*r
-        stem(foot,foot.sub(axis.mul((0.89+n*0.53)*r)),streak,0.0,if k%2 == 0 { 0xffda98 } else { 0xb52e19 },5)
+        stem(foot,foot.sub(axis.mul((0.89+n*0.53)*r)),streak,0.0,if k%2 == 0 { 0xffda98 } else { 0xb52e19 },GLOWING)
     }
 }

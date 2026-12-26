@@ -70,7 +70,7 @@ fn Land.take_out(mut land: Land, id: u64) {
 }
 fn Game.floor_gone(mut g: Game, p: V3, radius: f64) {
     g.fx.pits.push(Pit { p,r:radius })
-    g.land.stirred.push(Stir { was:slab(p.x,p.y,p.z,0.0,0.0,0.0,0,0),p,reach:radius,tall:0.9,hole:true })
+    g.land.stirred.push(Stir { was:slab(p.x,p.y,p.z,0.0,0.0,0.0,0,DARK_STONE),p,reach:radius,tall:0.9,hole:true })
 }
 fn Effects.over_pit(fx: Effects, p: V3) -> bool {
     for h in fx.pits {
@@ -133,7 +133,7 @@ fn Effects.link(mut fx: Effects, land: Land, i: u64) {
     let m = fx.ground[i]
     if m.gone { return }
     let bed = if m.slab != 0 && !m.afloat && land.slabs[m.slab-1].moves { fx.berth(m.slab-1,land) } else { fx.bed(m.p) }
-    if m.kind >= 2 { fx.ground[i].prev = fx.beds[bed].roots; fx.beds[bed].roots = i+1 }
+    if m.kind >= SHOOT { fx.ground[i].prev = fx.beds[bed].roots; fx.beds[bed].roots = i+1 }
     else { fx.ground[i].prev = fx.beds[bed].loose; fx.beds[bed].loose = i+1 }
 }
 fn Effects.gather_strays(mut fx: Effects, land: Land) {
@@ -148,7 +148,7 @@ fn Effects.forget(mut fx: Effects, i: u64) {
 
 // --- coming loose ---------------------------------------------------------
 fn Mark.width(m: Mark) -> f64 {
-    let size = if m.kind == 3 { 0.47*m.size.sqrt() } else { m.size }
+    let size = if m.kind == HERO_FLOWER { 0.47*m.size.sqrt() } else { m.size }
     size.min(m.edge*0.56).min(m.room*0.4)
 }
 // To the floor below without the show: out of sight, or on a retry.
@@ -160,7 +160,7 @@ fn Effects.sink(mut fx: Effects, land: Land, i: u64) {
     let here = wound_surface(land,p)
     let q = xyz(p.x,here.y,p.z)
     let wet = here.slab == 0 && wound_afloat(q)
-    if (wet && m.kind != 1) || here.roof-here.y < 0.1 || (m.kind >= 2 && here.edge < 0.055) { fx.forget(i); return }
+    if (wet && m.kind != FALLEN_PETAL) || here.roof-here.y < 0.1 || (m.kind >= SHOOT && here.edge < 0.055) { fx.forget(i); return }
     m.p = q
     m.afloat = wet
     settle_wound(mut m,here)
@@ -173,7 +173,7 @@ fn Effects.shed(mut fx: Effects, p: V3, v: V3, count: i64, spread: f64) {
         let kick = facing(a).mul(spread*(0.3+fx.rand())).up(spread*(0.2+1.1*fx.rand()))
         let size = 0.034+0.05*fx.rand()
         let color = wound_silk(fx.rand())
-        fx.flying.push(Fleck { p,v:v.mul(0.8).add(kick),size,spin:a,kind:1,color,counted:true })
+        fx.flying.push(Fleck { p,v:v.mul(0.8).add(kick),size,spin:a,kind:FLYING_PETAL,color,counted:true })
     }
 }
 // Soil and torn root ends. Dull, so they read as earth beside the silk.
@@ -182,7 +182,7 @@ fn Effects.crumbs(mut fx: Effects, p: V3, v: V3, count: i64) {
         let a = fx.rand()*6.28318
         let kick = facing(a).mul(0.4+1.7*fx.rand()).up(0.2+1.9*fx.rand())
         let size = 0.012+0.022*fx.rand()
-        fx.flying.push(Fleck { p,v:v.mul(0.7).add(kick),size,spin:a,kind:2,color:if i%2 == 0 { 0x4a2a22 } else { 0x33241f },
+        fx.flying.push(Fleck { p,v:v.mul(0.7).add(kick),size,spin:a,kind:CRUMB,color:if i%2 == 0 { 0x4a2a22 } else { 0x33241f },
             age:-0.05*fx.rand() })
     }
 }
@@ -192,23 +192,23 @@ fn Effects.tear(mut fx: Effects, land: Land, i: u64, v: V3, eye: V3, lost: f64) 
     let p = m.p.up(m.lift)
     let away = p.sub(eye).len()
     let into = lost > -39.0
-    if m.kind < 2 {
+    if m.kind < SHOOT {
         // A dried film stays on the plate it dried on; only silk lifts.
         if !into && (away > 58.0 || fx.flying.len() > 5200) { fx.sink(land,i); return }
         fx.forget(i)
         if m.room < 0.032 || into { return }
         let a = fx.rand()*6.28318
         let kick = facing(a).mul(0.7*fx.rand()).up(0.3+0.9*fx.rand())
-        if m.kind == 1 { fx.flying.push(Fleck { p:p.up(0.02),v:v.add(kick),size:m.size,spin:a,kind:1,color:m.color,counted:true }) }
-        else if m.size > 0.1 { fx.flying.push(Fleck { p,v:v.mul(0.6).add(kick.mul(0.4)),size:m.size/2.65,spin:m.yaw,kind:0,color:0x84091a }) }
+        if m.kind == FALLEN_PETAL { fx.flying.push(Fleck { p:p.up(0.02),v:v.add(kick),size:m.size,spin:a,kind:FLYING_PETAL,color:m.color,counted:true }) }
+        else if m.size > 0.1 { fx.flying.push(Fleck { p,v:v.mul(0.6).add(kick.mul(0.4)),size:m.size/2.65,spin:m.yaw,kind:BLOOD_DROP,color:0x84091a }) }
         return
     }
     if !into && (away > 115.0 || m.room < 0.032) { fx.sink(land,i); return }
     fx.forget(i)
     let age = fx.time-m.born
-    if m.room < 0.032 || (age < -0.02 && m.kind == 2) { return }
+    if m.room < 0.032 || (age < -0.02 && m.kind == SHOOT) { return }
     let s = m.width()
-    let whole = m.kind == 3 || (s > 0.11 && (m.run == 0.0 || m.seed < 0.5))
+    let whole = m.kind == HERO_FLOWER || (s > 0.11 && (m.run == 0.0 || m.seed < 0.5))
     let near = away < 46.0
     if fx.sods.len() < SODS && (whole || near) {
         let a = fx.rand()*6.28318
@@ -218,7 +218,7 @@ fn Effects.tear(mut fx: Effects, land: Land, i: u64, v: V3, eye: V3, lost: f64) 
             roll:m.roll,shed:0.06+0.2*fx.rand(),frail:!whole,lost })
     }
     if near { fx.crumbs(p,v,if whole { 3 } else { 1 }) }
-    fx.shed(p.up(0.25*s+0.05),v,if m.kind == 3 { 6 } else if whole { 2 } else { 1 },0.9)
+    fx.shed(p.up(0.25*s+0.05),v,if m.kind == HERO_FLOWER { 6 } else if whole { 2 } else { 1 },0.9)
 }
 // A machine comes down on it. The stain stays, the flower is spat out sideways.
 fn Effects.crush(mut fx: Effects, i: u64, over: Slab) {
@@ -229,7 +229,7 @@ fn Effects.crush(mut fx: Effects, i: u64, over: Slab) {
     let v = d.dot(over.side)
     let sign = if v < 0.0 { -1.0 } else { 1.0 }
     let lip = m.p.up(m.lift+0.05).add(over.side.mul(sign*(over.half+0.06)-v))
-    if fx.time > m.born { fx.shed(lip,over.side.mul(sign*2.7).up(0.4),if m.kind == 3 { 11 } else { 2 },1.2) }
+    if fx.time > m.born { fx.shed(lip,over.side.mul(sign*2.7).up(0.4),if m.kind == HERO_FLOWER { 11 } else { 2 },1.2) }
     m.kind = 0
     m.size = s*1.15
     m.color = 0x73091a
@@ -271,9 +271,9 @@ fn Effects.carry(mut fx: Effects, land: Land, id: u64, dt: f64, eye: V3, quiet: 
             let speed = v.len()
             if speed > 11.0 { v = v.mul(11.0/speed) }
             let lip = edge < (if slides && root { 0.16 } else { 0.0 })
-            let steep = tipping && now.rise.abs() > (if root { 0.92+0.55*m.seed } else if m.kind == 1 { 0.46+0.5*m.seed } else { 99.0 })
+            let steep = tipping && now.rise.abs() > (if root { 0.92+0.55*m.seed } else if m.kind == FALLEN_PETAL { 0.46+0.5*m.seed } else { 99.0 })
             // Loose silk lifts off a plate that runs away under it.
-            let blown = m.kind == 1 && speed > 3.0+13.0*m.seed
+            let blown = m.kind == FALLEN_PETAL && speed > 3.0+13.0*m.seed
             if q.y < 0.003 || lip || steep || (blown && !quiet) {
                 fx.unlink(b,root,last,m.prev)
                 fx.touch(i)
@@ -282,7 +282,7 @@ fn Effects.carry(mut fx: Effects, land: Land, id: u64, dt: f64, eye: V3, quiet: 
                 fx.ground[i].lift = 0.0
                 if q.y < 0.003 { fx.ground[i].p.y = q.y.max(0.0); fx.sink(land,i) }
                 else if quiet { fx.sink(land,i) }
-                else if m.kind == 0 { fx.forget(i) }
+                else if m.kind == STAIN { fx.forget(i) }
                 else if lip && slides {
                     // The lip holds the plant while its floor runs on under it.
                     let k = fx.rand()
@@ -378,7 +378,7 @@ fn Effects.recheck(mut fx: Effects, land: Land, s: Stir, eye: V3, quiet: bool) {
                     fx.ground[i].room = room
                     continue
                 }
-                if root && !quiet && m.kind == 3 && here.edge*0.56 < m.width()*0.6 {
+                if root && !quiet && m.kind == HERO_FLOWER && here.edge*0.56 < m.width()*0.6 {
                     fx.unlink(b,root,last,m.prev)
                     fx.tear(land,i,p.sub(now.p).flat().unit().mul(1.7).up(3.1),eye,-40.0)
                     continue
@@ -500,7 +500,7 @@ fn Effects.fall(mut fx: Effects, dt: f64, land: Land) {
         }
         if s.age > s.shed && !s.frail && s.v.y < -2.0 {
             fx.shed(s.p.up(0.2),s.v.mul(0.5),1,0.7)
-            s.shed = s.age+(if s.m.kind == 3 { 0.09 } else { 0.31 })*(0.6+0.8*fx.rand())
+            s.shed = s.age+(if s.m.kind == HERO_FLOWER { 0.09 } else { 0.31 })*(0.6+0.8*fx.rand())
         }
         if s.lost > -39.0 {
             // Into a hole that is only in the picture: gone in its dark.
@@ -534,11 +534,11 @@ fn Effects.meet(mut fx: Effects, land: Land, mut s: Sod, here: WoundSurface) -> 
     if s.frail { fx.shed(at.up(0.04),V3 {},1,0.5); return true }
     if here.slab == 0 && wound_afloat(at) {
         // Water keeps the plant and gives the petals back.
-        fx.shed(at.up(0.06),V3 {},if s.m.kind == 3 { 9 } else { 3 },1.5)
+        fx.shed(at.up(0.06),V3 {},if s.m.kind == HERO_FLOWER { 9 } else { 3 },1.5)
         for k in 0..5i64 {
             let a = fx.rand()*6.28318
             let v = facing(a).mul(0.6+1.2*fx.rand()).up(1.7+2.1*fx.rand())
-            fx.flying.push(Fleck { p:at.up(0.03),v,size:0.02+0.02*fx.rand(),spin:a,kind:2,color:0x6f8d92 })
+            fx.flying.push(Fleck { p:at.up(0.03),v,size:0.02+0.02*fx.rand(),spin:a,kind:CRUMB,color:0x6f8d92 })
         }
         return true
     }
@@ -569,13 +569,13 @@ fn Effects.meet(mut fx: Effects, land: Land, mut s: Sod, here: WoundSurface) -> 
         s.v = xyz(s.v.x*0.38,(hit*0.13).min(1.9)+0.45,s.v.z*0.38)
         s.spin = s.spin*0.35
         s.turn = upright(s.turn)
-        fx.shed(at.up(0.12),V3 {},if s.m.kind == 3 { 7 } else { 2 },0.35+0.07*hit)
-        fx.crumbs(at.up(0.06),V3 {},if s.m.kind == 3 { 6 } else { 2 })
-        if s.m.kind == 3 {
+        fx.shed(at.up(0.12),V3 {},if s.m.kind == HERO_FLOWER { 7 } else { 2 },0.35+0.07*hit)
+        fx.crumbs(at.up(0.06),V3 {},if s.m.kind == HERO_FLOWER { 6 } else { 2 })
+        if s.m.kind == HERO_FLOWER {
             for k in 0..5i64 {
                 let a = fx.rand()*6.28318
                 let v = facing(a).mul(0.8+0.1*hit*fx.rand()).up(1.0+1.6*fx.rand())
-                fx.flying.push(Fleck { p:at.up(0.05),v,size:0.02+0.03*fx.rand(),spin:a,kind:0,color:0xb00516 })
+                fx.flying.push(Fleck { p:at.up(0.05),v,size:0.02+0.03*fx.rand(),spin:a,kind:BLOOD_DROP,color:0xb00516 })
             }
             fx.thud = fx.thud.max(0.35+0.04*hit)
             fx.thud_at = at
@@ -584,7 +584,7 @@ fn Effects.meet(mut fx: Effects, land: Land, mut s: Sod, here: WoundSurface) -> 
     }
     // Down. The same plant, lying as it fell; the roots go out from here.
     let m = s.m
-    fx.ground.push(Mark { p:at,size:if m.kind == 3 { (s.size/0.47)*(s.size/0.47) } else { s.size },yaw:s.yaw,color:m.color,kind:m.kind,
+    fx.ground.push(Mark { p:at,size:if m.kind == HERO_FLOWER { (s.size/0.47)*(s.size/0.47) } else { s.size },yaw:s.yaw,color:m.color,kind:m.kind,
         born:m.born,seed:m.seed,prev:0,fell:fx.time,tip:clamp(upright(s.turn),-1.45,1.45) })
     true
 }
@@ -601,7 +601,7 @@ fn Stir.near(s: Stir, land: Land, p: V3, pad: f64) -> bool {
 fn Game.undermine(mut g: Game, s: Stir) {
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.kind == 3 || e.toss != 0.0 || e.sling > 0.0 || (e.kind == HINGE && e.cling.hung) || !s.near(g.land,e.p,0.5) { continue }
+        if e.kind == DAM || e.toss != 0.0 || e.sling > 0.0 || (e.kind == HINGE && e.cling.hung) || !s.near(g.land,e.p,0.5) { continue }
         let floor = support(g.land,e.p,e.p.y+0.12,0.31)
         if s.slab != 0 {
             // A rising floor lifts them; a neighbouring step does not.

@@ -2,7 +2,6 @@ namespace bloom
 
 // The broken louvres catch what comes off an animal on the top flight.
 // This is a way across, not another lock. Walk the outside if you prefer.
-const WINDBORNE: i64 = 13
 const WING_VENT: i64 = 21
 const VENT_X: f64 = -66.0
 const WING_PITCH: f64 = 0.4206 // the fall of the flight it lies in
@@ -23,19 +22,19 @@ fn Game.salt_blood(mut g: Game, wound: V3) {
 }
 fn Game.above_screen(g: Game) -> bool {
     let p = g.player.p
-    g.stage == 4 && g.next == 44 && p.z < -809.0 && p.y >= 65.8 &&
+    g.stage == CROWN && g.next == 44 && p.z < -809.0 && p.y >= 65.8 &&
         p.x > -95.4 && p.x < 9.0 && active_jet(wing_jet(),g.opened)
 }
 fn Game.in_flight(g: Game) -> bool {
-    g.player.jet > 0.0 && g.stage == 4 && g.clock-g.gust.launch < 4.4
+    g.player.jet > 0.0 && g.stage == CROWN && g.clock-g.gust.launch < 4.4
 }
 fn Game.on_wing(mut g: Game) {
-    if !button(g.opened,128) { return }
+    if !button(g.opened,SHUTTERS_OPEN) { return }
     if g.wake(125,xyz(-84.0,64.8,-811.5),16.4,8.01) {
         // One animal alone, out of the drain at the edge, right under the
         // sun as the first flight is crested. What it bleeds opens the vent.
         let o = stray_opening(7)
-        g.emerge(1,o.p,0.0)
+        g.emerge(BELLOWS,o.p,0.0)
     }
     // Its blood catches the wind. If it goes over the edge, or somebody
     // walks past it, the louvres still open by the time they are reached.
@@ -55,7 +54,7 @@ fn Game.windfall(mut g: Game, at: V3) {
     let from = at.up(0.68)
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if e.hp <= 0 || e.birth > 0.0 || e.kind == 3 || e.sling > 0.0 || e.toss != 0.0 { continue }
+        if e.hp <= 0 || e.birth > 0.0 || e.kind == DAM || e.sling > 0.0 || e.toss != 0.0 { continue }
         let d = e.contact_point(from).sub(from)
         if d.dot(d) > 95.0 || d.y.abs() > 2.72 { continue }
         let ray = d.unit()
@@ -96,7 +95,7 @@ fn cross_bloom(g: Game, eye: V3, time: f64) needs { Draw } {
             let p = between(place,j.base,f).add(xyz(1.13*sin(n*3.5),1.06+0.22*gap+0.98*cos(n),2.1*sin(n*5.46)).mul(skirt))
             let u = (j.base.sub(place).unit().up(0.78*(1.0-2.0*f))).mul(0.56+0.24*sin(n))
             let r = 0.095+0.06*cos(n*5.1)
-            stem(p,p.add(u),r,r*0.37,if i%4 == 0 { 0xff2522 } else { 0x9e0109 },21)
+            stem(p,p.add(u),r,r*0.37,if i%4 == 0 { 0xff2522 } else { 0x9e0109 },RIVER)
         }
     }
     if distance < 55.0 {
@@ -135,8 +134,8 @@ fn cross_bloom(g: Game, eye: V3, time: f64) needs { Draw } {
         let size = (0.194+0.107*cos(n*4.17))*sat(2.0*rim+0.37)*sat(p.distance(eye)-1.14)
         if size < 0.013 { continue }
         let c: i64 = if i%6 == 0 { 0xfff4ce } else if i%4 == 0 { 0xff8461 } else { 0xff0923 }
-        Draw.shape(11,p.x,p.y,p.z,size,size*1.85,size*0.31,arc*1.41,t*23.7,n+t*19.84,c,7)
-        if i%4 == 2 { stem(p,p.add(axis.mul(0.75)),size*0.123,0.0,0xffce78,35) }
+        Draw.shape(FINE_LEAF,p.x,p.y,p.z,size,size*1.85,size*0.31,arc*1.41,t*23.7,n+t*19.84,c,PETAL)
+        if i%4 == 2 { stem(p,p.add(axis.mul(0.75)),size*0.123,0.0,0xffce78,THIN_POUR) }
     }
     // The leading edge is already breaking against the apron as we
     // descend. It contracts to the place the feet are going to hit.
@@ -154,6 +153,6 @@ fn cross_bloom(g: Game, eye: V3, time: f64) needs { Draw } {
         let s = (0.152+0.059*cos(n*1.71))*(1.0-rise)*sat((p.distance(eye)-1.48)*0.67)
         if s < 0.008 { continue }
         let tint: i64 = if i%8 == 0 { 0xffefad } else if i%3 == 2 { 0xff5228 } else { 0xde0812 }
-        Draw.shape(11,p.x,p.y,p.z,s,s*2.18,s*0.36,theta,2.8*h,n+time*5.14,tint,7)
+        Draw.shape(FINE_LEAF,p.x,p.y,p.z,s,s*2.18,s*0.36,theta,2.8*h,n+time*5.14,tint,PETAL)
     }
 }

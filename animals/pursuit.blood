@@ -100,7 +100,7 @@ fn Game.give_chase(mut g: Game, actor: Mob, near: bool, old: V3, dt: f64) -> Mob
     let d = p.p.sub(e.p)
     let split = d.y.abs() > 2.3
     // Pacing at an edge, or at a wall, is not getting any nearer.
-    let balked = !near || (e.kind != 1 && d.flat().len() > 5.0 && e.p.distance(old) < dt*1.1 && !g.runway_clear(e,p.p))
+    let balked = !near || (e.kind != BELLOWS && d.flat().len() > 5.0 && e.p.distance(old) < dt*1.1 && !g.runway_clear(e,p.p))
     if !balked { e.thwart = decay(e.thwart,dt*2.0); return e }
     if !p.grounded { return e }
     e.thwart = e.thwart+dt

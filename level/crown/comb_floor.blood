@@ -3,7 +3,7 @@ namespace bloom
 // The plate that carries the water is also the catch for a short jump. No
 // empty volume under either grate can drop a player back into the salt works.
 fn Land.pour(mut land: Land, left: f64, right: f64, north: f64, south: f64, h: f64) {
-    let s = slab((left+right)*0.5,h,(north+south)*0.5,right-left,1.21,south-north,0x827470,26)
+    let s = slab((left+right)*0.5,h,(north+south)*0.5,right-left,1.21,south-north,0x827470,TIDE_CONCRETE)
     s.station = 80
     land.add(s)
 }

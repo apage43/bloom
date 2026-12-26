@@ -28,16 +28,16 @@ fn thorn_punch(t: f64) -> f64 {
 fn slate_piece(w: f64, d: f64, floor: Footing, seed: f64) needs { Draw } {
     if floor.iron() {
         // A panel of the deck, bent up along its own bars.
-        Draw.shape(0,0.0,0.0,d*0.5,w,0.026,d,0.0,0.0,0.0,floor.color,floor.mat)
-        Draw.shape(0,0.0,-0.03,d*0.94,w*1.02,0.07,0.035,0.0,0.0,0.0,0x57423a,1)
-        Draw.shape(0,w*0.46,-0.02,d*0.5,0.035,0.06,d,0.0,0.0,0.0,0x57423a,1)
+        Draw.shape(BOX,0.0,0.0,d*0.5,w,0.026,d,0.0,0.0,0.0,floor.color,floor.mat)
+        Draw.shape(BOX,0.0,-0.03,d*0.94,w*1.02,0.07,0.035,0.0,0.0,0.0,0x57423a,IRON)
+        Draw.shape(BOX,w*0.46,-0.02,d*0.5,0.035,0.06,d,0.0,0.0,0.0,0x57423a,IRON)
         return
     }
     let thick = 0.1+0.06*seed
-    Draw.shape(0,0.0,-thick*0.5,d*0.5,w,thick,d,0.13*(seed-0.5),0.0,0.0,floor.color,floor.mat)
+    Draw.shape(BOX,0.0,-thick*0.5,d*0.5,w,thick,d,0.13*(seed-0.5),0.0,0.0,floor.color,floor.mat)
     // The broken inner edge is rougher and darker than the worn top.
-    Draw.shape(10,0.08*(seed-0.5),-thick*0.62,d*0.93,w*0.46,thick*0.75,0.11,seed*5.0,0.3,0.0,0x3d3236,15)
-    Draw.shape(0,0.0,-thick*1.05,d*0.52,w*0.8,thick*0.35,d*0.78,0.0,0.0,0.0,0x31282b,15)
+    Draw.shape(SWARD,0.08*(seed-0.5),-thick*0.62,d*0.93,w*0.46,thick*0.75,0.11,seed*5.0,0.3,0.0,0x3d3236,ROCK)
+    Draw.shape(BOX,0.0,-thick*1.05,d*0.52,w*0.8,thick*0.35,d*0.78,0.0,0.0,0.0,0x31282b,ROCK)
 }
 // Hinged on its outer edge, so the inner edge rises. angle is in radians.
 fn hinged(p: V3, yaw: f64, w: f64, d: f64, angle: f64, floor: Footing, seed: f64) needs { Draw } {
@@ -58,13 +58,13 @@ fn thorn_grit(p: V3, t: f64, count: i64, power: f64, wide: f64, seed: f64, floor
         let a = 2.39996*k.to_f64()+seed*9.0
         let q = p.add(facing(a).mul(wide*(0.2+0.8*h)+power*(0.2+0.9*h)*t)).up(y)
         let s = 0.018+0.05*h*h
-        Draw.shape(10,q.x,q.y,q.z,s*1.3,s,s,a,t*(6.0+9.0*h),h*6.0,if k%3 == 0 { 0x9c8d86 } else { floor.color },15)
+        Draw.shape(SWARD,q.x,q.y,q.z,s*1.3,s,s,a,t*(6.0+9.0*h),h*6.0,if k%3 == 0 { 0x9c8d86 } else { floor.color },ROCK)
     }
 }
 fn thorn_prickle(base: V3, out: V3, along: V3, size: f64, r: f64) needs { Draw } {
     let tip = base.add(out.mul(size)).sub(along.mul(size*0.42))
-    stem(base,between(base,tip,0.52).add(along.mul(size*0.06)),r,r*0.52,0x7d2a1c,3)
-    stem(between(base,tip,0.5).add(along.mul(size*0.06)),tip,r*0.54,0.0,0xe9a06a,3)
+    stem(base,between(base,tip,0.52).add(along.mul(size*0.06)),r,r*0.52,0x7d2a1c,PALE_BONE)
+    stem(between(base,tip,0.5).add(along.mul(size*0.06)),tip,r*0.54,0.0,0xe9a06a,PALE_BONE)
 }
 // The furrow the root leaves: flaps of floor on both sides, the wood
 // stitching in and out between them, sap light still down in the crack.
@@ -91,9 +91,9 @@ fn thorn_track(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
             let mid = last.add(p).mul(0.5).up(0.5+0.17*span)
             let grown = sat(age/0.05)
             let end = between(last,p,grown).up(0.03+0.6*sin(3.14159*grown))
-            ridge(last.up(-0.05),if grown < 1.0 { between(last,end,0.5).up(0.4) } else { mid },end,r*1.5,r*1.1,0x4a3a22,12)
+            ridge(last.up(-0.05),if grown < 1.0 { between(last,end,0.5).up(0.4) } else { mid },end,r*1.5,r*1.1,0x4a3a22,BARK)
             ridge(last.up(-0.03).add(right(yaw).mul(0.1)),mid.up(0.16*sin(h*9.0)).add(right(yaw).mul(0.17)),
-                p.up(0.02),r*0.8,r*0.6,0x55662a,6)
+                p.up(0.02),r*0.8,r*0.6,0x55662a,FOLIAGE)
             if grown == 1.0 && lod > 0 {
                 for k in 0..7i64 {
                     let u = 0.12+0.12*k.to_f64()
@@ -107,8 +107,8 @@ fn thorn_track(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
             let weave = right(yaw).mul(0.075*sin(i.to_f64()*2.1+t.seed*9.0))
             let hump = (0.23+0.13*h)*kick*(1.0-0.45*settle)
             let dip = -0.05
-            if i%2 == 1 || lod == 0 { ridge(last.up(dip),between(last,p,0.5).add(weave).up(hump),p.up(dip),r,r*0.93,0x4a3821,12) }
-            else { ridge(last.up(dip),between(last,p,0.5).sub(weave).up(hump*0.55),p.up(dip),r*0.8,r*0.86,0x5b4326,12) }
+            if i%2 == 1 || lod == 0 { ridge(last.up(dip),between(last,p,0.5).add(weave).up(hump),p.up(dip),r,r*0.93,0x4a3821,BARK) }
+            else { ridge(last.up(dip),between(last,p,0.5).sub(weave).up(hump*0.55),p.up(dip),r*0.8,r*0.86,0x5b4326,BARK) }
             if lod > 0 && i == t.panel && age >= 0.0 { hinged(p.up(0.02),yaw,1.25,1.15,panel_lift(age),q.foot,0.5) }
             if lod > 0 {
                 let rise = span.max(0.2)
@@ -128,7 +128,7 @@ fn thorn_track(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
                 if glow > 0.0 {
                     // The last metres of a long run stay bright enough to follow.
                     let wide = 0.05*glow*(1.0+0.06*(p.distance(eye)-9.0).max(0.0))
-                    stem(last.up(0.03+0.4*(wide-0.05*glow)),p.up(0.03+0.4*(wide-0.05*glow)),wide,wide,if glow > 0.72 { SAP_HOT } else { SAP },5)
+                    stem(last.up(0.03+0.4*(wide-0.05*glow)),p.up(0.03+0.4*(wide-0.05*glow)),wide,wide,if glow > 0.72 { SAP_HOT } else { SAP },GLOWING)
                 }
                 if lod > 1 && age > 0.45 && i%2 == 0 {
                     let grow = beat_in(age,0.45+0.5*h,0.9+0.5*h)
@@ -139,7 +139,7 @@ fn thorn_track(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
                     Draw.pop()
                     if i%6 == 0 {
                         Draw.push(foot.x,foot.y,foot.z,h*6.28,0.12,0.1,2.1)
-                        Draw.rod(0.0,0.0,0.0,0.01,0.12*grow,0.0,0.006,0.004,0x6a8433,6)
+                        Draw.rod(0.0,0.0,0.0,0.01,0.12*grow,0.0,0.006,0.004,0x6a8433,FOLIAGE)
                         Draw.push(0.01,0.12*grow,0.0,0.0,0.3,0.0,1.0)
                         wound_corolla(h,beat_in(age,0.8+0.5*h,1.5+0.5*h),false,true,false)
                         Draw.pop()
@@ -168,20 +168,20 @@ fn thorn_track(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
     }
     if t.age < 0.08 { return }
     let yaw = towards(dir)
-    ridge(a.up(-0.04),between(a,head,0.5).up(0.19),head.up(0.1),0.09,0.1,0x4a3821,12)
+    ridge(a.up(-0.04),between(a,head,0.5).up(0.19),head.up(0.1),0.09,0.1,0x4a3821,BARK)
     // Bark up to the bend, then a hook of horn, with a barb behind it.
     let bend = head.add(dir.mul(0.34)).up(0.42)
-    ridge(head.sub(dir.mul(0.12)),head.add(dir.mul(0.1)).up(0.26),bend,0.15,0.1,0x4a2c20,12)
-    ridge(bend,bend.add(dir.mul(0.27)).up(-0.01),bend.add(dir.mul(0.5)).up(-0.2),0.1,0.0,0x8a3a22,3)
-    stem(bend.add(dir.mul(0.3)).up(-0.045),bend.add(dir.mul(0.52)).up(-0.23),0.045,0.0,0xf0c7a0,3)
-    stem(bend.up(0.02),bend.sub(dir.mul(0.2)).up(0.24),0.05,0.0,0xc75634,3)
+    ridge(head.sub(dir.mul(0.12)),head.add(dir.mul(0.1)).up(0.26),bend,0.15,0.1,0x4a2c20,BARK)
+    ridge(bend,bend.add(dir.mul(0.27)).up(-0.01),bend.add(dir.mul(0.5)).up(-0.2),0.1,0.0,0x8a3a22,PALE_BONE)
+    stem(bend.add(dir.mul(0.3)).up(-0.045),bend.add(dir.mul(0.52)).up(-0.23),0.045,0.0,0xf0c7a0,PALE_BONE)
+    stem(bend.up(0.02),bend.sub(dir.mul(0.2)).up(0.24),0.05,0.0,0xc75634,PALE_BONE)
     for s in [-1.0f64,1.0] {
         let side = right(yaw).mul(s)
-        ridge(head,head.add(side.mul(0.16)).up(0.15),head.add(side.mul(0.34)).add(dir.mul(0.16)).up(0.07),0.055,0.0,0x9c4427,3)
+        ridge(head,head.add(side.mul(0.16)).up(0.15),head.add(side.mul(0.34)).add(dir.mul(0.16)).up(0.07),0.055,0.0,0x9c4427,PALE_BONE)
         hinged(head.add(side.mul(0.24)).add(dir.mul(0.15)),yaw-s*1.1,0.56,0.5,0.8,from.foot,0.4)
     }
     hinged(head.add(dir.mul(0.5)),yaw,0.6,0.55,0.5,from.foot,0.7)
-    stem(head.sub(dir.mul(0.5)).up(0.05),head.add(dir.mul(0.1)).up(0.09),0.045,0.07,SAP_HOT,5)
+    stem(head.sub(dir.mul(0.5)).up(0.05),head.add(dir.mul(0.1)).up(0.09),0.045,0.07,SAP_HOT,GLOWING)
     light(head.up(0.55),SAP,6.4,3.4*(1.0+0.03*(head.distance(eye)-9.0).max(0.0)))
 }
 fn thorn_slates(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
@@ -215,8 +215,8 @@ fn thorn_slates(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
             let outer = p.add(out.mul(s.d*0.42+radial)).add(side.mul(0.9)).up(0.02)
             let bent = between(inner,outer,0.45).add(right(s.yaw).mul(0.16*(s.seed-0.5)))
             let tint: i64 = if heat > 0.7 { SAP_HOT } else { SAP }
-            stem(inner,bent,0.032*heat,0.017*heat,tint,5)
-            stem(bent,outer,0.017*heat,0.003,tint,5)
+            stem(inner,bent,0.032*heat,0.017*heat,tint,GLOWING)
+            stem(bent,outer,0.017*heat,0.003,tint,GLOWING)
         }
     }
     let after = t.age-t.burst
@@ -256,8 +256,8 @@ fn thorn_slates(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
                 if (p.y-c.y).abs() > 0.7 { break }
                 if k == 3 { fork = p; turn = yaw+(if h > 0.5 { 0.8 } else { -0.8 }) }
                 let thin = wide*(1.0-(if k < 9 { 0.1 } else { 0.18 })*n.to_f64())
-                stem(from,p,thin,thin*0.88,0x17141a,12)
-                if heat > 0.0 && u < 0.4 { stem(from.up(thin*0.82),p.up(thin*0.82),thin*0.34*heat*(1.0-1.6*u),thin*0.34*heat*(0.82-1.6*u).max(0.0),SAP,5) }
+                stem(from,p,thin,thin*0.88,0x17141a,BARK)
+                if heat > 0.0 && u < 0.4 { stem(from.up(thin*0.82),p.up(thin*0.82),thin*0.34*heat*(1.0-1.6*u),thin*0.34*heat*(0.82-1.6*u).max(0.0),SAP,GLOWING) }
                 from = p
             }
         }
@@ -265,7 +265,7 @@ fn thorn_slates(g: Game, t: Thicket, eye: V3, lod: i64) needs { Draw } {
     if lod > 0 && after < 0.2 && !t.lip {
         let c = t.center.at(g.land)
         let heat = if after < 0.0 { beat_in(t.age,t.hit,t.burst) } else { 1.0-after/0.2 }
-        Draw.shape(1,c.x,c.y-0.03,c.z,0.06+0.72*heat,0.03+0.12*heat,0.06+0.72*heat,0.0,0.0,0.0,if heat > 0.6 { SAP_HOT } else { SAP },5)
+        Draw.shape(BALL,c.x,c.y-0.03,c.z,0.06+0.72*heat,0.03+0.12*heat,0.06+0.72*heat,0.0,0.0,0.0,if heat > 0.6 { SAP_HOT } else { SAP },GLOWING)
     }
 }
 // Under the rolls: radial roots showing through the floor, each a frame or
@@ -282,7 +282,7 @@ fn thorn_roots(g: Game, t: Thicket, lod: i64) needs { Draw } {
             let end = between(last,p,u)
             let h = 0.5+0.5*sin(q.s*2.3+t.seed*8.0)
             let r = 0.066-0.004*q.s
-            ridge(last.up(-0.03),between(last,end,0.5).up((0.09+0.1*h)*thorn_punch(age)),end.up(-0.03),r,r*0.9,0x4a3821,12)
+            ridge(last.up(-0.03),between(last,end,0.5).up((0.09+0.1*h)*thorn_punch(age)),end.up(-0.03),r,r*0.9,0x4a3821,BARK)
             if lod > 1 && age > 0.3 {
                 let grow = beat_in(age,0.3+0.3*h,0.8+0.3*h)
                 Draw.push(p.x,p.y,p.z,q.s*2.4+t.seed,0.0,0.0,0.44*grow)
@@ -299,16 +299,16 @@ fn thorn_roots(g: Game, t: Thicket, lod: i64) needs { Draw } {
 // the wood and left like that.
 fn thorn_bars(p: V3, seed: f64, r: f64, t: f64) needs { Draw } {
     let kick = thorn_punch(t+0.01)
-    Draw.shape(5,p.x,p.y+0.012,p.z,0.11+r*1.6,0.012,0.11+r*1.6,0.0,0.0,0.0,0x0c090b,15)
+    Draw.shape(PEBBLE,p.x,p.y+0.012,p.z,0.11+r*1.6,0.012,0.11+r*1.6,0.0,0.0,0.0,0x0c090b,ROCK)
     for k in 0..5i64 {
         let a = 1.2566*k.to_f64()+seed*6.0
         let h = thorn_hash(seed,k+520)
         let out = facing(a)
         let foot = p.add(out.mul(0.17+r)).up(0.01)
         let tip = p.add(out.mul(0.1+r+0.2*h*kick)).up((0.17+0.2*h)*kick)
-        ridge(foot,between(foot,tip,0.5).add(out.mul(0.07*kick)),tip,0.021,0.017,0x5d4538,1)
+        ridge(foot,between(foot,tip,0.5).add(out.mul(0.07*kick)),tip,0.021,0.017,0x5d4538,IRON)
         // Bright where it tore, for as long as it is hot.
-        if t < 0.5 { stem(tip,tip.up(0.022),0.019*(1.0-t*1.9).max(0.0),0.004,0xffb763,5) }
+        if t < 0.5 { stem(tip,tip.up(0.022),0.019*(1.0-t*1.9).max(0.0),0.004,0xffb763,GLOWING) }
     }
 }
 fn thorn_cane(s: Spine, p: V3, t: f64, eye: V3, time: f64, far: i64, lying: f64) needs { Draw } {
@@ -344,13 +344,13 @@ fn thorn_cane(s: Spine, p: V3, t: f64, eye: V3, time: f64, far: i64, lying: f64)
     // Far off, hold the wood at a width the eye can still find.
     let r = s.r*(1.0+0.022*(d-9.0).max(0.0))*sat(t*30.0)*(if s.impale { 1.0 } else { 0.8+0.2*rest })
     let green = beat_in(t,0.25,1.1)
-    sinew(foot,ctrl,tip,r,r*0.12,if lod > 1 { 10 } else { 6 },if s.seed < 0.5 { 0x4a2c20 } else { 0x583524 },12)
+    sinew(foot,ctrl,tip,r,r*0.12,if lod > 1 { 10 } else { 6 },if s.seed < 0.5 { 0x4a2c20 } else { 0x583524 },BARK)
     if lod > 1 {
         // A younger shoot wound once round the old wood.
         let a = arch_point(foot,ctrl,tip,0.08)
         let m = arch_point(foot,ctrl,tip,0.36).add(right(s.seed*9.0).mul(r*1.7))
         let b = arch_point(foot,ctrl,tip,0.66)
-        ridge(a,m,b,r*0.5,r*0.22,if green > 0.5 { 0x5f7a2b } else { 0x6b4a2c },6)
+        ridge(a,m,b,r*0.5,r*0.22,if green > 0.5 { 0x5f7a2b } else { 0x6b4a2c },FOLIAGE)
     }
     let count: i64 = if lod > 1 { 9 } else if lod == 1 { 5 } else { 0 }
     let out = 0.27*sat(t*14.0)
@@ -364,12 +364,12 @@ fn thorn_cane(s: Spine, p: V3, t: f64, eye: V3, time: f64, far: i64, lying: f64)
         let long = out*(1.12-0.62*u)*(if s.impale { 1.15 } else { 1.0 })
         let wide = r*(1.0-0.6*u)*0.7
         if lod > 1 { thorn_prickle(b,side,along,long,wide) }
-        else { stem(b,b.add(side.mul(long)).sub(along.mul(long*0.36)),wide,0.0,0xb0593a,3) }
+        else { stem(b,b.add(side.mul(long)).sub(along.mul(long*0.36)),wide,0.0,0xb0593a,PALE_BONE) }
     }
     // The tip is a thorn itself.
     if t < 1.4 {
         let along = tip.sub(arch_point(foot,ctrl,tip,0.93))
-        stem(tip.sub(along),tip.add(along.mul(0.6)),r*0.3,0.0,0xf0b58a,3)
+        stem(tip.sub(along),tip.add(along.mul(0.6)),r*0.3,0.0,0xf0b58a,PALE_BONE)
     }
     if green <= 0.0 { return }
     let leaves: i64 = if lod > 1 { 7 } else if lod == 1 { 4 } else { 2 }
@@ -381,8 +381,8 @@ fn thorn_cane(s: Spine, p: V3, t: f64, eye: V3, time: f64, far: i64, lying: f64)
         let a = 2.39996*k.to_f64()+s.seed*11.0+1.0
         let size = (0.3+0.1*sin(a*3.0))*open*(1.1-0.35*u)*mix(0.5,1.0,near)*(0.45+0.55*bow)
         let l = b.add(facing(a).mul(size*0.62)).up(size*0.22)
-        Draw.shape(3,l.x,l.y,l.z,size*0.52,size,size*0.2,a,1.12-0.3*open,0.2*sin(a),
-            if k%3 == 0 { 0x93b03f } else if k%3 == 1 { 0x567a2c } else { 0x6f9433 },6)
+        Draw.shape(LEAF,l.x,l.y,l.z,size*0.52,size,size*0.2,a,1.12-0.3*open,0.2*sin(a),
+            if k%3 == 0 { 0x93b03f } else if k%3 == 1 { 0x567a2c } else { 0x6f9433 },FOLIAGE)
     }
     let flowers: i64 = if (s.seed < 0.2 && !s.impale) || d < 2.6 { 0 } else if lod > 1 && d > 5.0 { 2 } else { 1 }
     // They open small while anything is alive along that line, and fill out
@@ -409,9 +409,9 @@ fn thorn_chunk(g: Game, t: Thicket, c: Chunk) needs { Draw } {
     if hop > 0.0 && hop < 0.16 { p = p.up(0.11*sin(hop*19.6)) }
     let spin = u*(5.0+8.0*c.seed)+(if hop > 0.0 { 0.5*sat(hop*6.0) } else { 0.0 })
     if t.center.iron() {
-        Draw.shape(0,p.x,p.y,p.z,c.size*1.4,0.024,c.size*0.9,c.seed*6.0,if hop > 0.0 { 0.09 } else { spin },if hop > 0.0 { 0.06 } else { spin*0.7 },0x54443e,23)
+        Draw.shape(BOX,p.x,p.y,p.z,c.size*1.4,0.024,c.size*0.9,c.seed*6.0,if hop > 0.0 { 0.09 } else { spin },if hop > 0.0 { 0.06 } else { spin*0.7 },0x54443e,TREAD_PLATE)
     } else {
-        Draw.shape(if c.seed < 0.5 { 0 } else { 10 },p.x,p.y,p.z,c.size*1.6,c.size,c.size*1.2,c.seed*6.0,spin,spin*0.6,t.center.color,if t.center.mat == 14 { 10 } else { t.center.mat })
+        Draw.shape(if c.seed < 0.5 { BOX } else { SWARD },p.x,p.y,p.z,c.size*1.6,c.size,c.size*1.2,c.seed*6.0,spin,spin*0.6,t.center.color,if t.center.mat == FLAGSTONE { BLOCKWORK } else { t.center.mat })
     }
 }
 // What gets caught, in the world: both fists and both feet of a runner, the
@@ -420,13 +420,13 @@ fn Mob.shackles(e: Mob) -> ([V3;4],i64) {
     let r = [e.p,e.p,e.p,e.p]
     let n: i64 = 2
     match e.kind {
-        0 => {
+        SHOULDER => {
             let p = charge_pose(e)
             r = [e.body_point(p.high.hand),e.body_point(p.low.hand),e.body_point(p.left.ankle),e.body_point(p.right.ankle)]
             n = 4
         },
-        1 => { let p = bellows_pose(e); r[0] = e.body_point(p.left.ankle); r[1] = e.body_point(p.right.ankle) },
-        2 => { let p = trip_pose(e); r[0] = e.body_point(p.left.heel); r[1] = e.body_point(p.right.heel) },
+        BELLOWS => { let p = bellows_pose(e); r[0] = e.body_point(p.left.ankle); r[1] = e.body_point(p.right.ankle) },
+        TRIP => { let p = trip_pose(e); r[0] = e.body_point(p.left.heel); r[1] = e.body_point(p.right.heel) },
         _ => { r[0] = e.body_point(xyz(-0.4,0.2,0.4)); r[1] = e.body_point(xyz(0.4,0.2,0.4)) }
     }
     (r,n)
@@ -463,7 +463,7 @@ fn thorn_grips(g: Game, eye: V3) needs { Draw } {
                 q.y = support(g.land,q,base.y+0.5,0.0)
                 let ok = (q.y-base.y).abs() < 0.5
                 q.y = q.y+0.03+0.02*far
-                if k > 0 && ok && last.y > -90.0 { stem(last,q,0.026*far*flash,0.026*far*flash,if flash > 0.45 { SAP_HOT } else { SAP },5) }
+                if k > 0 && ok && last.y > -90.0 { stem(last,q,0.026*far*flash,0.026*far*flash,if flash > 0.45 { SAP_HOT } else { SAP },GLOWING) }
                 last = if ok { q } else { xyz(q.x,-99.0,q.z) }
             }
             // It was coming on: its feet plough up what is in front of them.
@@ -482,7 +482,7 @@ fn thorn_grips(g: Game, eye: V3) needs { Draw } {
             let slack = (1.0-shut)*0.34+0.023+0.16*shut*(1.0-pull)*(1.0-beat_in(t,2.0*beat,2.0*beat+0.034))
             let mid = between(root,end,0.5).add(right(turn).mul(v*0.5*(1.0-shut))).up(slack*reach)
             let bark: i64 = if k%2 == 0 { 0x5a4426 } else { 0x4a3a22 }
-            ridge(root,mid,end,(0.075+0.03*pull)*far.min(1.8),0.05*far.min(1.8),if pull > 0.45 { SAP } else { bark },12)
+            ridge(root,mid,end,(0.075+0.03*pull)*far.min(1.8),0.05*far.min(1.8),if pull > 0.45 { SAP } else { bark },BARK)
             if reach > 0.5 {
                 hinged(root.up(0.04),turn+3.14159+1.5*v,0.34,0.28,0.55*reach,g.land.foot(root),thorn_hash(e.phase,k))
                 thorn_prickle(mid,right(turn),run_of(root,end),0.16,0.026)
@@ -490,21 +490,21 @@ fn thorn_grips(g: Game, eye: V3) needs { Draw } {
             // Drawn tight, light runs up the end of it that is pulling.
             if shut > 0.4 {
                 let hot = (1.0-(since.max(0.0))/0.3).max(0.0)
-                if hot > 0.0 { stem(between(root,end,0.45).up(0.045),end.up(0.045),0.006*far*hot,0.02*far*hot,if flash > 0.3 { SAP_HOT } else { SAP },5) }
+                if hot > 0.0 { stem(between(root,end,0.45).up(0.045),end.up(0.045),0.006*far*hot,0.02*far*hot,if flash > 0.3 { SAP_HOT } else { SAP },GLOWING) }
             }
             if reach < 1.0 { continue }
             // The loop: thrown wide, then shut to the bone.
-            let thick = if k < 2 && e.kind == 0 { 0.3 } else if e.kind == 1 { 0.2 } else { 0.18 }
+            let thick = if k < 2 && e.kind == SHOULDER { 0.3 } else if e.kind == BELLOWS { 0.2 } else { 0.18 }
             let r = e.size*mix(thick*2.7,thick,shut)
-            let axis = if k < 2 && e.kind == 0 { 0.12 } else { 0.03 }
+            let axis = if k < 2 && e.kind == SHOULDER { 0.12 } else { 0.03 }
             let last = ankle.add(facing(0.0).mul(r)).up(axis+0.05*sin(e.phase))
             let sides: i64 = if away < 8.0 { 20 } else { 11 }
             for j in 1..=sides {
                 let a = 6.28319*j.to_f64()/sides.to_f64()
                 let q = ankle.add(facing(a).mul(r)).up(axis+0.05*sin(a*2.0+e.phase))
                 let lit = (0.013+0.021*flash)*far
-                stem(last.up(0.026),q.up(0.026),lit,lit,if flash > 0.3 { SAP_HOT } else { SAP },5)
-                stem(last,q,0.036,0.036,bark,12)
+                stem(last.up(0.026),q.up(0.026),lit,lit,if flash > 0.3 { SAP_HOT } else { SAP },GLOWING)
+                stem(last,q,0.036,0.036,bark,BARK)
                 if j%5 == 1 && away < 16.0 { thorn_prickle(q,facing(a),xyz(0.0,1.0,0.0),0.15,0.024) }
                 last = q
             }
@@ -523,7 +523,7 @@ fn thorn_blooms(e: Mob, eye: V3, lying: f64) needs { Draw } {
         if open <= 0.0 { continue }
         let a = u*2.39996+e.phase
         let p = c.add(facing(a).mul(0.42*e.size)).up(0.3*e.size*sin(u*2.0+e.phase))
-        ridge(c,between(c,p,0.6).up(0.09),p,0.03,0.014,0x5f7a2b,6)
+        ridge(c,between(c,p,0.6).up(0.09),p,0.03,0.014,0x5f7a2b,FOLIAGE)
         Draw.push(p.x,p.y,p.z,a+3.14159,-0.85-0.25*sin(a),0.0,(2.9+0.7*sin(a*2.0))*open*near*(0.35+0.65*lying))
         wound_corolla(0.09+0.1*u,open,true,true,true)
         Draw.pop()

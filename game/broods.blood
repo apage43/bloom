@@ -36,10 +36,10 @@ fn Game.near_room(g: Game, p: V3, radius: f64, height: f64) -> bool {
 }
 fn Game.emerge(mut g: Game, kind: i64, mark: V3, delay: f64) { let _ = g.burst_in(kind,mark,delay,g.door_for(kind,mark)) }
 fn Game.overflow_fights(mut g: Game) {
-    if g.wake(0,waypoint(0),15.0,4.0) { g.emerge(0,xyz(-1.26,48.0,1.8),0.0) }
+    if g.wake(0,waypoint(0),15.0,4.0) { g.emerge(SHOULDER,xyz(-1.26,48.0,1.8),0.0) }
 }
 fn Game.crown_fights(mut g: Game) {
-    if !button(g.opened,128) { return }
+    if !button(g.opened,SHUTTERS_OPEN) { return }
     g.scour_fights()
     if button(g.opened,DRAINED) { g.guyline_fights() }
 }

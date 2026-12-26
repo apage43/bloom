@@ -30,18 +30,18 @@ fn skim(from: V3, to: V3, at: V3, shell: f64) -> V3 {
 }
 fn Mob.back_height(e: Mob) -> f64 {
     if e.kind == HINGE { return e.p.y+e.size*mix(2.95,1.85,e.cling.fall) }
-    e.p.y+e.size*(if e.kind == 2 { 1.18 } else if e.kind == 1 { 2.24 } else { 1.57 })
+    e.p.y+e.size*(if e.kind == TRIP { 1.18 } else if e.kind == BELLOWS { 2.24 } else { 1.57 })
 }
 fn Mob.shell(e: Mob) -> f64 {
-    0.39+e.size*(if e.kind == 2 { 0.63 } else if e.kind == 0 { 1.089 } else { 0.834 })
+    0.39+e.size*(if e.kind == TRIP { 0.63 } else if e.kind == SHOULDER { 1.089 } else { 0.834 })
 }
 fn Mob.core(e: Mob, near: V3) -> V3 {
     if e.kind == HINGE { return e.p.add(e.front().mul(e.size*mix(1.26,0.24,e.cling.fall))) }
-    if e.kind == 2 {
+    if e.kind == TRIP {
         let side = right(e.yaw)
         return e.p.add(side.mul((if near.sub(e.p).dot(side) < 0.0 { -1.99 } else { 1.99 })*e.size))
     }
-    e.p.add(e.front().mul(e.size*(if e.kind == 0 { 0.287 } else { 0.117 })))
+    e.p.add(e.front().mul(e.size*(if e.kind == SHOULDER { 0.287 } else { 0.117 })))
 }
 fn Mob.keep_out(e: Mob, from: V3, to: V3) -> V3 {
     if from.y >= e.back_height() || to.y >= e.back_height() || from.y+1.7 < e.p.y { return to }
@@ -74,7 +74,7 @@ fn Game.yield_pivot(g: Game, e: Mob, dt: f64) -> V3 {
 }
 fn Mob.contact_point(e: Mob, shoulder: V3) -> V3 {
     if e.entering() { return e.p.up(0.6) }
-    if e.kind != 2 { return e.chest() }
+    if e.kind != TRIP { return e.chest() }
     let pair = trip_pose(e)
     let half = shoulder.sub(e.p).dot(right(e.yaw))
     e.body_point(if half < 0.0 { pair.left.hip } else { pair.right.hip })

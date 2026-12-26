@@ -23,7 +23,7 @@ fn Land.hatches(mut land: Land) {
     for i in 0..HATCHES {
         let h = hatch(i)
         land.add(Slab { p:h.at(0.0,h.height,-0.659),axis:h.front(),side:right(h.yaw),
-            half:h.half,run:0.659,rise:0.0,depth:h.height+0.16,mat:1,color:0x414145,visible:false })
+            half:h.half,run:0.659,rise:0.0,depth:h.height+0.16,mat:IRON,color:0x414145,visible:false })
     }
 }
 fn Game.clinger(mut g: Game, i: i64) {
@@ -66,8 +66,8 @@ fn rasp_print(x: f64, y: f64, w: f64, k: f64) needs { Draw } {
         let edge = low.add(floor_at(-w*(0.7+0.23*sin(k*0.81+d)),0.0)).up(0.21+0.11*sin(d+k))
         let b = between(low,edge,0.45).up(-0.077)
         let middle = between(b,edge,0.28)
-        sinew(low,b,edge,0.014,0.002,5,0x2a1516,1)
-        sinew(low.up(0.014),middle.up(0.021),edge.up(0.002),0.006,0.001,4,0xc9986f,1)
+        sinew(low,b,edge,0.014,0.002,5,0x2a1516,IRON)
+        sinew(low.up(0.014),middle.up(0.021),edge.up(0.002),0.006,0.001,4,0xc9986f,IRON)
     }
 }
 fn inspection_covers() needs { Draw } {
@@ -78,39 +78,39 @@ fn inspection_covers() needs { Draw } {
         let d = length/n.to_f64()
         let tone: i64 = match i { 0 => 0x4b3b39, 1 => 0x1f3235, _ => 0x302c32 }
         Draw.push(h.face.x,h.face.y,h.face.z,h.yaw,0.0,0.0,1.0)
-        block(0.0,h.height*0.5-0.08,-0.699,length,h.height+0.16,1.238,0x393237,23)
+        block(0.0,h.height*0.5-0.08,-0.699,length,h.height+0.16,1.238,0x393237,TREAD_PLATE)
         for j in 0..n {
             let x = d*(j.to_f64()+0.5)-h.half
             let k = j.to_f64()*1.81+i.to_f64()*0.93
             let line = h.height-0.873
-            block(x,line*0.5,-0.05,d-0.033,line,0.1,tone,1)
+            block(x,line*0.5,-0.05,d-0.033,line,0.1,tone,IRON)
             // A toe drain, scored jamb and recessed dog at each joint.
-            block(x,0.16,0.014,d-0.028,0.241,0.047,0x261e1a,23)
-            block(x,0.3,0.011,d-0.036,0.032,0.029,0x977150,1)
+            block(x,0.16,0.014,d-0.028,0.241,0.047,0x261e1a,TREAD_PLATE)
+            block(x,0.3,0.011,d-0.036,0.032,0.029,0x977150,IRON)
             for row in 0..9i64 {
                 let u = x+d*(row.to_f64()-4.0)/10.36
-                block(u,0.142,0.043,0.124,0.067,0.012,0x130f13,1)
+                block(u,0.142,0.043,0.124,0.067,0.012,0x130f13,IRON)
             }
             let post = x-d*0.5+0.042
-            block(post,line*0.5,0.012,0.088,line,0.046,0x3c2a29,1)
-            block(post+0.029,line*0.5,0.038,0.018,line,0.008,0x866757,1)
+            block(post,line*0.5,0.012,0.088,line,0.046,0x3c2a29,IRON)
+            block(post+0.029,line*0.5,0.038,0.018,line,0.008,0x866757,IRON)
             for row in 0..3i64 {
                 let y = 0.72+(line-1.32)*row.to_f64()*0.5
-                stem(xyz(post,y-0.193,0.029),xyz(post,y+0.173,0.029),0.058,0.058,0x74685d,1)
-                block(post+0.12,y,0.029,0.176,0.091,0.074,0x50463d,1)
+                stem(xyz(post,y-0.193,0.029),xyz(post,y+0.173,0.029),0.058,0.058,0x74685d,IRON)
+                block(post+0.12,y,0.029,0.176,0.091,0.074,0x50463d,IRON)
             }
-            block(x,line+0.38,-0.052,d-0.093,0.732,0.084,0x201d1d,1)
-            block(x,line+0.34,0.012,d*0.84,0.29,0.066,0x673a1f,1)
+            block(x,line+0.38,-0.052,d-0.093,0.732,0.084,0x201d1d,IRON)
+            block(x,line+0.34,0.012,d*0.84,0.29,0.066,0x673a1f,IRON)
             for cut in 0..6i64 {
                 let u = x+(cut.to_f64()-2.5)*0.131*d
                 let on = sin(2.14*k-0.1*cut.to_f64()) > 0.613
-                block(u,line+0.34,0.057,d*0.092,0.17,0.04,if on { 0xff8948 } else { 0x160d10 },if on { 5 } else { 1 })
+                block(u,line+0.34,0.057,d*0.092,0.17,0.04,if on { 0xff8948 } else { 0x160d10 },if on { GLOWING } else { IRON })
             }
             for sign in [-1.0f64,1.0] {
                 let a = x+sign*(d*0.5-0.139)
                 for r in 0..4i64 {
                     let y = 0.138+(line-0.26)*r.to_f64()/3.0
-                    stem(xyz(a,y,0.0),xyz(a,y,0.033),0.041,0.038,0x695853,1)
+                    stem(xyz(a,y,0.0),xyz(a,y,0.033),0.041,0.038,0x695853,IRON)
                 }
             }
             let mark = x+sin(k*2.63)*0.38
@@ -118,9 +118,9 @@ fn inspection_covers() needs { Draw } {
             if j%3 == 0 { rasp_print(mark-0.25,1.13+0.12*cos(k),h.direction*0.561,k+2.11) }
         }
         for sign in [-1.0f64,1.0] {
-            block(sign*(h.half-0.083),h.height*0.5,-0.635,0.166,h.height,1.279,0x634239,1)
+            block(sign*(h.half-0.083),h.height*0.5,-0.635,0.166,h.height,1.279,0x634239,IRON)
         }
-        block(0.0,h.height-0.067,-0.63,length,0.134,1.343,0x7b7267,1)
+        block(0.0,h.height-0.067,-0.63,length,0.134,1.343,0x7b7267,IRON)
         Draw.pop()
     }
 }

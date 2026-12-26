@@ -9,11 +9,11 @@ namespace bloom
 @derive(Copy)
 struct Drum { x: f64, z: f64, r: f64, low: f64, high: f64 }
 fn Mob.drum_count(e: Mob) -> i64 {
-    match e.kind { 0 => 6, 1 => 3, 2 => 7, _ => if e.lunge > 0.0 || e.wind > 0.0 { 9 } else { 7 } }
+    match e.kind { SHOULDER => 6, BELLOWS => 3, TRIP => 7, _ => if e.lunge > 0.0 || e.wind > 0.0 { 9 } else { 7 } }
 }
 fn Mob.drum(e: Mob, i: i64) -> Drum {
     let s = if i%2 == 0 { -1.0 } else { 1.0 }
-    if e.kind == 0 {
+    if e.kind == SHOULDER {
         return match i {
             0 => Drum { x:-0.84,z:0.2,r:0.71,low:0.0,high:1.6 }, 1 => Drum { x:0.79,z:0.26,r:0.7,low:0.0,high:1.5 },
             2 => Drum { x:0.0,z:-0.36,r:0.6,low:0.0,high:1.3 }, 3 => Drum { x:-0.05,z:0.56,r:0.5,low:0.1,high:1.4 },
@@ -22,10 +22,10 @@ fn Mob.drum(e: Mob, i: i64) -> Drum {
             _ => Drum { x:0.98,z:0.88,r:0.36,low:0.0,high:1.0 }
         }
     }
-    if e.kind == 1 {
+    if e.kind == BELLOWS {
         return if i == 2 { Drum { x:0.0,z:0.1,r:0.5,low:0.0,high:2.3 } } else { Drum { x:0.42*s,z:-0.1,r:0.62,low:0.0,high:2.5 } }
     }
-    if e.kind == 2 {
+    if e.kind == TRIP {
         // Two haunches on their feet, and the cord between them.
         return if i < 2 { Drum { x:2.24*s,z:0.03,r:0.74,low:0.0,high:1.4 } } else if i < 4 { Drum { x:1.6*s,z:0.0,r:0.52,low:0.0,high:1.1 } }
             else { Drum { x:0.8*(i-5).to_f64(),z:0.03,r:0.24,low:0.45,high:0.95 } }
@@ -57,7 +57,7 @@ fn Mob.drum(e: Mob, i: i64) -> Drum {
 fn Mob.middle_near(e: Mob, at: V3, other: V3) -> V3 {
     let x: f64 = 0.0
     let z: f64 = 0.0
-    if e.kind == 2 { x = if other.sub(at).dot(right(e.yaw)) < 0.0 { -2.0 } else { 2.0 } }
+    if e.kind == TRIP { x = if other.sub(at).dot(right(e.yaw)) < 0.0 { -2.0 } else { 2.0 } }
     if e.kind == HINGE { z = mix(1.1,0.35,e.cling.fall) }
     at.add(right(e.yaw).mul(x*e.size)).add(e.front().mul(z*e.size))
 }
@@ -94,11 +94,11 @@ fn drums_meet(e: Mob, at: V3, o: Mob, there: V3) -> (f64,V3) {
 }
 fn Mob.solid_flesh(e: Mob) -> bool {
     // Nothing until it is out, nothing once it sinks into the bed.
-    e.kind != 3 && !(e.birth > 0.0 && !e.entering()) && !(e.entering() && e.progress() < 0.42) && e.sling <= 0.0 && !e.snare.aloft() && e.death < 0.62
+    e.kind != DAM && !(e.birth > 0.0 && !e.entering()) && !(e.entering() && e.progress() < 0.42) && e.sling <= 0.0 && !e.snare.aloft() && e.death < 0.62
 }
 // Held up on the thorns, dead or alive. It gives no room, and the others go
 // round it and round the wood it hangs on.
-fn Mob.on_the_wood(e: Mob) -> bool { e.kind != 3 && e.snare.hung && e.snare.lift < 1.5 }
+fn Mob.on_the_wood(e: Mob) -> bool { e.kind != DAM && e.snare.hung && e.snare.lift < 1.5 }
 // How readily it is the one to step aside.
 fn Mob.yields(e: Mob) -> f64 {
     if e.entering() || (e.kind == HINGE && e.cling.hung) || e.snare.hold > 0.0 || e.snare.hung { return 0.0 }
@@ -128,7 +128,7 @@ fn Game.room_for(g: Game, index: u64, actor: Mob, old: V3, dt: f64) -> V3 {
         if now <= -ELBOW_ROOM {
             // A charge is coming: be gone before it is here.
             // And while it still gathers itself, they clear its lane.
-            if e.lunge <= 0.0 && e.wind <= 0.0 && e.hp > 0 && (o.kind == 0 || o.kind == 2 && o.lunge > 0.0) && (o.lunge > 0.0 || o.wind > 0.25) {
+            if e.lunge <= 0.0 && e.wind <= 0.0 && e.hp > 0 && (o.kind == SHOULDER || o.kind == TRIP && o.lunge > 0.0) && (o.lunge > 0.0 || o.wind > 0.25) {
                 for ahead in [1.5f64,3.0,4.5] {
                     let (soon,out) = drums_meet(e,p,o,o.p.add(o.front().mul(ahead)))
                     if soon <= 0.0 { continue }
@@ -148,7 +148,7 @@ fn Game.room_for(g: Game, index: u64, actor: Mob, old: V3, dt: f64) -> V3 {
         if into > 0.0 { p = p.add(way.mul(into*sat((now+ELBOW_ROOM)/(2.0*ELBOW_ROOM)))) }
         let share = mine/(mine+o.yields()+0.0001)
         shove = shove.add(way.mul((now+ELBOW_ROOM)*share))
-        if o.lunge > 0.0 && o.kind != 1 { hurry = LEAP_ASIDE }
+        if o.lunge > 0.0 && o.kind != BELLOWS { hurry = LEAP_ASIDE }
     }
     let deep = shove.len()
     if deep > 0.0 {
@@ -203,8 +203,8 @@ fn Game.crowded_out(g: Game, e: Mob) -> f64 {
 // Where its feet stand, sole by sole.
 fn Mob.soles(e: Mob) -> [V3;4] {
     let s = e.stance
-    let raw = if e.kind == 0 { [shoulder_print(-1.0).add(s.a),shoulder_print(1.0).add(s.b),shoulder_heel(-1.0).add(s.c),shoulder_heel(1.0).add(s.d)] }
-        else if e.kind == 1 { [bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b),bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b)] }
+    let raw = if e.kind == SHOULDER { [shoulder_print(-1.0).add(s.a),shoulder_print(1.0).add(s.b),shoulder_heel(-1.0).add(s.c),shoulder_heel(1.0).add(s.d)] }
+        else if e.kind == BELLOWS { [bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b),bellows_print(-1.0).add(s.a),bellows_print(1.0).add(s.b)] }
         else { [trip_heel(-1.0).add(s.a),trip_instep(-1.0).add(s.b),trip_heel(1.0).add(s.c),trip_instep(1.0).add(s.d)] }
     let feet = [V3 {},V3 {},V3 {},V3 {}]
     for i in 0..4u64 { feet[i] = e.body_point(e.on_grade(raw[i].flat())) }
@@ -214,7 +214,7 @@ fn Mob.soles(e: Mob) -> [V3;4] {
 // body leans back in as it goes. It is never held: some ways are narrower
 // than the animal, and it has to get along them.
 fn Game.off_the_edge(g: Game, e: Mob, old: V3, dt: f64) -> V3 {
-    if e.kind == 3 || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.toss != 0.0 || e.flight > 0.0 || e.leap > 0.0 || e.snare.hold > 0.0 || e.snare.aloft() { return e.p }
+    if e.kind == DAM || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.toss != 0.0 || e.flight > 0.0 || e.leap > 0.0 || e.snare.hold > 0.0 || e.snare.aloft() { return e.p }
     if e.kind == HINGE && (e.cling.hung || e.cling.fall < 1.0) { return e.p }
     let feet = if e.kind == HINGE { [e.body_point(e.hand_home(0)),e.body_point(e.hand_home(1)),e.body_point(e.hand_home(2)),e.body_point(e.hand_home(2))] } else { e.soles() }
     let p = e.p
@@ -241,15 +241,15 @@ fn Mob.foot_in(e: Mob, land: Land, home: V3, step: V3, dt: f64) -> V3 {
 }
 fn Mob.feet_in(mut e: Mob, land: Land, dt: f64) {
     let s = e.stance
-    if e.kind == 0 {
+    if e.kind == SHOULDER {
         s.a = e.foot_in(land,shoulder_print(-1.0),s.a,dt)
         s.b = e.foot_in(land,shoulder_print(1.0),s.b,dt)
         s.c = e.foot_in(land,shoulder_heel(-1.0),s.c,dt)
         s.d = e.foot_in(land,shoulder_heel(1.0),s.d,dt)
-    } else if e.kind == 1 {
+    } else if e.kind == BELLOWS {
         s.a = e.foot_in(land,bellows_print(-1.0),s.a,dt)
         s.b = e.foot_in(land,bellows_print(1.0),s.b,dt)
-    } else if e.kind == 2 {
+    } else if e.kind == TRIP {
         s.a = e.foot_in(land,trip_heel(-1.0),s.a,dt)
         s.b = e.foot_in(land,trip_instep(-1.0),s.b,dt)
         s.c = e.foot_in(land,trip_heel(1.0),s.c,dt)

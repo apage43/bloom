@@ -16,35 +16,35 @@ fn wheel_frame() needs { Draw } {
 // the bed; the free ratchet and the shaft inside still turn against them.
 fn buried_wheel(mut seed: u64) needs { Draw } {
     wheel_frame()
-    Draw.rod(0.0,0.0,-1.73,0.0,0.0,1.73,2.37,2.37,0x332927,1)
+    Draw.rod(0.0,0.0,-1.73,0.0,0.0,1.73,2.37,2.37,0x332927,IRON)
     for side in [-1.0f64,1.0] {
         let front = side*1.65
         for j in 0..24 {
             let a = (j.to_f64()+0.5)*wheel_pitch()
             let tone = if j%4 == 0 { 0x533729 } else { 0x342a26 }
             Draw.push(0.0,0.0,front,0.0,0.0,a,1.0)
-            block(15.5,0.0,0.0,1.04,2.13,0.41,tone,1)
-            block(14.91,0.0,0.0,0.19,2.01,0.58,0x3d302b,1)
-            block(16.01,0.0,side*0.15,0.11,2.17,0.41,0x76513a,1)
+            block(15.5,0.0,0.0,1.04,2.13,0.41,tone,IRON)
+            block(14.91,0.0,0.0,0.19,2.01,0.58,0x3d302b,IRON)
+            block(16.01,0.0,side*0.15,0.11,2.17,0.41,0x76513a,IRON)
             for k in [-1.0f64,1.0] {
-                Draw.rod(15.41,k*0.73,side*0.17,15.41,k*0.73,side*0.28,0.108,0.09,0x865d39,1)
+                Draw.rod(15.41,k*0.73,side*0.17,15.41,k*0.73,side*0.28,0.108,0.09,0x865d39,IRON)
             }
             if j%2 == 0 {
-                block(15.54,0.0,side*0.21,1.23,0.52,0.24,0x372d29,1)
-                Draw.rod(15.62,0.0,side*0.23,15.62,0.0,side*0.42,0.143,0.131,0xa07343,1)
+                block(15.54,0.0,side*0.21,1.23,0.52,0.24,0x372d29,IRON)
+                Draw.rod(15.62,0.0,side*0.23,15.62,0.0,side*0.42,0.143,0.131,0xa07343,IRON)
             }
             Draw.pop()
         }
-        Draw.rod(0.0,0.0,side*1.47,0.0,0.0,side*2.13,2.88,2.51,0x402d25,1)
+        Draw.rod(0.0,0.0,side*1.47,0.0,0.0,side*2.13,2.88,2.51,0x402d25,IRON)
         for j in 0..9 {
             let a = 0.39269908*j.to_f64()
             Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-            block(1.96,0.0,side*2.16,1.46,0.34,0.28,0x503623,1)
-            Draw.rod(2.31,0.0,side*2.18,2.31,0.0,side*2.41,0.17,0.16,0x8b6039,1)
+            block(1.96,0.0,side*2.16,1.46,0.34,0.28,0x503623,IRON)
+            Draw.rod(2.31,0.0,side*2.18,2.31,0.0,side*2.41,0.17,0.16,0x8b6039,IRON)
             Draw.pop()
         }
-        Draw.rod(0.0,0.0,side*1.89,0.0,0.0,side*3.87,1.28,1.13,0x3a302b,1)
-        Draw.rod(0.0,0.0,side*3.71,0.0,0.0,side*4.18,1.49,1.4,0x885135,1)
+        Draw.rod(0.0,0.0,side*1.89,0.0,0.0,side*3.87,1.28,1.13,0x3a302b,IRON)
+        Draw.rod(0.0,0.0,side*3.71,0.0,0.0,side*4.18,1.49,1.4,0x885135,IRON)
     }
     // A few scoops have broken away. The ragged recesses between the flanges
     // show daylight rather than an unbroken semicircle of solid metal.
@@ -53,20 +53,20 @@ fn buried_wheel(mut seed: u64) needs { Draw } {
         Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
         let cant = scoop_cant(i)
         if has_scoop(i) {
-            Draw.shape(0,15.91,0.0,0.0,2.18,0.19,3.39,0.0,0.0,cant,0x432e25,1)
-            block(15.22,0.87,0.0,0.18,2.12,3.33,0x292425,1)
+            Draw.shape(BOX,15.91,0.0,0.0,2.18,0.19,3.39,0.0,0.0,cant,0x432e25,IRON)
+            block(15.22,0.87,0.0,0.18,2.12,3.33,0x292425,IRON)
             for k in [-1.0f64,1.0] {
-                ashBeam(15.15,0.91,16.83,-0.19,k*1.37,0.17,0.15,0x493327,1)
+                ashBeam(15.15,0.91,16.83,-0.19,k*1.37,0.17,0.15,0x493327,IRON)
             }
         }
-        Draw.rod(14.87,0.0,-1.8,14.87,0.0,1.8,0.12,0.126,0x51413a,1)
+        Draw.rod(14.87,0.0,-1.8,14.87,0.0,1.8,0.12,0.126,0x51413a,IRON)
         Draw.pop()
     }
     for i in 0..76 {
         let x = rand01(mut seed)*30.8-15.4
         let z = rand01(mut seed)*6.94-3.47
         let r = 0.16+rand01(mut seed)*0.81
-        Draw.shape(2,x,-r*0.18,z,r*1.42,r*0.54,r*0.8,rand01(mut seed)*3.0,0.17,0.1,0x938b80,15)
+        Draw.shape(BOULDER,x,-r*0.18,z,r*1.42,r*0.54,r*0.8,rand01(mut seed)*3.0,0.17,0.1,0x938b80,ROCK)
     }
     Draw.pop()
 }
@@ -80,15 +80,15 @@ fn wheel_ratchet(time: f64, distance: f64) needs { Draw } {
         let a = angle+(j.to_f64()-0.5)*0.31415927
         let p = a-3.45575192*(a/3.45575192).floor()-0.15707963
         Draw.push(0.0,0.0,0.0,0.0,0.0,p,1.0)
-        block(8.35,0.0,0.0,13.11,0.73,1.52,0x312520,1)
+        block(8.35,0.0,0.0,13.11,0.73,1.52,0x312520,IRON)
         if distance < 452.0 {
-            block(13.94,0.0,0.0,0.74,1.03,1.78,0x67402a,1)
+            block(13.94,0.0,0.0,0.74,1.03,1.78,0x67402a,IRON)
             for side in [-1.0f64,1.0] {
-                ashBeam(9.6,0.0,14.78,side*1.69,0.0,0.41,1.19,0x392a24,1)
-                block(8.63,0.0,side*0.78,12.04,0.29,0.24,0x523322,1)
+                ashBeam(9.6,0.0,14.78,side*1.69,0.0,0.41,1.19,0x392a24,IRON)
+                block(8.63,0.0,side*0.78,12.04,0.29,0.24,0x523322,IRON)
                 if distance < 175.0 {
-                    block(8.73,0.0,side*0.81,0.6,0.95,0.29,0x352724,1)
-                    Draw.rod(8.73,0.0,side*0.83,8.73,0.0,side*1.05,0.12,0.12,0x986d45,1)
+                    block(8.73,0.0,side*0.81,0.6,0.95,0.29,0x352724,IRON)
+                    Draw.rod(8.73,0.0,side*0.83,8.73,0.0,side*1.05,0.12,0.12,0x986d45,IRON)
                 }
             }
         }
@@ -116,8 +116,8 @@ fn wheel_spindrift(eye: V3, time: f64, restored: bool) needs { Draw } {
             let r = (0.24+0.39*force)*sin(t*3.14159)
             let u = q.x+side*t*5.8+sin(a)*2.35
             let v = q.z+cos(a)*4.83+t*2.46
-            Draw.shape(2,u,0.11+t*(1.08+force),v,1.74*r,r*0.59,r,a,0.04,0.07,
-                if restored { 0xcce4e5 } else { 0xc5aca0 },27)
+            Draw.shape(BOULDER,u,0.11+t*(1.08+force),v,1.74*r,r*0.59,r,a,0.04,0.07,
+                if restored { 0xcce4e5 } else { 0xc5aca0 },WATER_MIST)
         }
     }
 }
@@ -141,29 +141,29 @@ fn brine_station(x: f64, z: f64, yaw: f64, span: f64, pair: bool) needs { Draw }
     for side in [-1.0f64,1.0] {
         let t = side*1.6
         for k in [-1.0f64,1.0] {
-            ashBeam(10.4+k*2.65,0.0,10.4,7.7,t,0.39,0.44,0x594134,1)
-            ashBeam(10.4+k*2.08,1.35,10.4-k*1.02,4.48,t,0.19,0.21,0x46372f,1)
+            ashBeam(10.4+k*2.65,0.0,10.4,7.7,t,0.39,0.44,0x594134,IRON)
+            ashBeam(10.4+k*2.08,1.35,10.4-k*1.02,4.48,t,0.19,0.21,0x46372f,IRON)
         }
-        ashBeam(6.6,6.21,16.1,8.12,t,0.42,0.53,0x614536,1)
-        Draw.rod(15.95,7.85,t,15.95,0.0,t,0.12,0.12,0x634436,1)
-        Draw.rod(6.69,6.23,t,8.61,1.89,t,0.13,0.11,0x412f2b,1)
-        Draw.rod(8.59,1.92,t,8.59,0.18,t,0.34,0.34,0x4d3931,1)
+        ashBeam(6.6,6.21,16.1,8.12,t,0.42,0.53,0x614536,IRON)
+        Draw.rod(15.95,7.85,t,15.95,0.0,t,0.12,0.12,0x634436,IRON)
+        Draw.rod(6.69,6.23,t,8.61,1.89,t,0.13,0.11,0x412f2b,IRON)
+        Draw.rod(8.59,1.92,t,8.59,0.18,t,0.34,0.34,0x4d3931,IRON)
     }
-    Draw.rod(10.4,7.02,-2.13,10.4,7.02,2.13,0.48,0.48,0x3d3631,1)
-    Draw.rod(6.68,6.21,-2.0,6.68,6.21,2.0,0.83,0.83,0x463431,1)
-    block(15.85,8.03,0.0,1.37,0.48,3.86,0x544238,1)
-    Draw.rod(15.9,0.01,0.0,15.9,2.1,0.0,1.32,1.25,0x4f4037,1)
+    Draw.rod(10.4,7.02,-2.13,10.4,7.02,2.13,0.48,0.48,0x3d3631,IRON)
+    Draw.rod(6.68,6.21,-2.0,6.68,6.21,2.0,0.83,0.83,0x463431,IRON)
+    block(15.85,8.03,0.0,1.37,0.48,3.86,0x544238,IRON)
+    Draw.rod(15.9,0.01,0.0,15.9,2.1,0.0,1.32,1.25,0x4f4037,IRON)
     let n = (span/6.5).to_i64()
     for side in [-1.0f64,1.0] {
         let k = side*0.47
-        Draw.rod(4.7,1.84,k,span,1.84,k,0.28,0.28,0x604739,1)
+        Draw.rod(4.7,1.84,k,span,1.84,k,0.28,0.28,0x604739,IRON)
         for j in 0..=n {
             let dx = mix(5.28,span,j.to_f64()/n.to_f64())
-            block(dx,0.76,k,0.22,1.78,0.26,0x4d3932,1)
-            if side > 0.0 { block(dx,1.56,0.0,0.32,0.2,1.82,0x422f2b,1) }
-            if j%2 == 0 { Draw.rod(dx,1.85,k,dx+0.23,1.85,k,0.39,0.39,0x453938,1) }
+            block(dx,0.76,k,0.22,1.78,0.26,0x4d3932,IRON)
+            if side > 0.0 { block(dx,1.56,0.0,0.32,0.2,1.82,0x422f2b,IRON) }
+            if j%2 == 0 { Draw.rod(dx,1.85,k,dx+0.23,1.85,k,0.39,0.39,0x453938,IRON) }
         }
-        Draw.rod(span,1.84,k,span+1.91,-0.1,k,0.28,0.28,0x61402e,1)
+        Draw.rod(span,1.84,k,span+1.91,-0.1,k,0.28,0.28,0x61402e,IRON)
     }
     Draw.pop()
 }
@@ -177,11 +177,11 @@ fn brine_cover(s: Slab) needs { Draw } {
     let d = s.run*(1.0+s.rise*s.rise).sqrt()
     if s.rise == 0.0 { Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0) }
     else { Draw.push(p.x,p.y,p.z,towards(s.axis),s.rise.atan2(1.0),0.0,1.0) }
-    let cast = s.mat == 22
+    let cast = s.mat == CAST_CONCRETE
     let tone = if cast { 0x6c5444 } else if p.y > 6.0 { 0x59463a } else { 0x694331 }
-    block(0.0,-0.083,0.0,2.0*w+0.126,0.19,2.0*d+0.128,0x393332,1)
-    block(0.0,-h+0.17,0.0,2.0*w+0.14,0.31,2.0*d+0.14,0x403731,1)
-    block(0.0,0.024,0.0,2.0*w-0.41,0.056,2.0*d-0.41,tone,23)
+    block(0.0,-0.083,0.0,2.0*w+0.126,0.19,2.0*d+0.128,0x393332,IRON)
+    block(0.0,-h+0.17,0.0,2.0*w+0.14,0.31,2.0*d+0.14,0x403731,IRON)
+    block(0.0,0.024,0.0,2.0*w-0.41,0.056,2.0*d-0.41,tone,TREAD_PLATE)
     for j in 0..4 {
         let wide = j%2 == 0
         let span = if wide { w } else { d }
@@ -207,7 +207,7 @@ fn salt_works(land: Land, mut seed: u64) needs { Draw } {
             if s.station >= 1 && s.half != s.run && s.station != 80 && s.station != 81 && s.station != 84 { upland_edge(s) }
         }
         else if s.station >= 1 { deck_iron(s) }
-        else if s.station < 0 && (s.mat == 1 || (s.mat == 22 && s.p.z > -630.0 && s.p.z < -374.0)) {
+        else if s.station < 0 && (s.mat == IRON || (s.mat == CAST_CONCRETE && s.p.z > -630.0 && s.p.z < -374.0)) {
             brine_cover(s)
         }
     }
@@ -228,10 +228,10 @@ fn pitch_grooves(mut seed: u64) needs { Draw } {
                 let a = (channel_x(z+1.0)-channel_x(z-1.0)).atan2(2.0)
                 if in_works(floor_at(x,z)) { continue }
                 let reach = (1.0-(j.to_f64()-13.0).abs()/17.0)*width
-                Draw.shape(2,x,0.009,z,reach,0.013,6.8,a,0.0,0.0,0x322a2d,28)
+                Draw.shape(BOULDER,x,0.009,z,reach,0.013,6.8,a,0.0,0.0,0x322a2d,WET_BLACK)
                 if j%3 == 0 {
                     let length = 1.24+rand01(mut seed)*5.8
-                    Draw.shape(2,x+side*reach,0.012,z,0.28,0.015,length,a+side*0.79,0.0,0.0,0x2a2327,28)
+                    Draw.shape(BOULDER,x+side*reach,0.012,z,0.28,0.015,length,a+side*0.79,0.0,0.0,0x2a2327,WET_BLACK)
                 }
             }
         }

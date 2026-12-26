@@ -58,41 +58,41 @@ fn Game.lab_put(mut g: Game, kind: i64, across: f64, ahead: f64, hold: f64) {
 }
 fn Game.lab_thicket(mut g: Game, name: str) {
     g.sap = 3
-    if name == "thorn3" { g.lab_put(0,0.0,4.4,99.0) }
+    if name == "thorn3" { g.lab_put(SHOULDER,0.0,4.4,99.0) }
     // Steady fire over their heads, then the cast: one against the other.
-    else if name == "thorngun" { g.lab_put(0,0.0,9.0,99.0); g.lab_put(2,3.4,10.5,99.0) }
-    else if name == "thorn10" { g.lab_put(1,0.0,12.0,99.0) }
-    else if name == "thorn28" { g.lab_put(0,0.3,33.0,99.0) }
+    else if name == "thorngun" { g.lab_put(SHOULDER,0.0,9.0,99.0); g.lab_put(TRIP,3.4,10.5,99.0) }
+    else if name == "thorn10" { g.lab_put(BELLOWS,0.0,12.0,99.0) }
+    else if name == "thorn28" { g.lab_put(SHOULDER,0.3,33.0,99.0) }
     else if name == "thorn5" {
-        g.lab_put(0,-0.4,12.6,99.0); g.lab_put(1,-4.2,13.0,99.0); g.lab_put(2,4.3,13.6,99.0)
-        g.lab_put(0,2.6,16.6,99.0); g.lab_put(1,-1.6,16.4,99.0)
+        g.lab_put(SHOULDER,-0.4,12.6,99.0); g.lab_put(BELLOWS,-4.2,13.0,99.0); g.lab_put(TRIP,4.3,13.6,99.0)
+        g.lab_put(SHOULDER,2.6,16.6,99.0); g.lab_put(BELLOWS,-1.6,16.4,99.0)
     } else if name == "thornstair" {
-        g.stage = 0; g.zone = 0; g.next = 4
+        g.stage = UPPER_ROAD; g.zone = UPPER_ROAD; g.next = 4
         g.player = Player { p:xyz(-101.0,36.5,-42.0),yaw:-1.5707963,pitch:0.14 }
         g.player.p.y = floor_level(g.land,g.player.p.up(3.0))
-        g.lab_put(0,0.0,13.0,99.0)
+        g.lab_put(SHOULDER,0.0,13.0,99.0)
     } else if name == "thorngrate" {
-        g.stage = 0; g.zone = 0; g.next = 4
+        g.stage = UPPER_ROAD; g.zone = UPPER_ROAD; g.next = 4
         g.player = Player { p:xyz(-142.4,37.0,-65.0),yaw:-1.5707963,pitch:0.21 }
         g.player.p.y = floor_level(g.land,g.player.p.up(3.0))
-        g.lab_put(0,0.0,8.6,99.0)
+        g.lab_put(SHOULDER,0.0,8.6,99.0)
         g.enemies[0].p.y = floor_level(g.land,g.enemies[0].p.up(4.0))
     } else if name == "thornledge" {
         // The ledge the climbing animals use, seen from the deck side.
-        g.stage = 0; g.zone = 0
+        g.stage = UPPER_ROAD; g.zone = UPPER_ROAD
         g.player = Player { p:xyz(-215.71,26.79,-87.41),yaw:towards(floor_at(0.3407,-0.9402)),pitch:-0.06 }
         g.player.p.y = floor_level(g.land,g.player.p.up(0.3))
-        g.lab_put(0,0.0,7.6,99.0)
+        g.lab_put(SHOULDER,0.0,7.6,99.0)
     } else if name == "thorngap" {
         // From the edge of the salt gallery down to the floor under it.
-        g.stage = 1; g.zone = 1; g.next = 13
+        g.stage = QUARRY; g.zone = QUARRY; g.next = 13
         g.player = Player { p:xyz(-269.6,22.0,-307.6),yaw:0.7853982,pitch:-0.75 }
-        g.summon(0,xyz(-284.0,0.0,-322.0),0.0)
+        g.summon(SHOULDER,xyz(-284.0,0.0,-322.0),0.0)
         g.enemies[0].timer = 99.0
-    } else if name == "thornrun" { g.lab_put(0,1.0,13.0,99.0); g.lab_put(1,5.0,16.0,99.0) }
-    else if name == "thorncharge" { g.lab_put(0,-0.4,11.0,0.45) }
+    } else if name == "thornrun" { g.lab_put(SHOULDER,1.0,13.0,99.0); g.lab_put(BELLOWS,5.0,16.0,99.0) }
+    else if name == "thorncharge" { g.lab_put(SHOULDER,-0.4,11.0,0.45) }
     else if name == "thornpanic" {
-        g.lab_put(0,-1.7,3.6,0.5); g.lab_put(2,1.3,4.6,0.7); g.lab_put(0,3.5,3.0,0.9); g.lab_put(1,-4.2,5.0,0.8)
+        g.lab_put(SHOULDER,-1.7,3.6,0.5); g.lab_put(TRIP,1.3,4.6,0.7); g.lab_put(SHOULDER,3.5,3.0,0.9); g.lab_put(BELLOWS,-4.2,5.0,0.8)
     } else {
         let kinds = [0i64,1,2,0,1,2,0,1]
         for i in 0..8u64 {
@@ -109,24 +109,24 @@ fn Game.lab_begin(mut g: Game, name: str) {
     g.bolts.clear()
     g.rooms.visited = [-1,-1,-1]
     if lab_dam(name) {
-        g.opened = 510|DRAINED
+        g.opened = UP_TO_CRANE|DRAINED
         g.player = Player { p:waypoint(55),pitch:0.1 }
         g.arrive(55)
         if name != "arrival" && name != "dam" { g.player.p = plug().add(floor_at(0.0,24.0)) }
-        if name == "vines" { g.braces = 1; g.owned = 1; g.selected = 1; g.left_hp = 0; g.boss_hp = 2000 }
-        if name == "sun" { g.braces = 2; g.owned = 2; g.selected = 2; g.right_hp = 0; g.boss_hp = 2000 }
+        if name == "vines" { g.braces = LEFT_WRIST; g.owned = BINDWEED; g.selected = BINDWEED; g.left_hp = 0; g.boss_hp = 2000 }
+        if name == "sun" { g.braces = RIGHT_WRIST; g.owned = SUNFLOWER; g.selected = SUNFLOWER; g.right_hp = 0; g.boss_hp = 2000 }
         if name == "last" || name == "death" || lab_seat(name) != 0 {
-            g.braces = 3; g.owned = 3; g.cast = 3; g.left_hp = 0; g.right_hp = 0
+            g.braces = BOTH; g.owned = BOTH; g.cast = BOTH; g.left_hp = 0; g.right_hp = 0
             g.boss_hp = if name == "last" { 1000 } else { 60 }
         }
         if lab_seat(name) == 9 { g.ride_lab(name) }
         else if lab_seat(name) != 0 { g.player.p = g.center.add(lab_spot(lab_seat(name))) }
         return
     }
-    g.stage = 2
-    g.zone = 2
+    g.stage = BASIN
+    g.zone = BASIN
     g.next = 23
-    g.opened = 510|DRAINED
+    g.opened = UP_TO_CRANE|DRAINED
     g.player = Player { p:LAB_FIELD,pitch:-0.03 }
     if lab_entry(name) >= 0 { g.lab_arrive(name); return }
     if lab_fit(name) >= 0 { g.lab_fitting(lab_fit(name)); return }
@@ -134,25 +134,25 @@ fn Game.lab_begin(mut g: Game, name: str) {
     if name.starts_with("ford") {
         // ford_<kinds>: in the pool under the winding house, before it drains. "bare" puts the gun away.
         g.bare = name.contains("bare")
-        g.stage = 4; g.zone = 4; g.next = 51; g.opened = if name.contains("dry") { 510|DRAINED } else { 510 }
+        g.stage = CROWN; g.zone = CROWN; g.next = 51; g.opened = if name.contains("dry") { UP_TO_CRANE|DRAINED } else { UP_TO_CRANE }
         g.player = Player { p:sump().add(floor_at(-3.0,-22.0)),yaw:3.14159,pitch:-0.09 }
         // Or in the red: the river below the crossing, the race, the bed of the dam.
-        if name.contains("river") { g.stage = 2; g.player = Player { p:floor_at(channel_x(-540.0),-540.0),pitch:-0.09 } }
-        if name.contains("race") { let q = race_next(race_start(),6); g.stage = 2; g.player = Player { p:floor_at(q.x,q.z+8.0),pitch:-0.09 } }
-        if name.contains("dam") { g.stage = 4; g.player = Player { p:plug().add(floor_at(0.0,36.0)),pitch:-0.09 } }
+        if name.contains("river") { g.stage = BASIN; g.player = Player { p:floor_at(channel_x(-540.0),-540.0),pitch:-0.09 } }
+        if name.contains("race") { let q = race_next(race_start(),6); g.stage = BASIN; g.player = Player { p:floor_at(q.x,q.z+8.0),pitch:-0.09 } }
+        if name.contains("dam") { g.stage = CROWN; g.player = Player { p:plug().add(floor_at(0.0,36.0)),pitch:-0.09 } }
         for (k,d) in [(0i64,"0"),(1i64,"1"),(2i64,"2")] { if name.contains(d) { let near = if name.contains("near") { 5.0 } else { 0.0 }; g.lab_put(k,-0.6+2.4*k.to_f64()*(1.0-0.2*near),11.0+2.0*k.to_f64()-near,if near > 0.0 { 9.0 } else { 0.9+0.5*k.to_f64() }) } }
         return
     }
-    if name == "rush" { g.lab_mob(0,-0.4,14.0,0.7) }
-    else if name == "flank" { g.lab_mob(0,-9.0,-1.5,0.7) }
-    else if name == "fan" { g.lab_mob(1,0.3,19.0,0.7) }
-    else if name == "trip" { g.lab_mob(2,-0.4,12.0,0.7) }
-    else if name == "hit" { g.lab_mob(0,0.0,6.5,99.0); g.enemies[0].hp = 460; g.enemies[0].max_hp = 460 }
-    else if name == "stagger" { g.lab_mob(1,0.0,7.0,0.5) }
-    else if name == "kill" { g.lab_mob(0,0.0,8.0,0.2) }
-    else if name == "killfan" { g.lab_mob(1,0.0,6.0,99.0); g.enemies[0].hp = 90 }
-    else if name == "killtrip" { g.lab_mob(2,2.1,6.0,99.0) }
-    else if name == "shove" { g.lab_mob(0,0.0,3.1,0.4); g.enemies[0].hp = 460; g.enemies[0].max_hp = 460 }
+    if name == "rush" { g.lab_mob(SHOULDER,-0.4,14.0,0.7) }
+    else if name == "flank" { g.lab_mob(SHOULDER,-9.0,-1.5,0.7) }
+    else if name == "fan" { g.lab_mob(BELLOWS,0.3,19.0,0.7) }
+    else if name == "trip" { g.lab_mob(TRIP,-0.4,12.0,0.7) }
+    else if name == "hit" { g.lab_mob(SHOULDER,0.0,6.5,99.0); g.enemies[0].hp = 460; g.enemies[0].max_hp = 460 }
+    else if name == "stagger" { g.lab_mob(BELLOWS,0.0,7.0,0.5) }
+    else if name == "kill" { g.lab_mob(SHOULDER,0.0,8.0,0.2) }
+    else if name == "killfan" { g.lab_mob(BELLOWS,0.0,6.0,99.0); g.enemies[0].hp = 90 }
+    else if name == "killtrip" { g.lab_mob(TRIP,2.1,6.0,99.0) }
+    else if name == "shove" { g.lab_mob(SHOULDER,0.0,3.1,0.4); g.enemies[0].hp = 460; g.enemies[0].max_hp = 460 }
     else if name == "crowd" {
         let kinds = [0i64,1,2,0,1,2,0,1]
         for i in 0..8u64 {
@@ -163,8 +163,8 @@ fn Game.lab_begin(mut g: Game, name: str) {
     } else if name == "wall" {
         let h = hatch(1)
         g.player = Player { p:h.at(0.0,0.0,7.4),yaw:towards(h.front().mul(-1.0)),pitch:0.22 }
-        g.stage = 1
-        g.zone = 1
+        g.stage = QUARRY
+        g.zone = QUARRY
         g.clinger(1)
     }
 }
@@ -177,9 +177,9 @@ fn Game.lab_fitting(mut g: Game, id: i64) {
     let o = fit_opening(id)
     let q = o.foot()
     let bank = id/32
-    g.stage = match bank { 0 | 1 | 2 | 9 => 0, 3 | 4 => 1, 5 | 10 => 2, 6 => 3, _ => 4 }
+    g.stage = match bank { 0 | 1 | 2 | 9 => UPPER_ROAD, 3 | 4 => QUARRY, 5 | 10 => BASIN, 6 => GALLERIES, _ => CROWN }
     g.zone = g.stage
-    g.opened = 510|DRAINED
+    g.opened = UP_TO_CRANE|DRAINED
     g.bouts.sent = [99i64;12]
     // Wherever there is floor to stand on at a fighting distance, a little to
     // one side of straight on.
@@ -205,7 +205,7 @@ fn Game.lab_fitting(mut g: Game, id: i64) {
 fn Game.lab_use(mut g: Game, id: i64) {
     let o = fit_opening(id)
     let e = o.entry()
-    let kind: i64 = if e.suits(0) { 0 } else { 1 }
+    let kind: i64 = if e.suits(SHOULDER) { SHOULDER } else { BELLOWS }
     let _ = g.burst_in(kind,o.p,0.5,e)
 }
 // Which way in, or -1 when the scene is something else.
@@ -219,7 +219,7 @@ fn lab_entry(name: str) -> i64 {
 }
 fn Game.lab_arrive(mut g: Game, name: str) {
     let way = lab_entry(name)
-    let kind: i64 = if name.len() < 8 { 0 } else { match name[3..6] { "bel" => 1, "tri" => 2, "hin" => HINGE, _ => 0 } }
+    let kind: i64 = if name.len() < 8 { SHOULDER } else { match name[3..6] { "bel" => BELLOWS, "tri" => TRIP, "hin" => HINGE, _ => SHOULDER } }
     let p = LAB_FIELD.add(xyz(9.4,0.0,-6.2))
     g.player.p = LAB_FIELD.add(xyz(10.0,0.0,0.0))
     let out = floor_at(0.0,1.0)
@@ -227,8 +227,8 @@ fn Game.lab_arrive(mut g: Game, name: str) {
         p = xyz(-213.12,26.79,-94.56)
         out = floor_at(-0.3407,0.9402)
         g.player.p = p.add(out.mul(5.2)).add(floor_at(-0.9,-0.3))
-        g.stage = 0
-        g.zone = 0
+        g.stage = UPPER_ROAD
+        g.zone = UPPER_ROAD
     } else if way == WAY_WATER {
         p = floor_at(98.4,-436.7)
         g.player.p = floor_at(103.0,-437.6)
@@ -245,19 +245,19 @@ fn Game.lab_arrive(mut g: Game, name: str) {
             let j = i.to_f64()
             let q = p.add(xyz(3.4*(j-2.0),0.0,-1.6*((i%2).to_f64())))
             q.y = floor_level(g.land,q.up(0.3))
-            g.enter(if i == 1 || i == 3 { 1 } else { 0 },q,0.5+0.29*j,g.way_in(0,q,-0.1))
+            g.enter(if i == 1 || i == 3 { BELLOWS } else { SHOULDER },q,0.5+0.29*j,g.way_in(SHOULDER,q,-0.1))
         }
         return
     }
     let from = p.sub(out.mul(1.12))
-    if way == WAY_WALL { from = xyz(-199.0,if kind == 1 { 1.85 } else { 1.3 },-801.98) }
+    if way == WAY_WALL { from = xyz(-199.0,if kind == BELLOWS { 1.85 } else { 1.3 },-801.98) }
     else if way == WAY_PIPE { from = xyz(-199.0,2.4,-801.95) }
     else if way == WAY_LEDGE { let r: f64 = 0.8; while r < 2.6 && (support(g.land,p.sub(out.mul(r)),p.y+0.4,0.0)-p.y).abs() < 0.3 { r = r+0.05 }; from = p.sub(out.mul(r-0.05)) }
     if kind == HINGE {
         let h = hatch(1)
         g.player = Player { p:h.at(3.0,0.0,8.2),yaw:towards(h.at(0.69*(h.half-2.19)*h.direction,0.0,0.0).sub(h.at(3.0,0.0,8.2))),pitch:0.14 }
-        g.stage = 1
-        g.zone = 1
+        g.stage = QUARRY
+        g.zone = QUARRY
         g.rooms.hatches = 2
         g.clinger(1)
         g.enemies[0].temper.lane = g.enemies[0].temper.lane.abs()
@@ -318,22 +318,22 @@ fn Game.lab_input(mut g: Game, name: str, n: i64) -> Input {
     let shot = false
     if name.starts_with("kill:") { return g.ride_input(name,n) }
     if name == "arrival" {
-        if n < 110 { input.bits = 2 }
+        if n < 110 { input.bits = KEY_FORWARD }
         if g.engaged { g.lab_aim(plug().up(13.0),0.05) }
     } else if name == "vines" || name == "sun" {
         g.lab_aim(plug().up(7.5),0.05)
-        if n == 150 { input.bits = 512 }
+        if n == 150 { input.bits = KEY_CAST }
     } else if name == "last" {
         g.lab_aim(g.center.up(4.4),0.05)
     } else if name == "death" {
         if near < g.enemies.len() { g.lab_aim(g.enemies[near].organ(),0.08) }
         else { g.lab_aim(plug().up(8.0),0.03) }
-        if n < 12 { input.bits = 2 }
-        if n > 170 && g.stage == 5 { shot = n%20 == 0 }
+        if n < 12 { input.bits = KEY_FORWARD }
+        if n > 170 && g.stage == AT_DAM { shot = n%20 == 0 }
     } else if lab_seat(name) != 0 {
-        if near < g.enemies.len() && g.stage == 5 { g.lab_aim(g.enemies[near].organ(),0.12) }
+        if near < g.enemies.len() && g.stage == AT_DAM { g.lab_aim(g.enemies[near].organ(),0.12) }
         else { g.lab_aim(g.center.up(4.65),0.12) }
-        shot = g.stage == 5 && n > 40 && n%20 == 0
+        shot = g.stage == AT_DAM && n > 40 && n%20 == 0
     } else if name == "hit" {
         if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.86),0.2) }
         shot = n == 60 || n == 120
@@ -343,7 +343,7 @@ fn Game.lab_input(mut g: Game, name: str, n: i64) -> Input {
             shot = g.enemies[near].wind > 0.62 && g.enemies[near].hp == g.enemies[near].max_hp
         }
     } else if name.starts_with("ford") && name.contains("walk") {
-        input.bits = 1
+        input.bits = KEY_CLOSE
     } else if name.starts_with("ford") && name.contains("kill") {
         // Not at whoever comes next: the look stays where this one went down.
         let here = near < g.enemies.len() && n < 194
@@ -360,14 +360,14 @@ fn Game.lab_input(mut g: Game, name: str, n: i64) -> Input {
         shot = n == 60 || n == 100
     } else if name == "gun" {
         g.lab_aim(LAB_FIELD.add(xyz(0.0,3.0,-30.0)),0.2)
-        if n >= 60 && g.player.reload == 0.0 { input.bits = 32 }
+        if n >= 60 && g.player.reload == 0.0 { input.bits = KEY_FIRE }
     } else if name == "shove" {
         if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.86),0.2) }
         shot = n == 45 || n == 110
     } else if name == "crowd" {
         if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.8),0.11) }
         shot = n > 200 && n%26 == 0
-        if n > 200 { input.bits = if (n/50)%2 == 0 { 16 } else { 8 } }
+        if n > 200 { input.bits = if (n/50)%2 == 0 { KEY_RIGHT } else { KEY_LEFT } }
     }
     if lab_fit(name) >= 0 {
         let q = fit_opening(lab_fit(name)).foot()
@@ -388,17 +388,17 @@ fn Game.lab_input(mut g: Game, name: str, n: i64) -> Input {
             if n < 144 { g.lab_aim(g.player.eye().add(facing(g.player.yaw).mul(20.0)).up(9.0),0.3) }
             else if near < g.enemies.len() { g.lab_aim(g.enemies[near].chest(),0.35) }
             shot = n >= 24 && n < 140 && n%22 == 2
-            if n == 160 { input.bits = 512 }
-        } else if n == 60 || (name == "thorncharge" && n == 65) { input.bits = 512 }
+            if n == 160 { input.bits = KEY_CAST }
+        } else if n == 60 || (name == "thorncharge" && n == 65) { input.bits = KEY_CAST }
         if name == "thornrun" {
             if near < g.enemies.len() { g.lab_aim(g.enemies[near].p.up(0.8),0.05) }
-            input.bits = input.bits | 16
+            input.bits = input.bits | KEY_RIGHT
             shot = n > 20 && n%22 == 0
         }
-        if name == "thornpanic" && n > 60 { input.bits = input.bits | 4 }
+        if name == "thornpanic" && n > 60 { input.bits = input.bits | KEY_BACK }
         if name == "thorncharge" && n == 60 { input.bits = 0 }
     }
     if name == "ear_none" || lab_cue(name) >= 0 { shot = g.lab_ear(name,n) }
-    if shot { input.bits = input.bits | 32 }
+    if shot { input.bits = input.bits | KEY_FIRE }
     input
 }

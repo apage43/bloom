@@ -54,7 +54,7 @@ test "a shoulder killed in the pool goes in once, harder than any step" {
         for m in g.stirred.marks { if m.load > 1.2 && m.born > last { falls = falls+1; last = m.born } }
     }
     let down: i64 = 0
-    for e in g.enemies { if e.hp <= 0 && e.kind == 0 { down = down+1 } }
+    for e in g.enemies { if e.hp <= 0 && e.kind == SHOULDER { down = down+1 } }
     assert down == 1
     assert falls == 1
 }

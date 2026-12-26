@@ -27,7 +27,7 @@ fn scouts(state: i64) -> Vec<Scout> needs { std.tasks.Tasks } {
 // The service doors are opened by standing behind them.
 fn stray_game(state: i64) -> Game {
     let g = reach_game(state)
-    if g.stage < 5 { g.opened = g.opened|(1i64<<STRAY) }
+    if g.stage < AT_DAM { g.opened = g.opened|(1i64<<STRAY) }
     g
 }
 const REACH_X: i64 = 340
@@ -149,12 +149,12 @@ const HOPS: i64 = 5
 fn Game.hop(mut g: Game, p: V3, yaw: f64, mode: i64, far: f64) -> bool {
     g.player = Player { p,yaw }
     for i in 0..640i64 {
-        let bits: i64 = 2
-        if mode > 0 && i == 0 { bits = bits|64 }
-        if (mode == 2 || mode == 4) && i == 38 { bits = bits|64 }
-        if (mode == 3 && i == 20) || (mode == 4 && (i == 22 || i == 58)) { bits = bits|128 }
+        let bits: i64 = KEY_FORWARD
+        if mode > 0 && i == 0 { bits = bits|KEY_JUMP }
+        if (mode == 2 || mode == 4) && i == 38 { bits = bits|KEY_JUMP }
+        if (mode == 3 && i == 20) || (mode == 4 && (i == 22 || i == 58)) { bits = bits|KEY_DASH }
         // Let go once over it, as a player would, so a ledge isn't overrun.
-        if (mode == 0 && !g.player.grounded) || g.player.p.distance(p) > far { bits = bits & ~2 }
+        if (mode == 0 && !g.player.grounded) || g.player.p.distance(p) > far { bits = bits & ~KEY_FORWARD }
         g.walk(Input { bits },0.01)
         g.sounds.clear()
         if g.player.grounded && i > (if mode == 0 { 40 } else { 2 }) { return true }
@@ -342,12 +342,11 @@ fn Warren.return_to(r: Warren, mut c: Scout, w: u64, quota: i64, every: bool, pa
         }
     }
 }
-const FLUSHED: i64 = 4096
 // Each gate and flood state of the run, in the order it can be met.
 fn reach_state(k: i64) -> (i64,i64) {
-    match k { 0 => (0,1), 1 => (2,3), 2 => (6,9), 3 => (30,24), 4 => (62,28), 5 => (126,31), 6 => (254,51),
-        7 => (254|TRAY_SPLIT,51), 8 => (254|TRAY_SPLIT|DRAINED|FLUSHED,51), 9 => (510|TRAY_SPLIT|DRAINED|FLUSHED,54),
-        10 => (510|TRAY_SPLIT|DRAINED|FLUSHED|(1i64<<THAW),55), _ => (30|512,24) }
+    match k { 0 => (0,1), 1 => (LATCH_OPEN,3), 2 => (UP_TO_PLATES,9), 3 => (UP_TO_SOUTH,24), 4 => (UP_TO_RED,28), 5 => (UP_TO_PUMP,31), 6 => (UP_TO_SHUTTERS,51),
+        7 => (UP_TO_SHUTTERS|TRAY_SPLIT,51), 8 => (UP_TO_SHUTTERS|TRAY_SPLIT|DRAINED|DAYLIGHT_OPEN,51), 9 => (UP_TO_CRANE|TRAY_SPLIT|DRAINED|DAYLIGHT_OPEN,54),
+        10 => (UP_TO_CRANE|TRAY_SPLIT|DRAINED|DAYLIGHT_OPEN|(1i64<<THAW),55), _ => (UP_TO_SOUTH|512,24) }
 }
 fn reach_game(k: i64) -> Game {
     let g = new_game()
@@ -355,19 +354,19 @@ fn reach_game(k: i64) -> Game {
     g.opened = opened
     g.next = next
     g.stage = district(next)
-    g.seal = if button(opened,64) { 1.0 } else { 0.0 }
+    g.seal = if button(opened,PUMP_OPEN) { 1.0 } else { 0.0 }
     g.land.set_bridge(g.seal)
     if button(opened,TRAY_SPLIT) { g.scour = Scour { cut:3.15,part:1.0 } }
     g.land.part_tray(g.scour.part)
-    if k == 10 { g.stage = 6; g.next = 0 }
+    if k == 10 { g.stage = RESTORED; g.next = 0 }
     g
 }
 // Where the lock that is live can be answered from.
 fn Game.lock_in_sight(g: Game, p: V3, slot: i64) -> bool {
     let id = g.live_lock()
-    if g.stage == 6 { return p.sub(waypoint(0)).len() < 6.0 }
+    if g.stage == RESTORED { return p.sub(waypoint(0)).len() < 6.0 }
     if id == 0 { return inside_apron(p) && p.y < 0.5 }
-    if id == 5 { return p.y < 1.0 && p.distance(floor_at(-177.0,-634.0)) < 18.0 }
+    if id == RED_GATE { return p.y < 1.0 && p.distance(floor_at(-177.0,-634.0)) < 18.0 }
     if id == SCOUR && !button(g.opened,TRAY_SPLIT) { return in_winding_house(p) && p.distance(tray()) < 9.0 && (p.y-21.0).abs() < 0.3 }
     for low in [false,true] { if shot_from(g,p,pressure_point(id,slot,low)) { return true } }
     false
@@ -476,7 +475,7 @@ fn way_back(state: i64) -> str needs { std.tasks.Tasks } {
     if state > 0 {
         for q in audited() {
             // Behind the dam there is nobody before the intake has opened.
-            if q.z1 < -700.0 && !button(g.opened,32) { continue }
+            if q.z1 < -700.0 && !button(g.opened,RED_OPEN) { continue }
             for i in 0..r.p.len() {
                 let p = r.p[i]
                 if p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && p.y > q.y0 && p.y < q.y1 { r.entered[i] = true }

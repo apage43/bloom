@@ -157,8 +157,8 @@ fn hand_flesh(a: HookArm, t: [Tissue], mut c: Carcass) {
         let far = t[i+1]
         let nail = t[i+2]
         let r = near.tip
-        c.lay(Tissue { r:near.r*0.98,tip:r*0.86,k:0.02,tone:xyz(0.18,0.4,0.0),core:0.5,fold:0.6,mat:16,..near })
-        c.lay(Tissue { r:far.r*0.9,tip:far.tip*1.05,k:0.014,tone:xyz(0.3,0.3,0.0),core:0.5,fold:0.5,mat:16,..far })
+        c.lay(Tissue { r:near.r*0.98,tip:r*0.86,k:0.02,tone:xyz(0.18,0.4,0.0),core:0.5,fold:0.6,mat:MEMBRANE,..near })
+        c.lay(Tissue { r:far.r*0.9,tip:far.tip*1.05,k:0.014,tone:xyz(0.3,0.3,0.0),core:0.5,fold:0.5,mat:MEMBRANE,..far })
         c.lay(Tissue { r:nail.r*1.12,tip:nail.tip*0.8,k:0.004,..nail }.of(HORN))
         let bump = xyz(1.0,1.0,1.0)
         c.dress(vital(lump(near.a.sub(n.mul(0.5*r)),bump.mul(1.12*r),V3 {},0.02,0.55,0.4).boned(0.6),part))

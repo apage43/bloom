@@ -51,8 +51,8 @@ fn Effects.disperse(mut fx: Effects, p: V3, dir: V3, distance: f64, ripe: bool) 
         let v = dir.mul((distance*1.38).min(14.0)*(0.19+0.75*u)).add(spread.mul(2.7+4.31*fx.rand())).up(0.42+2.53*fx.rand())
         let color: i64 = match j%5 { 0 => 0xffb217, 1 => 0xfff3cf, 2 => 0xf54127, 3 => 0xe71342, _ => 0xff8a55 }
         let size = 0.063+0.127*fx.rand()
-        if ripe { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size,spin:a,kind:1,color,fertile:j%7 == 1 }) }
-        else { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size:size*0.27,spin:a,kind:0,color:if j%4 == 0 { 0x80010d } else { 0xd8040f } }) }
+        if ripe { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size,spin:a,kind:FLYING_PETAL,color,fertile:j%7 == 1 }) }
+        else { fx.flying.push(Fleck { p:p.add(spread.mul(0.13)),v,size:size*0.27,spin:a,kind:BLOOD_DROP,color:if j%4 == 0 { 0x80010d } else { 0xd8040f } }) }
     }
 }
 
@@ -87,10 +87,10 @@ fn seed_fan(f: Fleck, eye: V3) needs { Draw } {
         let r = open*scale*(0.069+0.037*twist)
         let color: i64 = if !f.fertile { if i%3 == 0 { 0xa00614 } else if i%3 == 1 { 0xd11220 } else { 0x5b0510 } }
             else if i%3 == 0 { 0xf03332 } else if i%3 == 1 { 0xfaa824 } else { 0xfff4b1 }
-        ridge(start,mid,tip,0.002,r*0.67,if !f.fertile { 0x8c0713 } else if i%3 == 0 { 0xeb1932 } else { 0xeab126 },7)
+        ridge(start,mid,tip,0.002,r*0.67,if !f.fertile { 0x8c0713 } else if i%3 == 0 { 0xeb1932 } else { 0xeab126 },PETAL)
         let blade = across.mul(r*1.26)
         let crown = tip.add(plane.mul(0.137*open))
-        web(mid,tip.sub(blade),tip.add(blade),crown,0.071*open,color,7)
-        stem(tip,crown,r*0.24,0.005,f.color,5)
+        web(mid,tip.sub(blade),tip.add(blade),crown,0.071*open,color,PETAL)
+        stem(tip,crown,r*0.24,0.005,f.color,GLOWING)
     }
 }

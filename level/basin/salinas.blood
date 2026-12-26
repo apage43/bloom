@@ -43,20 +43,20 @@ fn salt_terrace(mut seed: u64, bed: Terrace) needs { Draw } {
         let rot = fold.rot
         let pale = if j%4 == 0 { 0xb3a495 } else { 0xc5b3a2 }
         let salt = if j%3 == 0 { 0x998477 } else { 0x917f72 }
-        Draw.shape(2,u,-rise*0.23,coast-breadth*0.09,r,rise*1.13,breadth,rot,-0.09,tilt,0x625047,15)
-        Draw.shape(2,u,rise*0.36,coast-breadth*0.04,r*1.05,rise*0.56,breadth*0.92,rot,0.036,tilt,salt,15)
-        Draw.shape(2,u,rise*0.77,coast-breadth*0.084,r*0.98,rise*0.25,breadth*0.73,rot,0.024,tilt,pale,15)
+        Draw.shape(BOULDER,u,-rise*0.23,coast-breadth*0.09,r,rise*1.13,breadth,rot,-0.09,tilt,0x625047,ROCK)
+        Draw.shape(BOULDER,u,rise*0.36,coast-breadth*0.04,r*1.05,rise*0.56,breadth*0.92,rot,0.036,tilt,salt,ROCK)
+        Draw.shape(BOULDER,u,rise*0.77,coast-breadth*0.084,r*0.98,rise*0.25,breadth*0.73,rot,0.024,tilt,pale,ROCK)
         for side in [-1.0f64,1.0] {
             let az = coast+side*breadth*0.69
             let y = rise*(0.19+rand01(mut seed)*0.16)
-            Draw.shape(2,u,y,az,r*0.97,rise*0.18,breadth*0.33,rot,side*0.091,tilt,0x66544b,15)
-            Draw.shape(2,u,y+rise*0.13,az,r*0.99,rise*0.098,breadth*0.37,rot,side*0.092,tilt,pale,15)
-            Draw.shape(2,u,-0.1*rise,az,r*1.04,rise*0.36,breadth*0.76,rot,0.0,0.034,0x9e8e81,15)
+            Draw.shape(BOULDER,u,y,az,r*0.97,rise*0.18,breadth*0.33,rot,side*0.091,tilt,0x66544b,ROCK)
+            Draw.shape(BOULDER,u,y+rise*0.13,az,r*0.99,rise*0.098,breadth*0.37,rot,side*0.092,tilt,pale,ROCK)
+            Draw.shape(BOULDER,u,-0.1*rise,az,r*1.04,rise*0.36,breadth*0.76,rot,0.0,0.034,0x9e8e81,ROCK)
             for i in 0..3 {
                 let dx = u+(rand01(mut seed)-0.5)*step
                 let dz = az+side*breadth*(0.3+rand01(mut seed)*0.48)
                 let chip = (0.14+rand01(mut seed)*0.31)*rise.min(3.31)
-                Draw.shape(2,dx,-0.02,dz,chip*1.94,chip*0.41,chip*0.98,rot+0.31*rand01(mut seed),side*0.16,tilt,pale,15)
+                Draw.shape(BOULDER,dx,-0.02,dz,chip*1.94,chip*0.41,chip*0.98,rot+0.31*rand01(mut seed),side*0.16,tilt,pale,ROCK)
             }
         }
     }

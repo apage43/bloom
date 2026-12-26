@@ -155,7 +155,7 @@ fn Game.ridden(mut g: Game, input: Input, dt: f64) {
     // It spreads as it comes clear of things, and never into one.
     r.wide = (r.wide+dt*4.2).min(WIDE).min(g.land.room(r.p,r.p.y-0.3)-0.06).max(0.0)
     // Their own hand first, and what is left over leans towards the dam.
-    let mx = -input.mx*0.0021+axis(input.bits,32768,65536)*dt*2.35
+    let mx = -input.mx*0.0021+axis(input.bits,KEY_TURN_LEFT,KEY_TURN_RIGHT)*dt*2.35
     let my = -input.my*0.0021
     r.lead = decay(r.lead,2.4*(mx.abs()+my.abs()))
     let (yaw,pitch) = r.sight(p.eye())

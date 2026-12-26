@@ -21,7 +21,7 @@ fn Land.cut_from(mut land: Land, first: i64, ax: f64, az: f64, bx: f64, bz: f64,
         let y = mix(start,end,u/count.to_f64())*(1.0+0.047*cos(seed-u*2.381))
         let p = a.add(step.mul(u*run)).add(normal.mul(width*0.067*cos(3.8*u+seed)))
         let slab = Slab { p:p.up(y),axis:step,side:normal,half:face,run:run*0.515,rise:0.0,
-            depth:y+1.24,mat:29,color:if salt > 0.0 { 0x82594b } else { 0x73534b },station:-2 }
+            depth:y+1.24,mat:CLIFF,color:if salt > 0.0 { 0x82594b } else { 0x73534b },station:-2 }
         land.add(slab)
         if width > 9.0 {
             let foot = slab
@@ -34,7 +34,7 @@ fn Land.cut_from(mut land: Land, first: i64, ax: f64, az: f64, bx: f64, bz: f64,
     }
 }
 fn Land.sill(mut land: Land, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64) {
-    land.add(slab(x,y+h,z,w,h,d,0x65554c,26))
+    land.add(slab(x,y+h,z,w,h,d,0x65554c,TIDE_CONCRETE))
 }
 // Twelve flat contact faces. The middle pair carries the drawing datum;
 // the other five diameters only fill in the physical round section.
@@ -42,7 +42,7 @@ fn Land.still(mut land: Land, x: f64, floor: f64, z: f64, r: f64, height: f64) {
     for k in 0..6i64 {
         let axis = facing(k.to_f64()*0.523598776)
         land.add(Slab { p:xyz(x,floor+height,z),axis,side:floor_at(axis.z,-axis.x),half:0.258819*r,
-            run:r*0.965926,rise:0.0,depth:height,color:0x473a35,mat:26,visible:k == 0,station:-3 })
+            run:r*0.965926,rise:0.0,depth:height,color:0x473a35,mat:TIDE_CONCRETE,visible:k == 0,station:-3 })
     }
 }
 fn Land.forebay(mut land: Land) {

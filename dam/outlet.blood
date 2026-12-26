@@ -105,13 +105,13 @@ fn outflow(s: Spill, eye: V3, time: f64) needs { Draw } {
             let b = from.add(bank.mul(0.61*side))
             let c = s.end.add(bank.mul(side*1.59)).up(-0.58)
             let mid = between(b,c,0.5).up(-1.37+1.16*salt)
-            sinew(b,mid,c,0.082*salt,0.02*salt,6,0xff8032,19)
+            sinew(b,mid,c,0.082*salt,0.02*salt,6,0xff8032,VEINED)
             for j in 0..17 {
                 let phase = 0.059*j.to_f64()+1.87*time
                 let u = phase-phase.floor()
                 let at = between(b,c,u).up(-0.77+0.25*cos(18.7*u+time*2.03))
                 let r = 0.087*salt*sin(3.14159*u)
-                stem(at,at.add(dir.mul(0.36)),r*0.48,r,0xffb277,19)
+                stem(at,at.add(dir.mul(0.36)),r*0.48,r,0xffb277,VEINED)
             }
         }
     }
@@ -128,12 +128,12 @@ fn outflow(s: Spill, eye: V3, time: f64) needs { Draw } {
         let next = tip.add(radial.mul(1.69*band*radius))
         let ctrl = between(start,next,0.468).add(bank.mul(1.45*twist)).up(0.38*cos(a*6.13+time*14.49))
         let r = (0.23+0.154*sin(1.83*k))*radius
-        sinew(start,ctrl,next,r,r*0.61,7,if j%5 == 0 { 0xffb9a4 } else { bore },if j%5 == 0 { 20 } else { 16 })
-        if j%4 == 1 { sinew(start,ctrl.up(0.17),next,r*0.35,r*0.15,5,rind,19) }
+        sinew(start,ctrl,next,r,r*0.61,7,if j%5 == 0 { 0xffb9a4 } else { bore },if j%5 == 0 { SALT_CRUST } else { MEMBRANE })
+        if j%4 == 1 { sinew(start,ctrl.up(0.17),next,r*0.35,r*0.15,5,rind,VEINED) }
         let travel = 3.84*s.age+0.157*k
         let u = travel-travel.floor()
         let drop = between(from,tip,u).add(radial.mul(0.87+u*1.49)).up(twist)
         let drop_size = (0.11+0.066*cos(k))*radius
-        stem(drop,drop.add(dir.mul(0.713)),drop_size*0.38,drop_size,if j%3 == 0 { 0xffc48a } else { bore },16)
+        stem(drop,drop.add(dir.mul(0.713)),drop_size*0.38,drop_size,if j%3 == 0 { 0xffc48a } else { bore },MEMBRANE)
     }
 }

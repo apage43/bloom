@@ -49,7 +49,7 @@ test "nothing under the boots means no footstep" {
         let before = g.player
         // Thrown well clear of the ground, still holding forward.
         if i == 0 { g.player.p.y = g.player.p.y+30.0; g.player.grounded = false; before = g.player }
-        g.walk(Input { bits:2 },0.008)
+        g.walk(Input { bits:KEY_FORWARD },0.008)
         g.footfalls(before,0.008)
         assert !g.player.grounded
         assert cues(g,FX_STEP)+cues(g,FX_STEP_IRON)+cues(g,FX_FILM)+cues(g,FX_ANKLE)+cues(g,FX_LAND) == 0
@@ -127,14 +127,14 @@ test "water is named from where it is, the loudest first" {
     assert near[0].kind == FALL && near[0].key == 400
     // Up on the crest beside a shut sluice there is none of it.
     for s in g.water_near(xyz(-268.0,27.6,-99.0)) { assert s.key != 300 }
-    g.opened = 4
+    g.opened = PLATES_OPEN
     let found = false
     for s in g.water_near(xyz(-268.0,27.6,-99.0)) { found = found || s.key == 300 }
     assert found
 }
 test "a ring that rolls over is heard where it is" {
     let g = new_game()
-    g.stage = 5
+    g.stage = AT_DAM
     g.wave_center = floor_at(180.0,-780.0)
     let eye = xyz(180.0,1.65,-745.0)
     let last: f32 = 999.0
@@ -253,12 +253,12 @@ test "the second wrist tears the shoulder and either second flower parts the bar
         assert cues(g,FX_WRIST) == 1 && cues(g,FX_SHOULDER_TEAR) == 1
         for cast in [side,3i64] {
             g.cast = cast
-            g.spell = if cast == 3 { 3-side } else { side }
+            g.spell = if cast == BOTH { 3-side } else { side }
             for i in 0..75i64 {
                 g.sounds.clear()
                 g.spell_time = 2.35-(i.to_f64()+0.5)*0.01
                 g.power_beats(0.01)
-                assert cues(g,FX_BARS) == (if cast == 3 && i == 46 { 1 } else { 0 })
+                assert cues(g,FX_BARS) == (if cast == BOTH && i == 46 { 1 } else { 0 })
             }
         }
     }
@@ -269,9 +269,9 @@ test "the floor warns at the hammer target and never before the furnace" {
         g.drill.act = cast
         let e = g.enemies[0]
         e.timer = 0.0
-        e.action = if cast == 3 { 2 } else { 0 }
+        e.action = if cast == BOTH { VOLLEY } else { HAMMER }
         e = g.breach(e,0.01)
-        if cast == 3 {
+        if cast == BOTH {
             assert cues(g,FX_FLOOR_SPLIT) == 0 && cues(g,FX_DAM_WIND) == 1
         } else {
             assert cues(g,FX_FLOOR_SPLIT) == 1
@@ -327,7 +327,7 @@ test "a rush only under moving feet and one blow for every part of the fall" {
 }
 test "only contacts inside the retreating sheet displace the sump" {
     let g = new_game()
-    g.stage = 4
+    g.stage = CROWN
     let landing = floor_at(-19.0,-735.0)
     let b = g.stride_from(landing)
     b.grounded = false
@@ -361,7 +361,7 @@ test "the two barrels vent before their slides reverse and go quiet in the garde
         assert cues(g,FX_BEARING) == 1
     }
     g.sounds.clear()
-    g.stage = 6
+    g.stage = RESTORED
     g.victory = 20.0
     g.clock = g.clock-dt
     g.pump_beats(dt)
@@ -369,7 +369,7 @@ test "the two barrels vent before their slides reverse and go quiet in the garde
 }
 test "the wheel checks before the buckets reach the channel" {
     let g = new_game()
-    g.open_gate(3,overshot())
+    g.open_gate(CLUTCH,overshot())
     assert cues(g,FX_CLUTCH) == 1
     g.clock = g.clock+0.51
     g.waited()
@@ -381,7 +381,7 @@ test "the wheel checks before the buckets reach the channel" {
 }
 test "the two sides of the fall stay at the sill as the player leaves" {
     let g = new_game()
-    g.stage = 6
+    g.stage = RESTORED
     g.victory = 5.0
     for x in [168.0f64,202.0] {
         let found: i64 = 0

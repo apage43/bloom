@@ -17,7 +17,7 @@ fn Game.mourn(mut g: Game, dead: u64) {
     let at = g.enemies[dead].p
     for i in 0..g.enemies.len() {
         let e = g.enemies[i]
-        if i == dead || e.hp <= 0 || e.kind == 3 || e.birth > 0.0 { continue }
+        if i == dead || e.hp <= 0 || e.kind == DAM || e.birth > 0.0 { continue }
         let d = e.p.sub(at)
         let n = d.len()
         if n > 12.0 || e.wind > 0.0 || e.lunge > 0.0 || e.stagger > 0.0 { continue }
@@ -47,12 +47,12 @@ fn Mob.search(mut e: Mob, dt: f64) {
 // in close_in; the pair goes round behind and stands where you would run to.
 fn Game.press(g: Game, e: Mob, run: V3, range: f64) -> V3 {
     let since = e.shocked()-SHOCK
-    let pace = if e.kind == 0 && since > 0.0 && since < 1.7 { 1.14 } else { 1.0 }
-    if e.kind != 2 || e.turn != 0.0 { return run.mul(pace) }
+    let pace = if e.kind == SHOULDER && since > 0.0 && since < 1.7 { 1.14 } else { 1.0 }
+    if e.kind != TRIP || e.turn != 0.0 { return run.mul(pace) }
     let near = 18.0
     let from = V3 {}
     for other in g.enemies {
-        if other.hp <= 0 || other.kind == 2 || other.kind == 3 || other.birth > 0.0 { continue }
+        if other.hp <= 0 || other.kind == TRIP || other.kind == DAM || other.birth > 0.0 { continue }
         let d = other.p.sub(g.player.p)
         if d.y.abs() < 2.0 && d.flat().len() < near { near = d.flat().len(); from = d.flat() }
     }
@@ -73,7 +73,7 @@ fn Game.press(g: Game, e: Mob, run: V3, range: f64) -> V3 {
 // back off its hands and it comes down again on the far side.
 fn Mob.poised(e: Mob) -> Stance {
     let s = e.stance
-    if e.hp <= 0 || e.kind == 3 || e.entering() || e.sling > 0.0 { return s }
+    if e.hp <= 0 || e.kind == DAM || e.entering() || e.sling > 0.0 { return s }
     let calm = (1.0-sat(e.stride*1.6))*(1.0-e.effort().weight)*(1.0-sat(e.stagger*4.0))
     if calm > 0.0 {
         let t = e.anim*(0.83-0.16*e.temper.heft)+e.phase

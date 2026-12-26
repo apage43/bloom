@@ -1,7 +1,7 @@
 namespace bloom
 
 fn loner(kind: i64, bout: i64, p: V3, phase: f64) -> Mob {
-    let hp: i64 = if kind == 1 { 168 } else { 128 }
+    let hp: i64 = if kind == BELLOWS { 168 } else { 128 }
     Mob { kind,p,hp,max_hp:hp,size:1.0,phase,timer:0.6,bout }
 }
 // Every staged fight already sent, so nobody is about but who is put there.
@@ -39,10 +39,10 @@ test "animals left up on a deck come down after a player who has fallen off it, 
     // Each: the deck the fight was on, and a place below it: a ledge of the
     // rim, the ground under the aqueduct, under the crest and the court.
     for (w,x,z) in [(3i64,-48.0f64,-25.0f64),(14i64,-159.8,-309.8),(41i64,-85.0,-738.0),(2i64,0.0,-53.0)] {
-        let g = quiet_works(254,w)
+        let g = quiet_works(UP_TO_SHUTTERS,w)
         let deck = waypoint(w)
         g.player = Player { p:below(g,x,deck.y-2.5,z) }
-        for k in 0..3i64 { g.enemies.push(loner(0,-1,deck.add(floor_at(1.2*(k-1).to_f64(),1.6*(k%2).to_f64())),0.31+k.to_f64())) }
+        for k in 0..3i64 { g.enemies.push(loner(SHOULDER,-1,deck.add(floor_at(1.2*(k-1).to_f64(),1.6*(k%2).to_f64())),0.31+k.to_f64())) }
         assert followed(mut g,14.0) < 12.0
         let most: i64 = 0
         for i in 0..600 {
@@ -59,12 +59,12 @@ test "animals left up on a deck come down after a player who has fallen off it, 
 
 test "nobody keeps a watch for ever over a ledge with no room to land on" {
     let g = new_game()
-    g.opened = 2
+    g.opened = LATCH_OPEN
     g.next = 5
     g.bouts.begun = 1
     g.bouts.sent[0] = arena(0).count
     g.player = Player { p:xyz(-102.02,20.78,-34.69) }
-    for k in 0..3i64 { g.enemies.push(loner(0,0,xyz(-112.0+2.4*k.to_f64(),36.0,-42.0),0.31+k.to_f64())) }
+    for k in 0..3i64 { g.enemies.push(loner(SHOULDER,0,xyz(-112.0+2.4*k.to_f64(),36.0,-42.0),0.31+k.to_f64())) }
     let i: i64 = 0
     while !g.enemies.is_empty() && i < 1500 { g.player.health = 100; g.tick(Input {},1.0/60.0); g.sounds.clear(); i = i+1 }
     assert i < 1200
@@ -73,9 +73,9 @@ test "nobody keeps a watch for ever over a ledge with no room to land on" {
 }
 
 test "an animal is on its feet before it can strike after a leap" {
-    let g = quiet_works(254,14)
+    let g = quiet_works(UP_TO_SHUTTERS,14)
     g.player = Player { p:floor_at(-159.8,-309.8) }
-    g.enemies.push(loner(0,-1,waypoint(14),0.31))
+    g.enemies.push(loner(SHOULDER,-1,waypoint(14),0.31))
     let landed: f64 = -1.0
     let was: f64 = 0.0
     for i in 0..1500i64 {
@@ -93,14 +93,14 @@ test "an animal is on its feet before it can strike after a leap" {
 
 test "an animal with no way to the player goes back in unseen and is sent again, so no fight waits for it" {
     let g = new_game()
-    g.opened = 62
+    g.opened = UP_TO_RED
     g.next = 31
     g.stage = district(31)
     g.bouts.begun = 1i64<<6
     g.bouts.sent[6] = arena(6).count
     // On the walk, looking away, and a bellows shut in right underneath.
     g.player = Player { p:xyz(-233.2,4.018,-767.8),yaw:0.0 }
-    g.enemies.push(loner(1,6,floor_at(-233.4,-764.7),0.7))
+    g.enemies.push(loner(BELLOWS,6,floor_at(-233.4,-764.7),0.7))
     let gone: f64 = -1.0
     for i in 0..2400i64 {
         g.player.health = 100
@@ -119,13 +119,13 @@ test "the pan outside the walls breaks underfoot, in sight of the crack, and put
     for p in [floor_at(-400.0,-520.0),floor_at(300.0,-500.0),floor_at(-150.0,40.0),floor_at(-200.0,-840.0)] {
         assert out_on_the_pan(p)
         let g = new_game()
-        g.opened = 6
+        g.opened = UP_TO_PLATES
         g.player = Player { p }
         g.tick(Input {},1.0/60.0)
         assert g.crust > 0.0 && g.player.health == 100
         let start = g.player.p
         let i: i64 = 0
-        while g.player.health > 0 && i < 120 { g.tick(Input { bits:2 },1.0/60.0); i = i+1 }
+        while g.player.health > 0 && i < 120 { g.tick(Input { bits:KEY_FORWARD },1.0/60.0); i = i+1 }
         // Long enough to see it go, too short to run anywhere.
         assert i > 24 && i < 60
         assert g.player.p.distance(start) < 6.0
@@ -135,9 +135,9 @@ test "the pan outside the walls breaks underfoot, in sight of the crack, and put
     }
     // On the way home nothing kills. It only sets the walker back on the road.
     let g = new_game()
-    g.stage = 6
+    g.stage = RESTORED
     g.next = 40
-    g.opened = 510|TRAY_SPLIT|DRAINED|4096|(1i64<<THAW)
+    g.opened = UP_TO_CRANE|TRAY_SPLIT|DRAINED|DAYLIGHT_OPEN|(1i64<<THAW)
     g.player = Player { p:floor_at(-420.0,-600.0) }
     for i in 0..120 { g.tick(Input {},1.0/60.0) }
     assert g.player.health > 0 && !out_on_the_pan(g.player.p)
@@ -153,7 +153,7 @@ test "no part of either road is on the pan" {
 
 test "a place handed back never hangs a second animal on a wall that is still held" {
     let g = new_game()
-    g.opened = 62
+    g.opened = UP_TO_RED
     g.next = 31
     g.stage = district(31)
     g.bouts.begun = 1i64<<6
@@ -166,14 +166,14 @@ test "a place handed back never hangs a second animal on a wall that is still he
         g.player.health = 100
         g.stage_fights(1.0/60.0)
     }
-    assert g.enemies.len() == 2 && g.enemies[1].kind == 0
+    assert g.enemies.len() == 2 && g.enemies[1].kind == SHOULDER
     assert g.bouts.sent[6] == arena(6).count
 }
 
 fn pressed_by(bout: i64, still: bool) -> f64 {
     let g = new_game()
     g.player = Player { p:xyz(-125.0,36.0,-42.0) }
-    g.enemies.push(loner(0,bout,xyz(-125.0,36.0,-52.0),0.7))
+    g.enemies.push(loner(SHOULDER,bout,xyz(-125.0,36.0,-52.0),0.7))
     for i in 0..90i64 {
         g.player.vel = if still { V3 {} } else { facing(g.player.yaw).mul(9.0) }
         g.read_player(1.0/60.0)
@@ -189,7 +189,7 @@ test "a pack leans on whoever stands still, more with every fight, and not at th
 test "the front of growth passes the player and runs on along the way out, and changes nothing else" {
     let g = new_game()
     g.next = 5
-    g.opened = 6
+    g.opened = UP_TO_PLATES
     g.stage = district(5)
     g.player = Player { p:xyz(-117.0,36.0,-45.0),yaw:-1.6 }
     let start = g.player.p

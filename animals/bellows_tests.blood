@@ -5,7 +5,7 @@ test "a sidestepping player can still interrupt either bank through the pressure
     // one, or the loaded knee coming forward, must not mask the valve.
     for phase in [0.32f64,0.96,1.56] {
         for lane in [-0.95f64,0.95] {
-            let e = Mob { kind:1,p:V3 {},size:1.0,hp:168,max_hp:168,phase,timer:0.0,
+            let e = Mob { kind:BELLOWS,p:V3 {},size:1.0,hp:168,max_hp:168,phase,timer:0.0,
                 temper:Temper { lane,heft:0.91 } }
             for wind in [0.81f64,0.93,1.0] {
                 e.wind = wind

@@ -26,24 +26,24 @@ fn tail_feed() -> [HaulIron;9] {
     [haul_bar(0.0,36.51,24.23,34.58,0.0,2.15,4.32,0x433637),
      haul_bar(0.0,35.52,23.23,33.67,0.0,0.47,4.89,0x252a2b),
      haul_bar(0.0,37.59,23.23,35.74,0.0,0.42,4.69,0x873b23),
-     haul_cast(20.76,35.04,0.0,3.37,3.38,4.54,0x463435,1),
-     haul_cast(29.71,27.55,0.0,6.88,1.46,6.08,0x383135,1),
-     haul_cast(29.71,24.91,0.0,6.53,3.84,5.61,0x8d462a,11),
-     haul_cast(29.71,22.66,0.0,6.77,0.69,5.81,0x46302c,1),
-     haul_cast(38.17,21.62,-1.79,32.06,1.54,3.32,0x483938,1),
-     haul_cast(45.32,14.83,-1.94,3.32,12.27,2.77,0x786054,22)]
+     haul_cast(20.76,35.04,0.0,3.37,3.38,4.54,0x463435,IRON),
+     haul_cast(29.71,27.55,0.0,6.88,1.46,6.08,0x383135,IRON),
+     haul_cast(29.71,24.91,0.0,6.53,3.84,5.61,0x8d462a,ENAMEL),
+     haul_cast(29.71,22.66,0.0,6.77,0.69,5.81,0x46302c,IRON),
+     haul_cast(38.17,21.62,-1.79,32.06,1.54,3.32,0x483938,IRON),
+     haul_cast(45.32,14.83,-1.94,3.32,12.27,2.77,0x786054,CAST_CONCRETE)]
 }
 fn tail_ties(side: f64) -> [HaulIron;4] {
     let z = side*1.76
     [haul_bar(0.0,41.32,20.94,36.06,z,0.74,0.86,0x7d432c),
-     haul_cast(6.4,38.56,z,0.77,2.56,0.77,0x715347,1),
-     haul_cast(14.4,37.17,z,0.68,1.48,0.77,0x715347,1),
+     haul_cast(6.4,38.56,z,0.77,2.56,0.77,0x715347,IRON),
+     haul_cast(14.4,37.17,z,0.68,1.48,0.77,0x715347,IRON),
      haul_bar(27.52,21.32,45.33,11.51,-1.94+side*0.82,1.31,0.74,0x573932)]
 }
 fn tail_saddle(s: Slab) -> [HaulIron;2] {
     let x = -s.p.z-120.0
     let top = s.p.y-0.66
-    [haul_cast(x,top-0.32,-4.92,0.79,0.67,4.09,0x473c36,1),
+    [haul_cast(x,top-0.32,-4.92,0.79,0.67,4.09,0x473c36,IRON),
      haul_bar(-6.23,top-0.47,-2.39,21.88,0.0,0.58,0.71,0x805139)]
 }
 fn tail_seat(s: Slab) -> SiteFrame { span_frame(floor_at(-254.7,s.p.z),floor_at(1.0,0.0)) }
@@ -55,9 +55,9 @@ fn tail_anvil() -> SiteFrame { site_frame(floor_at(-268.0,-285.43),0.0) }
 // remaining spring of the vault at -295.56. Only the east shoe spans the cut.
 fn tail_bents(side: f64) -> [HaulIron;5] {
     let z = side*7.83
-    [haul_cast(272.78,20.51,side*4.64,10.21,1.17,0.91,0x513630,1),
-     haul_cast(289.53,20.51,side*4.64,14.85,1.17,0.91,0x513630,1),
-     haul_cast(280.0,14.88,z,10.09,0.73,0.83,0x493c37,1),
+    [haul_cast(272.78,20.51,side*4.64,10.21,1.17,0.91,0x513630,IRON),
+     haul_cast(289.53,20.51,side*4.64,14.85,1.17,0.91,0x513630,IRON),
+     haul_cast(280.0,14.88,z,10.09,0.73,0.83,0x493c37,IRON),
      haul_bar(267.83,20.31,275.0,14.9,z,0.74,0.78,0x7e4b34),
      haul_bar(285.0,14.9,295.83,20.31,z,0.74,0.78,0x7e4b34)]
 }
@@ -96,19 +96,19 @@ fn Land.kiln_tail(mut land: Land) {
     land.torn_line(jaw)
     for side in [-1.0f64,1.0] {
         for piece in tail_ties(side) { land.haul_iron(f,piece) }
-        land.add(slab(-268.0+side*6.03,22.0,-285.43,1.06,0.96,2.42,0x75482d,1))
+        land.add(slab(-268.0+side*6.03,22.0,-285.43,1.06,0.96,2.42,0x75482d,IRON))
         for piece in tail_bents(side) { land.haul_iron(tail_undercroft(),piece) }
         for z in [-275.0f64,-285.0] {
-            land.add(slab(-268.0+side*7.83,20.71,z,0.91,5.83,1.02,0x674130,1))
+            land.add(slab(-268.0+side*7.83,20.71,z,0.91,5.83,1.02,0x674130,IRON))
         }
     }
     for z in [-267.83f64,-275.0,-285.0,-295.83] {
-        land.add(slab(-268.0,21.07,z,16.84,1.12,1.21,0x443a36,1))
+        land.add(slab(-268.0,21.07,z,16.84,1.12,1.21,0x443a36,IRON))
         if z == -275.0 || z == -285.0 {
-            land.add(slab(-268.0,15.26,z,16.59,0.74,0.84,0x433936,1))
+            land.add(slab(-268.0,15.26,z,16.59,0.74,0.84,0x433936,IRON))
         }
     }
-    land.add(slab(-263.55,21.07,-280.0,1.44,0.79,4.26,0x906337,1))
+    land.add(slab(-263.55,21.07,-280.0,1.44,0.79,4.26,0x906337,IRON))
 }
 
 fn tail_curve(r: f64, a: f64) -> V3 {
@@ -126,17 +126,17 @@ fn tail_guides() needs { Draw } {
             Draw.push(p.x,p.y,p.z,a,0.0,0.0,1.0)
             let w = 2.0*r*sin(da*0.5)
             haul_shoe(0.0,0.0,w+0.012,0.0)
-            block(0.0,0.009,side*0.47,w*0.83,0.057,0.58,0x58382b,1)
-            block(0.0,0.036,side*0.47,w*0.68,0.029,0.24,0xcca75f,2)
+            block(0.0,0.009,side*0.47,w*0.83,0.057,0.58,0x58382b,IRON)
+            block(0.0,0.036,side*0.47,w*0.68,0.029,0.24,0xcca75f,BRASS)
             Draw.pop()
         }
         let x = -268.0+side*2.32
-        block(x,25.867,-144.49,0.54,0.394,0.16,0x513b2a,1)
-        block(x,25.87,-144.59,0.22,0.37,0.058,0xd3954c,2)
+        block(x,25.867,-144.49,0.54,0.394,0.16,0x513b2a,IRON)
+        block(x,25.87,-144.59,0.22,0.37,0.058,0xd3954c,BRASS)
         for i in 0..8i64 {
             let z = -145.27-i.to_f64()*2.66
-            block(x,tail_grade(z)+0.007,z,0.91,0.074,0.37,0x543931,1)
-            Draw.rod(x+side*0.32,tail_grade(z)+0.036,z,x+side*0.32,tail_grade(z)+0.069,z,0.087,0.072,0xa97a48,2)
+            block(x,tail_grade(z)+0.007,z,0.91,0.074,0.37,0x543931,IRON)
+            Draw.rod(x+side*0.32,tail_grade(z)+0.036,z,x+side*0.32,tail_grade(z)+0.069,z,0.087,0.072,0xa97a48,BRASS)
         }
     }
     for s in tail_shoulder() {
@@ -146,13 +146,13 @@ fn tail_guides() needs { Draw } {
         Draw.push(s.p.x,s.p.y,s.p.z,-1.570796327,0.0,0.0,1.0)
         let h = s.rise*s.run
         for side in [-1.0f64,1.0] {
-            ashBeam(-s.run,-h-0.32,s.run,h-0.32,side*1.81,0.63,0.21,0x823c25,11)
-            ashBeam(-s.run,-h+0.008,s.run,h+0.008,side*1.67,0.036,0.193,0xd79348,2)
+            ashBeam(-s.run,-h-0.32,s.run,h-0.32,side*1.81,0.63,0.21,0x823c25,ENAMEL)
+            ashBeam(-s.run,-h+0.008,s.run,h+0.008,side*1.67,0.036,0.193,0xd79348,BRASS)
         }
         let n = 1+(s.run*1.36).to_i64()
         for j in 0..n {
             let x = s.run*(2.0*(j.to_f64()+0.5)/n.to_f64()-1.0)
-            block(x,x*s.rise+0.013,0.0,0.108,0.046,3.16,0x413533,1)
+            block(x,x*s.rise+0.013,0.0,0.108,0.046,3.16,0x413533,IRON)
         }
         Draw.pop()
     }
@@ -169,18 +169,18 @@ fn tail_guides() needs { Draw } {
 // bronze bushings. The split key lies across the end, not in the bore.
 fn tail_pin(x: f64, y: f64, length: f64, r: f64) needs { Draw } {
     Draw.push(x,y,0.0,0.0,0.0,0.0,1.0)
-    Draw.rod(0.0,0.0,-length+0.18,0.0,0.0,length-0.18,r,r,0x302b2b,1)
+    Draw.rod(0.0,0.0,-length+0.18,0.0,0.0,length-0.18,r,r,0x302b2b,IRON)
     for side in [-1.0f64,1.0] {
         let z = side*length
-        Draw.rod(0.0,0.0,z-side*0.26,0.0,0.0,z-side*0.14,r*0.91,r*0.89,0xa25730,11)
-        Draw.rod(0.0,0.0,z-side*0.15,0.0,0.0,z-side*0.09,r*0.61,r*0.53,0xd29b55,2)
-        Draw.rod(0.0,0.0,z-side*0.11,0.0,0.0,z,r*0.46,r*0.44,0x483738,1)
-        ashBeam(-r*0.33,-r*0.17,r*0.33,r*0.17,z,0.31,0.123,0x8c6451,2)
+        Draw.rod(0.0,0.0,z-side*0.26,0.0,0.0,z-side*0.14,r*0.91,r*0.89,0xa25730,ENAMEL)
+        Draw.rod(0.0,0.0,z-side*0.15,0.0,0.0,z-side*0.09,r*0.61,r*0.53,0xd29b55,BRASS)
+        Draw.rod(0.0,0.0,z-side*0.11,0.0,0.0,z,r*0.46,r*0.44,0x483738,IRON)
+        ashBeam(-r*0.33,-r*0.17,r*0.33,r*0.17,z,0.31,0.123,0x8c6451,BRASS)
         for i in 0..10i64 {
             let a = i.to_f64()*0.62831853
             let u = r*0.74*cos(a)
             let v = r*0.74*sin(a)
-            Draw.rod(u,v,z-side*0.16,u,v,z-side*0.04,0.135,0.111,0x392c2b,1)
+            Draw.rod(u,v,z-side*0.16,u,v,z-side*0.04,0.135,0.111,0x392c2b,IRON)
         }
     }
     Draw.pop()
@@ -192,40 +192,40 @@ fn tail_foundry() needs { Draw } {
         for piece in tail_ties(side) { piece.paint() }
         let z = side*2.18
         // Side lights are behind heavy, forward-raked retaining dogs.
-        ashBeam(1.97,36.31,19.43,34.92,z,1.27,0.13,0x201b1c,1)
-        ashBeam(1.97,36.84,19.43,35.45,z+side*0.084,0.116,0.18,0xb57540,2)
-        ashBeam(1.97,35.73,19.43,34.34,z+side*0.084,0.18,0.18,0x8f4b2b,1)
+        ashBeam(1.97,36.31,19.43,34.92,z,1.27,0.13,0x201b1c,IRON)
+        ashBeam(1.97,36.84,19.43,35.45,z+side*0.084,0.116,0.18,0xb57540,BRASS)
+        ashBeam(1.97,35.73,19.43,34.34,z+side*0.084,0.18,0.18,0x8f4b2b,IRON)
         for j in 0..8i64 {
             let x = 2.49+j.to_f64()*2.18
             let h = 36.45-x*0.07965
-            ashBeam(x-0.4,h+1.04,x+0.4,h-0.97,z+side*0.18,0.48,0.29,0x67433a,1)
-            ashBeam(x-0.38,h+1.05,x+0.4,h-0.97,z+side*0.33,0.16,0.053,0x9c623c,2)
+            ashBeam(x-0.4,h+1.04,x+0.4,h-0.97,z+side*0.18,0.48,0.29,0x67433a,IRON)
+            ashBeam(x-0.38,h+1.05,x+0.4,h-0.97,z+side*0.33,0.16,0.053,0x9c623c,BRASS)
             for d in [-1.0f64,1.0] {
                 let u = x-d*0.31
-                Draw.rod(u,h+d*0.79,z+side*0.32,u,h+d*0.79,z+side*0.39,0.1,0.085,0x3b302f,1)
+                Draw.rod(u,h+d*0.79,z+side*0.32,u,h+d*0.79,z+side*0.39,0.1,0.085,0x3b302f,IRON)
             }
-            block(x,h-1.11,side*1.61,0.59,0.44,1.68,0x6c4f3b,1)
+            block(x,h-1.11,side*1.61,0.59,0.44,1.68,0x6c4f3b,IRON)
         }
         for j in 0..6i64 {
             let u = 27.07+j.to_f64()*1.06
-            block(u,24.83,side*2.836,0.91,3.38,0.127,if j%3 == 1 { 0x623727 } else { 0x713124 },11)
-            block(u,25.18,side*2.914,0.19,2.91,0.12,0x402e2c,1)
-            Draw.rod(u,26.43,side*2.92,u,26.43,side*3.017,0.11,0.1,0xc28a4e,2)
+            block(u,24.83,side*2.836,0.91,3.38,0.127,if j%3 == 1 { 0x623727 } else { 0x713124 },ENAMEL)
+            block(u,25.18,side*2.914,0.19,2.91,0.12,0x402e2c,IRON)
+            Draw.rod(u,26.43,side*2.92,u,26.43,side*3.017,0.11,0.1,0xc28a4e,BRASS)
             let t = 29.71+side*3.44
-            block(t,27.43,(j.to_f64()-2.5)*0.97,0.14,0.78,0.89,0x905436,1)
+            block(t,27.43,(j.to_f64()-2.5)*0.97,0.14,0.78,0.89,0x905436,IRON)
         }
-        block(29.71,27.15,side*3.04,6.84,0.19,0.144,0xc48b55,2)
-        block(29.71,28.21,side*3.04,6.87,0.18,0.153,0xad7647,2)
+        block(29.71,27.15,side*3.04,6.84,0.19,0.144,0xc48b55,BRASS)
+        block(29.71,28.21,side*3.04,6.87,0.18,0.153,0xad7647,BRASS)
         for h in [11.91f64,19.71] {
-            block(45.32,h,-1.94+side*1.39,3.43,0.53,0.18,0x453933,1)
-            block(45.32,h+0.36,-1.94+side*1.39,3.46,0.17,0.21,0xb18a54,2)
+            block(45.32,h,-1.94+side*1.39,3.43,0.53,0.18,0x453933,IRON)
+            block(45.32,h+0.36,-1.94+side*1.39,3.46,0.17,0.21,0xb18a54,BRASS)
         }
     }
     for j in 0..9i64 {
         let x = 2.49+j.to_f64()*2.18
         let h = 35.51-x*0.07965
-        block(x,h-0.236,0.0,0.51,0.147,4.61,0x6a4736,1)
-        block(x+1.01,h-0.319,0.0,1.17,0.093,2.71,0x2d2525,1)
+        block(x,h-0.236,0.0,0.51,0.147,4.61,0x6a4736,IRON)
+        block(x+1.01,h-0.319,0.0,1.17,0.093,2.71,0x2d2525,IRON)
     }
     tail_pin(20.76,35.04,2.705,1.98)
     Draw.pop()
@@ -242,19 +242,19 @@ fn tail_grip() needs { Draw } {
             Draw.push(piece.p.x,piece.p.y,piece.p.z,0.0,0.0,piece.roll,1.0)
             let h = 0.43*piece.size.y
             for sign in [-1.0f64,1.0] {
-                block(0.0,sign*h,0.0,piece.size.x,0.15,piece.size.z+0.16,0x886243,1)
+                block(0.0,sign*h,0.0,piece.size.x,0.15,piece.size.z+0.16,0x886243,IRON)
             }
             Draw.pop()
         }
         for x in [267.83f64,275.0,285.0,295.83] {
             let z = side*7.83
-            block(x,20.51,z+side*0.55,1.15,1.04,0.227,0x6a4630,1)
-            Draw.rod(x,20.51,z+side*0.59,x,20.51,z+side*0.74,0.33,0.286,0xb27e43,2)
+            block(x,20.51,z+side*0.55,1.15,1.04,0.227,0x6a4630,IRON)
+            Draw.rod(x,20.51,z+side*0.59,x,20.51,z+side*0.74,0.33,0.286,0xb27e43,BRASS)
             if x == 275.0 || x == 285.0 {
-                block(x,17.21,z+side*0.454,0.62,4.97,0.073,0x332c2c,1)
-                block(x,17.21,z+side*0.493,0.129,4.95,0.061,0xc69351,2)
-                Draw.rod(x,14.94,z-side*0.42,x,14.94,z+side*0.57,0.52,0.49,0x48322b,1)
-                Draw.rod(x,14.94,z+side*0.55,x,14.94,z+side*0.67,0.234,0.194,0xb37c53,2)
+                block(x,17.21,z+side*0.454,0.62,4.97,0.073,0x332c2c,IRON)
+                block(x,17.21,z+side*0.493,0.129,4.95,0.061,0xc69351,BRASS)
+                Draw.rod(x,14.94,z-side*0.42,x,14.94,z+side*0.57,0.52,0.49,0x48322b,IRON)
+                Draw.rod(x,14.94,z+side*0.55,x,14.94,z+side*0.67,0.234,0.194,0xb37c53,BRASS)
             }
         }
     }
@@ -265,23 +265,23 @@ fn tail_lips() needs { Draw } {
     // the teeth, collars or backing plates reaches out above the hole.
     for side in [-1.0f64,1.0] {
         let z = -280.0+side*2.09
-        block(-269.05,21.54,z,8.84,0.91,0.145,0x493032,1)
+        block(-269.05,21.54,z,8.84,0.91,0.145,0x493032,IRON)
         for j in 0..10i64 {
             let x = -273.015+j.to_f64()*0.88
             let reach = 0.71+0.23*sin(x*4.51+side)
-            block(x,21.51,z-side*0.067,0.71,0.86,0.13,0x874a31,11)
-            block(x,22.005,z+side*reach*0.5,0.74,0.044,reach,0x4c342e,1)
-            block(x,22.029,z+side*0.17,0.706,0.021,0.21,0xd29a5b,2)
-            Draw.rod(x,22.018,z+side*0.378,x,22.047,z+side*0.378,0.078,0.064,0xa37348,2)
+            block(x,21.51,z-side*0.067,0.71,0.86,0.13,0x874a31,ENAMEL)
+            block(x,22.005,z+side*reach*0.5,0.74,0.044,reach,0x4c342e,IRON)
+            block(x,22.029,z+side*0.17,0.706,0.021,0.21,0xd29a5b,BRASS)
+            Draw.rod(x,22.018,z+side*0.378,x,22.047,z+side*0.378,0.078,0.064,0xa37348,BRASS)
         }
         let x = -263.55+side*0.83
-        block(x,22.018,-280.0,0.211,0.036,8.49,0x583622,1)
-        block(x,22.041,-280.0,0.124,0.029,8.12,0xe8ba76,2)
+        block(x,22.018,-280.0,0.211,0.036,8.49,0x583622,IRON)
+        block(x,22.041,-280.0,0.124,0.029,8.12,0xe8ba76,BRASS)
     }
     for j in 0..12i64 {
         let z = -283.74+j.to_f64()*0.68
-        block(-263.55,22.009,z,1.45,0.044,0.614,0x886344,23)
-        block(-263.55,22.031,z-0.26,1.41,0.02,0.047,0xe1b574,2)
+        block(-263.55,22.009,z,1.45,0.044,0.614,0x886344,TREAD_PLATE)
+        block(-263.55,22.031,z-0.26,1.41,0.02,0.047,0xe1b574,BRASS)
     }
 }
 fn tail_castings() needs { Draw } {
@@ -304,16 +304,16 @@ fn tail_glints(time: f64, day: bool) needs { Draw } {
         for side in [-1.0f64,1.0] {
             let r = 6.4+side*2.32
             let p = tail_curve(r*cos(std.f64.PI/48.0)+side*0.47,a)
-            Draw.shape(0,p.x,p.y+0.054,p.z,r*0.086,0.012,0.173*(1.0-t/0.32),a,0.0,0.0,color,5)
+            Draw.shape(BOX,p.x,p.y+0.054,p.z,r*0.086,0.012,0.173*(1.0-t/0.32),a,0.0,0.0,color,GLOWING)
         }
     }
 }
 fn tail_pour(time: f64, day: bool, close: bool) needs { Draw } {
     let tone: i64 = if day { 0x76cede } else { 0xff761d }
-    let mat: i64 = if day { 24 } else { 36 }
+    let mat: i64 = if day { FALLING_WATER } else { FALLING_SLAG }
     haul_frame(tail_frame())
     for side in [-1.0f64,1.0] {
-        ashBeam(2.1,36.31,19.19,34.95,side*2.253,0.46,0.034,tone,if day { 5 } else { 9 })
+        ashBeam(2.1,36.31,19.19,34.95,side*2.253,0.46,0.034,tone,if day { GLOWING } else { LAVA })
     }
     // One curtain leaves the lip on the arc a drop would take. Below, only
     // its edges are left, and then gouts.
@@ -335,7 +335,7 @@ fn tail_pour(time: f64, day: bool, close: bool) needs { Draw } {
         let cycle = time*(0.95+0.2*sin(n*2.3))+n*0.618034
         let t = 0.3+0.7*(cycle-cycle.floor())
         let s = 0.05+0.05*sin(n*3.3).abs()
-        orb(23.93+5.92*t+0.2*sin(n*5.0),34.61-6.53*t*t,(if i%2 == 0 { 1.0 } else { -1.0 })*(1.5+0.5*sin(n*4.1)*t),s,s*(1.0+2.4*t),s,if day { 0xc4e2e2 } else { 0xa5161a },if day { 7 } else { 17 })
+        orb(23.93+5.92*t+0.2*sin(n*5.0),34.61-6.53*t*t,(if i%2 == 0 { 1.0 } else { -1.0 })*(1.5+0.5*sin(n*4.1)*t),s,s*(1.0+2.4*t),s,if day { 0xc4e2e2 } else { 0xa5161a },if day { PETAL } else { POOLED_BLOOD })
     }
     Draw.light(27.14,31.47,-2.44,tone,15.81,if day { 7.2 } else { 19.44+2.8*sin(time*4.71) })
     if close {
@@ -370,7 +370,7 @@ fn tail_fracture(g: Game, day: bool) needs { Draw } {
         let side: f64 = if j%2 == 0 { -1.0 } else { 1.0 }
         let y = 21.79+t*(1.81+6.16*rand01(mut rng))-8.06*t*t
         let z = -280.0+side*(2.033-t*(0.8+0.94*sin(k*2.27)))
-        Draw.rod(x,y,z,x+0.04*sin(k),y+0.34*t,z+0.059*side,0.028*flare,0.001,0xffac46,5)
+        Draw.rod(x,y,z,x+0.04*sin(k),y+0.34*t,z+0.059*side,0.028*flare,0.001,0xffac46,GLOWING)
     }
 }
 fn tail_motion(g: Game, eye: V3, time: f64) needs { Draw } {
@@ -379,13 +379,13 @@ fn tail_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     let jaw = xyz(-268.0,24.07,-285.43)
     let d = eye.distance(tap)
     if d < 119.0 {
-        let day = g.stage == 6 && g.garden()*1060.0 > tap.flat().distance(g.center.flat())+0.6*tap.y
+        let day = g.stage == RESTORED && g.garden()*1060.0 > tap.flat().distance(g.center.flat())+0.6*tap.y
         tail_pour(time,day,d < 62.0)
         if d < 54.0 { tail_glints(time,day) }
     }
     if eye.distance(jaw) < 91.0 {
-        let day = g.stage == 6 && g.garden()*1060.0 > jaw.flat().distance(g.center.flat())+0.6*jaw.y
-        main_stays(if g.stage == 6 { 1.0 } else { g.collapse },time)
+        let day = g.stage == RESTORED && g.garden()*1060.0 > jaw.flat().distance(g.center.flat())+0.6*jaw.y
+        main_stays(if g.stage == RESTORED { 1.0 } else { g.collapse },time)
         tail_fracture(g,day)
     }
 }

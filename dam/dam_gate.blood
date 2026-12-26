@@ -68,7 +68,7 @@ fn square_iron(a: V3, b: V3, c: V3, wide: V3, seed: f64, torn: bool, hot: i64, h
                     let side = if m == 0 { 1.0 } else { 0.7 }
                     web(a1,b1,between(a1,tip,0.45),between(b1,tip,0.45),0.0,forged(0.8*heat*side,heat),STEEL)
                     web(between(a1,tip,0.45),between(b1,tip,0.45),between(a1,tip,0.78),between(b1,tip,0.78),0.0,forged(heat,(1.15*heat).min(1.0)),STEEL)
-                    web(between(a1,tip,0.78),between(b1,tip,0.78),tip,tip,0.0,ember_of(hot,side),5)
+                    web(between(a1,tip,0.78),between(b1,tip,0.78),tip,tip,0.0,ember_of(hot,side),GLOWING)
                 }
             }
         }
@@ -90,8 +90,8 @@ fn bar_socket(x: f64, y: f64) needs { Draw } {
     let r = (x*x+y*y).sqrt()
     let turn = -(x/r).asin()*(y/r).signum()*0.72
     Draw.push(x,y,0.0,0.0,0.0,turn,1.0)
-    for side in [-1.0f64,1.0] { Draw.shape(0,side*0.215,0.0,-0.035,0.085,0.30,0.27,0.0,0.0,0.03*side,0x4a3831,STEEL) }
-    Draw.shape(0,0.0,0.115*(y/r).signum(),-0.05,0.43,0.09,0.25,0.0,0.0,0.0,0x44332c,STEEL)
+    for side in [-1.0f64,1.0] { Draw.shape(BOX,side*0.215,0.0,-0.035,0.085,0.30,0.27,0.0,0.0,0.03*side,0x4a3831,STEEL) }
+    Draw.shape(BOX,0.0,0.115*(y/r).signum(),-0.05,0.43,0.09,0.25,0.0,0.0,0.0,0x44332c,STEEL)
     Draw.pop()
 }
 // Drawn on the iron, its face at z = 0.
@@ -161,7 +161,7 @@ fn gate_burst(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
         let q = iron.p.add(xyz(1.7*cos(a),1.7*sin(a),0.2)).add(speed.mul(age)).up(-4.9*age*age)
         if q.y < 0.1 || q.sub(eye).len() < 2.0 { continue }
         let trail = speed.up(-9.8*age).mul(0.028)
-        stem(q,q.sub(trail),(0.014+0.026*v*v).min(0.0016*q.sub(eye).len()),0.0,if v < 0.4 { 0xffe09a } else { 0xff8c26 },5)
+        stem(q,q.sub(trail),(0.014+0.026*v*v).min(0.0016*q.sub(eye).len()),0.0,if v < 0.4 { 0xffe09a } else { 0xff8c26 },GLOWING)
     }
     // The middles of the five bars, thrown wide to either side.
     for j in -2i64..=2i64 {

@@ -6,24 +6,24 @@ fn vent_count() -> i64 { WING_VENT }
 fn relief_jet(i: i64) -> Jet {
     match i {
         1 => Jet { base:floor_at(-15.0,-83.0),to:xyz(-17.2,43.5,-69.0) },
-        2 => Jet { base:floor_at(-286.0,-66.3),to:xyz(-286.0,26.0,-85.3),lock:2 },
+        2 => Jet { base:floor_at(-286.0,-66.3),to:xyz(-286.0,26.0,-85.3),lock:PLATES_LOCK },
         3 => Jet { base:floor_at(-148.0,-400.0),to:xyz(-149.0,16.0,-422.0) },
         4 => Jet { base:floor_at(-13.0,-395.0),to:xyz(-31.2,16.0,-395.0) },
         5 => Jet { base:floor_at(70.0,-90.0),to:xyz(-12.0,48.0,-45.0),loft:15.0 },
-        6 => Jet { base:floor_at(-201.0,-731.5),to:xyz(-224.0,4.0,-757.0),lock:6 },
-        7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-91.0,55.0,-747.0),lock:6 },
-        8 => Jet { base:floor_at(62.0,-733.0),to:xyz(25.0,33.0,-698.0),lock:7 },
-        9 => Jet { base:floor_at(125.0,-664.0),to:xyz(110.0,16.0,-671.5),lock:7 },
-        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(109.0,16.0,-672.0),lock:7 },
-        11 => Jet { base:floor_at(218.0,-681.0),to:xyz(141.0,8.6,-696.2),lock:8 },
-        12 => Jet { base:floor_at(141.0,-668.0),to:xyz(108.6,16.0,-670.4),lock:7 },
-        13 => Jet { base:floor_at(-118.0,-765.5),to:xyz(-85.0,55.0,-765.5),lock:6 },
+        6 => Jet { base:floor_at(-201.0,-731.5),to:xyz(-224.0,4.0,-757.0),lock:GASKET },
+        7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-91.0,55.0,-747.0),lock:GASKET },
+        8 => Jet { base:floor_at(62.0,-733.0),to:xyz(25.0,33.0,-698.0),lock:SHUTTERS },
+        9 => Jet { base:floor_at(125.0,-664.0),to:xyz(110.0,16.0,-671.5),lock:SHUTTERS },
+        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(109.0,16.0,-672.0),lock:SHUTTERS },
+        11 => Jet { base:floor_at(218.0,-681.0),to:xyz(141.0,8.6,-696.2),lock:CRANE_LINE },
+        12 => Jet { base:floor_at(141.0,-668.0),to:xyz(108.6,16.0,-670.4),lock:SHUTTERS },
+        13 => Jet { base:floor_at(-118.0,-765.5),to:xyz(-85.0,55.0,-765.5),lock:GASKET },
         14 => Jet { base:floor_at(-4.5,-716.0),to:xyz(25.0,33.0,-698.0),lock:SCOUR },
-        15 => Jet { base:floor_at(-344.0,-32.0),to:xyz(-360.0,kiln_height(-32.0),-32.0),lock:2 },
-        16 => Jet { base:floor_at(-449.0,-54.0),to:track_bed(30.0,-9.0),lock:2 },
-        17 => Jet { base:floor_at(-379.0,-127.0),to:xyz(-379.0,26.0,-146.0),lock:2 },
-        18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-240.0,4.0,-757.0),lock:6 },
-        19 => Jet { base:xyz(-230.6,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:6 },
+        15 => Jet { base:floor_at(-344.0,-32.0),to:xyz(-360.0,kiln_height(-32.0),-32.0),lock:PLATES_LOCK },
+        16 => Jet { base:floor_at(-449.0,-54.0),to:track_bed(30.0,-9.0),lock:PLATES_LOCK },
+        17 => Jet { base:floor_at(-379.0,-127.0),to:xyz(-379.0,26.0,-146.0),lock:PLATES_LOCK },
+        18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-240.0,4.0,-757.0),lock:GASKET },
+        19 => Jet { base:xyz(-230.6,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:GASKET },
         YARD_VENT => yard_jet(),
         _ => wing_jet()
     }
@@ -35,7 +35,7 @@ fn active_jet(j: Jet, opened: i64) -> bool {
 fn Game.pressure_lift(g: Game) -> bool {
     let p = g.player.p
     (g.next == 31 || g.next == 32) && p.x > -248.4 && p.x < -216.8 &&
-        p.z > -771.8 && p.z < -752.5 && p.y > 3.5 && p.y < 7.1 && button(g.opened,64) && g.seal >= 1.0
+        p.z > -771.8 && p.z < -752.5 && p.y > 3.5 && p.y < 7.1 && button(g.opened,PUMP_OPEN) && g.seal >= 1.0
 }
 fn Game.jet_underfoot(g: Game) -> i64 {
     let p = g.player.p
@@ -84,13 +84,13 @@ fn jet_sockets() needs { Draw } {
         let jet = relief_jet(i)
         let p = jet.base
         jet_seat(i,jet)
-        Draw.rod(0.0,-0.13,0.0,0.0,0.032,0.0,3.22,3.13,0x49403c,1)
-        Draw.rod(0.0,0.032,0.0,0.0,0.067,0.0,2.74,2.72,0x1e171b,23)
-        ring(xyz(0.0,0.081,0.0),2.91,0.062,0xa86826,2,28)
+        Draw.rod(0.0,-0.13,0.0,0.0,0.032,0.0,3.22,3.13,0x49403c,IRON)
+        Draw.rod(0.0,0.032,0.0,0.0,0.067,0.0,2.74,2.72,0x1e171b,TREAD_PLATE)
+        ring(xyz(0.0,0.081,0.0),2.91,0.062,0xa86826,BRASS,28)
         for k in 0..12i64 {
             Draw.push(0.0,0.0,0.0,k.to_f64()*0.523599,0.0,0.0,1.0)
-            Draw.shape(0,0.0,0.077,2.05,0.55,0.16,1.07,0.38,0.07,0.0,0x9f6e38,2)
-            Draw.rod(0.0,0.02,2.94,0.0,0.175,2.94,0.11,0.082,0x452b1e,1)
+            Draw.shape(BOX,0.0,0.077,2.05,0.55,0.16,1.07,0.38,0.07,0.0,0x9f6e38,BRASS)
+            Draw.rod(0.0,0.02,2.94,0.0,0.175,2.94,0.11,0.082,0x452b1e,IRON)
             Draw.pop()
         }
         Draw.pop()
@@ -101,13 +101,13 @@ fn updrafts(g: Game, time: f64) needs { Draw } {
         let jet = relief_jet(i)
         let p = jet.base
         if !active_jet(jet,g.opened) || (i == 19 && g.seal < 1.0) || p.distance(g.player.p) > 108.0 { continue }
-        if i == 19 && g.stage == 3 { rising_flecks(jet,time) }
+        if i == 19 && g.stage == GALLERIES { rising_flecks(jet,time) }
         let direction = jet.to.sub(p).flat().unit()
-        let c: i64 = if g.stage < 6 { 0x5fffe4 } else { 0xffcea0 }
+        let c: i64 = if g.stage < RESTORED { 0x5fffe4 } else { 0xffcea0 }
         let pulse = 0.5+0.5*sin(4.8*time)
         light(p.up(0.8),c,6.32,2.9+pulse)
         jet_seat(i,jet)
-        ring(xyz(0.0,0.135,0.0),2.76,0.048,c,5,28)
+        ring(xyz(0.0,0.135,0.0),2.76,0.048,c,GLOWING,28)
         Draw.pop()
         for k in 0..49i64 {
             let n = k.to_f64()
@@ -117,8 +117,8 @@ fn updrafts(g: Game, time: f64) needs { Draw } {
             let q = p.add(facing(ang).mul((1.02+0.73*sin(n*0.41))*(1.0-t)))
                 .add(direction.mul(1.7*t)).up(0.16+t*(6.31+1.5*sin(ang)))
             let r = (1.0-t)*0.096
-            if k%4 == 0 { stem(q,q.up(0.84+0.65*t),r*0.35,0.0,c,5) }
-            else { Draw.shape(3,q.x,q.y,q.z,r*0.65,r*2.3,r*0.38,ang,1.91*t,n+time,if k%3 == 0 { 0xff7371 } else { 0xecfff9 },7) }
+            if k%4 == 0 { stem(q,q.up(0.84+0.65*t),r*0.35,0.0,c,GLOWING) }
+            else { Draw.shape(LEAF,q.x,q.y,q.z,r*0.65,r*2.3,r*0.38,ang,1.91*t,n+time,if k%3 == 0 { 0xff7371 } else { 0xecfff9 },PETAL) }
         }
     }
 }

@@ -7,7 +7,7 @@ fn ready_to_kill(head: i64, bridge: bool) -> Game {
     e.timer = 90.0
     e.action = 1
     e.gape = match head { 1 => xyz(-5.96,-0.73,3.04), 2 => xyz(6.34,1.13,2.36), _ => V3 {} }
-    if bridge { g.land.set_cradle(1.0); e.grip = Grip { kind:1,age:9.0,caught:3.0 } }
+    if bridge { g.land.set_cradle(1.0); e.grip = Grip { kind:LEFT_WRIST,age:9.0,caught:3.0 } }
     g.enemies[0] = e
     g.boss_hp = 1
     g
@@ -132,7 +132,7 @@ test "it comes to rest before the second landing, and is walked off without a st
     }
     let last = g.player.p.y
     for i in 0..90 {
-        g.tick(Input { bits:2 },1.0/60.0)
+        g.tick(Input { bits:KEY_FORWARD },1.0/60.0)
         assert (g.player.p.y-last).abs() < 0.09
         last = g.player.p.y
     }

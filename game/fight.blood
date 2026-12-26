@@ -32,7 +32,7 @@ fn Game.judge_fight(g: Game, was: Fight, dt: f64) -> Fight {
     let p = g.player.p
     if g.player.health <= 0 { return f }
     if g.stage == RESTORED { return Fight { ended:SPENT } }
-    if g.engaged && g.stage == 5 { f.why = DAM_FIGHT; f.calm = 0.0; return f }
+    if g.engaged && g.stage == AT_DAM { f.why = DAM_FIGHT; f.calm = 0.0; return f }
     if g.flood > 0.0 && f.run < 26.0 { f.run = f.run+dt; f.why = FLOOD_FIGHT; f.calm = 0.0; return f }
     let close: i64 = 0
     let around: i64 = 0

@@ -1,6 +1,5 @@
 namespace bloom
 
-const DAYLIGHT: i64 = 12
 
 // What the chamber lets go runs out through the glazed overflow, past the
 // crane and down to the toe of the dam. The garden comes with it, round
@@ -60,7 +59,7 @@ fn flood_along(p: V3, reach: f64) -> f64 {
     best
 }
 fn Game.flood_run(mut g: Game, dt: f64) {
-    if !button(g.opened,DRAINED) || g.stage < 4 || g.stage > 5 { return }
+    if !button(g.opened,DRAINED) || g.stage < CROWN || g.stage > AT_DAM { return }
     let here = flood_along(g.player.p,6.4)
     if g.flood == 0.0 {
         if here < 0.0 || !g.player.grounded { return }
@@ -73,7 +72,7 @@ fn Game.flood_run(mut g: Game, dt: f64) {
         g.shake = g.shake.max(0.61)
         g.fx.spray(g.player.p,72,1.8)
     }
-    let last = flood_length(if button(g.opened,256) { FLOOD_MARKS } else { 7 })
+    let last = flood_length(if button(g.opened,CRANE_OPEN) { FLOOD_MARKS } else { 7 })
     let head = if here < 0.0 { g.flood } else { (g.flood+dt*31.0).min(here+13.5).min(last).max(g.flood) }
     if head > g.flood {
         let q = flood_at(head)
@@ -90,7 +89,7 @@ fn Game.flood_run(mut g: Game, dt: f64) {
         }
         for i in 0..g.enemies.len() {
             let e = g.enemies[i]
-            if e.hp <= 0 || e.kind == 3 || e.birth > 0.0 || e.sling > 0.0 { continue }
+            if e.hp <= 0 || e.kind == DAM || e.birth > 0.0 || e.sling > 0.0 { continue }
             let d = e.p.sub(q.p)
             if d.y.abs() > 2.7 || d.dot(q.axis).abs() > 1.8 || d.flat().len() > 6.2 { continue }
             g.strike(i,185,e.contact_point(e.p.sub(q.axis).up(1.02)),true,0)
@@ -99,7 +98,7 @@ fn Game.flood_run(mut g: Game, dt: f64) {
     g.flood = head
 }
 fn flood_growth(g: Game, time: f64) needs { Draw } {
-    if g.flood == 0.0 || g.stage > 5 { return }
+    if g.flood == 0.0 || g.stage > AT_DAM { return }
     let p = g.player.p
     let last = (g.flood-0.4).to_i64()
     let steel = flood_length(5)
@@ -139,15 +138,15 @@ fn flood_growth(g: Game, time: f64) needs { Draw } {
             let reach = (0.31+0.22*cos(u*0.73+v*1.67)+0.4*k+0.89*surge)*size
             let color: i64 = if k < 0.28 { 0x385e24 } else if k < 0.85 { 0x678d22 } else { 0xbfcb49 }
             let tilt = 0.19+0.85*surge+toss
-            Draw.shape(10,q.x,q.y,q.z,1.3*size,reach,1.2*size,a,tilt*cos(a),tilt*sin(a),color,13)
+            Draw.shape(SWARD,q.x,q.y,q.z,1.3*size,reach,1.2*size,a,tilt*cos(a),tilt*sin(a),color,GRASS_BLADE)
             if j%4 == 0 && d < 32.0 {
-                let m = Mark { p:q.up(0.047),size:1.0,yaw:a,color,kind:2,born:time-0.12*t,seed:0.63+0.31*k,prev:0 }
+                let m = Mark { p:q.up(0.047),size:1.0,yaw:a,color,kind:SHOOT,born:time-0.12*t,seed:0.63+0.31*k,prev:0 }
                 wound_poppy(m,m.p,V3 {},0.95*size*(0.69+0.44*surge),d*d,time)
             } else if j%3 == 2 {
-                Draw.shape(22,q.x,q.y,q.z,0.87*size,reach*1.29,0.61*size,a,tilt,-0.3*tilt,color,6)
+                Draw.shape(FROND,q.x,q.y,q.z,0.87*size,reach*1.29,0.61*size,a,tilt,-0.3*tilt,color,FOLIAGE)
                 if j%6 == 2 && d < 19.0 && k > 0.37 {
                     let b = q.add(across.mul(0.114*cos(a))).up(reach*0.94)
-                    sinew(q,between(q,b,0.46).up(0.14*reach),b,0.023*size,0.012*size,5,0x567a32,6)
+                    sinew(q,between(q,b,0.46).up(0.14*reach),b,0.023*size,0.012*size,5,0x567a32,FOLIAGE)
                     morning_glory(b,a,0.157*size,time+a)
                 }
             }
@@ -170,7 +169,7 @@ fn flood_growth(g: Game, time: f64) needs { Draw } {
         let v = 4.6*sin(n*2.4)
         let b = q.p.add(across.mul(v*(1.0+0.2*f))).add(q.axis.mul(2.6*f-1.3))
         let r = 0.13*(1.0-f)*(1.0+0.5*sin(n*3.7))
-        Draw.shape(3,b.x,b.y+0.15+(2.0+0.1*v*v)*f*(1.0-f)*1.4,b.z,r,2.1*r,r*0.5,n+f*9.0,4.1*f,n,
-            if i%3 == 0 { 0xfff4c9 } else if i%3 == 1 { 0xe01220 } else { 0xd7f86b },7)
+        Draw.shape(LEAF,b.x,b.y+0.15+(2.0+0.1*v*v)*f*(1.0-f)*1.4,b.z,r,2.1*r,r*0.5,n+f*9.0,4.1*f,n,
+            if i%3 == 0 { 0xfff4c9 } else if i%3 == 1 { 0xe01220 } else { 0xd7f86b },PETAL)
     }
 }

@@ -25,7 +25,7 @@ fn Land.kite_frame(mut land: Land) {
         let p = k.p
         // These two seats butt the outside faces at x=100 and x=86.
         // Their ends stop short of both the net and the caged walk.
-        land.add(slab(p.x,49.0,p.z,5.92,0.82,6.2,0x65504a,1))
+        land.add(slab(p.x,49.0,p.z,5.92,0.82,6.2,0x65504a,IRON))
         for dz in [-1.67f64,1.67] {
             land.kite_spar(k.at(3.68,-4.36,dz),k.at(-1.92,-0.71,dz),0.59,0.51)
         }
@@ -38,7 +38,7 @@ fn Land.kite_frame(mut land: Land) {
         // A much shorter fairlead on the opposite end of the cap. No
         // continuous rail across the jump, even down at the catch level.
         let q = k.at(18.24,0.0,0.0)
-        land.add(slab(q.x,49.0,q.z,2.56,0.82,3.52,0x614c43,1))
+        land.add(slab(q.x,49.0,q.z,2.56,0.82,3.52,0x614c43,IRON))
         land.kite_spar(k.at(16.09,-4.23,0.0),k.at(19.02,-0.72,0.0),0.54,1.18)
         land.drum_hull(q,1.06,0.38)
         land.drum_hull(q.up(0.38),0.78,1.46)
@@ -53,32 +53,32 @@ fn kite_girder(a: V3, b: V3, h: f64, w: f64, paint: i64) needs { Draw } {
     let p = between(a,b,0.5)
     let len = d.len()
     Draw.push(p.x,p.y,p.z,0.0,0.0,d.y.atan2(d.x),1.0)
-    block(0.0,0.0,0.0,len,h*0.82,w*0.81,paint,1)
+    block(0.0,0.0,0.0,len,h*0.82,w*0.81,paint,IRON)
     for side in [-1.0f64,1.0] {
-        block(0.0,side*h*0.419,0.0,len+0.051,h*0.162,w,0x322b2b,1)
+        block(0.0,side*h*0.419,0.0,len+0.051,h*0.162,w,0x322b2b,IRON)
         let z = side*w*0.432
-        block(0.0,0.0,z,len,h*0.178,0.064,0xb47944,2)
+        block(0.0,0.0,z,len,h*0.178,0.064,0xb47944,BRASS)
         for t in [-0.414f64,0.414] {
             let x = t*len
-            block(x,0.0,z,0.189,h*0.77,0.089,0x4d3932,1)
-            Draw.rod(x,0.0,z,x,0.0,side*(w*0.5+0.043),0.073,0.061,0xb68a54,2)
+            block(x,0.0,z,0.189,h*0.77,0.089,0x4d3932,IRON)
+            Draw.rod(x,0.0,z,x,0.0,side*(w*0.5+0.043),0.073,0.061,0xb68a54,BRASS)
         }
     }
     Draw.pop()
 }
 fn kite_collar(p: V3, r: f64, h: f64, count: i64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
-    Draw.sweep(0.0,0.0,0.0,0.0,h*0.5,0.0,0.0,h,0.0,r,r,9,0x433231,1)
+    Draw.sweep(0.0,0.0,0.0,0.0,h*0.5,0.0,0.0,h,0.0,r,r,9,0x433231,IRON)
     for f in [0.04f64,0.78] {
         let y = h*f
-        Draw.sweep(0.0,y,0.0,0.0,y+h*0.089,0.0,0.0,y+h*0.178,0.0,r+0.021,r+0.021,9,0xa66c38,2)
+        Draw.sweep(0.0,y,0.0,0.0,y+h*0.089,0.0,0.0,y+h*0.178,0.0,r+0.021,r+0.021,9,0xa66c38,BRASS)
     }
     for i in 0..count {
         let a = i.to_f64()*6.283185307/count.to_f64()
         Draw.push(0.0,0.0,0.0,a,0.0,0.0,1.0)
         let y = h*0.5
-        block(0.0,y,r-0.039,0.169,h*0.77,0.153,0x624635,1)
-        Draw.rod(0.0,y,r,0.0,y,r+0.087,0.065,0.051,0xd39a54,2)
+        block(0.0,y,r-0.039,0.169,h*0.77,0.153,0x624635,IRON)
+        Draw.rod(0.0,y,r,0.0,y,r+0.087,0.065,0.051,0xd39a54,BRASS)
         Draw.pop()
     }
     Draw.pop()
@@ -89,18 +89,18 @@ fn KiteStand.sill(k: KiteStand) needs { Draw } {
         let dz = side*1.67
         kite_girder(k.at(3.68,-4.36,dz),k.at(-1.92,-0.71,dz),0.59,0.51,0x683c2c)
         let z = p.z+side*3.08
-        block(p.x,48.75,z,5.933,0.219,0.103,0x332c2c,1)
-        block(p.x,48.32,z,5.933,0.121,0.113,0x99643b,2)
+        block(p.x,48.75,z,5.933,0.219,0.103,0x332c2c,IRON)
+        block(p.x,48.32,z,5.933,0.121,0.113,0x99643b,BRASS)
         for j in 0..5i64 {
             let x = p.x+(j.to_f64()-2.0)*1.284
-            block(x,48.59,z,0.19,0.793,0.154,0x48352d,1)
-            Draw.rod(x,48.68,z,x,48.68,z+side*0.119,0.071,0.061,0xb3763d,2)
+            block(x,48.59,z,0.19,0.793,0.154,0x48352d,IRON)
+            Draw.rod(x,48.68,z,x,48.68,z+side*0.119,0.071,0.061,0xb3763d,BRASS)
         }
         // Steel skid plates let a runner who clears the rail skirt the drum.
-        block(p.x,49.006,p.z+side*2.43,5.86,0.021,0.81,0x35494a,23)
+        block(p.x,49.006,p.z+side*2.43,5.86,0.021,0.81,0x35494a,TREAD_PLATE)
         for j in 0..8i64 {
             let x = p.x+(j.to_f64()-3.5)*0.719
-            block(x,49.016,p.z+side*2.43,0.081,0.036,0.93,0x9b6941,1)
+            block(x,49.016,p.z+side*2.43,0.081,0.036,0.93,0x9b6941,IRON)
         }
     }
     let q = k.at(18.24,0.0,0.0)
@@ -108,17 +108,17 @@ fn KiteStand.sill(k: KiteStand) needs { Draw } {
     kite_collar(q,1.06,0.38,10)
     kite_collar(q.up(1.84),0.99,0.32,10)
     Draw.push(q.x,q.y,q.z,0.0,0.0,0.0,1.0)
-    Draw.sweep(0.0,0.37,0.0,0.0,1.12,0.0,0.0,1.85,0.0,0.764,0.764,10,0x232125,1)
+    Draw.sweep(0.0,0.37,0.0,0.0,1.12,0.0,0.0,1.85,0.0,0.764,0.764,10,0x232125,IRON)
     for j in 0..12i64 {
         Draw.push(0.0,0.0,0.0,j.to_f64()*0.523598776,0.0,0.0,1.0)
-        block(0.0,1.11,0.742,0.21,1.47,0.092,0x855234,1)
-        block(0.0,1.36,0.792,0.073,0.74,0.033,0xf59746,5)
+        block(0.0,1.11,0.742,0.21,1.47,0.092,0x855234,IRON)
+        block(0.0,1.36,0.792,0.073,0.74,0.033,0xf59746,GLOWING)
         Draw.pop()
     }
-    Draw.rod(0.0,2.15,0.0,0.0,2.168,0.0,0.68,0.65,0x231d21,1)
+    Draw.rod(0.0,2.15,0.0,0.0,2.168,0.0,0.68,0.65,0x231d21,IRON)
     for j in -3i64..=3i64 {
         let x = j.to_f64()*0.166
-        block(x,2.172,0.0,0.068,0.037,2.0*(0.456-x*x).sqrt(),0x815336,2)
+        block(x,2.172,0.0,0.068,0.037,2.0*(0.456-x*x).sqrt(),0x815336,BRASS)
     }
     Draw.pop()
 }
@@ -129,12 +129,12 @@ fn KiteStand.iron(k: KiteStand) needs { Draw } {
     kite_collar(p.up(6.53),1.81,0.54,18)
     // A solid, tarred core stays behind the leather even at a distance.
     Draw.push(p.x,p.y,p.z,0.0,0.0,0.0,1.0)
-    Draw.sweep(0.0,0.57,0.0,0.0,3.56,0.0,0.0,6.55,0.0,1.54,1.54,10,0x793224,4)
-    Draw.sweep(0.0,7.06,0.0,0.0,7.37,0.0,0.0,7.7,0.0,1.04,1.04,9,0x654432,1)
+    Draw.sweep(0.0,0.57,0.0,0.0,3.56,0.0,0.0,6.55,0.0,1.54,1.54,10,0x793224,SINEW)
+    Draw.sweep(0.0,7.06,0.0,0.0,7.37,0.0,0.0,7.7,0.0,1.04,1.04,9,0x654432,IRON)
     for i in 0..12i64 {
         Draw.push(0.0,0.0,0.0,i.to_f64()*0.523598776,0.0,0.0,1.0)
-        block(0.0,7.11,1.27,0.211,0.141,0.55,0x4d3830,1)
-        Draw.rod(0.0,7.12,1.42,0.0,7.24,1.42,0.097,0.086,0xc59254,2)
+        block(0.0,7.11,1.27,0.211,0.141,0.55,0x4d3830,IRON)
+        Draw.rod(0.0,7.12,1.42,0.0,7.24,1.42,0.097,0.086,0xc59254,BRASS)
         Draw.pop()
     }
     Draw.pop()
@@ -145,11 +145,11 @@ fn KiteStand.iron(k: KiteStand) needs { Draw } {
         let h = kite_web_depth(j)
         kite_girder(a,b,h,0.74,if j == 0 { 0x763322 } else { 0x426663 })
         let r = h*0.56
-        Draw.rod(b.x,b.y,b.z-0.418,b.x,b.y,b.z+0.418,r,r,0x3d3031,1)
-        Draw.rod(b.x,b.y,b.z-0.469,b.x,b.y,b.z+0.469,r*0.62,r*0.62,0x9c6d45,2)
+        Draw.rod(b.x,b.y,b.z-0.418,b.x,b.y,b.z+0.418,r,r,0x3d3031,IRON)
+        Draw.rod(b.x,b.y,b.z-0.469,b.x,b.y,b.z+0.469,r*0.62,r*0.62,0x9c6d45,BRASS)
         for f in [0.29f64,0.71] {
             let q = between(a,b,f)
-            Draw.rod(q.x,q.y,q.z-0.43,q.x,q.y,q.z+0.43,0.073,0.073,0xc78a48,2)
+            Draw.rod(q.x,q.y,q.z-0.43,q.x,q.y,q.z+0.43,0.073,0.073,0xc78a48,BRASS)
         }
     }
 }
@@ -172,7 +172,7 @@ fn kite_winding(p: V3, turn: f64, fade: f64, green: bool) needs { Draw } {
         let dye: i64 = if green {
             if rib { 0xf3b239 } else if stripe { 0xffe69f } else if j%4 == 2 { 0xc63222 } else { 0x548435 }
         } else if rib { 0x622022 } else if stripe { 0xebc187 } else if j%4 == 2 { 0xb94221 } else { 0x3b2426 }
-        let mat: i64 = if green { 7 } else if stripe { 3 } else { 4 }
+        let mat: i64 = if green { PETAL } else if stripe { PALE_BONE } else { SINEW }
         let u = xyz(r*cos(a),0.0,-r*sin(a))
         let v = xyz(r*cos(a+delta),0.0,-r*sin(a+delta))
         for i in 1..=4i64 {
@@ -181,7 +181,7 @@ fn kite_winding(p: V3, turn: f64, fade: f64, green: bool) needs { Draw } {
             let b = xyz(r*cos(theta),y,-r*sin(theta))
             let c = xyz(r*cos(theta+delta),y,-r*sin(theta+delta))
             web(u,v,b,c,0.0,dye,mat)
-            if rib { stem(v,c,0.043,0.043,if green { 0xaccf46 } else { 0xc07a3f },if green { 6 } else { 2 }) }
+            if rib { stem(v,c,0.043,0.043,if green { 0xaccf46 } else { 0xc07a3f },if green { FOLIAGE } else { BRASS }) }
             u = b
             v = c
         }
@@ -218,21 +218,21 @@ fn kite_sail(k: KiteStand, time: f64, fade: f64, green: bool) needs { Draw } {
             let dye: i64 = if green {
                 if pale { 0xffdb65 } else if j == 1 { 0x9eb334 } else if j == 4 { 0xff8757 } else { 0xf63124 }
             } else if pale { 0xebc997 } else if j == 2 { 0xba351d } else if j == 4 { 0xda6e2c } else { 0x671e20 }
-            web(a,b,c,d,fade*(0.19+0.083*cos(n+t*7.31+time*3.6)),dye,if green { 7 } else if pale { 3 } else { 4 })
-            if j == 1 || j == 3 { stem(a,c,0.031*fade,0.029*fade,if green { 0xb0cf42 } else { 0x381e20 },if green { 6 } else { 4 }) }
+            web(a,b,c,d,fade*(0.19+0.083*cos(n+t*7.31+time*3.6)),dye,if green { PETAL } else if pale { PALE_BONE } else { SINEW })
+            if j == 1 || j == 3 { stem(a,c,0.031*fade,0.029*fade,if green { 0xb0cf42 } else { 0x381e20 },if green { FOLIAGE } else { SINEW }) }
             a = c
             b = d
         }
         let tail = a.add(xyz(-wind*1.34,0.71*sin(n+6.01*time),wind*(1.47+cos(n*1.7))).mul(fade))
         web(a,between(a,b,0.32),tail,between(tail,b,0.059),0.089*fade,
-            if green { 0xff9438 } else { 0x9c3123 },if green { 7 } else { 4 })
+            if green { 0xff9438 } else { 0x9c3123 },if green { PETAL } else { SINEW })
     }
 }
 
 fn kite_motion(g: Game, eye: V3, time: f64) needs { Draw } {
     let distance = eye.distance(xyz(93.0,51.0,-733.0))
     if distance >= 115.0 { return }
-    let green = g.stage == 6
+    let green = g.stage == RESTORED
     let fade = sat((115.0-distance)/29.0)
     let drive = if green { 0.57 } else { 1.0 }
     for side in [-1.0f64,1.0] {

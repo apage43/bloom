@@ -1,0 +1,61 @@
+namespace bloom
+
+// What a thing is made of: the last argument of every Draw call, `Slab.mat`,
+// `Tissue.mat`. lit.frag paints each one and mesh.vert moves some of them; the
+// names they use are the same, and matched_tests holds the numbers to these.
+// Room is six bits (0 to 63), 46 to 55 are free, and from LIME on is the kit
+// of parts of the waterworks and the road, which has a shader copy to itself.
+const DARK_STONE: i64 = 0         // basalt, and whatever is only stone
+const IRON: i64 = 1
+const BRASS: i64 = 2
+const PALE_BONE: i64 = 3
+const SINEW: i64 = 4
+const GLOWING: i64 = 5            // its own colour, whatever the light
+const FOLIAGE: i64 = 6
+const PETAL: i64 = 7
+const BLOOD: i64 = 8
+const LAVA: i64 = 9
+const BLOCKWORK: i64 = 10         // laid stone or brick
+const ENAMEL: i64 = 11            // polished
+const BARK: i64 = 12              // and rough timber
+const GRASS_BLADE: i64 = 13
+const FLAGSTONE: i64 = 14         // a floor, laid
+const ROCK: i64 = 15              // coarse, unworked
+const MEMBRANE: i64 = 16          // the hide of the animals
+const POOLED_BLOOD: i64 = 17
+const FLYING_BLOOD: i64 = 18      // faded by depth
+const VEINED: i64 = 19            // flesh over a seed that glows
+const SALT_CRUST: i64 = 20
+const RIVER: i64 = 21             // open water that flows
+const CAST_CONCRETE: i64 = 22     // panels, and dark tracks of rain
+const TREAD_PLATE: i64 = 23       // ribbed iron to walk on
+const FALLING_WATER: i64 = 24
+const DAM_HIDE: i64 = 25          // the hide of the boss
+const TIDE_CONCRETE: i64 = 26     // cast concrete with the marks of old water on it
+const WATER_MIST: i64 = 27
+const WET_BLACK: i64 = 28         // eyes and mouths
+const CLIFF: i64 = 29
+const FALLING_BLOOD: i64 = 30
+const TORN_MUSCLE: i64 = 31
+const BARE_FIBRE: i64 = 32        // what a wound has laid open
+const FROND_LEAF: i64 = 33        // asks for a frond: drawn as FOLIAGE on that shape
+const SHEET_WATER: i64 = 34       // shallow, and standing
+const THIN_POUR: i64 = 35         // clear water off a lip
+const FALLING_SLAG: i64 = 36
+const FAR_VALLEY: i64 = 37        // what is seen beyond the rim
+const CURRENT: i64 = 38           // the liquid in the cut channels: see current.blood
+const DAM_CONCRETE: i64 = 39      // painted in the piece's own metres, for it moves
+const STEEL: i64 = 40             // the same, of metal
+const EYE: i64 = 41
+const THROAT: i64 = 42            // a lid that shows what lies nine metres behind it
+const HORN_PLATE: i64 = 43
+const GROWN: i64 = 44             // leaf, root and bell on the safe road
+const MOLTEN: i64 = 45            // the fire beside it
+const LIME: i64 = 56              // lime concrete: it carries load
+const FLAG: i64 = 57              // dry flags underfoot
+const PLATING: i64 = 58           // quiet plate underfoot
+const DULL_IRON: i64 = 59
+const SALTBED: i64 = 60
+const BASALT: i64 = 61            // cut in courses
+const CRAGS: i64 = 62             // as it grew, in columns
+const CHAR: i64 = 63              // burnt timber

@@ -18,7 +18,7 @@ fn every_fall(lower: bool, first: i64, last: i64) -> str needs { std.tasks.Tasks
     for i in 0..60000i64 {
         simulate(mut g,pilot(g,driver))
         g.sounds.clear()
-        if g.stage >= 5 || g.next > last { break }
+        if g.stage >= AT_DAM || g.next > last { break }
         if g.next < first || g.player.p.distance(at) < 2.5 || !g.player.grounded { continue }
         at = g.player.p
         let h = g.clone()
@@ -68,7 +68,7 @@ fn Game.back_on_track(mut g: Game, from: V3) -> str {
         g.only_loads()
         g.player.health = 100
         g.guide = true
-        if g.opened != opened || g.next > next || g.stage >= 5 { return "" }
+        if g.opened != opened || g.next > next || g.stage >= AT_DAM { return "" }
         g.wind(mut nav)
         let p = g.player
         let bits: i64 = 0
@@ -77,18 +77,18 @@ fn Game.back_on_track(mut g: Game, from: V3) -> str {
         if g.scent.count > 0 {
             still = 0.0
             let (push,press) = g.with_petals()
-            if push.len() > 0.01 { yaw = towards(push); bits = 2 }
+            if push.len() > 0.01 { yaw = towards(push); bits = KEY_FORWARD }
             bits = bits|press
         } else if p.grounded { still = still+1.0/60.0 }
-        else { yaw = towards(g.marker.sub(p.p)); bits = 2 }
+        else { yaw = towards(g.marker.sub(p.p)); bits = KEY_FORWARD }
         if still > 0.3 && g.aims() && shot_from(g,p.p,g.marker) {
             let d = g.marker.sub(p.eye())
             yaw = towards(d)
             pitch = d.y.atan2(d.flat().len())
-            if (i/20)%2 == 0 { bits = bits|32 }
+            if (i/20)%2 == 0 { bits = bits|KEY_FIRE }
         }
-        if g.jet_underfoot() > 0 && p.grounded { bits = bits|64 }
-        if p.ammo == 0 { bits = bits|256 }
+        if g.jet_underfoot() > 0 && p.grounded { bits = bits|KEY_JUMP }
+        if p.ammo == 0 { bits = bits|KEY_RELOAD }
         g.tick(Input { bits,mx:(p.yaw-yaw)/0.0021,my:(p.pitch-pitch)/0.0021,elapsed:1.0/60.0 },1.0/60.0)
     }
     let p = g.player.p

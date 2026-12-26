@@ -19,7 +19,7 @@ test "the ground the works no longer use is shut: no gap for a boot, a dash, a d
             let start = floor_at(x-way*9.0,z)
             g.player = Player { p:start.up(floor_level(g.land,start.up(3.0))),yaw:towards(floor_at(way,0.0)) }
             for i in 0..220 {
-                let bits: i64 = 2|(if i%90 == 6 { 128 } else { 0 })|(if i%90 == 24 || i%90 == 52 { 64 } else { 0 })
+                let bits: i64 = KEY_FORWARD|(if i%90 == 6 { KEY_DASH } else { 0 })|(if i%90 == 24 || i%90 == 52 { KEY_JUMP } else { 0 })
                 g.walk(Input { bits },0.01)
                 assert (g.player.p.x-x)*way < 0.0
             }
@@ -40,19 +40,19 @@ test "the red channel can be died in and run again, and always reaches the dam's
     assert g.flood > 25.0 && button(g.save.opened,DRAINED)
     g.player.health = 0
     g.retry()
-    assert g.flood == 0.0 && g.next == 51 && g.stage == 4
+    assert g.flood == 0.0 && g.next == 51 && g.stage == CROWN
     assert (floor_level(g.land,g.player.p)-g.player.p.y).abs() < 0.05
     let head: f64 = 0.0
     for i in 0..9000 {
         let input = pilot(g,driver)
         simulate(mut g,input)
         g.sounds.clear()
-        if g.stage == 5 { break }
+        if g.stage == AT_DAM { break }
         // The front only ever runs on. It never turns back past the player.
         assert g.flood >= head && g.player.health > 0
         head = g.flood
     }
-    assert g.stage == 5 && head > flood_length(9)
+    assert g.stage == AT_DAM && head > flood_length(9)
 }
 
 test "clearing the gate is kept, and so is the landing after the lift" {
@@ -64,12 +64,12 @@ test "clearing the gate is kept, and so is the landing after the lift" {
         g.sounds.clear()
         if g.save.next >= 5 { break }
     }
-    assert g.save.next >= 5 && g.save.next <= 7 && g.live_lock() == 2
+    assert g.save.next >= 5 && g.save.next <= 7 && g.live_lock() == PLATES_LOCK
     assert g.save.bouts.sent[PLAZA.to_u64()] == arena(PLAZA).count
     assert reach_peak(mut g,driver,LOADED_CORNER,4)
     g.player.health = 0
     g.retry()
-    assert g.player.p.y > 54.0 && button(g.opened,64) && g.live_lock() == 7
+    assert g.player.p.y > 54.0 && button(g.opened,PUMP_OPEN) && g.live_lock() == SHUTTERS
 }
 
 test "dying under the scour's roof hangs the load again, so the way in can still be opened" {
@@ -83,7 +83,7 @@ test "dying under the scour's roof hangs the load again, so the way in can still
         load = false
         for e in g.enemies { if e.sling > 0.0 { load = true } }
         if load && in_winding_house(g.player.p) && g.player.grounded && g.save.next == 51 { break }
-        assert g.stage < 5
+        assert g.stage < AT_DAM
     }
     assert load && !button(g.opened,TRAY_SPLIT)
     g.player.health = 0
@@ -98,7 +98,7 @@ test "dying under the scour's roof hangs the load again, so the way in can still
 test "whoever climbs over a rim into the closed ground finds a service door standing open and a trail to it" {
     for p in [floor_at(0.0,-380.0),floor_at(-60.0,-300.0),floor_at(-340.0,-150.0),floor_at(-309.0,-90.0)] {
         let g = new_game()
-        g.opened = 6
+        g.opened = UP_TO_PLATES
         g.next = 12
         g.stage = district(12)
         g.guide = true
@@ -112,7 +112,7 @@ test "whoever climbs over a rim into the closed ground finds a service door stan
             // With no petals they walk at the marker, as anybody would.
             let to = if g.scent.count == 0 { g.marker } else { g.scent.pins[0] }
             let yaw = towards(to.sub(g.player.p))
-            g.walk(Input { bits:2,mx:(g.player.yaw-yaw)/0.0021 },0.01)
+            g.walk(Input { bits:KEY_FORWARD,mx:(g.player.yaw-yaw)/0.0021 },0.01)
             if !behind_the_line(g.player.p,g.opened) { out = true; break }
         }
         assert out
@@ -130,7 +130,7 @@ test "the hill beside the start is not a trap: a vent at its foot puts a stray b
     assert outside_the_works(g.player.p)
     assert follow_petals(mut g,relief_jet(5).base,2400)
     assert g.jet_underfoot() == 5
-    g.walk(Input { bits:64 },0.01)
+    g.walk(Input { bits:KEY_JUMP },0.01)
     for i in 0..500 { g.walk(Input {},0.01); if g.player.grounded { break } }
     assert g.player.grounded && g.player.p.y > 46.0 && g.player.p.distance(relief_jet(5).to) < 3.0
     g.progress(0.01)

@@ -50,7 +50,7 @@ fn Mob.abutments(e: Mob, from: V3, to: V3) -> V3 {
         for side in [-1.0f64,1.0] {
             if row == 1 {
                 if e.grip.side() == side && (e.grip.live() || e.grip.pinned()) { continue }
-                if e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == (side < 0.0) { continue }
+                if e.action%3 == HAMMER && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == (side < 0.0) { continue }
             }
             stop = pad_contact(from,stop,e.p.add(dam_seat(side,row)),side,row)
         }
@@ -96,7 +96,7 @@ fn Mob.take_load(mut e: Mob, foot: V3, dt: f64) {
     for i in 0..2u64 {
         let left = i == 0
         let grip = (e.grip.side() < 0.0) == left && e.grip.live()
-        let press = e.action%3 == 0 && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == left
+        let press = e.action%3 == HAMMER && (e.wind > 0.0 || e.lunge > 0.0) && (e.target.x < e.p.x) == left
         let load = e.compression[i]
         if grip || (e.grip.load > 0.0 && (e.grip.side() < 0.0) == left) {
             load = load.max(e.grip.load)

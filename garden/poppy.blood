@@ -14,7 +14,7 @@ fn corolla(time: f64, opening: f64) needs { Draw } {
         Draw.push(0.0,0.0,offset,0.0,0.0,a,1.0)
         Draw.push(0.0,0.0,0.0,0.13*sin(a+time*0.36),curl,0.0,1.0)
         let w = r*(1.04+rand01(mut seed)*0.23)
-        Draw.shape(11,0.0,r,0.0,w,r*1.12,0.173,0.0,0.0,0.0,color,7)
+        Draw.shape(FINE_LEAF,0.0,r,0.0,w,r*1.12,0.173,0.0,0.0,0.0,color,PETAL)
         // Beads nestle into the broad folds near the rim.
         for k in 0..8i64 {
             let u = rand01(mut seed)*1.32-0.66
@@ -25,27 +25,27 @@ fn corolla(time: f64, opening: f64) needs { Draw } {
             let y = r+r*1.12*(t+0.038*fold*(t+0.79)+0.17*spread)
             let z = 0.173*(0.48*u*u+0.32*t*t-0.27+0.25*fold*(0.8+t)+0.53*u*t)
             let size = 0.005+0.029*rand01(mut seed)*rand01(mut seed)
-            orb(x,y,z+size*0.5,size,size*1.14,size*0.81,0xac020e,8)
+            orb(x,y,z+size*0.5,size,size*1.14,size*0.81,0xac020e,BLOOD)
         }
         Draw.pop()
         Draw.pop()
     }
-    orb(0.0,0.0,0.103,0.154,0.154,0.105,0x291229,4)
+    orb(0.0,0.0,0.103,0.154,0.154,0.105,0x291229,SINEW)
     for i in 0..134i64 {
         let a = i.to_f64()*2.399963
         let r = 0.125+rand01(mut seed)*0.146
         let x = cos(a)*r
         let y = sin(a)*r
         let z = 0.193+rand01(mut seed)*0.099+0.022*sin(a*4.0+time)
-        Draw.rod(x*0.38,y*0.38,0.114,x,y,z,0.0063,0.0027,0x54142c,4)
-        Draw.shape(8,x,y,z,0.0085,0.022,0.008,0.11,0.31,a-1.57,if i%3 == 0 { 0xffbd3e } else { 0xac5823 },3)
+        Draw.rod(x*0.38,y*0.38,0.114,x,y,z,0.0063,0.0027,0x54142c,SINEW)
+        Draw.shape(DROP,x,y,z,0.0085,0.022,0.008,0.11,0.31,a-1.57,if i%3 == 0 { 0xffbd3e } else { 0xac5823 },PALE_BONE)
     }
-    orb(0.0,0.0,0.238,0.092,0.092,0.067,0x889535,6)
+    orb(0.0,0.0,0.238,0.092,0.092,0.067,0x889535,FOLIAGE)
     for i in 0..12i64 {
         let a = i.to_f64()*0.523599
         let x = 0.078*cos(a)
         let y = 0.078*sin(a)
-        Draw.rod(0.0,0.0,0.306,x,y,0.28,0.0065,0.01,0xebbe62,3)
+        Draw.rod(0.0,0.0,0.306,x,y,0.28,0.0065,0.01,0xebbe62,PALE_BONE)
     }
 }
 fn poppy(time: f64, opening: f64) needs { Draw } {
@@ -53,17 +53,17 @@ fn poppy(time: f64, opening: f64) needs { Draw } {
     for i in 1..=30i64 {
         let t = i.to_f64()/30.0
         let q = xyz(t*(0.55+0.28*sin(t*5.0+time*0.23)),-t*2.9,-0.18-t*0.16)
-        stem(last,q,0.042,0.04,0x486728,6)
+        stem(last,q,0.042,0.04,0x486728,FOLIAGE)
         let a = i.to_f64()*2.39996
-        stem(q,q.add(xyz(0.076*cos(a),0.041,0.076*sin(a))),0.003,0.0,0xc3b167,6)
+        stem(q,q.add(xyz(0.076*cos(a),0.041,0.076*sin(a))),0.003,0.0,0xc3b167,FOLIAGE)
         if i == 8 || i == 12 || i == 18 {
             let side = if i == 12 { -1.0 } else { 1.0 }
             Draw.push(q.x,q.y,q.z,0.2*side,0.1,-side*1.21,1.0)
-            Draw.shape(3,0.0,0.38,0.0,0.12,0.44,0.17,0.0,0.0,0.0,0x70ab39,6)
+            Draw.shape(LEAF,0.0,0.38,0.0,0.12,0.44,0.17,0.0,0.0,0.0,0x70ab39,FOLIAGE)
             for j in 0..8i64 {
                 let y = 0.05+0.075*j.to_f64()
                 for s in [-1.0f64,1.0] {
-                    Draw.shape(3,s*0.097,y+0.135,0.0,0.057,0.169,0.088,0.0,0.12,-s*0.79,0x5c9129,6)
+                    Draw.shape(LEAF,s*0.097,y+0.135,0.0,0.057,0.169,0.088,0.0,0.12,-s*0.79,0x5c9129,FOLIAGE)
                 }
             }
             Draw.pop()
@@ -88,7 +88,7 @@ fn frontispiece(time: f64, aspect: f64) needs { Draw } {
         let s = (0.0007+0.0022*rand01(mut seed))*sin(v*3.14159)
         let z = -0.76-rand01(mut seed)*0.83
         if i%6 == 0 {
-            Draw.shape(3,x,y,z,s*4.1,s*8.1,s*2.0,time+f,f*9.3,f*13.0,0xff1614,7)
-        } else { orb(x,y,z,s,s,s,0xffac22,5) }
+            Draw.shape(LEAF,x,y,z,s*4.1,s*8.1,s*2.0,time+f,f*9.3,f*13.0,0xff1614,PETAL)
+        } else { orb(x,y,z,s,s,s,0xffac22,GLOWING) }
     }
 }

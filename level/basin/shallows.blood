@@ -74,7 +74,7 @@ fn Game.wade(mut g: Game, before: Player, dt: f64) {
     // The race's first iron span lies flush with the salt before it rises.
     for id in g.land.cells[area_slot(p.p)].ids {
         let s = g.land.slabs[id]
-        if s.mat != 23 { continue }
+        if s.mat != TREAD_PLATE { continue }
         let d = p.p.sub(s.p)
         let along = d.dot(s.axis)
         let side = d.dot(s.side)
@@ -130,7 +130,7 @@ fn draw_wakes(g: Game, time: f64) needs { Draw } {
         let lift = fan.load*beat_in(age,0.0,0.053)*(1.0-beat_in(age,0.071,0.39))
         if lift < 0.005 { continue }
         let seed = fan.seed
-        let body: i64 = if g.stage == 6 && 1060.0*g.garden() > fan.root.distance(g.center)+19.0 { 35 } else { 8 }
+        let body: i64 = if g.stage == RESTORED && 1060.0*g.garden() > fan.root.distance(g.center)+19.0 { THIN_POUR } else { BLOOD }
         let high = 0.34*lift
         let a = fan.root.add(fan.rim[0].mul(advance)).up(-0.007)
         let b = fan.root.add(fan.rim[1].mul(advance)).up(high*(0.47+0.46*rand01(mut seed)))
@@ -146,7 +146,7 @@ fn draw_wakes(g: Game, time: f64) needs { Draw } {
             web(c,d,y,d,high*0.17,0x820713,body)
         }
         let bend = between(b,c,0.57).up(high*0.18)
-        sinew(b,bend,c,0.013*lift,0.027*lift,5,0x8d1723,35)
+        sinew(b,bend,c,0.013*lift,0.027*lift,5,0x8d1723,THIN_POUR)
         let count: i64 = if fan.load > 0.41 { 7 } else { 3 }
         for j in 0..count {
             let k = rand01(mut seed)
@@ -160,8 +160,8 @@ fn draw_wakes(g: Game, time: f64) needs { Draw } {
             let at = fan.root.add(lane.mul(advance*(1.0-0.19*drift*f)))
                 .up(fan.load*arc*(0.35+0.52*k+0.19*weight))
             let r = (0.012+0.025*weight)*lift*arc
-            Draw.shape(2,at.x,at.y,at.z,r,0.81*r,r*(1.39+1.67*weight),towards(lane),
-                0.74-1.36*f,0.0,if j%3 == 0 { 0xd57865 } else { 0x880717 },if j%3 == 0 { 35 } else { body })
+            Draw.shape(BOULDER,at.x,at.y,at.z,r,0.81*r,r*(1.39+1.67*weight),towards(lane),
+                0.74-1.36*f,0.0,if j%3 == 0 { 0xd57865 } else { 0x880717 },if j%3 == 0 { THIN_POUR } else { body })
         }
     }
 }

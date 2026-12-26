@@ -20,17 +20,17 @@ fn pop_head(t: f64, lod: i64) needs { Draw } {
     for i in 0..5 {
         let a = i.to_f64()*2.432
         let silk: i64 = if i%2 == 0 { 0xff2722 } else { 0xdf0918 }
-        let mesh: i64 = if lod == 3 { 11 } else { 3 }
+        let mesh: u64 = if lod == 3 { FINE_LEAF } else { LEAF }
         let reach = if i < 3 { 0.059 } else { 0.039 }
         Draw.shape(mesh,-sin(a)*reach,cos(a)*reach,0.005*i.to_f64(),0.084,reach*1.25,0.028,
-            0.0,0.36+0.16*cos(a*5.0+t),a,silk,7)
+            0.0,0.36+0.16*cos(a*5.0+t),a,silk,PETAL)
     }
-    orb(0.0,0.0,0.031,0.036,0.033,0.023,0x29101b,7)
-    orb(0.0,0.0,0.048,0.014,0.015,0.014,0xb8aa53,7)
+    orb(0.0,0.0,0.031,0.036,0.033,0.023,0x29101b,PETAL)
+    orb(0.0,0.0,0.048,0.014,0.015,0.014,0xb8aa53,PETAL)
     if lod == 3 {
         for j in 0..11 {
             let a = 0.5712*j.to_f64()
-            stem(xyz(0.013*cos(a),0.013*sin(a),0.035),xyz(0.033*cos(a),0.033*sin(a),0.056),0.0017,0.0038,0xe2a343,7)
+            stem(xyz(0.013*cos(a),0.013*sin(a),0.035),xyz(0.033*cos(a),0.033*sin(a),0.056),0.0017,0.0038,0xe2a343,PETAL)
         }
     }
 }
@@ -41,7 +41,7 @@ struct Effort { wind: f64 = 0.0, lunge: f64 = 0.0, weight: f64 = 0.0 }
 fn Mob.effort(e: Mob) -> Effort {
     if e.wind > 0.0 || e.lunge > 0.0 { return Effort { wind:e.wind,lunge:e.lunge,weight:1.0 } }
     // Shot dead in the middle of a blow, it lets go of it.
-    if e.kind == 3 && e.death > 0.0 { return Effort { weight:e.stance.effort.weight*(1.0-beat_in(e.death*2.4,0.0,0.7)),..e.stance.effort } }
+    if e.kind == DAM && e.death > 0.0 { return Effort { weight:e.stance.effort.weight*(1.0-beat_in(e.death*2.4,0.0,0.7)),..e.stance.effort } }
     e.stance.effort
 }
 fn Effort.hold(a: Effort, start: f64, peak: f64, spent: f64) -> f64 {
@@ -65,7 +65,7 @@ struct Recoil {
 fn Scar.hit_side(cut: Scar, kind: i64) -> f64 {
     if cut.group != 1 { return if cut.group%2 == 0 { -1.0 } else { 1.0 } }
     // Arm roots and lung banks can cross the midline as the actor turns.
-    if (kind == 0 && cut.id >= 4) || (kind == 1 && cut.id < 2) {
+    if (kind == SHOULDER && cut.id >= 4) || (kind == BELLOWS && cut.id < 2) {
         return if cut.id%2 == 0 { -1.0 } else { 1.0 }
     }
     cut.side
@@ -75,15 +75,15 @@ fn Mob.prop(e: Mob, side: f64) -> f64 {
     let away = if (if side.abs() < 0.08 { e.temper.lane } else { side }) < 0.0 { 1.0 } else { -1.0 }
     // Each Trip half has its own pair. The others must take the load
     // on the nearer print if the preferred hind foot is off the ground.
-    if e.kind == 2 { return away }
-    let lift = if e.kind == 0 { s.c.y-s.d.y } else { s.a.y-s.b.y }
+    if e.kind == TRIP { return away }
+    let lift = if e.kind == SHOULDER { s.c.y-s.d.y } else { s.a.y-s.b.y }
     mix(away,if lift < 0.0 { -1.0 } else { 1.0 },beat_in(lift.abs(),0.0,0.81))
 }
 fn Mob.recoil(e: Mob) -> Recoil {
     let r = Recoil {}
     if e.scar.group == 0 { return r }
     let heft = e.temper.heft
-    let duration = (if e.kind == 0 { 0.34 } else if e.kind == 1 { 0.394 } else { 0.286 })*(1.0+0.16*heft)
+    let duration = (if e.kind == SHOULDER { 0.34 } else if e.kind == BELLOWS { 0.394 } else { 0.286 })*(1.0+0.16*heft)
     let age = e.anim-e.scar.born
     if age >= duration { return r }
     // Keep the outgoing motion at its own age when a new wound takes
@@ -103,7 +103,7 @@ fn Mob.recoil(e: Mob) -> Recoil {
             0.21*(beat_in(t,0.529,0.729)-beat_in(t,0.729,0.971)))
         let load = if e.sling > 0.0 { 0.0 } else { force*(beat_in(t,0.121,0.393)-beat_in(t,0.458,1.0)) }
         let id = cut.id
-        let leg = if e.kind == 0 { cut.group >= 4 } else if e.kind == 1 { cut.group >= 2 }
+        let leg = if e.kind == SHOULDER { cut.group >= 4 } else if e.kind == BELLOWS { cut.group >= 2 }
             else { cut.group >= 2 && id >= 2 && id <= 11 }
         let side = cut.hit_side(e.kind)
         let prop = e.prop(side)
@@ -111,20 +111,20 @@ fn Mob.recoil(e: Mob) -> Recoil {
         let right = 1.0-left
         // A blow near the end of a long bone has more leverage at the
         // hinge. On the cord the primary snap travels through the knot.
-        let inner = e.kind == 2 && id >= 7 && id <= 11
+        let inner = e.kind == TRIP && id >= 7 && id <= 11
         let low = if leg { snap*(0.85+0.35*cut.u)*(if inner { -1.0 } else { 1.0 }) } else { 0.0 }
-        let high = if leg { 0.47*wave } else if e.kind == 2 && cut.group == 1 { 0.84*wave }
-            else if e.kind == 0 && cut.group != 1 { 0.77*snap+0.44*wave } else { snap }
+        let high = if leg { 0.47*wave } else if e.kind == TRIP && cut.group == 1 { 0.84*wave }
+            else if e.kind == SHOULDER && cut.group != 1 { 0.77*snap+0.44*wave } else { snap }
         r.left.high = r.left.high+left*high
         r.right.high = r.right.high+right*high
         r.left.low = r.left.low+left*low
         r.right.low = r.right.low+right*low
         r.left.load = r.left.load+0.5*(1.0-prop)*load
         r.right.load = r.right.load+0.5*(1.0+prop)*load
-        if cut.group == 1 && (e.kind == 2 || id == 6) { r.core = r.core+snap }
+        if cut.group == 1 && (e.kind == TRIP || id == 6) { r.core = r.core+snap }
         // Only ellipsoids store a body-facing Z. On a tendon the same
         // component is along the fibre, not the direction of the blow.
-        let oval = cut.group == 1 && (if e.kind == 2 { id == 2 } else { id < 2 || id == 6 })
+        let oval = cut.group == 1 && (if e.kind == TRIP { id == 2 } else { id < 2 || id == 6 })
         let back = if oval { clamp(0.44+0.79*cut.normal.z,-0.35,1.0) } else { 0.87 }
         let thrust = if leg { 0.58*wave } else { wave }
         r.chest = r.chest.add(xyz(-side*thrust,thrust-1.48*load,-back*thrust))
@@ -231,7 +231,7 @@ fn settle_feet(mut e: Mob, old: Mob, dt: f64) {
         s.effort.weight = decay(s.effort.weight,dt*5.7/e.temper.recovery)
     }
     s.brake = decay(s.brake,dt*3.12/e.temper.recovery)
-    if e.kind == 3 || e.hp <= 0 || e.birth > 0.0 { e.stance = s; return }
+    if e.kind == DAM || e.hp <= 0 || e.birth > 0.0 { e.stance = s; return }
     let limp = e.limp()
     let follow = sat(dt*29.0)
     s.drag = mix(s.drag,e.drag,follow)
@@ -240,23 +240,23 @@ fn settle_feet(mut e: Mob, old: Mob, dt: f64) {
     let angle = e.yaw-old.yaw
     let turn_sin = sin(angle)
     let turn_cos = cos(angle)
-    let rush = old.lunge > 0.0 && e.kind != 1
-    let stride = if rush { if e.kind == 0 { 5.9 } else { 4.85 } }
-        else if e.kind == 0 { 2.618 } else if e.kind == 1 { 3.307 } else { 1.9635 }
-    let turn = turn_sin.atan2(turn_cos).abs()*(if e.kind == 2 { 2.22 } else { 0.89 })
+    let rush = old.lunge > 0.0 && e.kind != BELLOWS
+    let stride = if rush { if e.kind == SHOULDER { 5.9 } else { 4.85 } }
+        else if e.kind == SHOULDER { 2.618 } else if e.kind == BELLOWS { 3.307 } else { 1.9635 }
+    let turn = turn_sin.atan2(turn_cos).abs()*(if e.kind == TRIP { 2.22 } else { 0.89 })
     let advance = floor_at(travel.dot(right(e.yaw)),travel.dot(e.front()))
     let load = sat(dt*(13.0-3.0*e.temper.heft))
     s.bank = mix(s.bank,clamp(advance.x/(dt*4.0),-1.0,1.0),load)
     s.lean = mix(s.lean,clamp(advance.z/(dt*5.0),-1.0,1.0),load)
     let shorten = if rush { 1.0 } else { 1.0-0.26*limp.abs() }
     let step = (travel.flat().len()+turn)/(stride*e.temper.step*shorten)
-    let support = if rush { 0.25 } else if e.kind == 1 { 0.538 } else { 0.57 }
+    let support = if rush { 0.25 } else if e.kind == BELLOWS { 0.538 } else { 0.57 }
     let prop = if !rush && e.scar.group != 0 && e.sling == 0.0 && e.anim-e.scar.born < 0.194 {
         e.prop(e.scar.hit_side(e.kind))*(1.0-beat_in(e.anim-e.scar.born,0.106,0.194))*sat(4.4*e.scar.radius)
     } else { 0.0 }
     let f = Footwork { advance,turn:floor_at(turn_cos,turn_sin),step,phase:s.phase,dt,wind:e.wind,prior:old.wind,
         support:support+0.037*e.temper.heft,prop }
-    if e.kind == 0 {
+    if e.kind == SHOULDER {
         s.a = f.place(shoulder_print(-1.0),s.a,0.5,floor_at(-0.08,-0.44))
         s.b = f.place(shoulder_print(1.0),s.b,0.0,floor_at(0.11,0.28))
         // It pushes itself along from behind. Any further forward and the hind
@@ -271,7 +271,7 @@ fn settle_feet(mut e: Mob, old: Mob, dt: f64) {
         s.b = b
         s.c = l
         s.d = m
-    } else if e.kind == 1 {
+    } else if e.kind == BELLOWS {
         s.a = f.place(bellows_print(-1.0),s.a,0.0,floor_at(-0.24,-0.26))
         s.b = f.place(bellows_print(1.0),s.b,0.5,floor_at(0.3,0.32))
         let (a,b) = feet_apart(s.a,s.b,bellows_print(-1.0),bellows_print(1.0),1.0,0.36,0.66,dt)
@@ -299,12 +299,12 @@ fn foothold(land: Land, e: Mob, home: V3, step: V3, prior: V3, level: f64) -> f6
 fn ground_feet(mut e: Mob, old: Mob, land: Land) {
     let s = e.stance
     let bed = s.bed
-    if e.kind == 0 {
+    if e.kind == SHOULDER {
         bed.a = foothold(land,e,shoulder_print(-1.0),s.a,old.stance.a,bed.a)
         bed.b = foothold(land,e,shoulder_print(1.0),s.b,old.stance.b,bed.b)
         bed.c = foothold(land,e,shoulder_heel(-1.0),s.c,old.stance.c,bed.c)
         bed.d = foothold(land,e,shoulder_heel(1.0),s.d,old.stance.d,bed.d)
-    } else if e.kind == 1 {
+    } else if e.kind == BELLOWS {
         bed.a = foothold(land,e,bellows_print(-1.0),s.a,old.stance.a,bed.a)
         bed.b = foothold(land,e,bellows_print(1.0),s.b,old.stance.b,bed.b)
     } else {

@@ -61,39 +61,39 @@ fn wheel_body(land: Land) needs { Draw } {
         let yaw = if end { 3.14159 } else { 0.0 }
         Draw.push(win.x,0.0,win.z,yaw,0.0,0.0,1.0)
         for sign in [-1.0f64,1.0] {
-            block(1.75*sign,11.0,-1.56,0.57,22.61,2.32,0x674b3c,1)
-            block(2.12*sign,9.5,-1.51,0.26,19.13,0.95,0x2e3031,1)
+            block(1.75*sign,11.0,-1.56,0.57,22.61,2.32,0x674b3c,IRON)
+            block(2.12*sign,9.5,-1.51,0.26,19.13,0.95,0x2e3031,IRON)
             for k in 0..7 {
                 let y = k.to_f64()*3.21
-                block(sign*1.75,y,-1.49,0.94,0.34,2.49,0x835d40,2)
+                block(sign*1.75,y,-1.49,0.94,0.34,2.49,0x835d40,BRASS)
                 let x = sign*1.23
-                ashBeam(x,y,-x,y+3.21,-1.8,0.21,0.97,0x946742,1)
+                ashBeam(x,y,-x,y+3.21,-1.8,0.21,0.97,0x946742,IRON)
             }
         }
-        stem(xyz(0.0,0.0,-1.14),xyz(0.0,23.65,-1.14),1.37,1.23,0x443631,1)
+        stem(xyz(0.0,0.0,-1.14),xyz(0.0,23.65,-1.14),1.37,1.23,0x443631,IRON)
         for k in 0..15 {
             let y = 1.18+k.to_f64()*1.45
-            Draw.rod(0.0,y,-1.14,0.0,y+0.29,-1.14,1.52,1.52,0x91633e,2)
+            Draw.rod(0.0,y,-1.14,0.0,y+0.29,-1.14,1.52,1.52,0x91633e,BRASS)
         }
         for y in [2.24f64,18.14] {
-            ashRing(0.0,y,-0.18,1.54,0.17,0.65,28,0x614332,1)
+            ashRing(0.0,y,-0.18,1.54,0.17,0.65,28,0x614332,IRON)
             for sign in [-1.0f64,1.0] {
-                block(sign*2.48,y-0.44,-1.43,0.28,2.55,0.46,0xde7335,2)
-                block(sign*1.96,y-0.44,-1.43,1.1,0.3,0.3,0x4a2f22,1)
-                orb(sign*2.48,y+0.89,-1.43,0.17,0.4,0.16,0xffac62,5)
+                block(sign*2.48,y-0.44,-1.43,0.28,2.55,0.46,0xde7335,BRASS)
+                block(sign*1.96,y-0.44,-1.43,1.1,0.3,0.3,0x4a2f22,IRON)
+                orb(sign*2.48,y+0.89,-1.43,0.17,0.4,0.16,0xffac62,GLOWING)
             }
         }
-        Draw.rod(0.0,22.6,-3.2,0.0,22.6,0.52,2.34,2.34,0x352b29,1)
+        Draw.rod(0.0,22.6,-3.2,0.0,22.6,0.52,2.34,2.34,0x352b29,IRON)
         for j in 0..14 {
             let a = j.to_f64()*0.4488
-            ashBeam(0.0,22.6,2.21*sin(a),22.6+2.21*cos(a),0.57,0.26,0.47,0x694c39,1)
+            ashBeam(0.0,22.6,2.21*sin(a),22.6+2.21*cos(a),0.57,0.26,0.47,0x694c39,IRON)
         }
-        ashRing(0.0,22.6,0.58,2.24,0.23,0.42,27,0x976442,2)
+        ashRing(0.0,22.6,0.58,2.24,0.23,0.42,27,0x976442,BRASS)
         Draw.pop()
         for sign in [-1.0f64,1.0] {
             let z = if end { -330.0 } else { -351.0 }
             let b = if end { 20.0 } else { 32.0 }
-            Draw.sweep(win.x,24.0,win.z+sign*0.71,-110.0,0.41,z-18.0,-52.0,b,z+sign*0.71,0.136,0.13,22,0x453835,1)
+            Draw.sweep(win.x,24.0,win.z+sign*0.71,-110.0,0.41,z-18.0,-52.0,b,z+sign*0.71,0.136,0.13,22,0x453835,IRON)
         }
     }
     // A fracture in the concrete trough expels compressed air across both lanes.
@@ -101,11 +101,11 @@ fn wheel_body(land: Land) needs { Draw } {
         let z = -426.0+side*9.53
         for x in [-145.0f64,-94.0,-53.0] {
             let h = floor_level(land,xyz(x,0.0,z))
-            block(x,h+8.46,z,0.84,18.69,0.84,0x79533c,22)
-            Draw.rod(x,1.12,z,x,20.54,z,0.47,0.42,0x513632,1)
+            block(x,h+8.46,z,0.84,18.69,0.84,0x79533c,CAST_CONCRETE)
+            Draw.rod(x,1.12,z,x,20.54,z,0.47,0.42,0x513632,IRON)
             for y in [1.2f64,17.2] {
-                Draw.rod(x,y,z,x,y,z-side*1.34,0.67,0.89,0x805235,2)
-                Draw.rod(x,y,z,x,y,z-side*1.39,0.52,0.71,0x160d0d,1)
+                Draw.rod(x,y,z,x,y,z-side*1.34,0.67,0.89,0x805235,BRASS)
+                Draw.rod(x,y,z,x,y,z-side*1.39,0.52,0.71,0x160d0d,IRON)
             }
         }
     }
@@ -117,23 +117,23 @@ fn clutch_pier(win: V3) needs { Draw } {
     lime_block(4.07,23.5,2.32,1.2)
     Draw.pop()
     Draw.push(win.x,0.0,win.z,0.0,0.0,0.0,1.0)
-    block(0.0,10.2,-0.38,1.2,20.0,0.12,IRON_DARK,IRON)
-    Draw.rod(0.0,3.2,-0.16,0.0,17.2,-0.16,0.2,0.2,IRON_WORN,IRON)
-    for y in [5.4f64,10.2,15.0] { block(0.0,y,-0.2,0.8,0.34,0.5,IRON_TONE,IRON) }
-    for y in [2.24f64,18.14] { block(0.0,y,-0.36,3.0,3.0,0.18,IRON_TONE,IRON) }
-    Draw.rod(0.0,22.6,-2.9,0.0,22.6,0.23,1.5,1.5,IRON_DARK,IRON)
+    block(0.0,10.2,-0.38,1.2,20.0,0.12,IRON_DARK,DULL_IRON)
+    Draw.rod(0.0,3.2,-0.16,0.0,17.2,-0.16,0.2,0.2,IRON_WORN,DULL_IRON)
+    for y in [5.4f64,10.2,15.0] { block(0.0,y,-0.2,0.8,0.34,0.5,IRON_TONE,DULL_IRON) }
+    for y in [2.24f64,18.14] { block(0.0,y,-0.36,3.0,3.0,0.18,IRON_TONE,DULL_IRON) }
+    Draw.rod(0.0,22.6,-2.9,0.0,22.6,0.23,1.5,1.5,IRON_DARK,DULL_IRON)
     // Two open flanges on six arms, so it reads as a drum with a rope on it.
-    for z in [-2.86f64,0.3] { ashRing(0.0,22.6,z,2.06,0.42,0.26,24,IRON_TONE,IRON) }
-    for k in 0..3i64 { Draw.shape(0,0.0,22.6,0.3,0.34,4.0,0.2,0.0,0.0,1.047197551*k.to_f64(),IRON_TONE,IRON) }
-    Draw.rod(0.0,22.6,0.36,0.0,22.6,0.52,0.6,0.52,IRON_WORN,IRON)
-    for side in [-1.0f64,1.0] { block(side*1.3,22.0,-1.35,0.5,1.6,1.4,IRON_DARK,IRON) }
+    for z in [-2.86f64,0.3] { ashRing(0.0,22.6,z,2.06,0.42,0.26,24,IRON_TONE,DULL_IRON) }
+    for k in 0..3i64 { Draw.shape(BOX,0.0,22.6,0.3,0.34,4.0,0.2,0.0,0.0,1.047197551*k.to_f64(),IRON_TONE,DULL_IRON) }
+    Draw.rod(0.0,22.6,0.36,0.0,22.6,0.52,0.6,0.52,IRON_WORN,DULL_IRON)
+    for side in [-1.0f64,1.0] { block(side*1.3,22.0,-1.35,0.5,1.6,1.4,IRON_DARK,DULL_IRON) }
     let c = overshot()
-    Draw.rod(0.4,24.3,-1.4,c.x-win.x-1.0,c.y+0.9,c.z-win.z-1.9,0.075,0.075,IRON_DARK,IRON)
+    Draw.rod(0.4,24.3,-1.4,c.x-win.x-1.0,c.y+0.9,c.z-win.z-1.9,0.075,0.075,IRON_DARK,DULL_IRON)
     Draw.pop()
 }
 fn Game.drum(mut g: Game, dt: f64) {
     let p = g.player.p
-    if p.x < -198.0 || p.x > -25.0 || (p.z+426.0).abs() > 17.5 || button(g.opened,8) { return }
+    if p.x < -198.0 || p.x > -25.0 || (p.z+426.0).abs() > 17.5 || button(g.opened,CLUTCH_OPEN) { return }
     let old = g.rattle
     g.rattle = g.rattle+dt
     if old < 0.2 && g.rattle >= 0.2 {
@@ -153,7 +153,7 @@ fn Game.drum(mut g: Game, dt: f64) {
 fn Game.at_wheel(mut g: Game, dt: f64) {
     let p = g.player.p
     if g.circuit == 0 { g.circuit = 1 }
-    let opened = button(g.opened,8)
+    let opened = button(g.opened,CLUTCH_OPEN)
     if p.y < 2.0 && (p.z < -370.0 || (p.x < -129.0 && p.z < -349.0)) { g.under = true }
     if p.y > 9.3 { g.under = false }
     if opened { g.open_cleft(); return }

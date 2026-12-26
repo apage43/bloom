@@ -46,7 +46,7 @@ fn hot_knot(e: Mob) needs { Draw } {
     for i in 0..3i64 {
         let x = 0.1*(i.to_f64()-1.0)*(0.6+0.4*left)
         let r = (0.102-0.016*x.abs()/0.1)*(1.0+0.35*snap+0.5*struck)*(0.42+0.58*left)
-        Draw.shape(5,p.x+x,p.y+0.03*sin(2.1*i.to_f64()),p.z+0.052,r,r*0.8,r*0.8,0.0,0.0,0.0,if struck > 0.6 { 0xfff0c8 } else if heat > 0.9 { 0xffa24a } else if left > 0.5 { 0xff5a2a } else { 0xb8321a },5)
+        Draw.shape(PEBBLE,p.x+x,p.y+0.03*sin(2.1*i.to_f64()),p.z+0.052,r,r*0.8,r*0.8,0.0,0.0,0.0,if struck > 0.6 { 0xfff0c8 } else if heat > 0.9 { 0xffa24a } else if left > 0.5 { 0xff5a2a } else { 0xb8321a },GLOWING)
     }
     light(p.up(0.1).add(xyz(0.0,0.0,0.3)),0xff6a30,2.6,1.5*heat)
 }

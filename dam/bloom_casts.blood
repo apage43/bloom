@@ -4,7 +4,7 @@ namespace bloom
 // are pulled over the lip; the lower folds open farther than the upper.
 fn morning_glory(p: V3, yaw: f64, size: f64, phase: f64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,yaw,0.28+0.23*sin(phase),0.37*cos(phase),size)
-    Draw.rod(0.0,0.0,-0.071,0.0,0.0,0.123,0.061,0.134,0x7f953e,6)
+    Draw.rod(0.0,0.0,-0.071,0.0,0.0,0.123,0.061,0.134,0x7f953e,FOLIAGE)
     let base = V3 {}
     let pleat = V3 {}
     let lip = V3 {}
@@ -16,19 +16,19 @@ fn morning_glory(p: V3, yaw: f64, size: f64, phase: f64) needs { Draw } {
         let m = xyz(0.283*cos(a-0.17),0.253*sin(a-0.17),0.466+0.044*fold)
         let rim = xyz(0.072+w*cos(a),-0.043+0.929*w*sin(a),0.605+0.053*fold+0.084*sin(a+phase))
         if i != 0 {
-            web(base,b,pleat,m,0.017,if i%3 == 2 { 0xc180bd } else { 0xe3b4d1 },7)
-            web(pleat,m,lip,rim,-0.039,if i%3 == 2 { 0xf6cad9 } else { 0xffede5 },7)
+            web(base,b,pleat,m,0.017,if i%3 == 2 { 0xc180bd } else { 0xe3b4d1 },PETAL)
+            web(pleat,m,lip,rim,-0.039,if i%3 == 2 { 0xf6cad9 } else { 0xffede5 },PETAL)
         }
         if i%3 == 1 {
-            ridge(b,m,rim,0.038,0.008,0xffeed0,7)
-            Draw.shape(3,0.092*cos(a),0.092*sin(a),0.116,0.045,0.171,0.052,0.0,1.25,a-1.57,0x93a14c,6)
+            ridge(b,m,rim,0.038,0.008,0xffeed0,PETAL)
+            Draw.shape(LEAF,0.092*cos(a),0.092*sin(a),0.116,0.045,0.171,0.052,0.0,1.25,a-1.57,0x93a14c,FOLIAGE)
         }
         base = b
         pleat = m
         lip = rim
     }
-    Draw.sweep(0.0,0.0,0.103,-0.041,0.0,0.329,0.053,-0.049,0.505,0.026,0.013,6,0xffdf86,7)
-    orb(0.053,-0.049,0.507,0.041,0.049,0.043,0xffc85a,7)
+    Draw.sweep(0.0,0.0,0.103,-0.041,0.0,0.329,0.053,-0.049,0.505,0.026,0.013,6,0xffdf86,PETAL)
+    orb(0.053,-0.049,0.507,0.041,0.049,0.043,0xffc85a,PETAL)
     Draw.pop()
 }
 
@@ -72,11 +72,11 @@ fn bindweed(g: Game, t: f64, power: f64) needs { Draw } {
             let turn = 22.4*s+start+0.71*sin(13.0*s+start)
             let crest = beat_in(u,0.62,0.91)*(1.0-beat_in(u,0.91,1.0))
             let r = (0.094+0.032*sin(turn)+0.037*crest)*(1.0-0.77*u*u)*power*(1.0-tail)
-            ridge(last,m,q,width,r,if row == 0 { 0x668635 } else { 0x536734 },6)
+            ridge(last,m,q,width,r,if row == 0 { 0x668635 } else { 0x536734 },FOLIAGE)
             let split = (0.11+0.087*sin(turn))*power*4.0*u*(1.0-u)*(1.0-tail)
             let tip = q.add(across.mul(split*cos(turn))).up(0.41*r+split*sin(turn))
             let braid = m.add(across.mul(split*cos(turn-0.86))).up(0.53*width+split*sin(turn-0.86))
-            ridge(strand,braid,tip,0.42*width,0.42*r,if j > 9 { 0xd1d982 } else { 0x9aa748 },6)
+            ridge(strand,braid,tip,0.42*width,0.42*r,if j > 9 { 0xd1d982 } else { 0x9aa748 },FOLIAGE)
             last = q
             strand = tip
             width = r
@@ -92,7 +92,7 @@ fn bindweed(g: Game, t: f64, power: f64) needs { Draw } {
             let sign = if sin(phase) < 0.0 { -1.0 } else { 1.0 }
             let shoot = across.mul(sign*0.37).add(dir.mul(0.59)).up(0.31+0.09*sin(phase+4.0*t))
             let fork = p.add(shoot.mul(open))
-            sinew(p,p.up(0.38*open),fork,0.046*open,0.017*open,5,0x839647,6)
+            sinew(p,p.up(0.38*open),fork,0.046*open,0.017*open,5,0x839647,FOLIAGE)
             Draw.push(fork.x,fork.y,fork.z,dir.x.atan2(dir.z),0.0,0.0,open)
             bind_leaf(0.21*sign,1.09+0.14*cos(phase+t),-0.51*sign,0.773+0.176*sin(phase),0x96ad47,1)
             bind_leaf(-0.46*sign,1.34,0.74*sign,0.513,0x688636,0)
@@ -102,7 +102,7 @@ fn bindweed(g: Game, t: f64, power: f64) needs { Draw } {
             let vigor = power*beat_in(length,0.0,0.23)*(1.0-beat_in(length,0.89,1.0))
             let lead = last.add(dir.mul(0.83*vigor)).up(0.28*vigor)
             if vigor > 0.01 {
-                sinew(last,last.up(0.47*vigor),lead,0.075*vigor,0.019*vigor,6,0xb8cc5f,6)
+                sinew(last,last.up(0.47*vigor),lead,0.075*vigor,0.019*vigor,6,0xb8cc5f,FOLIAGE)
                 bind_bud(lead,dir.x.atan2(dir.z),0.64*vigor,0.87)
                 light(lead,0xc1ff87,5.94,7.71*vigor)
             }
@@ -139,13 +139,13 @@ fn sunflower(g: Game, t: f64, power: f64) needs { Draw } {
     // Two halves of one curve: they share a tangent where they meet.
     let low = between(start.up(9.0),neck,0.35)
     let high = neck.add(neck.sub(low).mul(0.62))
-    Draw.sweep(start.x,0.08+start.y,start.z,low.x,low.y,low.z,neck.x,neck.y,neck.z,1.25*r,r,19,0x738328,6)
-    Draw.sweep(neck.x,neck.y,neck.z,high.x,high.y,high.z,back.x,back.y,back.z,r,1.2*r,14,0x98a13c,6)
+    Draw.sweep(start.x,0.08+start.y,start.z,low.x,low.y,low.z,neck.x,neck.y,neck.z,1.25*r,r,19,0x738328,FOLIAGE)
+    Draw.sweep(neck.x,neck.y,neck.z,high.x,high.y,high.z,back.x,back.y,back.z,r,1.2*r,14,0x98a13c,FOLIAGE)
     light(center,0xffac23,37.5,19.0*power)
     let angle = -d.y.atan2(d.flat().len())
     if hot <= 0.0 { return }
     Draw.push(center.x,center.y,center.z,yaw,angle,t*0.092,hot*0.689)
-    orb(0.0,0.0,0.0,4.84,4.84,1.82,0x421f11,12)
+    orb(0.0,0.0,0.0,4.84,4.84,1.82,0x421f11,BARK)
     for i in 0..377i64 {
         let u = i.to_f64()/377.0
         let r = u.sqrt()*4.9
@@ -155,7 +155,7 @@ fn sunflower(g: Game, t: f64, power: f64) needs { Draw } {
         let size = 0.247+0.043*burn
         let lit = burn > 0.86 && u > 0.34
         let seed: i64 = if u < 0.43 { 0x482413 } else if u < 0.84 { 0x9e4e10 } else { 0xe6941e }
-        Draw.shape(8,r*sin(theta),r*cos(theta),lift,size,0.332,size,theta,1.21,0.26,if lit { 0xffb723 } else { seed },if lit { 5 } else { 7 })
+        Draw.shape(DROP,r*sin(theta),r*cos(theta),lift,size,0.332,size,theta,1.21,0.26,if lit { 0xffb723 } else { seed },if lit { GLOWING } else { PETAL })
     }
     for i in 0..55i64 {
         let a = i.to_f64()*2.39996
@@ -164,13 +164,13 @@ fn sunflower(g: Game, t: f64, power: f64) needs { Draw } {
         let l = open*if outer { 5.81+0.77*sin(a*8.0) } else { 4.25+1.16*sin(a*3.0) }
         let curl = 1.21*(1.0-open)+0.35*sin(a*7.0+t*5.2)
         Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-        Draw.shape(11,0.0,3.69+l*0.85,if outer { -0.71 } else { 0.51 },1.32,l,0.58,curl*0.69,curl,0.0,if outer { 0xff9811 } else { 0xffd53e },7)
+        Draw.shape(FINE_LEAF,0.0,3.69+l*0.85,if outer { -0.71 } else { 0.51 },1.32,l,0.58,curl*0.69,curl,0.0,if outer { 0xff9811 } else { 0xffd53e },PETAL)
         if i%3 == 2 && l > 0.1 {
-            Draw.sweep(0.0,4.29,0.81,0.28,5.72,1.69,0.0,4.08+l*1.72,curl*l,0.047,0.008,10,0xf69d18,5)
+            Draw.sweep(0.0,4.29,0.81,0.28,5.72,1.69,0.0,4.08+l*1.72,curl*l,0.047,0.008,10,0xf69d18,GLOWING)
         }
         if i%4 == 0 {
             let beam = open*(20.0+8.7*sin(3.0*a+t*4.1))
-            Draw.sweep(0.0,4.7,0.02,-0.81,14.0,-3.3,6.0,beam,-8.63,0.063,0.003,12,0xffd76d,5)
+            Draw.sweep(0.0,4.7,0.02,-0.81,14.0,-3.3,6.0,beam,-8.63,0.063,0.003,12,0xffd76d,GLOWING)
         }
         Draw.pop()
     }
@@ -183,7 +183,7 @@ fn sunflower(g: Game, t: f64, power: f64) needs { Draw } {
         let q = between(center,g.center.up(4.1),drained)
         let burn = hot*(1.0-beat_in(t,1.41,1.86))
         if burn > 0.005 {
-            Draw.sweep(source.x,source.y,source.z,bend.x,bend.y,bend.z,q.x,q.y,q.z,0.073*burn,0.109*burn,13,0xffb333,5)
+            Draw.sweep(source.x,source.y,source.z,bend.x,bend.y,bend.z,q.x,q.y,q.z,0.073*burn,0.109*burn,13,0xffb333,GLOWING)
         }
     }
 }
@@ -191,6 +191,6 @@ fn spell_art(g: Game) needs { Draw } {
     let t = 2.35-g.spell_time
     let power = sat(t*4.5)*sat(g.spell_time*2.8)
     if power <= 0.001 { return }
-    if g.spell == 1 { bindweed(g,t,power) }
+    if g.spell == BINDWEED { bindweed(g,t,power) }
     else { sunflower(g,t,power) }
 }

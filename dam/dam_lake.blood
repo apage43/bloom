@@ -41,7 +41,7 @@ fn lake_x(i: i64) -> f64 { -48.0+3.0*i.to_f64() }
 fn lake_z(j: i64) -> f64 { SILL_Z+0.2+2.28*j.to_f64() }
 // The stone as something to run down: where its top and its torn lower edge lie.
 fn lake_stone(p: Breach, load: Slip, x: f64) -> (V3, V3) {
-    let id = if x < 3.0 { FACE } else if x < 15.5 { KEEL } else { SHOULDER }
+    let id = if x < 3.0 { FACE } else if x < 15.5 { KEEL } else { SHOULDER_SLAB }
     let slip = p.slip(id)
     let top = if x < 3.0 { edge_at(slab_high(ROAD),x).y } else { edge_at(slab_high(id),x).y }
     (load.point(slip.point(xyz(x,top+0.2,11.0))),load.point(slip.point(xyz(x,edge_at(slab_low(id),x).y-0.1,11.15))))
@@ -117,11 +117,11 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
             // the fall runs down the sheet even where the sheet turns side on. In
             // with the row goes how full it is, in thirteen steps.
             let place = 256*(13*j+(12.0*full).to_i64())+0xc8+i
-            web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },24)
+            web(e.p.add(a),e.p.add(b),e.p.add(c),e.p.add(d),0.02*sin(i.to_f64()+2.0*time),0xff0000+if lead { 256*(0xff-(30.0+90.0*full).to_i64())+0x90 } else { place },FALLING_WATER)
             // A second skin over the first, nearer and more torn.
             if j > 1 && mass < 0.5 {
                 let out = xyz(0.7,0.3+0.2*deep,0.5+0.3*deep)
-                web(e.p.add(a.add(out)),e.p.add(b.add(out)),e.p.add(c.add(out)),e.p.add(d.add(out)),0.05*sin(1.7*i.to_f64()+3.0*time),if lead { 0xffff90 } else { 0xfe0000+place },24)
+                web(e.p.add(a.add(out)),e.p.add(b.add(out)),e.p.add(c.add(out)),e.p.add(d.add(out)),0.05*sin(1.7*i.to_f64()+3.0*time),if lead { 0xffff90 } else { 0xfe0000+place },FALLING_WATER)
             }
         }
     }
@@ -138,7 +138,7 @@ fn dam_lake(e: Mob, p: Breach, time: f64, eye: V3) needs { Draw } {
             let a = 2.39996*m
             let q = e.p.add(xyz(foot.x+1.5*sin(4.1*m),0.1,foot.z+1.6-1.5*sin(2.3*m).abs())).add(facing(a).mul(0.4+2.4*v)).up(on*8.5*v*(1.0-v)*(0.3+0.7*sin(3.0*m).abs()))
             if q.sub(eye).len() < 2.6 { continue }
-            stem(q,q.add(facing(a).mul(0.35)).up(1.0*(0.5-v)),0.055*(1.0-0.7*v),0.0,0xe3eeec,24)
+            stem(q,q.add(facing(a).mul(0.35)).up(1.0*(0.5-v)),0.055*(1.0-0.7*v),0.0,0xe3eeec,FALLING_WATER)
         }
     }
 }

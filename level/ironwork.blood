@@ -5,62 +5,62 @@ namespace bloom
 fn switch_box(w: f64, h: f64, z: f64, tone: i64, grille: bool) needs { Draw } {
     let y = -h*0.5
     let panel = w-0.21
-    block(0.0,y,z+0.014,2.0*panel,h*0.77,0.051,0x201e21,1)
-    block(0.0,y,z+0.053,2.0*panel-0.16,h*0.77-0.16,0.046,tone,1)
+    block(0.0,y,z+0.014,2.0*panel,h*0.77,0.051,0x201e21,IRON)
+    block(0.0,y,z+0.053,2.0*panel-0.16,h*0.77-0.16,0.046,tone,IRON)
     for side in [-1.0f64,1.0] {
         let x = side*(w-0.094)
-        block(x,y,z+0.044,0.21,h,0.15,0x44352e,1)
+        block(x,y,z+0.044,0.21,h,0.15,0x44352e,IRON)
         for t in [0.16f64,0.78] {
             let v = -t*h
-            Draw.rod(x,v,z+0.107,x,v,z+0.161,0.062,0.053,0xa0825c,1)
-            block(side*panel*0.94,v,z+0.109,0.28,0.14,0.11,0x84583d,1)
+            Draw.rod(x,v,z+0.107,x,v,z+0.161,0.062,0.053,0xa0825c,IRON)
+            block(side*panel*0.94,v,z+0.109,0.28,0.14,0.11,0x84583d,IRON)
         }
-        block(0.0,y+side*h*0.398,z+0.067,2.0*w-0.19,0.098,0.126,0x936746,1)
+        block(0.0,y+side*h*0.398,z+0.067,2.0*w-0.19,0.098,0.126,0x936746,IRON)
     }
     if grille {
-        block(-panel*0.14,y+0.076*h,z+0.086,panel*1.19,h*0.391,0.043,0x292528,1)
+        block(-panel*0.14,y+0.076*h,z+0.086,panel*1.19,h*0.391,0.043,0x292528,IRON)
         for row in 0..5 {
             let u = y+(0.216-row.to_f64()*0.073)*h
-            Draw.shape(0,-panel*0.14,u,z+0.114,1.1*panel,0.056*h,0.098,0.0,-0.54,0.0,0x79563c,1)
+            Draw.shape(BOX,-panel*0.14,u,z+0.114,1.1*panel,0.056*h,0.098,0.0,-0.54,0.0,0x79563c,IRON)
         }
-        block(panel*0.663,y,z+0.107,panel*0.23,h*0.48,0.055,0x473c36,1)
-        Draw.rod(panel*0.66,y,z+0.118,panel*0.66,y,z+0.212,0.126,0.098,0x967550,1)
-        block(panel*0.66,y-0.095,z+0.217,0.073,0.25,0.081,0x413a32,1)
-        block(-panel*0.32,y-0.211*h,z+0.085,0.58*panel,0.106*h,0.054,0x9e8157,2)
+        block(panel*0.663,y,z+0.107,panel*0.23,h*0.48,0.055,0x473c36,IRON)
+        Draw.rod(panel*0.66,y,z+0.118,panel*0.66,y,z+0.212,0.126,0.098,0x967550,IRON)
+        block(panel*0.66,y-0.095,z+0.217,0.073,0.25,0.081,0x413a32,IRON)
+        block(-panel*0.32,y-0.211*h,z+0.085,0.58*panel,0.106*h,0.054,0x9e8157,BRASS)
         for j in 0..3 {
-            block(-panel*0.33,y-h*(0.185+j.to_f64()*0.029),z+0.116,(0.42-j.to_f64()*0.081)*panel,0.014,0.01,0x473428,1)
+            block(-panel*0.33,y-h*(0.185+j.to_f64()*0.029),z+0.116,(0.42-j.to_f64()*0.081)*panel,0.014,0.01,0x473428,IRON)
         }
     } else {
         // Accordion ribs lead to double-lipped corner shoes on each end.
         for j in 0..6 {
             let x = (j.to_f64()-2.5)*panel*0.29
-            block(x,y,z+0.083,0.067*panel,h*0.53,0.091,0x42332f,1)
+            block(x,y,z+0.083,0.067*panel,h*0.53,0.091,0x42332f,IRON)
         }
-        ashBeam(-panel*0.87,y-h*0.26,panel*0.87,y+h*0.26,z+0.151,0.145,0.081,0x76513a,1)
+        ashBeam(-panel*0.87,y-h*0.26,panel*0.87,y+h*0.26,z+0.151,0.145,0.081,0x76513a,IRON)
     }
 }
 
 fn salt_cabin(w: f64, h: f64, z: f64) needs { Draw } {
     let y = -h*0.29
-    block(0.0,y,z+0.011,w*1.59,1.36,0.066,0x25282a,1)
-    block(0.0,y-0.72,z+0.081,w*1.91,0.17,0.33,0x654c3b,1)
-    Draw.shape(0,0.0,y+0.79,z+0.107,w*1.83,0.139,0.42,0.0,0.24,0.0,0x443732,1)
+    block(0.0,y,z+0.011,w*1.59,1.36,0.066,0x25282a,IRON)
+    block(0.0,y-0.72,z+0.081,w*1.91,0.17,0.33,0x654c3b,IRON)
+    Draw.shape(BOX,0.0,y+0.79,z+0.107,w*1.83,0.139,0.42,0.0,0.24,0.0,0x443732,IRON)
     for j in 0..5 {
         let x = (j.to_f64()-2.0)*w*0.369
-        block(x,y,z+0.078,0.074,1.37,0.103,0x958065,1)
+        block(x,y,z+0.078,0.074,1.37,0.103,0x958065,IRON)
     }
-    block(0.0,y+0.18,z+0.088,w*1.59,0.072,0.065,0x685948,1)
+    block(0.0,y+0.18,z+0.088,w*1.59,0.072,0.065,0x685948,IRON)
     for side in [-1.0f64,1.0] {
         let x = (w-0.12)*side
-        block(x,-h*0.5,z+0.013,0.27,h,0.21,0x4d3d34,1)
-        block(x,-2.36,z+0.094,0.35,0.37,0.19,0x8a5e3a,1)
-        Draw.rod(side*w*0.76,-2.31,z+0.08,side*w*0.76,-4.39,z+0.08,0.1,0.11,0x634939,1)
+        block(x,-h*0.5,z+0.013,0.27,h,0.21,0x4d3d34,IRON)
+        block(x,-2.36,z+0.094,0.35,0.37,0.19,0x8a5e3a,IRON)
+        Draw.rod(side*w*0.76,-2.31,z+0.08,side*w*0.76,-4.39,z+0.08,0.1,0.11,0x634939,IRON)
     }
-    block(0.0,-3.04,z+0.031,1.37*w,1.21,0.063,0x44372e,1)
-    for k in 0..4 { block(0.0,-2.59-k.to_f64()*0.28,z+0.078,1.31*w,0.204,0.098,0x765947,1) }
+    block(0.0,-3.04,z+0.031,1.37*w,1.21,0.063,0x44372e,IRON)
+    for k in 0..4 { block(0.0,-2.59-k.to_f64()*0.28,z+0.078,1.31*w,0.204,0.098,0x765947,IRON) }
     for j in 0..4 {
         let x = (j.to_f64()-1.53)*w*0.51
-        Draw.shape(2,x,-4.39,z+0.093,w*0.322,0.1+0.071*cos(x*5.2),0.29,0.14,0.07,0.09,0xb2a398,15)
+        Draw.shape(BOULDER,x,-4.39,z+0.093,w*0.322,0.1+0.071*cos(x*5.2),0.29,0.14,0.07,0.09,0xb2a398,ROCK)
     }
 }
 
@@ -72,9 +72,9 @@ fn parapet(a: f64, b: f64, z: f64, grade: f64, station: i64) needs { Draw } {
     for j in 0..n {
         let x = a+(j.to_f64()+0.5)*span
         let h = if (j+station)%7 == 2 { 0.082 } else { 0.24+0.042*sin(x*7.8) }
-        Draw.shape(0,x,x*grade+h*0.36,z,length-0.027,h,0.57,0.0,0.0,rot,0x73635b,22)
+        Draw.shape(BOX,x,x*grade+h*0.36,z,length-0.027,h,0.57,0.0,0.0,rot,0x73635b,CAST_CONCRETE)
         if (j+station)%4 == 0 {
-            Draw.shape(0,x,x*grade+h*0.82,z,0.38,0.092,0.641,0.0,0.0,rot,0x513529,1)
+            Draw.shape(BOX,x,x*grade+h*0.82,z,0.38,0.092,0.641,0.0,0.0,rot,0x513529,IRON)
         }
     }
 }
@@ -83,7 +83,7 @@ fn parapet(a: f64, b: f64, z: f64, grade: f64, station: i64) needs { Draw } {
 // drains and removable plates, all millimetres above the running surface.
 fn deck_joints(s: Slab) needs { Draw } {
     if s.run < 3.9 || s.half < 2.0 { return }
-    let metal = s.mat == 23
+    let metal = s.mat == TREAD_PLATE
     let stretch = (1.0+s.rise*s.rise).sqrt()
     let run = s.run*stretch
     let count = 1+(run*2.0/(if metal { 6.8 } else { 9.67 })).to_i64()
@@ -93,21 +93,21 @@ fn deck_joints(s: Slab) needs { Draw } {
         let u = -run+step*(i.to_f64()+0.5)
         let deck = s.half
         if s.rise == 0.0 && i > 0 {
-            block(u-step*0.5,0.003,0.0,if metal { 0.132 } else { 0.062 },0.029,deck*1.91,0x3c3432,1)
+            block(u-step*0.5,0.003,0.0,if metal { 0.132 } else { 0.062 },0.029,deck*1.91,0x3c3432,IRON)
         }
         for side in [-1.0f64,1.0] {
             let z = side*(deck-0.96)
-            block(u,0.006,z,step-0.068,0.041,0.32,if metal { 0x483831 } else { 0x534846 },1)
-            block(u,0.024,z-side*0.1,step-0.14,0.021,0.036,if metal { 0x886447 } else { 0x95765b },1)
+            block(u,0.006,z,step-0.068,0.041,0.32,if metal { 0x483831 } else { 0x534846 },IRON)
+            block(u,0.024,z-side*0.1,step-0.14,0.021,0.036,if metal { 0x886447 } else { 0x95765b },IRON)
             let x = u-step*0.41
-            block(x,0.022,z,0.49,0.044,0.46,0x765242,1)
+            block(x,0.022,z,0.49,0.044,0.46,0x765242,IRON)
             for k in [-1.0f64,1.0] {
-                Draw.rod(x+k*0.161,0.042,z,x+k*0.161,0.068,z,0.052,0.047,0xa37c4d,1)
+                Draw.rod(x+k*0.161,0.042,z,x+k*0.161,0.068,z,0.052,0.047,0xa37c4d,IRON)
             }
             if metal && i%3 == 1 {
-                block(u,0.009,z-side*0.96,1.74,0.055,1.27,0x3c3230,1)
-                block(u,0.037,z-side*0.96,1.57,0.014,1.12,0x726051,23)
-                block(u,0.053,z-side*1.38,0.33,0.036,0.078,0x312b29,1)
+                block(u,0.009,z-side*0.96,1.74,0.055,1.27,0x3c3230,IRON)
+                block(u,0.037,z-side*0.96,1.57,0.014,1.12,0x726051,TREAD_PLATE)
+                block(u,0.053,z-side*1.38,0.33,0.036,0.078,0x312b29,IRON)
             }
         }
     }

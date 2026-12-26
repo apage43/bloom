@@ -5,7 +5,7 @@ namespace bloom
 // when the enemy list is compacted during a rush.
 fn Game.bitten(mut g: Game, mut e: Mob, damage: i64) {
     let before = g.player.health
-    g.struck(e.p,g.fair_bite(e,damage),if e.kind == 0 { FX_BLUNT } else { FX_WHIP })
+    g.struck(e.p,g.fair_bite(e,damage),if e.kind == SHOULDER { FX_BLUNT } else { FX_WHIP })
     if g.player.health < before { e.bit_at = g.clock }
 }
 fn blood_edge(g: Game) needs { Screen } {

@@ -30,7 +30,7 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
     let p = g.player
     let first: i64 = if driver.sun_first { 2 } else { 1 }
     let kind = if button(g.cast,first) { 3-first } else { first }
-    let last = g.cast == 3
+    let last = g.cast == BOTH
     let organ = if last { g.enemies[0].organ() } else { brace_organ(kind) }
     let goal = if last { organ.flat().add(floor_at(0.0,8.31)) } else { heel_ramp(kind,0.0) }
     let d = p.p.distance(goal)
@@ -53,12 +53,12 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
         else if p.p.y < 3.55 { f.goal = heel_ramp(kind,1.0) }
         else { f.goal = shrine(kind) }
         f.walk = p.p.sub(shrine(kind)).len() > 1.12
-        if g.owned != g.cast && g.spell_time == 0.0 { f.bits = f.bits | 512; f.aim = g.center.up(7.2) }
+        if g.owned != g.cast && g.spell_time == 0.0 { f.bits = f.bits | KEY_CAST; f.aim = g.center.up(7.2) }
     } else if !last && d < 3.05 { f.walk = false }
     if g.spell_time > 0.0 {
         let bank = if g.spell_origin.x < g.center.x { -1.0 } else { 1.0 }
         let hold = g.center.add(xyz(14.1*bank,8.36+7.81*beat_in(2.35-g.spell_time,0.24,1.11),-1.2))
-        let focus = if g.spell == 2 { g.sun_head() } else { hold }
+        let focus = if g.spell == SUNFLOWER { g.sun_head() } else { hold }
         f.aim = between(focus,organ,beat_in(2.35-g.spell_time,1.32,2.32))
         f.fire = false
     }
@@ -75,14 +75,14 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
         f.walk = f.goal.distance(p.p) > 0.93
         if !last || g.high_shot() { f.fire = g.spell_time < 0.08 }
     }
-    if driver.slow { if p.ammo < 5 && !f.fire { f.bits = f.bits | 256 }; return f }
+    if driver.slow { if p.ammo < 5 && !f.fire { f.bits = f.bits | KEY_RELOAD }; return f }
     if g.spill.active() && !g.spill.spent && g.spill.age < 0.76 && g.spill.penetrates(p.p,g.spill.end,0.64) {
         if !grip.pinned() { f.goal = g.center.add(floor_at(g.spill.seat.x,8.29)) }
         f.walk = true
-        if g.spill.age > 0.29 && p.fuel >= 1.0 && p.dash == 0.0 { f.bits = f.bits | 128 }
-    } else if g.wave > 0.0 && p.p.y < 0.96 && (g.wave_center.distance(p.p)-g.wave).abs() < 5.7 && p.jumps == 2 { f.bits = f.bits | 64 }
+        if g.spill.age > 0.29 && p.fuel >= 1.0 && p.dash == 0.0 { f.bits = f.bits | KEY_DASH }
+    } else if g.wave > 0.0 && p.p.y < 0.96 && (g.wave_center.distance(p.p)-g.wave).abs() < 5.7 && p.jumps == 2 { f.bits = f.bits | KEY_JUMP }
     for e in g.enemies {
-        if e.kind != 3 && e.hp > 0 && e.birth <= 0.0 && e.p.distance(p.p) < 13.0 && g.spell_time == 0.0 && g.owned == g.cast {
+        if e.kind != DAM && e.hp > 0 && e.birth <= 0.0 && e.p.distance(p.p) < 13.0 && g.spell_time == 0.0 && g.owned == g.cast {
             let delta = e.organ().sub(p.eye())
             if g.wall(p.eye(),delta.unit(),delta.len()) >= delta.len()-0.31 {
                 f.aim = e.organ()
@@ -91,19 +91,19 @@ fn pilot_breach(g: Game, driver: Pilot) -> Focus {
             }
         }
         // Out of the way of the clots, into the gap between two of them.
-        if e.kind == 3 && !last && !button(g.braces,kind) && e.action%3 == 2 && (e.wind > 0.3 || e.lunge > 0.0) {
+        if e.kind == DAM && !last && !button(g.braces,kind) && e.action%3 == VOLLEY && (e.wind > 0.3 || e.lunge > 0.0) {
             f.goal = e.target.add(floor_at(if p.p.x < e.target.x { -2.1 } else { 2.1 },0.0))
             f.walk = f.goal.distance(p.p) > 0.4
         }
-        if e.kind == 3 && e.wind > 0.42 && e.action%3 == 0 && p.p.distance(e.target) < 6.7 {
+        if e.kind == DAM && e.wind > 0.42 && e.action%3 == HAMMER && p.p.distance(e.target) < 6.7 {
             let climb = button(g.braces,kind) && !last
             let lean = if p.p.x > 180.0 { -1.0 } else { 1.0 }
             f.goal = if climb { heel_ramp(kind,1.0) } else { p.p.add(xyz(6.14*lean,0.0,4.4)) }
             f.walk = true
-            if e.wind > 0.57 && p.fuel > 1.0 && p.dash == 0.0 { f.bits = f.bits | 128 }
+            if e.wind > 0.57 && p.fuel > 1.0 && p.dash == 0.0 { f.bits = f.bits | KEY_DASH }
         }
     }
-    if p.ammo < 5 && !f.fire { f.bits = f.bits | 256 }
+    if p.ammo < 5 && !f.fire { f.bits = f.bits | KEY_RELOAD }
     f
 }
 fn survey_jump(g: Game, f: Focus) -> bool {
@@ -117,7 +117,7 @@ fn survey_jump(g: Game, f: Focus) -> bool {
 }
 fn crossing(g: Game, driver: Pilot) -> Focus {
     let p = g.player
-    let returning = g.stage == 6
+    let returning = g.stage == RESTORED
     let goal = g.route_goal()
     // When a fight knocks the runner off the gallery it has to find the
     // same way back up as a player. The vent requires an explicit jump.
@@ -129,10 +129,10 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
     if !returning && p.jet > 0.0 { return Focus { goal:p.p,aim:p.eye().add(p.vel.flat()),walk:false } }
     // The inspection run chooses the long walks by turning away from
     // their releases, on precisely the same level as a fresh game.
-    if driver.scenic && g.next == 14 && g.stage == 1 { goal = waypoint(14) }
+    if driver.scenic && g.next == 14 && g.stage == QUARRY { goal = waypoint(14) }
     if !returning && (g.hint == 22 || g.hint == 24 || g.hint == 26 || g.hint == 17 || g.hint == 34) {
         let v = g.jet_underfoot()
-        if v != 0 { return Focus { goal:p.p,aim:relief_jet(v).to,walk:false,bits:64 } }
+        if v != 0 { return Focus { goal:p.p,aim:relief_jet(v).to,walk:false,bits:KEY_JUMP } }
         goal = g.marker.up(-1.26)
     }
     if !returning && g.next == 9 && g.branch == 0 && p.p.y > 24.0 {
@@ -160,10 +160,10 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         let vital = e.organ()
         let d = vital.sub(p.eye())
         let range = d.len()
-        if e.lunge > 0.0 && e.kind == 2 && range < 7.0 && p.jumps == 2 { f.bits = f.bits | 64 }
-        if e.wind > 0.71 && e.kind == 0 && range < 8.1 && p.jumps == 2 { f.bits = f.bits | 64 }
+        if e.lunge > 0.0 && e.kind == TRIP && range < 7.0 && p.jumps == 2 { f.bits = f.bits | KEY_JUMP }
+        if e.wind > 0.71 && e.kind == SHOULDER && range < 8.1 && p.jumps == 2 { f.bits = f.bits | KEY_JUMP }
         if range >= nearest || g.wall(p.eye(),d.unit(),range) < range-0.31 { continue }
-        let aim = if e.kind == 0 && range > 4.4 { e.chest() } else { vital }
+        let aim = if e.kind == SHOULDER && range > 4.4 { e.chest() } else { vital }
         f.aim = aim
         nearest = range
         f.fire = g.clock > 0.53
@@ -185,10 +185,10 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         if nearest < 42.0 { return f }
     }
     if f.fire && nearest < 21.0 && g.sap == 3 && g.briar_time == 0.0 &&
-        direction(p.yaw,p.pitch).dot(f.aim.sub(p.eye()).unit()) > 0.9972 { f.bits = f.bits | 512 }
+        direction(p.yaw,p.pitch).dot(f.aim.sub(p.eye()).unit()) > 0.9972 { f.bits = f.bits | KEY_CAST }
     for b in g.bolts {
         let d = p.p.sub(b.p)
-        if b.wave && d.dot(b.vel) > 0.0 && d.len() < 5.2 && p.jumps == 2 { f.bits = f.bits | 64 }
+        if b.wave && d.dot(b.vel) > 0.0 && d.len() < 5.2 && p.jumps == 2 { f.bits = f.bits | KEY_JUMP }
     }
     if nearest == 42.0 && (g.hint == 27 || g.hint == 28) {
         f.aim = g.marker
@@ -207,41 +207,41 @@ fn crossing(g: Game, driver: Pilot) -> Focus {
         }
     }
     if g.next == 51 && !button(g.opened,DRAINED) && p.p.y < 0.8 && p.jumps == 2 && g.cutter(0.35).reaches(p.p,1.4) {
-        f.bits = f.bits | 64
+        f.bits = f.bits | KEY_JUMP
     }
-    if !f.fire && p.ammo < 6 { f.bits = f.bits | 256 }
+    if !f.fire && p.ammo < 6 { f.bits = f.bits | KEY_RELOAD }
     if g.next == 31 && g.seal > 0.0 && g.seal < 0.79 && p.p.y > 3.7 && !f.fire {
         f.walk = p.p.x > -202.0
-        f.aim = valve_point(6,0).up(12.84*swale(g.seal,0.0,1.0))
+        f.aim = valve_point(GASKET,0).up(12.84*swale(g.seal,0.0,1.0))
     }
-    if g.next == 35 && p.p.z < -730.0 && !f.fire { f.aim = valve_point(6,0).up(13.1) }
+    if g.next == 35 && p.p.z < -730.0 && !f.fire { f.aim = valve_point(GASKET,0).up(13.1) }
     if g.next == 2 && p.p.z < -24.0 && !f.fire { f.aim = xyz(28.0,-3.0,-181.0) }
     if g.next == 44 && !f.fire && !g.above_screen() { f.aim = wing_jet().base.up(2.4) }
     f
 }
 fn pilot(g: Game, driver: Pilot) -> Input {
     let p = g.player
-    let f = if g.stage == 5 { pilot_breach(g,driver) } else { crossing(g,driver) }
+    let f = if g.stage == AT_DAM { pilot_breach(g,driver) } else { crossing(g,driver) }
     // A jump once begun is finished, whatever turns up to be shot half way.
-    if !f.walk && g.stage < 5 && !p.grounded && p.jet == 0.0 && !g.in_flight() && floor_level(g.land,p.p) < p.p.y-4.5 { f.walk = true; f.goal = g.route_goal() }
+    if !f.walk && g.stage < AT_DAM && !p.grounded && p.jet == 0.0 && !g.in_flight() && floor_level(g.land,p.p) < p.p.y-4.5 { f.walk = true; f.goal = g.route_goal() }
     let bits = f.bits
     let d = f.aim.sub(p.eye())
-    let speed = if g.stage == 6 { 0.047 } else { 0.083 }
+    let speed = if g.stage == RESTORED { 0.047 } else { 0.083 }
     let yaw = turn_towards(p.yaw,towards(d),speed)
     let pitch = turn_towards(p.pitch,d.y.atan2(d.flat().len()),speed)
     if f.walk {
-        let drop = (g.stage == 6 && g.next == 47) || (g.next == 51 && g.stage == 4 && !button(g.opened,DRAINED) && f.goal.z == tray().z)
+        let drop = (g.stage == RESTORED && g.next == 47) || (g.next == 51 && g.stage == CROWN && !button(g.opened,DRAINED) && f.goal.z == tray().z)
         let point = if drop || survey_jump(g,f)  { f.goal } else { approach(g,f.goal) }
         let dir = point.sub(p.p).flat().unit()
         let forward = dir.dot(facing(yaw))
         let side = dir.dot(right(yaw))
-        if forward > 0.38 { bits = bits | 2 }
-        if forward < -0.38 { bits = bits | 4 }
-        if side < -0.38 { bits = bits | 8 }
-        if side > 0.38 { bits = bits | 16 }
-        if survey_jump(g,f) { bits = bits | 64 }
+        if forward > 0.38 { bits = bits | KEY_FORWARD }
+        if forward < -0.38 { bits = bits | KEY_BACK }
+        if side < -0.38 { bits = bits | KEY_LEFT }
+        if side > 0.38 { bits = bits | KEY_RIGHT }
+        if survey_jump(g,f) { bits = bits | KEY_JUMP }
     }
-    if f.fire && direction(yaw,pitch).dot(d.unit()) > 0.99972 { bits = bits | 32 }
+    if f.fire && direction(yaw,pitch).dot(d.unit()) > 0.99972 { bits = bits | KEY_FIRE }
     Input { bits, mx:(p.yaw-yaw)/0.0021, my:(p.pitch-pitch)/0.0021, elapsed:1.0/60.0 }
 }
 fn capture_moment(g: Game, last: i64) -> i64 {
@@ -255,12 +255,12 @@ fn capture_moment(g: Game, last: i64) -> i64 {
     if last < 8 && ((next == 12 && g.collapse > 0.37) || g.branch == 3) { return 8 }
     if last < 9 && ((next == 16 && g.player.p.z < -319.0) || (next == 14 && on_trough(g.player.p) && g.player.p.z < -321.0) ||
         (g.branch == 6 && g.player.p.x > -215.0)) { return 9 }
-    if last < 10 && next == 17 && button(g.opened,8) && g.player.p.z < -430.5 { return 10 }
+    if last < 10 && next == 17 && button(g.opened,CLUTCH_OPEN) && g.player.p.z < -430.5 { return 10 }
     if last < 11 && next == 17 && in_cleft(g.player.p) && g.player.p.z < -472.0 { return 11 }
     if last < 12 && next == 25 && g.player.p.z < -544.0 { return 12 }
     if last < 13 && next == 28 && g.player.p.z < -679.0 { return 13 }
     if last < 14 && next == 31 && g.seal > 0.68 { return 14 }
-    if last < 15 && g.stage == 3 && ((g.player.jet > 0.0 && g.player.p.y > 21.0) ||
+    if last < 15 && g.stage == GALLERIES && ((g.player.jet > 0.0 && g.player.p.y > 21.0) ||
         (next == 35 && g.player.p.z < -738.0 && g.player.kick < 0.1)) { return 15 }
     if last < 16 && next == 42 && g.player.p.z < -756.0 { return 16 }
     if last < 17 && next == 44 && g.player.p.x > VENT_X-7.6 { return 17 }
@@ -268,21 +268,21 @@ fn capture_moment(g: Game, last: i64) -> i64 {
         (next == 45 && g.player.hitmark > 0.0 && g.player.kick < 0.35)) { return 18 }
     if last < 19 && next == 49 && g.player.p.z > -737.0 { return 19 }
     if last < 20 && next == 54 && g.player.p.z < -677.0 { return 20 }
-    if last < 21 && g.stage == 5 && g.engaged && g.timer > 1.51 { return 21 }
+    if last < 21 && g.stage == AT_DAM && g.engaged && g.timer > 1.51 { return 21 }
     if last < 22 && g.braces != 0 && g.owned == 0 && g.player.p.distance(shrine(g.last_brace)) < 9.67 { return 22 }
     if last < 23 && g.spell_time > 0.0 && g.spell_time < 1.37 { return 23 }
-    if last < 24 && g.cast == 3 && g.spell_time > 0.0 && g.spell_time < 1.37 { return 24 }
-    if last < 25 && g.boss_hp < 375 && g.stage == 5 && g.player.kick < 0.4 { return 25 }
+    if last < 24 && g.cast == BOTH && g.spell_time > 0.0 && g.spell_time < 1.37 { return 24 }
+    if last < 25 && g.boss_hp < 375 && g.stage == AT_DAM && g.player.kick < 0.4 { return 25 }
     if last < 26 && g.victory > 0.48 { return 26 }
     if last < 27 && g.victory > 3.79 { return 27 }
     if last < 28 && g.victory > 9.1 { return 28 }
     if last < 29 && g.victory > 14.0 { return 29 }
     if last < 30 && g.victory > 19.0 && next == 53 { return 30 }
-    if last < 31 && g.stage == 6 && next == 46 { return 31 }
-    if last < 32 && g.stage == 6 && next == 43 { return 32 }
-    if last < 33 && g.stage == 6 && next == 24 { return 33 }
-    if last < 34 && g.stage == 6 && next == 17 && g.player.p.z > -470.0 { return 34 }
-    if last < 35 && g.stage == 6 && next == 4 && g.player.p.x > -121.0 { return 35 }
-    if last < 36 && g.stage == 6 && next == 0 && g.player.p.z > 7.1 { return 36 }
+    if last < 31 && g.stage == RESTORED && next == 46 { return 31 }
+    if last < 32 && g.stage == RESTORED && next == 43 { return 32 }
+    if last < 33 && g.stage == RESTORED && next == 24 { return 33 }
+    if last < 34 && g.stage == RESTORED && next == 17 && g.player.p.z > -470.0 { return 34 }
+    if last < 35 && g.stage == RESTORED && next == 4 && g.player.p.x > -121.0 { return 35 }
+    if last < 36 && g.stage == RESTORED && next == 0 && g.player.p.z > 7.1 { return 36 }
     0
 }

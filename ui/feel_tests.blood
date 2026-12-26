@@ -7,14 +7,14 @@ fn cues(g: Game, id: i64) -> i64 {
 }
 fn at_the_breach(cast: i64) -> Game {
     let g = new_game()
-    g.stage = 5
-    g.zone = 5
-    g.opened = 510|DRAINED
+    g.stage = AT_DAM
+    g.zone = AT_DAM
+    g.opened = UP_TO_CRANE|DRAINED
     g.player.p = waypoint(55)
     g.progress(0.01)
     g.cast = cast
-    g.owned = 3
-    g.braces = 3
+    g.owned = BOTH
+    g.braces = BOTH
     g.boss_hp = 1000
     g.enemies[0].hp = 1000
     g.sounds.clear()
@@ -42,8 +42,8 @@ test "only the last phase sends a second ring, and each ring can be jumped on it
         g.echo_ring(0.01)
         g.wave = ECHO_GAP+0.05
         g.echo_ring(0.01)
-        assert (g.echo > 0.0) == (cast == 3)
-        assert cues(g,FX_RING) == (if cast == 3 { 1 } else { 0 })
+        assert (g.echo > 0.0) == (cast == BOTH)
+        assert cues(g,FX_RING) == (if cast == BOTH { 1 } else { 0 })
     }
     for height in [0.0f64,1.2] {
         let g = at_the_breach(3)
@@ -69,8 +69,8 @@ test "the furnace rakes ten clots across the marked line and only after both cas
             e.lunge = decay(e.lunge,0.0158)
             g.furnace(e,before)
         }
-        assert g.bolts.len() == (if cast == 3 { 10u64 } else { 0u64 })
-        if cast == 3 {
+        assert g.bolts.len() == (if cast == BOTH { 10u64 } else { 0u64 })
+        if cast == BOTH {
             // It crosses the runner's place once, from one side to the other.
             let first = g.bolts[0].vel.unit()
             let final = g.bolts[9].vel.unit()
@@ -85,8 +85,8 @@ test "the dam fails for 3.9 seconds, harmlessly, before daylight" {
     g.player.p = xyz(180.0,0.0,-788.0)
     g.player.pitch = 0.18
     g.shoot()
-    g.wound(0,9000,g.center.up(3.1),true,3)
-    assert g.stage == 6 && g.failing() && cues(g,FX_DAM_FALL) == 1
+    g.wound(0,9000,g.center.up(3.1),true,DAM_THROAT)
+    assert g.stage == RESTORED && g.failing() && cues(g,FX_DAM_FALL) == 1
     let petals = g.fx.petals
     for i in 0..(100.0*FAILING).to_i64()-2 {
         g.tick(Input {},0.01)
@@ -99,7 +99,7 @@ test "the dam fails for 3.9 seconds, harmlessly, before daylight" {
 test "a hit, a stagger and a kill never share a sound" {
     for case in 0..3i64 {
         let g = new_game()
-        g.summon(0,g.player.p.add(floor_at(0.0,-8.0)),0.0)
+        g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-8.0)),0.0)
         g.sounds.clear()
         let e = g.enemies[g.enemies.len()-1]
         if case == 2 { e.hp = 0 }
@@ -113,7 +113,7 @@ test "a hit, a stagger and a kill never share a sound" {
 test "the eighth shell and the seating block each announce themselves once" {
     let g = new_game()
     for i in 0..900 {
-        g.trigger(32,0.01)
+        g.trigger(KEY_FIRE,0.01)
         if g.player.ammo == 0 { break }
     }
     assert g.player.ammo == 0 && cues(g,FX_LAST) == 1 && cues(g,FX_BREECH) == 0
@@ -176,7 +176,7 @@ test "a runner who reads the lanes strafes into the hole in the furnace rake" {
                     seen = seen+0.01
                     let gap = e.rake_mark(e.rake_gap()).sub(g.player.p).flat()
                     let across = gap.dot(right(g.player.yaw))
-                    if seen > 0.25 && gap.len() > 0.5 && across.abs() > 0.3 { input.bits = if across > 0.0 { 16 } else { 8 } }
+                    if seen > 0.25 && gap.len() > 0.5 && across.abs() > 0.3 { input.bits = if across > 0.0 { KEY_RIGHT } else { KEY_LEFT } }
                 }
                 g.tick(input,0.01)
                 thrown = std.num.max(thrown,g.bolts.len())
@@ -198,9 +198,9 @@ test "one ordinary jump per ring clears both, from anywhere on the apron" {
             let input = Input {}
             let reach = g.player.p.sub(g.wave_center).flat().len()
             for r in [g.wave,g.echo] {
-                if r > 0.0 && r < reach && (reach-r)/19.0 < 0.26 && g.player.grounded { input.bits = 64 }
+                if r > 0.0 && r < reach && (reach-r)/19.0 < 0.26 && g.player.grounded { input.bits = KEY_JUMP }
             }
-            if input.bits == 64 { jumps = jumps+1 }
+            if input.bits == KEY_JUMP { jumps = jumps+1 }
             g.tick(input,0.01)
             if g.enemies[0].action != 1 { g.enemies[0].timer = 9.0 }
         }
@@ -221,7 +221,7 @@ test "the fall itself never shoves the runner: only the ride (ride_tests) moves 
         let stood = g.player.p
         g.enemies[0].hp = 0
         g.enemies[0].death = 0.001
-        g.stage = 6
+        g.stage = RESTORED
         g.victory = -FAILING
         for i in 0..(100.0*FAILING).to_i64()+10 { g.fall_apart(0.01) }
         assert g.player.p.distance(stood) == 0.0

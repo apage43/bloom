@@ -34,8 +34,8 @@ fn Audit.mark(mut a: Audit, land: Land, m: Mark, t: f64) {
     let p = m.p.up(m.lift)
     let here = wound_surface(land,p)
     let miss = (p.y-here.y).abs()
-    if miss > 0.03 { a.note(if m.kind >= 2 { 0 } else if m.kind == 0 { 1 } else { 2 },p,miss,t); return }
-    if m.kind < 2 { return }
+    if miss > 0.03 { a.note(if m.kind >= SHOOT { 0 } else if m.kind == STAIN { 1 } else { 2 },p,miss,t); return }
+    if m.kind < SHOOT { return }
     let r = m.width()*0.8
     for i in 0..6i64 {
         let q = p.add(facing(1.0472*i.to_f64()).mul(r))
@@ -53,10 +53,10 @@ fn Audit.look(mut a: Audit, g: Game) {
     let top = g.fx.aligned
     for i in a.seen..std.num.max(a.seen,top) { a.mark(g.land,g.fx.ground[i],t) }
     a.seen = top
-    if g.stage < 6 {
+    if g.stage < RESTORED {
         for i in 0..g.enemies.len() {
             let e = g.enemies[i]
-            if e.kind == 3 || e.toss != 0.0 || e.sling > 0.0 || e.birth > 0.0 || e.kind == HINGE { continue }
+            if e.kind == DAM || e.toss != 0.0 || e.sling > 0.0 || e.birth > 0.0 || e.kind == HINGE { continue }
             if e.p.distance(g.player.p) > 80.0 { continue }
             a.bodies = a.bodies+1
             let floor = support(g.land,e.p,e.p.y+0.35,0.31)
@@ -69,7 +69,7 @@ fn Audit.look(mut a: Audit, g: Game) {
                 if !e.snare.aloft() { for q in e.soles() { if support(g.land,q,q.y+0.405,0.04) < q.y-0.52 { a.note(15,q,q.y-support(g.land,q,q.y+0.405,0.04),t); break } } }
                 for j in (i+1)..g.enemies.len() {
                     let o = g.enemies[j]
-                    if o.hp <= 0 || o.birth > 0.0 || o.toss != 0.0 || o.kind == 3 || o.kind == HINGE { continue }
+                    if o.hp <= 0 || o.birth > 0.0 || o.toss != 0.0 || o.kind == DAM || o.kind == HINGE { continue }
                     let d = o.p.sub(e.p)
                     let near = 0.55*(e.clearance()+o.clearance())
                     if d.y.abs() < 1.2 && d.flat().len() < near { a.note(13,between(e.p,o.p,0.5),near-d.flat().len(),t) }

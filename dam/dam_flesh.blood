@@ -115,18 +115,18 @@ fn dam_limb(a: DamStep, frame: Carrier, i: i64, down: f64, mut c: Carcass) {
     let joint = mix(f[2].r*1.02,3.7*k,a.work)
     let shaft = band(root,knee,a.crook,6.0*k*slim*(1.0-0.24*down),joint,2.6,red,0.1)
     c.lay(shaft.pleated(0.6))
-    c.lay(Tissue { k:1.4,tone:xyz(red-0.1,0.3,0.0),fold:0.8,mat:16,..f[1] })
-    let fore = Tissue { k:1.2,tone:xyz(red+0.04,0.25,0.0),fold:0.7,mat:16,..f[2] }
+    c.lay(Tissue { k:1.4,tone:xyz(red-0.1,0.3,0.0),fold:0.8,mat:MEMBRANE,..f[1] })
+    let fore = Tissue { k:1.2,tone:xyz(red+0.04,0.25,0.0),fold:0.7,mat:MEMBRANE,..f[2] }
     // Over an open wrist it stands thick and swollen right down to the cut.
     if a.brace != 0 { fore = Tissue { c:fore.c.add(xyz(0.0,0.8,1.0)),tip:3.6*k,..fore } }
     // Crossing the floor the hand hangs from its wrist, and that is narrow.
     if a.rake > 0.0 { fore = Tissue { b:fore.b.add(xyz(0.0,0.9,0.0).mul(a.rake)),c:fore.c.add(rake_wrist(a.side).mul(a.rake)),tip:mix(fore.tip,1.8,a.rake),..fore } }
     c.lay(fore)
     let heavy = if i >= 6 { f[3].b.add(xyz(0.0,0.0,0.35)) } else { f[3].b }
-    c.lay(Tissue { k:1.1,tone:xyz(red+0.08,0.15,0.0),fold:0.7,mat:16,b:heavy,..f[3] })
+    c.lay(Tissue { k:1.1,tone:xyz(red+0.08,0.15,0.0),fold:0.7,mat:MEMBRANE,b:heavy,..f[3] })
     let hard = f[4].vital && !a.grip
     let heel = if a.grip { thumb_ball(a) } else { f[4] }
-    c.lay(Tissue { k:if hard { 0.55 } else { 0.7 },tone:xyz(if hard { red+0.2 } else { red },0.1,0.0),fold:0.5,mat:16,..heel })
+    c.lay(Tissue { k:if hard { 0.55 } else { 0.7 },tone:xyz(if hard { red+0.2 } else { red },0.1,0.0),fold:0.5,mat:MEMBRANE,..heel })
     if !back { dam_sinews(a,shaft,fore,red,mut c) }
     dam_toes(a,i,red,mut c)
     if i == 2 || i == 3 { dam_rake(a,i,red,f[4],mut c) }
@@ -227,8 +227,8 @@ fn toe_reach(s: f64, j: i64) -> Digit {
 fn thumb_ball(a: DamStep) -> Tissue {
     let s = a.side
     let k = a.size
-    let pad = mass(a.hand.add(xyz(0.2*s,-0.95,0.3).mul(k)),xyz(3.9,2.1,2.8).mul(k),0.0,0x604044,25)
-    let ball = mass(a.hand.add(xyz(-1.9*s,-0.05,-0.35)),xyz(1.55,1.15,1.7),0.35*s,0x604044,25)
+    let pad = mass(a.hand.add(xyz(0.2*s,-0.95,0.3).mul(k)),xyz(3.9,2.1,2.8).mul(k),0.0,0x604044,DAM_HIDE)
+    let ball = mass(a.hand.add(xyz(-1.9*s,-0.05,-0.35)),xyz(1.55,1.15,1.7),0.35*s,0x604044,DAM_HIDE)
     let u = a.clench.max(a.rake)
     Tissue { a:between(pad.a,ball.a,u),b:between(pad.b,ball.b,u),c:between(pad.c,ball.c,u),..ball }
 }
@@ -375,13 +375,13 @@ fn dam_face(e: Mob, p: Breach, frame: Carrier, mut c: Carcass) {
     // Then it is the burning rim of the wound, and counts as part of it.
     let wide = xyz(mix(2.95,2.85,h.open),mix(2.7,2.62,h.open),mix(1.75,2.0,h.open))
     let cuff = lump(h.iron.at(0.0,0.0,mix(0.72,0.15,h.open)),wide,h.tilt,mix(0.8,0.4,h.open),mix(0.55,0.9,h.open),0.3).pleated(0.6)
-    c.lay(if p.cast == 3 { vital(cuff,3) } else { cuff })
+    c.lay(if p.cast == BOTH { vital(cuff,DAM_THROAT) } else { cuff })
     // The eye is a wet slit between a heavy cheekbone and the stone on top.
     c.dress(band(s.at(4.3,3.0,-1.2-back),s.at(4.3,mix(1.05,2.3,h.open),1.6-back),s.at(1.76,mix(2.3,2.6,h.open),1.92-back),1.0-0.26*h.open,0.42,0.6,0.36,0.6).pleated(0.6))
     c.dress(band(s.at(4.2,3.6,-0.6-back),s.at(2.7,3.84,2.45-back),s.at(1.0,2.75,1.85-back),0.7,0.42,0.4,0.3,0.6).pleated(0.6))
     c.dress(lump(s.at(2.46,2.66,2.0-back),xyz(1.02,mix(0.40,0.05,h.shut),1.15),h.turn.add(xyz(0.24,0.0,0.0)),0.12,0.8,0.0).of(GROOVE))
     c.dress(lump(h.iron.at(0.0,0.0,2.6),xyz(1.94,1.94,2.0),h.tilt,0.12,1.0,0.0).of(GROOVE))
     // While the bars hold there is only the far fire behind them.
-    let lining = if p.cast == 3 { mass(between(h.iron.at(0.0,0.0,-0.6),h.m,h.open),between(xyz(2.3,2.2,1.6),xyz(2.56,1.922,2.112),h.open),0.031,0x78343b,16) } else { mass(h.iron.at(0.0,0.0,-0.6),xyz(2.3,2.2,1.6),0.0,0x78343b,16) }
-    c.lay(Tissue { k:0.12,tone:xyz(mix(0.55,0.95,h.open),0.0,mix(0.55,0.0,h.open)),fold:0.3,..if p.cast == 3 { vital(lining,3) } else { lining } }.of(RAW))
+    let lining = if p.cast == BOTH { mass(between(h.iron.at(0.0,0.0,-0.6),h.m,h.open),between(xyz(2.3,2.2,1.6),xyz(2.56,1.922,2.112),h.open),0.031,0x78343b,MEMBRANE) } else { mass(h.iron.at(0.0,0.0,-0.6),xyz(2.3,2.2,1.6),0.0,0x78343b,MEMBRANE) }
+    c.lay(Tissue { k:0.12,tone:xyz(mix(0.55,0.95,h.open),0.0,mix(0.55,0.0,h.open)),fold:0.3,..if p.cast == BOTH { vital(lining,DAM_THROAT) } else { lining } }.of(RAW))
 }

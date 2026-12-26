@@ -15,15 +15,15 @@ fn Game.ride_lab(mut g: Game, name: str) {
 fn Game.ride_input(mut g: Game, name: str, n: i64) -> Input {
     let what = look_part(name,2)
     let input = Input { elapsed:1.0/60.0 }
-    if g.stage == 5 && !g.enemies.is_empty() {
+    if g.stage == AT_DAM && !g.enemies.is_empty() {
         g.enemies[0].timer = 9.0
-        if what.contains("bridge") { g.enemies[0].grip = Grip { kind:1,age:9.0,caught:3.0 } }
+        if what.contains("bridge") { g.enemies[0].grip = Grip { kind:LEFT_WRIST,age:9.0,caught:3.0 } }
         if what.contains("left") { g.enemies[0].gape = xyz(-5.96,-0.73,3.04) }
         if what.contains("right") { g.enemies[0].gape = xyz(6.34,1.13,2.36) }
         g.lab_aim(g.enemies[0].organ(),0.12)
-        if what.contains("jump") && n == 158 { input.bits = 64 }
+        if what.contains("jump") && n == 158 { input.bits = KEY_JUMP }
         if what.contains("dash") && n >= 172 { input.bits = 128+16 }
-        if n >= 180 && n%4 == 0 { input.bits = input.bits | 32 }
+        if n >= 180 && n%4 == 0 { input.bits = input.bits | KEY_FIRE }
     } else if what.contains("look") { input.mx = if n%120 < 60 { 14.0 } else { -14.0 } }
     else if what.contains("down") && n < 212 { input.my = 18.0 }
     input

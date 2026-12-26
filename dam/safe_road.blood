@@ -14,8 +14,6 @@ namespace bloom
 //   GROWN  red how far out this piece starts, in thirtieths of a metre times
 //         255; green how lit it is; blue what it is: ff leaf, 80 root, 40 petal
 //   MOLTEN   red which lane, green which length of it (0 to 5), blue how hot
-const GROWN: i64 = 44
-const MOLTEN: i64 = 45
 const POURS: i64 = 6
 
 fn road_tint(out: f64, lit: f64, kind: i64) -> i64 {
@@ -36,7 +34,7 @@ fn SafeRoad.leaf(r: SafeRoad, foot: V3, turn: f64, half: f64, long: f64, open: f
     let lean = 0.62*(1.0-fall)+0.055+0.03*sin(4.3*seed)+0.05*sin(31.0*open)*(1.0-open)
     let tall = long*(0.4+0.6*beat_in(open,0.0,0.5))
     let c = foot.add(facing(turn).mul(tall*cos(lean))).up(tall*sin(lean))
-    Draw.shape(11,c.x,c.y,c.z,wide,tall,(0.085+0.5*(1.0-fall))*half/0.7,turn,lean-1.5707963,0.05*sin(5.3*seed),road_tint(out,1.0,0xff),GROWN)
+    Draw.shape(FINE_LEAF,c.x,c.y,c.z,wide,tall,(0.085+0.5*(1.0-fall))*half/0.7,turn,lean-1.5707963,0.05*sin(5.3*seed),road_tint(out,1.0,0xff),GROWN)
 }
 const KNOT: f64 = 0.74
 fn SafeRoad.knot(r: SafeRoad, k: i64, side: f64, strand: f64) -> V3 {
@@ -91,7 +89,7 @@ fn SafeRoad.sprig(r: SafeRoad, out: f64, side: f64, size: f64, up: f64, time: f6
         let s = size*up*(1.0-0.17*n)
         let lean = 1.13-0.24*n+0.04*sin(time*2.1+3.0*out+n)
         let c = foot.add(facing(a).mul(s*cos(lean))).up(s*sin(lean))
-        Draw.shape(11,c.x,c.y,c.z,0.36*s,s,0.10*s,a,lean-1.5707963,0.0,road_tint(out,1.0,0xff),GROWN)
+        Draw.shape(FINE_LEAF,c.x,c.y,c.z,0.36*s,s,0.10*s,a,lean-1.5707963,0.0,road_tint(out,1.0,0xff),GROWN)
     }
 }
 // A bell of five petals hanging open towards the runner.
@@ -100,10 +98,10 @@ fn road_bell(p: V3, yaw: f64, nod: f64, size: f64, out: f64, phase: f64) needs {
     for i in 0..5i64 {
         let a = 1.2566371*i.to_f64()+phase
         Draw.push(0.0,0.0,0.0,0.0,0.0,a,1.0)
-        Draw.shape(11,0.0,0.42,-0.30,0.33,0.47,0.17,0.0,-0.62,0.0,road_tint(out,1.0,0x40),GROWN)
+        Draw.shape(FINE_LEAF,0.0,0.42,-0.30,0.33,0.47,0.17,0.0,-0.62,0.0,road_tint(out,1.0,0x40),GROWN)
         Draw.pop()
     }
-    Draw.shape(3,0.0,0.0,-0.18,0.11,0.11,0.24,0.0,0.0,0.0,0x2c6b4c,6)
+    Draw.shape(LEAF,0.0,0.0,-0.18,0.11,0.11,0.24,0.0,0.0,0.0,0x2c6b4c,FOLIAGE)
     Draw.pop()
 }
 // Bells standing low outside the cords, in pairs, all the way to the place to
@@ -230,6 +228,6 @@ fn grown_over(from: V3, mark: V3, growth: f64, on: f64) needs { Draw } {
     }
     for i in 0..3i64 {
         let q = between(a,b,0.22+0.28*i.to_f64())
-        Draw.shape(11,q.x,q.y+0.05,q.z,0.62*on,0.72*on,0.07,if i%2 == 0 { 0.5 } else { 2.6 },-1.5707963,0.0,road_tint(8.0,1.0,0xff),GROWN)
+        Draw.shape(FINE_LEAF,q.x,q.y+0.05,q.z,0.62*on,0.72*on,0.07,if i%2 == 0 { 0.5 } else { 2.6 },-1.5707963,0.0,road_tint(8.0,1.0,0xff),GROWN)
     }
 }

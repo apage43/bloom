@@ -25,7 +25,7 @@ fn finish_run(mut g: Game, driver: Pilot, limit: i64) -> bool {
         simulate(mut g,input)
         g.sounds.clear()
         if g.player.health == 0 { return false }
-        if g.stage == 6 { return true }
+        if g.stage == RESTORED { return true }
     }
     false
 }
@@ -35,7 +35,7 @@ fn reach_peak(mut g: Game, driver: Pilot, id: i64, loose: i64) -> bool {
         let input = pilot(g,driver)
         simulate(mut g,input)
         g.sounds.clear()
-        if g.stage == 6 || g.player.health == 0 { return false }
+        if g.stage == RESTORED || g.player.health == 0 { return false }
         if g.bout_alive(id) >= loose { return true }
     }
     false
@@ -65,9 +65,9 @@ test "no animal in any staged fight arrives in the player's lap or close behind 
             assert fair_arrivals(before,g)
             assert g.enemies.len() <= 17
             for id in 0..=BOUTS { assert g.bout_alive(id) <= arena(id).cap+1 }
-            if g.stage == 6 { break }
+            if g.stage == RESTORED { break }
         }
-        assert g.stage == 6 && g.player.health > 0
+        assert g.stage == RESTORED && g.player.health > 0
     }
 }
 
@@ -92,12 +92,12 @@ fn peak_and_back(first: i64, last: i64) {
         if id != RIVERBED { assert finish_run(mut g,driver,60000); continue }
         // Out of the bed on foot, by the trail, to the ports at its far end.
         g.enemies.clear()
-        g.stage = 0
+        g.stage = UPPER_ROAD
         g.next = 4
         // Which lane it ends in depends on where the fall ended; from either
         // the lock is there to be shot.
         let there = follow_petals(mut g,floor_at(-216.6,-96.3),3600)
-        assert there || (g.player.p.x < -213.0 && g.live_lock() == 2 && shot_from(g,g.player.p,g.marker))
+        assert there || (g.player.p.x < -213.0 && g.live_lock() == PLATES_LOCK && shot_from(g,g.player.p,g.marker))
     }
 }
 
@@ -111,16 +111,16 @@ test "running through every fight without shooting an animal still reaches the d
         let driver = Pilot { lower }
         for i in 0..60000 {
             // The hanging load and the pool still have to be shot for.
-            let needed = g.hint == 31 || (g.live_lock() == 5 && g.next > 26)
+            let needed = g.hint == 31 || (g.live_lock() == RED_GATE && g.next > 26)
             let input = if needed { pilot(g,driver) } else { blind(mut g,driver) }
             simulate(mut g,input)
             g.sounds.clear()
             g.player.health = 100
             assert g.enemies.len() <= 17
             for e in g.enemies { assert e.bout < 0 || e.hp <= 0 || e.p.sub(g.player.p).len() < 79.0 }
-            if g.stage == 5 { break }
+            if g.stage == AT_DAM { break }
         }
-        assert g.stage == 5
+        assert g.stage == AT_DAM
     }
 }
 
@@ -129,18 +129,18 @@ test "coming into a fight from its far side wakes it in front of the player, not
         let g = new_game()
         g.guide = true
         let (p,look,opened) = match id {
-            0 => (xyz(-133.0,36.0,-42.0),1.0f64,2i64),
-            1 => (xyz(-196.0,30.0,-90.0),1.0f64,2i64),
-            2 => (floor_at(-214.0,-90.0),1.0f64,2i64),
-            3 => (xyz(-268.0,22.0,-258.0),-1.0f64,6i64),
-            4 => (xyz(-128.0,16.0,-426.0),2.0f64,6i64),
-            5 => (floor_at(-174.0,-664.0),-1.0f64,30i64),
+            0 => (xyz(-133.0,36.0,-42.0),1.0f64,LATCH_OPEN),
+            1 => (xyz(-196.0,30.0,-90.0),1.0f64,LATCH_OPEN),
+            2 => (floor_at(-214.0,-90.0),1.0f64,LATCH_OPEN),
+            3 => (xyz(-268.0,22.0,-258.0),-1.0f64,UP_TO_PLATES),
+            4 => (xyz(-128.0,16.0,-426.0),2.0f64,UP_TO_PLATES),
+            5 => (floor_at(-174.0,-664.0),-1.0f64,UP_TO_SOUTH),
             // Off the lift. The last few metres behind it are out of every door's range.
-            6 => (xyz(-233.0,4.0,-761.0),1.0f64,62i64),
-            7 => (xyz(-85.0,55.0,-774.0),-1.0f64,126i64),
-            9 => (xyz(-46.0,48.0,-41.0),1.0f64,2i64),
-            10 => (floor_at(-180.0,-558.0),-1.0f64,30i64),
-            _ => (floor_at(-5.0,-692.0),0.0f64,254i64)
+            6 => (xyz(-233.0,4.0,-761.0),1.0f64,UP_TO_RED),
+            7 => (xyz(-85.0,55.0,-774.0),-1.0f64,UP_TO_PUMP),
+            9 => (xyz(-46.0,48.0,-41.0),1.0f64,LATCH_OPEN),
+            10 => (floor_at(-180.0,-558.0),-1.0f64,UP_TO_SOUTH),
+            _ => (floor_at(-5.0,-692.0),0.0f64,UP_TO_SHUTTERS)
         }
         g.opened = opened
         g.next = match id { 0 => 5, 1 => 7, 2 => 6, 3 => 12, 4 => 17, 5 => 27, 6 => 31, 7 => 42, 9 => 3, 10 => 25, _ => 51 }
@@ -163,8 +163,8 @@ test "coming into a fight from its far side wakes it in front of the player, not
 
 test "leaving a fight and coming back takes up what is left of it, never a second helping" {
     let g = new_game()
-    g.opened = 2
-    g.stage = 1
+    g.opened = LATCH_OPEN
+    g.stage = QUARRY
     g.next = 4
     let edge = waypoint(4)
     g.player = Player { p:xyz(-105.0,floor_level(g.land,xyz(-105.0,38.0,-42.0)),-42.0),yaw:towards(floor_at(-1.0,0.0)) }
@@ -190,8 +190,8 @@ test "leaving a fight and coming back takes up what is left of it, never a secon
 
 test "the red pool always finishes, even if its animals are lost somewhere they cannot feed it" {
     let g = new_game()
-    g.opened = 30
-    g.stage = 3
+    g.opened = UP_TO_SOUTH
+    g.stage = GALLERIES
     g.next = 27
     g.player = Player { p:floor_at(-176.0,-632.0) }
     // Kill the whole cast in the wrong place.
@@ -202,7 +202,7 @@ test "the red pool always finishes, even if its animals are lost somewhere they 
         }
         if g.enemies.len() > 8 { g.enemies.clear() }
     }
-    assert g.live_lock() == 5 && g.bouts.sent[RED_POOL.to_u64()] >= arena(RED_POOL).count
+    assert g.live_lock() == RED_GATE && g.bouts.sent[RED_POOL.to_u64()] >= arena(RED_POOL).count
     for i in 0..3000 {
         g.clock = g.clock+0.01
         g.stage_fights(0.01)
@@ -210,9 +210,9 @@ test "the red pool always finishes, even if its animals are lost somewhere they 
             if g.enemies[e].hp > 0 && g.enemies[e].birth <= 1.7 { g.root_food(g.enemies[e].p); g.enemies[e].hp = 0; break }
         }
         if g.enemies.len() > 8 { g.enemies.clear() }
-        if g.live_lock() != 5 { break }
+        if g.live_lock() != RED_GATE { break }
     }
-    assert g.intake == 5 && g.live_lock() == 6
+    assert g.intake == 5 && g.live_lock() == GASKET
 }
 
 // Every opening admits what it says it does, is reached from its fitting in a
@@ -231,7 +231,7 @@ test "every way in fits its animal, its place and the route past it" {
             if o.gap > 0.0 { assert g.wall(o.p.up(1.3),o.d,o.gap) > o.gap-0.75 && (e.out.len()-1.0).abs() < 0.02 }
             else { for a in 0..8i64 { assert g.wall(o.p.up(1.2),facing(a.to_f64()*0.785398),2.5) >= 2.5 } }
             let fits = false
-            for kind in 0..3i64 {
+            for kind in [SHOULDER,BELLOWS,TRIP] {
                 if !e.suits(kind) { continue }
                 fits = true
                 g.enemies.clear()
@@ -259,8 +259,8 @@ test "a pack takes turns, and nothing out of sight takes the last of a life" {
     let g = new_game()
     g.player = Player { p:xyz(-125.0,36.0,-42.0) }
     g.clock = 20.0
-    g.summon(0,xyz(-125.0,36.0,-46.0),0.0)
-    g.summon(0,xyz(-125.0,36.0,-38.0),0.0)
+    g.summon(SHOULDER,xyz(-125.0,36.0,-46.0),0.0)
+    g.summon(SHOULDER,xyz(-125.0,36.0,-38.0),0.0)
     g.enemies[0].bout = PLAZA
     g.enemies[1].bout = PLAZA
     assert g.fair_turn(g.enemies[0]) && g.fair_turn(g.enemies[1])

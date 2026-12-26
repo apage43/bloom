@@ -3,8 +3,6 @@ namespace bloom
 // A service walk corkscrews down the outside of the wet shaft. There is no
 // trigger at the corners. Stepping off onto either cheek or dropping to the
 // floor early is a quicker, more exposed route to the back of the pump.
-const SCOUR: i64 = 10
-const DRAINED: i64 = 1024
 fn scour_stop(i: i64) -> V3 {
     match i {
         0 => waypoint(50),
@@ -43,8 +41,8 @@ fn Land.scour(mut land: Land) {
     // Never put a windowless door at the mouth of a drop. The cut-away
     // vestibule frames the suspended animal all the way along the top run.
     land.door(SCOUR,28.0,33.0,-678.0,17.26,1.48)
-    land.add(slab(28.0,45.08,-678.0,20.8,3.51,3.55,0x694032,26))
-    land.add(slab(-19.0,27.8,-711.5,15.6,1.14,11.28,0x874731,23))
+    land.add(slab(28.0,45.08,-678.0,20.8,3.51,3.55,0x694032,TIDE_CONCRETE))
+    land.add(slab(-19.0,27.8,-711.5,15.6,1.14,11.28,0x874731,TREAD_PLATE))
     land.press_bed()
     for s in [-1.0f64,1.0] {
         land.cover(-19.0+s*7.36,27.8,-711.5,0.84,1.19,10.95)
@@ -84,7 +82,7 @@ fn Land.scour(mut land: Land) {
     // A narrow blind on the back of the throat. A shot from the nose or
     // the high apron hits steel, not a switch through the floor.
     land.drum_hull(sump(),4.27,20.54)
-    land.add(slab(-19.0,5.62,-721.13,10.92,1.36,6.75,0x433635,1))
+    land.add(slab(-19.0,5.62,-721.13,10.92,1.36,6.75,0x433635,IRON))
     for x in [-23.87f64,-14.13] { land.sill(x,0.0,-720.5,1.64,5.39,4.63) }
     // Enclose the wedge between the two cheeks and the cylinder with the
     // cast inspection plate and a low apron. A player leaning into the
@@ -210,18 +208,18 @@ fn Game.in_scour(mut g: Game) {
 fn bilge_footing() needs { Draw } {
     Draw.push(-11.6,0.0,-738.14,0.0,0.0,0.0,1.0)
     block(0.0,0.16,0.0,3.5,0.5,4.64,BASALT_COPE,BASALT)
-    block(0.0,2.52,0.0,3.16,0.22,4.3,BLACK_IRON,IRON)
-    for z in [-1.7f64,1.7] { block(-1.53,1.4,z,0.1,2.2,0.3,WORN_IRON,IRON) }
+    block(0.0,2.52,0.0,3.16,0.22,4.3,BLACK_IRON,DULL_IRON)
+    for z in [-1.7f64,1.7] { block(-1.53,1.4,z,0.1,2.2,0.3,WORN_IRON,DULL_IRON) }
     // The door, on the side the runner comes from.
-    block(-1.56,1.4,0.0,0.1,1.7,2.1,0x2e2826,IRON)
-    for i in 0..4i64 { block(-1.62,0.85+0.36*i.to_f64(),0.0,0.08,0.12,1.5,0x15100f,IRON) }
-    for y in [0.72f64,2.08] { for z in [-0.9f64,0.9] { Draw.rod(-1.58,y,z,-1.66,y,z,0.09,0.09,0x9a8468,IRON) } }
+    block(-1.56,1.4,0.0,0.1,1.7,2.1,0x2e2826,DULL_IRON)
+    for i in 0..4i64 { block(-1.62,0.85+0.36*i.to_f64(),0.0,0.08,0.12,1.5,0x15100f,DULL_IRON) }
+    for y in [0.72f64,2.08] { for z in [-0.9f64,0.9] { Draw.rod(-1.58,y,z,-1.66,y,z,0.09,0.09,0x9a8468,DULL_IRON) } }
     // Suction down the end wall, delivery over the top of it.
     for side in [-1.0f64,1.0] {
-        Draw.rod(0.55*side,-0.1,2.3,0.55*side,1.9,2.3,0.27,0.27,RUST_IRON,IRON)
-        Draw.shape(1,0.55*side,1.9,2.3,0.28,0.28,0.28,0.0,0.0,0.0,RUST_IRON,IRON)
-        Draw.rod(0.55*side,1.0,2.3,0.55*side,1.16,2.3,0.36,0.36,BLACK_IRON,IRON)
+        Draw.rod(0.55*side,-0.1,2.3,0.55*side,1.9,2.3,0.27,0.27,RUST_IRON,DULL_IRON)
+        Draw.shape(BALL,0.55*side,1.9,2.3,0.28,0.28,0.28,0.0,0.0,0.0,RUST_IRON,DULL_IRON)
+        Draw.rod(0.55*side,1.0,2.3,0.55*side,1.16,2.3,0.36,0.36,BLACK_IRON,DULL_IRON)
     }
-    Draw.rod(-0.55,1.9,2.3,0.55,1.9,2.3,0.27,0.27,RUST_IRON,IRON)
+    Draw.rod(-0.55,1.9,2.3,0.55,1.9,2.3,0.27,0.27,RUST_IRON,DULL_IRON)
     Draw.pop()
 }

@@ -98,7 +98,7 @@ fn Drill.pop(mut d: Drill) -> i64 {
 }
 fn phrase(a: i64, b: i64, c: i64, d: i64, e: i64) -> [i64;8] { [a,b,c,d,e,NOTHING,NOTHING,NOTHING] }
 // Before the first wrist, until the second flower is spent, and the open gate.
-fn Game.dam_act(g: Game) -> i64 { if g.stage < 5 { 0 } else if g.cast == 3 { 3 } else if g.braces != 0 { 2 } else { 1 } }
+fn Game.dam_act(g: Game) -> i64 { if g.stage < AT_DAM { 0 } else if g.cast == BOTH { 3 } else if g.braces != 0 { 2 } else { 1 } }
 // The phrase after this one. Each act walks through its own list; where the
 // runner has been standing can cut in, but never twice running.
 fn Game.choose(mut g: Game) {
@@ -157,7 +157,7 @@ fn Game.choose(mut g: Game) {
 }
 // Each flower it is dealt takes a weapon off it.
 fn Game.has_move(g: Game, e: Mob, m: i64) -> bool {
-    match m { 0 => !button(g.cast,1), 2 => g.cast != 2, 3 => !e.grip.pinned() && !e.grip.live() && g.cast != 3, _ => true }
+    match m { HAMMER => !button(g.cast,BINDWEED), VOLLEY => g.cast != SUNFLOWER, HAND => !e.grip.pinned() && !e.grip.live() && g.cast != BOTH, _ => true }
 }
 // Called when a blow has gone home. Sets up the next, or lets it hang.
 fn Game.follow(mut g: Game, mut e: Mob) {
@@ -209,7 +209,7 @@ fn Game.follow(mut g: Game, mut e: Mob) {
 fn Game.reach_out(mut g: Game, mut e: Mob) {
     g.drill.hand = false
     // With one wrist gone it is always the one that is left that the nail hangs on.
-    let kind: i64 = if button(g.braces,1) { 1 } else if button(g.braces,2) { 2 } else if e.target.x < e.p.x { 1 } else { 2 }
+    let kind: i64 = if button(g.braces,LEFT_WRIST) { LEFT_WRIST } else if button(g.braces,RIGHT_WRIST) { RIGHT_WRIST } else if e.target.x < e.p.x { LEFT_WRIST } else { RIGHT_WRIST }
     g.drill.lately = 4.0
     e.grip = Grip { kind,loose:true,lane:clamp(g.player.p.z,-786.84,-781.93) }
     g.cue(FX_HAUL,e.grip.start(),1.1*g.regard(e.grip.start()))
@@ -232,10 +232,10 @@ fn Game.reach_out(mut g: Game, mut e: Mob) {
 // killing it is what fills the thorns again.
 fn Game.call_in(mut g: Game, act: i64) {
     if g.spell_time > 0.0 || g.cast == 0 { return }
-    for e in g.enemies { if e.kind != 3 && e.hp > 0 { return } }
+    for e in g.enemies { if e.kind != DAM && e.hp > 0 { return } }
     let side = if g.player.p.x < 180.0 { 1.0 } else { -1.0 }
     let low = xyz(180.0+side*24.2,0.0,-768.7)
-    let kind: i64 = if act == 2 { 0 } else { 2 }
+    let kind: i64 = if act == 2 { SHOULDER } else { TRIP }
     g.enter(kind,low,0.51,g.door_for(kind,low))
 }
 // The arm that held it is off, and it was all on that arm. The blow it was
@@ -298,16 +298,16 @@ fn Game.watch_ground(mut g: Game, dt: f64) {
     }
 }
 fn Game.beset(g: Game) -> bool {
-    for e in g.enemies { if e.kind != 3 && e.hp > 0 && e.birth <= 0.0 && e.snare.hold <= 0.0 && e.p.sub(g.player.p).len() < 24.0 { return true } }
+    for e in g.enemies { if e.kind != DAM && e.hp > 0 && e.birth <= 0.0 && e.snare.hold <= 0.0 && e.p.sub(g.player.p).len() < 24.0 { return true } }
     false
 }
 // Where the teeth are going. An opening that was earned is never shut on.
 fn Game.lid_wanted(g: Game) -> f64 {
-    if g.stage != 5 || !g.engaged || g.spell_time > 0.0 { 0.0 } else if g.drill.held > 0.0 { if g.drill.held < HELD-CATCHES && g.drill.held > HELD-CATCHES-PRIZE { -1.0 } else { 0.0 } } else if g.drill.open > 0.0 { -1.0 } else if g.drill.tear > 0.0 { 0.0 } else if g.drill.shut > 0.0 { 1.0 } else { 0.0 }
+    if g.stage != AT_DAM || !g.engaged || g.spell_time > 0.0 { 0.0 } else if g.drill.held > 0.0 { if g.drill.held < HELD-CATCHES && g.drill.held > HELD-CATCHES-PRIZE { -1.0 } else { 0.0 } } else if g.drill.open > 0.0 { -1.0 } else if g.drill.tear > 0.0 { 0.0 } else if g.drill.shut > 0.0 { 1.0 } else { 0.0 }
 }
 // Where they are heard and seen from: the nearest wrist that still has any.
 fn Game.maw(g: Game) -> V3 {
-    if g.braces == 3 { return g.enemies[0].organ() }
+    if g.braces == BOTH { return g.enemies[0].organ() }
     let near: i64 = if g.player.p.x < 180.0 { 1 } else { 2 }
     brace_organ(if button(g.braces,near) { 3-near } else { near })
 }
@@ -330,23 +330,23 @@ fn Game.flinches(mut g: Game, harm: i64) {
         return
     }
     // Act two does not only cover up: it sends the hand.
-    if g.drill.dealt >= FLINCH && g.cast != 3 && g.braces != 0 && g.drill.lately == 0.0 && !g.enemies[0].grip.live() {
+    if g.drill.dealt >= FLINCH && g.cast != BOTH && g.braces != 0 && g.drill.lately == 0.0 && !g.enemies[0].grip.live() {
         g.drill.called = true
         g.drill.lately = 4.0
         g.drill.dealt = 0
         return
     }
-    if g.drill.dealt >= (if g.cast == 3 { TENDER } else { FLINCH }) { g.bite(CLENCH+(if g.cast == 3 { 0.4 } else { 0.0 })) }
+    if g.drill.dealt >= (if g.cast == BOTH { TENDER } else { FLINCH }) { g.bite(CLENCH+(if g.cast == BOTH { 0.4 } else { 0.0 })) }
 }
 fn Game.work_lid(mut g: Game, mut e: Mob, dt: f64) {
     let want = g.lid_wanted()
     let way: i64 = if want > e.lid { 1 } else if want < e.lid { -1 } else { 0 }
     if way != 0 && want != g.drill.bitten.to_f64() {
         // Ordinary return from a clench. Only a prize gets both catches.
-        if g.cast == 3 && want == 0.0 && e.lid > 0.0 && g.spell_time == 0.0 { g.cue(FX_UNLATCH,g.maw(),1.0) }
-        if want == 1.0 { g.cue(if g.cast == 3 { FX_SHUT_IRON } else { FX_SHUT_BONE },g.maw(),1.0) }
+        if g.cast == BOTH && want == 0.0 && e.lid > 0.0 && g.spell_time == 0.0 { g.cue(FX_UNLATCH,g.maw(),1.0) }
+        if want == 1.0 { g.cue(if g.cast == BOTH { FX_SHUT_IRON } else { FX_SHUT_BONE },g.maw(),1.0) }
         if want == -1.0 {
-            g.cue(if g.cast == 3 { FX_SPRING_IRON } else { FX_SPRING_BONE },g.maw(),1.0)
+            g.cue(if g.cast == BOTH { FX_SPRING_IRON } else { FX_SPRING_BONE },g.maw(),1.0)
             g.drill.sprung = 0.0
             g.drill.from = e.lid
         }
@@ -364,7 +364,7 @@ fn Game.work_lid(mut g: Game, mut e: Mob, dt: f64) {
 }
 // What a shot into the wrists or the throat is worth: what it looks like.
 fn Mob.worth(e: Mob) -> f64 { if e.lid > 0.5 { 0.0 } else if e.lid < -0.5 { WIDE_WORTH } else { 1.0 } }
-fn Game.bared(g: Game) -> f64 { if g.enemies.is_empty() || g.enemies[0].kind != 3 { 1.0 } else { g.enemies[0].worth() } }
+fn Game.bared(g: Game) -> f64 { if g.enemies.is_empty() || g.enemies[0].kind != DAM { 1.0 } else { g.enemies[0].worth() } }
 // Thorns standing where the weight comes down.
 fn Game.thorned(g: Game, p: V3, reach: f64) -> bool {
     for t in g.thickets {
@@ -405,7 +405,7 @@ fn Game.run_to(g: Game, most: f64) -> V3 {
 // The wrist under it, on the side the fist went.
 fn Game.loaded(g: Game) -> i64 { let k = g.enemies[0].pulling(); if button(g.braces,k) { 3-k } else { k } }
 fn Game.torn_open(mut g: Game) {
-    if g.braces == 3 { return }
+    if g.braces == BOTH { return }
     let at = brace_organ(g.loaded())
     let out = g.player.eye().sub(at).flat().unit()
     g.shake = g.shake.max(0.7)
@@ -416,7 +416,7 @@ fn Game.torn_open(mut g: Game) {
 // An animal it has called in waits its turn: it goes as the wall draws breath,
 // and never so that both land together.
 fn Game.wall_waits(g: Game, e: Mob) -> bool {
-    if g.stage != 5 || g.enemies.is_empty() || g.enemies[0].kind != 3 { return true }
+    if g.stage != AT_DAM || g.enemies.is_empty() || g.enemies[0].kind != DAM { return true }
     let d = g.enemies[0]
     let lands = e.tell_time()+0.7
     if g.spell_time > 0.0 || g.spill.active() { return false }

@@ -4,27 +4,27 @@ namespace bloom
 // the upstream face. They give a line through white glare without a waypoint.
 fn depth_rod(p: V3, dir: V3, height: f64, tilt: f64) needs { Draw } {
     Draw.push(p.x,p.y,p.z,towards(dir),0.0,tilt,1.0)
-    Draw.rod(0.0,-0.42,0.0,0.0,height,0.0,0.097,0.064,0x4b3530,1)
-    Draw.rod(0.0,-0.12,0.0,0.0,0.265,0.0,0.163,0.156,0x887d6f,22)
+    Draw.rod(0.0,-0.42,0.0,0.0,height,0.0,0.097,0.064,0x4b3530,IRON)
+    Draw.rod(0.0,-0.12,0.0,0.0,0.265,0.0,0.163,0.156,0x887d6f,CAST_CONCRETE)
     let n = (height*4.0).to_i64()
     for i in 1..n {
         let t = i.to_f64()*0.25
-        Draw.rod(0.0,t,0.0,0.0,t+0.085,0.0,0.097,0.096,if i%4 == 0 { 0xde5127 } else { 0xe8d5ae },11)
+        Draw.rod(0.0,t,0.0,0.0,t+0.085,0.0,0.097,0.096,if i%4 == 0 { 0xde5127 } else { 0xe8d5ae },ENAMEL)
     }
     Draw.push(0.0,height,0.0,1.570796,0.0,0.0,1.0)
-    ashRing(0.0,0.0,0.0,0.189,0.041,0.11,10,0xbb743b,2)
+    ashRing(0.0,0.0,0.0,0.189,0.041,0.11,10,0xbb743b,BRASS)
     Draw.pop()
-    block(0.0,height+0.22,0.0,0.28,0.052,0.44,0x572d19,1)
+    block(0.0,height+0.22,0.0,0.28,0.052,0.44,0x572d19,IRON)
     // Smoked glass round a wick, held in iron. It has to look like a lamp
     // from half a metre, when a boot is standing next to it.
-    block(0.0,height+0.38,0.0,0.15,0.284,0.17,0x8c3a0c,5)
-    Draw.rod(0.0,height+0.27,0.0,0.0,height+0.47,0.0,0.081,0.074,0xffb04c,5)
+    block(0.0,height+0.38,0.0,0.15,0.284,0.17,0x8c3a0c,GLOWING)
+    Draw.rod(0.0,height+0.27,0.0,0.0,height+0.47,0.0,0.081,0.074,0xffb04c,GLOWING)
     for a in [-1.0f64,1.0] {
-        for b in [-1.0f64,1.0] { block(a*0.082,height+0.38,b*0.092,0.026,0.3,0.026,0x35241a,1) }
-        block(a*0.084,height+0.39,0.0,0.014,0.018,0.19,0x35241a,1)
-        block(0.0,height+0.39,a*0.094,0.17,0.018,0.014,0x35241a,1)
+        for b in [-1.0f64,1.0] { block(a*0.082,height+0.38,b*0.092,0.026,0.3,0.026,0x35241a,IRON) }
+        block(a*0.084,height+0.39,0.0,0.014,0.018,0.19,0x35241a,IRON)
+        block(0.0,height+0.39,a*0.094,0.17,0.018,0.014,0x35241a,IRON)
     }
-    Draw.shape(0,0.0,height+0.57,-0.12,0.34,0.085,0.67,0.0,-0.13,0.0,0xa66832,2)
+    Draw.shape(BOX,0.0,height+0.57,-0.12,0.34,0.085,0.67,0.0,-0.13,0.0,0xa66832,BRASS)
     Draw.pop()
 }
 fn throw_line(a: V3, b: V3, side: f64, mut rng: u64) needs { Draw } {
@@ -45,7 +45,7 @@ fn throw_line(a: V3, b: V3, side: f64, mut rng: u64) needs { Draw } {
         let q = p.up(h).sub(right(towards(axis)).mul(h*tilt))
         if j != 0 && j%5 != 4 && !pool {
             let mid = q.add(last).mul(0.5).up(-1.3-0.58*rand01(mut rng))
-            Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.019,0.019,12,0x65482f,1)
+            Draw.sweep(last.x,last.y,last.z,mid.x,mid.y,mid.z,q.x,q.y,q.z,0.019,0.019,12,0x65482f,IRON)
         }
         last = q
     }
@@ -74,8 +74,8 @@ fn salt_soundings(seed: u64) needs { Draw } {
             let scale = r*(0.27+rand01(mut rng)*0.74)
             let loc = a.add(dir.mul((rand01(mut rng)-0.5)*19.6)).add(off.mul(5.0*rand01(mut rng)))
             let y = (0.12+rand01(mut rng)*0.19)*r
-            Draw.shape(2,loc.x,-0.12,loc.z,scale,y,scale*1.96,tangent,0.067,0.047,0xb5a190,15)
-            Draw.shape(2,loc.x,0.65*y-0.16,loc.z,scale*1.043,y*0.53,scale*1.87,tangent,0.054,0.098,0xe1cfb3,20)
+            Draw.shape(BOULDER,loc.x,-0.12,loc.z,scale,y,scale*1.96,tangent,0.067,0.047,0xb5a190,ROCK)
+            Draw.shape(BOULDER,loc.x,0.65*y-0.16,loc.z,scale*1.043,y*0.53,scale*1.87,tangent,0.054,0.098,0xe1cfb3,SALT_CRUST)
         }
     }
 }
@@ -85,7 +85,7 @@ fn flood_lip(mut rng: u64) needs { Draw } {
     for i in 0..12 {
         let x = -16.1+i.to_f64()*1.63
         let r = 0.71+0.41*rand01(mut rng)
-        Draw.shape(2,x,46.86,-49.69,1.31*r,0.97*r,0.81*r,x,0.23,-0.09,0x65554f,22)
-        Draw.rod(x,47.71,-49.6,x+0.48,46.81,-50.1-r,0.065,0.06,0x8e4324,1)
+        Draw.shape(BOULDER,x,46.86,-49.69,1.31*r,0.97*r,0.81*r,x,0.23,-0.09,0x65554f,CAST_CONCRETE)
+        Draw.rod(x,47.71,-49.6,x+0.48,46.81,-50.1-r,0.065,0.06,0x8e4324,IRON)
     }
 }

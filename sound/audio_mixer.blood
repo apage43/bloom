@@ -4,7 +4,6 @@ const RATE: i64 = 48000
 const PLAY: i64 = 1
 const PAUSE: i64 = 2
 const DEAD: i64 = 4
-const RESTORED: i64 = 6
 const MENU: i64 = 7
 
 @repr(C) @derive(Copy)
@@ -192,7 +191,7 @@ fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
                 if old.id == RACK && old.gain >= 1.0 { m.voices[i].stop = true }
                 // The final seat can share a frame with a shot into the gate
                 // or the second stamp. Keep the click without stacking peaks.
-                if ear.stage == 5 && t.id == GUN && old.id == FX_BREECH.to_u64() && m.voices[i].pos == 0 {
+                if ear.stage == AT_DAM && t.id == GUN && old.id == FX_BREECH.to_u64() && m.voices[i].pos == 0 {
                     m.voices[i].source.gain = old.gain*0.61
                 }
             }
@@ -263,7 +262,7 @@ fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
                 m.reflect(t,take,d.right,d.forward,d.reflection*0.48)
             } else {
                 m.reflect(t,take,d.right,d.forward,d.reflection)
-                if ear.stage == 3 { m.reflect(t,take,17.0,14.0,0.14) }
+                if ear.stage == GALLERIES { m.reflect(t,take,17.0,14.0,0.14) }
             }
         }
     }

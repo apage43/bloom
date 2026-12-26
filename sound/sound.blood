@@ -225,7 +225,7 @@ const UNDER_DECK: i64 = 2
 const SPIRAL: i64 = 3
 const SCOURED: i64 = 4
 fn Game.listening_space(g: Game, p: V3) -> i64 {
-    if g.stage == 4 {
+    if g.stage == CROWN {
         if g.next <= 44 { return OVERLOOK }
         if in_winding_house(p) { return if button(g.opened,DRAINED) { SCOURED } else { SPIRAL } }
     }
@@ -236,16 +236,16 @@ fn Game.listening_space(g: Game, p: V3) -> i64 {
 // The numbers are the slots in score_slot.
 fn Game.music_cut(g: Game) -> i64 {
     if g.stage == RESTORED { return HOME }
-    if g.stage == 5 { return if g.cast == 3 { HOLE } else if g.engaged { ARRIVAL } else { BREAKING } }
-    if g.stage == 4 {
+    if g.stage == AT_DAM { return if g.cast == BOTH { HOLE } else if g.engaged { ARRIVAL } else { BREAKING } }
+    if g.stage == CROWN {
         // The crest lets go underfoot: that is the spillway's downbeat.
         if g.flood > 0.0 { return BREAKING }
         if g.next <= 44 { return CROSSING }
         return if g.next >= 53 || (g.next == 52 && g.player.p.x > 43.0) { BREAKING } else { DESCENT }
     }
-    if g.stage == 3 || g.intake >= 3 { return 4 }
-    if g.stage == 2 || g.next >= 11 || g.branch >= 2 { return 3 }
-    if g.stage > 0 || g.next >= 5 || g.player.p.x < -103.0 { return 2 }
+    if g.stage == GALLERIES || g.intake >= 3 { return 4 }
+    if g.stage == BASIN || g.next >= 11 || g.branch >= 2 { return 3 }
+    if g.stage > UPPER_ROAD || g.next >= 5 || g.player.p.x < -103.0 { return 2 }
     // The first growth starts the music. Someone still looking around the
     // broken overflow after a while gets it anyway.
     if g.kills > 0 || g.clock > 40.0 { GROWTH } else { OPENING }
@@ -255,9 +255,9 @@ fn Game.music_cut(g: Game) -> i64 {
 // while the player travels. A pack or a committed attack keeps the band.
 fn Game.score_walk(g: Game) -> i64 {
     let p = g.player.p
-    let pump = g.stage == 3 && g.seal == 0.0 && p.z < -702.0 && p.x < -140.0 && p.y < 14.0
-    let road = (g.stage == 4 && button(g.opened,DRAINED) && (g.flood > 0.0 || (p.x > 9.0 && p.y > 30.0))) ||
-        (g.stage == 5 && !g.engaged)
+    let pump = g.stage == GALLERIES && g.seal == 0.0 && p.z < -702.0 && p.x < -140.0 && p.y < 14.0
+    let road = (g.stage == CROWN && button(g.opened,DRAINED) && (g.flood > 0.0 || (p.x > 9.0 && p.y > 30.0))) ||
+        (g.stage == AT_DAM && !g.engaged)
     if !pump && !road { return 0 }
     let close: i64 = 0
     for e in g.enemies {
@@ -280,7 +280,7 @@ fn Game.mixdown(mut g: Game, dt: f64, mode: i64) needs { Sound } {
     g.hear_water(p,mode)
     let level = g.prefs.levels()
     Sound.listen(Ear { x:p.x.to_f32(), y:p.y.to_f32(), z:p.z.to_f32(), cosine:yaw.cos().to_f32(), sine:yaw.sin().to_f32(),
-        stage:if g.failing() { 5 } else { g.stage }, pressure:g.pressure.to_f32(), victory:g.victory.to_f32(), volume:level.master, music:level.music, effects:level.effects, clock:g.clock.to_f32(),
+        stage:if g.failing() { AT_DAM } else { g.stage }, pressure:g.pressure.to_f32(), victory:g.victory.to_f32(), volume:level.master, music:level.music, effects:level.effects, clock:g.clock.to_f32(),
         mode:if g.player.health <= 0 { DEAD } else { mode }, space, cue:g.music_cut(), fight:if walk == 0 { g.fight.why } else { 0 }, why:if walk == 0 { g.fight.ended } else { walk }, flows:g.flows })
     for s in g.sounds {
         let gain = s.gain

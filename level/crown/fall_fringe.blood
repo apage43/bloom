@@ -19,7 +19,7 @@ fn fall_kick(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, garden:
     let neck = xyz(0.59*w,0.37*side*w,0.12*w)
     let rim = xyz(0.069*w,-0.046*side*w,-0.033*w)
     let color = if garden { 0xc8eff0 } else { 0xac1620 }
-    let mat = if garden { 24 } else { 30 }
+    let mat = if garden { FALLING_WATER } else { FALLING_BLOOD }
     web(root.sub(base),curl.sub(neck),root.add(base),curl.add(neck),0.31*w,color,mat)
     web(curl.sub(neck),tip.sub(rim),curl.add(neck),tip.add(rim),0.15*w,color,mat)
     if r.hit.y > 1.0 { return }
@@ -37,7 +37,7 @@ fn fall_kick(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, garden:
 // Launch in bunches, keeping the small pieces in the wake of the large
 // one. The tangent reverses at the apex; pieces never run back up a jet.
 fn fall_beads(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, count: i64, garden: bool) needs { Draw } {
-    let mat = if garden { 24 } else { 30 }
+    let mat = if garden { FALLING_WATER } else { FALLING_BLOOD }
     let froth = if garden { 0xd6f3ec } else { 0xd06b5a }
     let scale = if r.hit.y > 1.0 { 0.51 } else { 1.0 }
     let seed = r.lip.x*1.49+r.hit.z
@@ -60,10 +60,10 @@ fn fall_beads(r: FallRail, roll: FallRoll, eye: V3, time: f64, fade: f64, count:
         let trail = end.sub(start).up(4.0*height*(1.0-2.0*t)).mul(0.041*life)
         let tail = bead.sub(trail)
         stem(tail,bead,0.29*radius,radius,froth,mat)
-        Draw.shape(5,bead.x,bead.y,bead.z,radius,1.19*radius,radius,side,t,0.0,froth,mat)
+        Draw.shape(PEBBLE,bead.x,bead.y,bead.z,radius,1.19*radius,radius,side,t,0.0,froth,mat)
         if count == 5 {
             let chip = tail.sub(trail.mul(0.81)).add(xyz(side,0.71,-0.29).mul(1.63*radius))
-            Draw.shape(5,chip.x,chip.y,chip.z,0.47*radius,0.68*radius,0.42*radius,0.0,t,side,froth,27)
+            Draw.shape(PEBBLE,chip.x,chip.y,chip.z,0.47*radius,0.68*radius,0.42*radius,0.0,t,side,froth,WATER_MIST)
         }
     }
 }
@@ -75,7 +75,7 @@ fn headspray(g: Game, time: f64) needs { Draw } {
     if d2 >= 22500.0 { return }
     let forward = direction(g.player.yaw,g.player.pitch)
     if delta.dot(forward)+19.0 < 0.24*d2.sqrt() { return }
-    let garden = g.stage == 6
+    let garden = g.stage == RESTORED
     for tier in 0..3i64 {
         let i: i64 = 2
         while i < fall_lanes(tier) {

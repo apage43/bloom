@@ -5,11 +5,6 @@ namespace bloom
 // does a job, and the salt is left alone. Every part is drawn inside the solid
 // it stands for: panels are set back, but plinths, piers and copings come out
 // to the face that stops a player or a pellet.
-const LIME: i64 = 56
-const FLAG: i64 = 57
-const PLATING: i64 = 58
-const IRON: i64 = 59
-const SALTBED: i64 = 60
 const LIME_WALL: i64 = 0x7e756d
 const LIME_COPE: i64 = 0x938a80
 const LIME_PIER: i64 = 0x888076
@@ -41,7 +36,7 @@ fn in_works(p: V3) -> bool {
     p.z < -118.0 && p.z > -700.0 && p.x < -60.0 && !(p.x > -84.0 && p.z > -252.0)
 }
 // What a part older than the kit is made of, here and elsewhere.
-fn lime_at(here: bool, mat: i64) -> i64 { if here { if mat == 22 || mat == 26 { LIME } else if mat == 23 { PLATING } else if mat == 1 || mat == 2 || mat == 11 { IRON } else { mat } } else { mat } }
+fn lime_at(here: bool, mat: i64) -> i64 { if here { if mat == CAST_CONCRETE || mat == TIDE_CONCRETE { LIME } else if mat == TREAD_PLATE { PLATING } else if mat == IRON || mat == BRASS || mat == ENAMEL { DULL_IRON } else { mat } } else { mat } }
 
 // A battered pier against the face at +x: its toe is out on the face, its
 // head has leaned back to the panel. Y runs from `foot` up to `head`.
@@ -49,7 +44,7 @@ fn battered_pier(face: f64, side: f64, z: f64, foot: f64, head: f64, wide: f64) 
     let h = head-foot
     let lean = (0.30/h).atan2(1.0)
     let thick = 1.5
-    Draw.shape(0,side*(face-0.5*thick-0.15),foot+0.5*h,z,thick,h,wide,0.0,0.0,side*lean,LIME_PIER,LIME)
+    Draw.shape(BOX,side*(face-0.5*thick-0.15),foot+0.5*h,z,thick,h,wide,0.0,0.0,side*lean,LIME_PIER,LIME)
 }
 // A retaining wall: plinth, set-back panel, battered piers at a regular bay,
 // and one coping that throws a shadow. Local +y is the top of the wall.
@@ -103,10 +98,10 @@ fn buttressed(x: f64, z: f64, h: f64) needs { Draw } {
     block(0.0,-h+0.5*foot,0.0,2.0*x,foot,2.0*z,LIME_PIER,LIME)
     let tall = h-foot-1.2
     for side in [-1.0f64,1.0] {
-        Draw.shape(0,side*(x-0.8),-h+foot+0.05,0.0,1.5,0.7,2.0*z-0.1,0.0,0.0,-side*0.42,LIME_COPE,LIME)
+        Draw.shape(BOX,side*(x-0.8),-h+foot+0.05,0.0,1.5,0.7,2.0*z-0.1,0.0,0.0,-side*0.42,LIME_COPE,LIME)
         for end in [-0.56f64,0.56] {
             let q = end*z
-            Draw.shape(0,side*(x-1.45),-1.2-0.5*tall,q,2.0,tall+0.3,3.1,0.0,0.0,side*(0.85/tall).atan2(1.0),LIME_PIER,LIME)
+            Draw.shape(BOX,side*(x-1.45),-1.2-0.5*tall,q,2.0,tall+0.3,3.1,0.0,0.0,side*(0.85/tall).atan2(1.0),LIME_PIER,LIME)
             block(side*(x-0.5),-h+foot+0.55,q,0.9,1.4,3.7,LIME_PIER,LIME)
             block(side*(x-1.42),-0.75,q,2.7,1.5,3.9,LIME_COPE,LIME)
         }
@@ -120,16 +115,16 @@ fn sluice_gate() needs { Draw } {
         Draw.push(173.0,0.0,-725.0,if face > 0.0 { 0.0 } else { 3.14159265 },0.0,0.0,1.0)
         let z = 4.86
         for side in [-1.0f64,1.0] {
-            block(side*4.12,22.6,z+0.12,7.7,26.4,0.42,RUST_PLATE,IRON)
-            for y in [11.4f64,16.6,21.8,27.0,32.2] { block(side*4.12,y,z+0.42,7.7,0.34,0.3,RUST_PLATE,IRON) }
-            for u in [1.9f64,6.3] { block(side*u,22.6,z+0.38,0.26,26.4,0.2,RUST_PLATE,IRON) }
+            block(side*4.12,22.6,z+0.12,7.7,26.4,0.42,RUST_PLATE,DULL_IRON)
+            for y in [11.4f64,16.6,21.8,27.0,32.2] { block(side*4.12,y,z+0.42,7.7,0.34,0.3,RUST_PLATE,DULL_IRON) }
+            for u in [1.9f64,6.3] { block(side*u,22.6,z+0.38,0.26,26.4,0.2,RUST_PLATE,DULL_IRON) }
             // Guides, and the wheels the leaves ran up on.
-            block(side*8.62,23.0,z+0.4,1.15,29.6,1.1,IRON_DARK,IRON)
-            for y in [12.0f64,20.0,28.0] { block(side*8.62,y,z+0.9,1.5,1.0,0.5,IRON_WORN,IRON) }
+            block(side*8.62,23.0,z+0.4,1.15,29.6,1.1,IRON_DARK,DULL_IRON)
+            for y in [12.0f64,20.0,28.0] { block(side*8.62,y,z+0.9,1.5,1.0,0.5,IRON_WORN,DULL_IRON) }
         }
-        block(0.0,22.6,z+0.02,0.6,26.4,0.3,0x0c0a0a,IRON)
-        block(0.0,9.1,z+0.3,17.2,0.9,0.9,IRON_DARK,IRON)
-        block(0.0,36.3,z+0.5,18.6,1.4,1.5,IRON_DARK,IRON)
+        block(0.0,22.6,z+0.02,0.6,26.4,0.3,0x0c0a0a,DULL_IRON)
+        block(0.0,9.1,z+0.3,17.2,0.9,0.9,IRON_DARK,DULL_IRON)
+        block(0.0,36.3,z+0.5,18.6,1.4,1.5,IRON_DARK,DULL_IRON)
         Draw.pop()
     }
 }
@@ -139,22 +134,22 @@ fn wet_main() needs { Draw } {
     let a = xyz(144.9,13.2,-737.0)
     let b = xyz(133.6,13.2,-786.0)
     let c = xyz(131.8,13.2,-801.0)
-    stem(a,b,0.95,0.95,IRON_TONE,IRON)
-    stem(b,c,0.95,0.95,IRON_TONE,IRON)
+    stem(a,b,0.95,0.95,IRON_TONE,DULL_IRON)
+    stem(b,c,0.95,0.95,IRON_TONE,DULL_IRON)
     for i in 0..7i64 {
         let q = between(a,b,i.to_f64()/6.0)
         let d = b.sub(a).unit()
-        stem(q.sub(d.mul(0.2)),q.add(d.mul(0.2)),1.24,1.24,IRON_DARK,IRON)
+        stem(q.sub(d.mul(0.2)),q.add(d.mul(0.2)),1.24,1.24,IRON_DARK,DULL_IRON)
         // A saddle, back to the wall.
-        block(q.x-1.9,q.y-1.15,q.z,4.4,0.5,0.8,IRON_DARK,IRON)
-        block(q.x-1.9,q.y-1.9,q.z,3.4,1.0,0.35,IRON_DARK,IRON)
+        block(q.x-1.9,q.y-1.15,q.z,4.4,0.5,0.8,IRON_DARK,DULL_IRON)
+        block(q.x-1.9,q.y-1.9,q.z,3.4,1.0,0.35,IRON_DARK,DULL_IRON)
     }
-    Draw.sweep(a.x,a.y,a.z,a.x+0.6,a.y,a.z+2.6,a.x-3.0,a.y,a.z+3.4,0.95,0.95,10,IRON_TONE,IRON)
+    Draw.sweep(a.x,a.y,a.z,a.x+0.6,a.y,a.z+2.6,a.x-3.0,a.y,a.z+3.4,0.95,0.95,10,IRON_TONE,DULL_IRON)
 }
 // Twelve flat faces, exactly the solid of Land.still.
 fn drum(r: f64, low: f64, high: f64, tone: i64, mat: i64) needs { Draw } {
     for k in 0..6i64 {
-        Draw.shape(0,0.0,0.5*(low+high),0.0,0.517638*r,high-low,1.931852*r,k.to_f64()*0.523598776,0.0,0.0,tone,mat)
+        Draw.shape(BOX,0.0,0.5*(low+high),0.0,0.517638*r,high-low,1.931852*r,k.to_f64()*0.523598776,0.0,0.0,tone,mat)
     }
 }
 // Settling tank: a cast drum with a plinth, two iron hoops, a rim and a low
@@ -170,13 +165,13 @@ fn settling_tank(s: Slab) needs { Draw } {
     let n = std.num.max(2,(h/5.5).to_i64())
     for k in 1..n {
         let y = 0.75+(h-1.6)*k.to_f64()/n.to_f64()
-        drum(r-0.07,y-0.17,y+0.17,IRON_TONE,IRON)
+        drum(r-0.07,y-0.17,y+0.17,IRON_TONE,DULL_IRON)
     }
-    drum(r-0.7,h-0.3,h+0.03,IRON_DARK,IRON)
+    drum(r-0.7,h-0.3,h+0.03,IRON_DARK,DULL_IRON)
     // One downcomer, from the rim to the plinth.
     let face = s.run-0.02
-    Draw.rod(0.0,0.4,face,0.0,h-0.5,face,0.24,0.24,IRON_TONE,IRON)
-    for y in [1.1f64,h*0.5,h-1.0] { block(0.0,y,face-0.02,0.85,0.26,0.5,IRON_DARK,IRON) }
+    Draw.rod(0.0,0.4,face,0.0,h-0.5,face,0.24,0.24,IRON_TONE,DULL_IRON)
+    for y in [1.1f64,h*0.5,h-1.0] { block(0.0,y,face-0.02,0.85,0.26,0.5,IRON_DARK,DULL_IRON) }
     Draw.pop()
 }
 // Solid block of works: pier bases, sills, plugs and blind walls.
@@ -195,7 +190,7 @@ fn lime_block(w: f64, t: f64, d: f64, ground: f64) needs { Draw } {
 // not lumps. The bilge pump has its own fittings (scour.blood).
 fn pool_block(s: Slab) -> bool {
     s.station < 0 && s.rise == 0.0 && s.p.y < 5.0 && s.p.y-s.depth < 0.5 && s.half < 3.2 && s.run < 3.2 &&
-        s.p.x > -50.0 && s.p.x < 0.0 && s.p.z < -686.0 && s.p.z > -737.0 && (s.mat == 22 || s.mat == 26)
+        s.p.x > -50.0 && s.p.x < 0.0 && s.p.z < -686.0 && s.p.z > -737.0 && (s.mat == CAST_CONCRETE || s.mat == TIDE_CONCRETE)
 }
 fn works_cover(s: Slab) needs { Draw } {
     let h = s.depth
@@ -204,7 +199,7 @@ fn works_cover(s: Slab) needs { Draw } {
     Draw.push(s.p.x,s.p.y,s.p.z,towards(s.axis),0.0,0.0,1.0)
     let below = pool_block(s)
     if below && h < 1.5 { machine_bed(w,h,d) }
-    else if s.mat == 22 && !below || s.half.max(s.run) > (if below { 3.3 } else { 2.4 }) { lime_block(w,h,d,0.0) }
+    else if s.mat == CAST_CONCRETE && !below || s.half.max(s.run) > (if below { 3.3 } else { 2.4 }) { lime_block(w,h,d,0.0) }
     else {
         let wide = w >= d
         Draw.push(0.0,0.0,0.0,if wide { 0.0 } else { 1.570796327 },0.0,0.0,1.0)
@@ -217,17 +212,17 @@ fn works_cover(s: Slab) needs { Draw } {
 // the two bearing saddles' feet and the bolts that held them are still there.
 fn machine_bed(w: f64, h: f64, d: f64) needs { Draw } {
     lime_block(w,h,d,0.0)
-    block(0.0,0.02,0.0,w-0.5,0.06,d-0.5,IRON_DARK,IRON)
+    block(0.0,0.02,0.0,w-0.5,0.06,d-0.5,IRON_DARK,DULL_IRON)
     for side in [-1.0f64,1.0] {
         let x = side*0.29*w
-        block(x,0.055,0.0,0.62,0.05,d-0.7,IRON_WORN,IRON)
-        block(x,0.075,0.0,0.16,0.03,d-1.1,0x0d0a09,IRON)
+        block(x,0.055,0.0,0.62,0.05,d-0.7,IRON_WORN,DULL_IRON)
+        block(x,0.075,0.0,0.16,0.03,d-1.1,0x0d0a09,DULL_IRON)
         for z in [-1.0f64,1.0] {
             let q = z*(0.5*d-0.55)
-            for e in [-0.2f64,0.2] { Draw.rod(x+e,0.05,q,x+e,0.19,q,0.075,0.06,STEEL_TONE,IRON) }
+            for e in [-0.2f64,0.2] { Draw.rod(x+e,0.05,q,x+e,0.19,q,0.075,0.06,STEEL_TONE,DULL_IRON) }
             // The strap that carries each pair of bolts down the face.
-            block(x,-0.5*h+0.02,z*(0.5*d+0.03),0.34,h-0.12,0.08,IRON_DARK,IRON)
-            Draw.rod(x,-0.62*h,z*(0.5*d+0.05),x,-0.62*h,z*(0.5*d+0.14),0.11,0.09,STEEL_TONE,IRON)
+            block(x,-0.5*h+0.02,z*(0.5*d+0.03),0.34,h-0.12,0.08,IRON_DARK,DULL_IRON)
+            Draw.rod(x,-0.62*h,z*(0.5*d+0.05),x,-0.62*h,z*(0.5*d+0.14),0.11,0.09,STEEL_TONE,DULL_IRON)
         }
     }
 }
@@ -237,21 +232,21 @@ fn housing(w: f64, h: f64, d: f64, job: i64, cast: bool) needs { Draw } {
     let back = 0.30
     let mid = -0.5*(h-foot+lid)
     block(0.0,-h+0.5*foot,0.0,w,foot,d,LIME_PIER,LIME)
-    block(0.0,-0.5*lid,0.0,w,lid,d,IRON_DARK,IRON)
-    block(0.0,-lid-0.05,0.0,w-0.3,0.12,d-0.3,IRON_DARK,IRON)
-    block(0.0,mid,0.0,w-0.24,h-foot-lid,d-2.0*back,if cast { LIME_WALL } else { IRON_TONE },if cast { LIME } else { IRON })
+    block(0.0,-0.5*lid,0.0,w,lid,d,IRON_DARK,DULL_IRON)
+    block(0.0,-lid-0.05,0.0,w-0.3,0.12,d-0.3,IRON_DARK,DULL_IRON)
+    block(0.0,mid,0.0,w-0.24,h-foot-lid,d-2.0*back,if cast { LIME_WALL } else { IRON_TONE },if cast { LIME } else { DULL_IRON })
     for x in [-1.0f64,1.0] {
         for z in [-1.0f64,1.0] {
-            block(x*(0.5*w-0.31),mid,z*(0.5*d-0.21),0.38,h-foot-lid,0.3,if cast { LIME_PIER } else { IRON_DARK },if cast { LIME } else { IRON })
+            block(x*(0.5*w-0.31),mid,z*(0.5*d-0.21),0.38,h-foot-lid,0.3,if cast { LIME_PIER } else { IRON_DARK },if cast { LIME } else { DULL_IRON })
         }
         // It breathes through a louvre in each end.
         let tall = 0.46*(h-foot-lid)
         let wide = 0.52*(d-2.0*back)
-        block(x*(0.5*w-0.11),mid+0.08*h,0.0,0.06,tall+0.16,wide+0.16,IRON_DARK,IRON)
-        for k in 0..5i64 { block(x*(0.5*w-0.06),mid+0.08*h+tall*(0.2*k.to_f64()-0.4),0.0,0.07,0.07*tall,wide,IRON_WORN,IRON) }
+        block(x*(0.5*w-0.11),mid+0.08*h,0.0,0.06,tall+0.16,wide+0.16,IRON_DARK,DULL_IRON)
+        for k in 0..5i64 { block(x*(0.5*w-0.06),mid+0.08*h+tall*(0.2*k.to_f64()-0.4),0.0,0.07,0.07*tall,wide,IRON_WORN,DULL_IRON) }
         // Lifting eyes: the lid comes off with the crane.
-        block(x*0.32*w,-0.5*lid,0.5*d-0.02,0.2,0.09,0.1,STEEL_TONE,IRON)
-        block(x*0.32*w,-0.5*lid,-0.5*d+0.02,0.2,0.09,0.1,STEEL_TONE,IRON)
+        block(x*0.32*w,-0.5*lid,0.5*d-0.02,0.2,0.09,0.1,STEEL_TONE,DULL_IRON)
+        block(x*0.32*w,-0.5*lid,-0.5*d+0.02,0.2,0.09,0.1,STEEL_TONE,DULL_IRON)
     }
     let r = 0.36*(h-foot-lid).min(w-2.0*back)
     for side in [0.0f64,3.14159265] {
@@ -263,39 +258,39 @@ fn housing(w: f64, h: f64, d: f64, job: i64, cast: bool) needs { Draw } {
 }
 // An extract fan behind a ring and three guard bars.
 fn vent_face(r: f64, z: f64) needs { Draw } {
-    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.02,r,r,0x0b0b0c,IRON)
-    ashRing(0.0,0.0,z+0.04,r,0.13,0.16,20,IRON_DARK,IRON)
-    ashRing(0.0,0.0,z+0.13,r,0.03,0.03,20,STEEL_TONE,IRON)
+    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.02,r,r,0x0b0b0c,DULL_IRON)
+    ashRing(0.0,0.0,z+0.04,r,0.13,0.16,20,IRON_DARK,DULL_IRON)
+    ashRing(0.0,0.0,z+0.13,r,0.03,0.03,20,STEEL_TONE,DULL_IRON)
     for k in 0..5i64 {
         Draw.push(0.0,0.0,z+0.05,0.0,0.0,1.25663706*k.to_f64()+0.3,1.0)
-        Draw.shape(0,0.0,0.55*r,0.0,0.36*r,0.72*r,0.03,0.0,0.5,0.0,IRON_WORN,IRON)
+        Draw.shape(BOX,0.0,0.55*r,0.0,0.36*r,0.72*r,0.03,0.0,0.5,0.0,IRON_WORN,DULL_IRON)
         Draw.pop()
     }
-    Draw.rod(0.0,0.0,z,0.0,0.0,z+0.12,0.2*r,0.16*r,IRON_DARK,IRON)
-    for y in [-0.5f64,0.0,0.5] { block(0.0,y*r,z+0.17,2.0*r*(1.0-y*y).sqrt(),0.045,0.03,IRON_DARK,IRON) }
+    Draw.rod(0.0,0.0,z,0.0,0.0,z+0.12,0.2*r,0.16*r,IRON_DARK,DULL_IRON)
+    for y in [-0.5f64,0.0,0.5] { block(0.0,y*r,z+0.17,2.0*r*(1.0-y*y).sqrt(),0.045,0.03,IRON_DARK,DULL_IRON) }
 }
 // A stop valve: the pipe comes up out of the plinth, the wheel shuts it.
 fn valve_face(r: f64, z: f64, h: f64) needs { Draw } {
-    Draw.rod(0.0,-0.5*h,z+0.02,0.0,0.5*h,z+0.02,0.19,0.19,IRON_TONE,IRON)
-    for y in [-0.42f64,0.42] { Draw.rod(0.0,y*h-0.05,z+0.02,0.0,y*h+0.05,z+0.02,0.27,0.27,IRON_DARK,IRON) }
-    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.13,0.25,0.2,IRON_DARK,IRON)
-    Draw.rod(0.0,0.0,z+0.1,0.0,0.0,z+0.24,0.05,0.05,STEEL_TONE,IRON)
-    ashRing(0.0,0.0,z+0.21,r*0.86,0.055,0.055,20,STEEL_TONE,IRON)
+    Draw.rod(0.0,-0.5*h,z+0.02,0.0,0.5*h,z+0.02,0.19,0.19,IRON_TONE,DULL_IRON)
+    for y in [-0.42f64,0.42] { Draw.rod(0.0,y*h-0.05,z+0.02,0.0,y*h+0.05,z+0.02,0.27,0.27,IRON_DARK,DULL_IRON) }
+    Draw.rod(0.0,0.0,z-0.1,0.0,0.0,z+0.13,0.25,0.2,IRON_DARK,DULL_IRON)
+    Draw.rod(0.0,0.0,z+0.1,0.0,0.0,z+0.24,0.05,0.05,STEEL_TONE,DULL_IRON)
+    ashRing(0.0,0.0,z+0.21,r*0.86,0.055,0.055,20,STEEL_TONE,DULL_IRON)
     for k in 0..3i64 {
         Draw.push(0.0,0.0,z+0.21,0.0,0.0,1.04719755*k.to_f64(),1.0)
-        block(0.0,0.0,0.0,1.72*r,0.05,0.035,IRON_WORN,IRON)
+        block(0.0,0.0,0.0,1.72*r,0.05,0.035,IRON_WORN,DULL_IRON)
         Draw.pop()
     }
 }
 // A cable joint box: four armoured cables up out of the floor, a gland to
 // each, and a bolted plate over the joints.
 fn cable_face(w: f64, z: f64, h: f64) needs { Draw } {
-    block(0.0,0.17*h,z+0.03,0.78*w,0.5*h,0.07,IRON_DARK,IRON)
-    for x in [-0.36f64,0.36] { for y in [-0.05f64,0.39] { Draw.rod(x*w,y*h,z+0.05,x*w,y*h,z+0.1,0.045,0.04,STEEL_TONE,IRON) } }
+    block(0.0,0.17*h,z+0.03,0.78*w,0.5*h,0.07,IRON_DARK,DULL_IRON)
+    for x in [-0.36f64,0.36] { for y in [-0.05f64,0.39] { Draw.rod(x*w,y*h,z+0.05,x*w,y*h,z+0.1,0.045,0.04,STEEL_TONE,DULL_IRON) } }
     for k in 0..4i64 {
         let x = (k.to_f64()-1.5)*0.19*w
-        Draw.rod(x,-0.5*h,z+0.14,x,-0.2*h,z+0.11,0.07,0.07,0x1a1716,IRON)
-        Draw.rod(x,-0.2*h,z+0.11,x,-0.08*h,z+0.09,0.1,0.085,STEEL_TONE,IRON)
+        Draw.rod(x,-0.5*h,z+0.14,x,-0.2*h,z+0.11,0.07,0.07,0x1a1716,DULL_IRON)
+        Draw.rod(x,-0.2*h,z+0.11,x,-0.08*h,z+0.09,0.1,0.085,STEEL_TONE,DULL_IRON)
     }
 }
 // The road: dry flags on masonry, quiet plate on girders.
@@ -307,7 +302,7 @@ fn works_deck(w: f64, t: f64, d: f64, metal: bool) needs { Draw } {
 // a rail, and the rail. Nothing is painted on the way itself.
 fn works_edge(s: Slab) needs { Draw } {
     let i = s.station
-    let stone = s.mat == 14 || on_crest(s.p)
+    let stone = s.mat == FLAGSTONE || on_crest(s.p)
     if i == 55 && on_banks(s.p) { bank_edges(s); return }
     let l = s.run
     let grade = s.rise
@@ -316,15 +311,15 @@ fn works_edge(s: Slab) needs { Draw } {
     for side in [-1.0f64,1.0] {
         let z = side*lip
         let v = if stone { -0.68 } else { -0.42 }
-        ashBeam(-l,-l*grade+v,l,l*grade+v,z,if stone { 0.62 } else { 0.7 },0.34,if stone { LIME_PIER } else { IRON_DARK },if stone { LIME } else { IRON })
+        ashBeam(-l,-l*grade+v,l,l*grade+v,z,if stone { 0.62 } else { 0.7 },0.34,if stone { LIME_PIER } else { IRON_DARK },if stone { LIME } else { DULL_IRON })
         let b = rail_run(s,side)
         if b <= 0.0 { continue }
         let rot = grade.atan2(1.0)
         let length = 2.0*b*(1.0+grade*grade).sqrt()
         // On the crest a dark iron gutter runs inside the kerb; the way
         // between the two is bare.
-        if on_crest(s.p) { Draw.shape(0,0.0,0.008,side*(lip-0.95),length,0.03,0.9,0.0,0.0,rot,IRON_DARK,IRON) }
-        Draw.shape(0,0.0,0.07,z,length,0.2,0.42,0.0,0.0,rot,if stone { LIME_COPE } else { IRON_DARK },if stone { LIME } else { IRON })
+        if on_crest(s.p) { Draw.shape(BOX,0.0,0.008,side*(lip-0.95),length,0.03,0.9,0.0,0.0,rot,IRON_DARK,DULL_IRON) }
+        Draw.shape(BOX,0.0,0.07,z,length,0.2,0.42,0.0,0.0,rot,if stone { LIME_COPE } else { IRON_DARK },if stone { LIME } else { DULL_IRON })
         works_rail(-b,-b*grade,b,b*grade,z,i < 5,if in_hall(s.p) { HAZARD } else { IRON_WORN })
     }
     Draw.pop()
@@ -343,8 +338,8 @@ fn bank_edges(s: Slab) needs { Draw } {
         let rot = grade.atan2(1.0)
         for end in [-1.0f64,1.0] {
             let x = end*(l-0.42)
-            Draw.shape(0,x,x*grade-0.02,0.0,0.7,0.09,2.0*s.half+0.24,0.0,0.0,rot,IRON_WORN,IRON)
-            for side in [-1.0f64,1.0] { Draw.shape(0,x,x*grade-0.45,side*(s.half+0.12),0.7,0.8,0.09,0.0,0.0,rot,IRON_WORN,IRON) }
+            Draw.shape(BOX,x,x*grade-0.02,0.0,0.7,0.09,2.0*s.half+0.24,0.0,0.0,rot,IRON_WORN,DULL_IRON)
+            for side in [-1.0f64,1.0] { Draw.shape(BOX,x,x*grade-0.45,side*(s.half+0.12),0.7,0.8,0.09,0.0,0.0,rot,IRON_WORN,DULL_IRON) }
         }
     }
     Draw.pop()
@@ -352,13 +347,13 @@ fn bank_edges(s: Slab) needs { Draw } {
 fn works_rail(x: f64, y: f64, end: f64, top: f64, z: f64, heavy: bool, paint: i64) needs { Draw } {
     let n = 1+((end-x)/3.87).to_i64()
     let r: f64 = if heavy { 0.079 } else { 0.051 }
-    for h in [0.53f64,1.04] { Draw.rod(x,y+h,z,end,top+h,z,r,r,paint,IRON) }
+    for h in [0.53f64,1.04] { Draw.rod(x,y+h,z,end,top+h,z,r,r,paint,DULL_IRON) }
     for j in 0..=n {
         let t = j.to_f64()/n.to_f64()
         let u = mix(x,end,t)
         let v = mix(y,top,t)
-        block(u,v+0.55,z,0.15,1.14,0.13,if paint == HAZARD { paint } else { IRON_TONE },IRON)
-        if paint == HAZARD { block(u,v+0.03,z,0.34,0.1,0.34,IRON_DARK,IRON) }
+        block(u,v+0.55,z,0.15,1.14,0.13,if paint == HAZARD { paint } else { IRON_TONE },DULL_IRON)
+        if paint == HAZARD { block(u,v+0.03,z,0.34,0.1,0.34,IRON_DARK,DULL_IRON) }
     }
 }
 
@@ -370,28 +365,28 @@ fn works_rail(x: f64, y: f64, end: f64, top: f64, z: f64, heavy: bool, paint: i6
 struct Finish { mat: i64, rgb: F3 }
 fn finished(p: F3, rgb: i64, mat: i64) -> Finish {
     let tint = shade(rgb)
-    let stone = mat == 22 || mat == 26 || mat == 10
-    let iron = mat == 1 || mat == 2 || mat == 11
-    let wood = mat == 12
+    let stone = mat == CAST_CONCRETE || mat == TIDE_CONCRETE || mat == BLOCKWORK
+    let iron = mat == IRON || mat == BRASS || mat == ENAMEL
+    let wood = mat == BARK
     let at = xyz(p.x.to_f64(),p.y.to_f64(),p.z.to_f64())
     if in_upland(at) { return upland_finish(at,rgb,mat) }
-    if iron && at_wheel(at) { return Finish { mat:IRON,rgb:shade(0x352c28) } }
-    if !stone && !iron && !wood && mat != 23 && mat != 14 { return Finish { mat,rgb:tint } }
+    if iron && at_wheel(at) { return Finish { mat:DULL_IRON,rgb:shade(0x352c28) } }
+    if !stone && !iron && !wood && mat != TREAD_PLATE && mat != FLAGSTONE { return Finish { mat,rgb:tint } }
     if !in_works(at) { return Finish { mat,rgb:tint } }
     let value = 0.35f32*tint.x+0.5f32*tint.y+0.15f32*tint.z
     // Old boards, bleached grey.
     if wood { return Finish { mat,rgb:shade(0x6e5c50).mul((0.5f32+0.9f32*value).min(1.1f32)) } }
     if stone { return Finish { mat:LIME,rgb:shade(LIME_PIER).mul((0.78f32+0.55f32*value).min(1.05f32)) } }
-    if mat == 14 { return Finish { mat:FLAG,rgb:shade(FLAG_TONE) } }
-    if mat == 23 && on_banks(at) { return Finish { mat:LIME,rgb:shade(LIME_PIER) } }
-    if mat == 23 { return Finish { mat:PLATING,rgb:shade(PLATE_TONE) } }
+    if mat == FLAGSTONE { return Finish { mat:FLAG,rgb:shade(FLAG_TONE) } }
+    if mat == TREAD_PLATE && on_banks(at) { return Finish { mat:LIME,rgb:shade(LIME_PIER) } }
+    if mat == TREAD_PLATE { return Finish { mat:PLATING,rgb:shade(PLATE_TONE) } }
     if iron && in_hall(at) {
         // Rails keep their yellow, brass has been rubbed to bare steel.
-        if mat == 1 && tint.x > 0.4 && tint.z < 0.17f32*tint.x { return Finish { mat:IRON,rgb:shade(HAZARD) } }
-        if rgb == 0xc08a35 { return Finish { mat:IRON,rgb:shade(HAZARD) } }
-        if mat == 2 && value > 0.24 { return Finish { mat:IRON,rgb:shade(STEEL_TONE) } }
+        if mat == IRON && tint.x > 0.4 && tint.z < 0.17f32*tint.x { return Finish { mat:DULL_IRON,rgb:shade(HAZARD) } }
+        if rgb == 0xc08a35 { return Finish { mat:DULL_IRON,rgb:shade(HAZARD) } }
+        if mat == BRASS && value > 0.24 { return Finish { mat:DULL_IRON,rgb:shade(STEEL_TONE) } }
     }
-    Finish { mat:IRON,rgb:shade(IRON_TONE).mul((0.62f32+1.1f32*value).min(1.18f32)) }
+    Finish { mat:DULL_IRON,rgb:shade(IRON_TONE).mul((0.62f32+1.1f32*value).min(1.18f32)) }
 }
 // A road carried on two plate girders and their cross beams: one dark line
 // from the side, and a coffered soffit from the lane below.
@@ -404,13 +399,13 @@ fn plate_girder(s: Slab) needs { Draw } {
     let h = s.rise*l
     for side in [-1.0f64,1.0] {
         let z = side*(s.half-0.42)
-        ashBeam(-l,-h-0.42-0.5*deep,l,h-0.42-0.5*deep,z,deep,0.2,IRON_TONE,IRON)
-        ashBeam(-l,-h-0.42-deep,l,h-0.42-deep,z,0.14,0.62,IRON_DARK,IRON)
+        ashBeam(-l,-h-0.42-0.5*deep,l,h-0.42-0.5*deep,z,deep,0.2,IRON_TONE,DULL_IRON)
+        ashBeam(-l,-h-0.42-deep,l,h-0.42-deep,z,0.14,0.62,IRON_DARK,DULL_IRON)
     }
     let n = 1+(2.0*l/6.0).to_i64()
     for j in 0..n {
         let x = l*((2.0*j.to_f64()+1.0)/n.to_f64()-1.0)
-        block(x,x*s.rise-0.98,0.0,0.34,0.85,2.0*s.half-0.9,IRON_DARK,IRON)
+        block(x,x*s.rise-0.98,0.0,0.34,0.85,2.0*s.half-0.9,IRON_DARK,DULL_IRON)
     }
     Draw.pop()
 }
@@ -426,8 +421,8 @@ fn salt_shelf(z: f64, step: f64) needs { Draw } {
         // on the floor itself.
         let ha = 0.13*sat((z+738.0)/16.0)
         let hb = 0.13*sat((z+step+738.0)/16.0)
-        web(a.up(ha),b.up(hb),c.up(0.0),d.up(0.0),0.0,SALT_TONE,20)
-        web(a.up(-0.1),b.up(-0.1),a.up(ha),b.up(hb),0.0,0x7a5a4c,20)
+        web(a.up(ha),b.up(hb),c.up(0.0),d.up(0.0),0.0,SALT_TONE,SALT_CRUST)
+        web(a.up(-0.1),b.up(-0.1),a.up(ha),b.up(hb),0.0,0x7a5a4c,SALT_CRUST)
     }
 }
 fn bank_edge(z: f64, side: f64) -> V3 {

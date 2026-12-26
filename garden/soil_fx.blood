@@ -90,7 +90,7 @@ fn wound_surface(land: Land, p: V3) -> WoundSurface {
             here.y = top
             here.slope = s.grade(u,v)
             here.edge = if s.hip { inset.min((u-v).abs()*0.707107) } else { inset }
-            here.metal = s.mat == 23 || s.mat == 1 || s.mat == 2
+            here.metal = s.mat == TREAD_PLATE || s.mat == IRON || s.mat == BRASS
         }
     }
     // Dropped onto a lower ledge, it stands beside things it would have cleared.
@@ -166,7 +166,7 @@ fn Effects.rosette(mut fx: Effects, land: Land, m: Mark) {
             let r = scale*(0.26+0.17*fx.rand())*(1.0-0.28*j.to_f64()/hops.to_f64())
             let run = step.len()
             born = born+root_delay(run)
-            fx.imprint(q,r,0xaa0616,2,a)
+            fx.imprint(q,r,0xaa0616,SHOOT,a)
             let last = fx.ground.len()-1
             fx.ground[last].born = born
             fx.ground[last].run = run
@@ -182,26 +182,26 @@ fn Effects.align(mut fx: Effects, land: Land) {
         fx.aligned = i+1
         // The runners were already fitted as we walked them outwards.
         if fx.ground[i].run > 0.0 { continue }
-        if fx.ground[i].kind >= 2 {
+        if fx.ground[i].kind >= SHOOT {
             // Shed over the stream, it takes on the nearer bank.
             let bank = bankside(fx.ground[i].p)
             if bank.clear < 0.5 { fx.ground[i].p = fx.ground[i].p.add(bank.out.mul(0.5-bank.clear+0.4*fx.ground[i].seed)) }
         }
         let here = wound_surface(land,fx.ground[i].p)
-        if fx.ground[i].kind >= 2 && !fx.ground[i].afloat && fx.ground[i].fell < 0.0 && fx.ground[i].p.y-here.y > 0.405 {
+        if fx.ground[i].kind >= SHOOT && !fx.ground[i].afloat && fx.ground[i].fell < 0.0 && fx.ground[i].p.y-here.y > 0.405 {
             // Planted past an edge. It falls like anything else would.
             fx.ground[i].gone = true
             let m = fx.ground[i]
             let s = Mark.width(Mark { p:m.p,size:m.size,yaw:m.yaw,color:m.color,kind:m.kind,born:m.born,seed:m.seed,prev:0 })
             if fx.sods.len() < SODS {
-                fx.sods.push(Sod { m,p:m.p,v:V3 {},size:s,yaw:m.yaw,spin:3.0*(m.seed-0.5),frail:m.kind == 2 && s < 0.12 })
+                fx.sods.push(Sod { m,p:m.p,v:V3 {},size:s,yaw:m.yaw,spin:3.0*(m.seed-0.5),frail:m.kind == SHOOT && s < 0.12 })
             }
             continue
         }
         settle_wound(mut fx.ground[i],here)
         fx.link(land,i)
         let m = fx.ground[i]
-        if m.kind == 3 && !m.afloat && m.room > 0.1 { fx.rosette(land,m) }
+        if m.kind == HERO_FLOWER && !m.afloat && m.room > 0.1 { fx.rosette(land,m) }
     }
 }
 
@@ -238,22 +238,22 @@ fn runner_art(m: Mark, age: f64, d2: f64) needs { Draw } {
     let r = (0.018+0.036*m.size)*sat((576.0-d2)/260.0)
     let sap = soil_curve((age+0.032)*6.8)
     Draw.sweep(0.0,0.006,run,bow*t,0.006+0.006*t,run*(1.0-0.5*t),x,0.006+0.012*t*(1.0-t),run*(1.0-t),
-        r*(1.0-0.58*sap),r*(0.34-0.21*sap),5,0xc6081e,17)
+        r*(1.0-0.58*sap),r*(0.34-0.21*sap),5,0xc6081e,POOLED_BLOOD)
     if sap <= 0.0 || d2 >= 169.0 { return }
     let tip = 2.0*bow*sap*(1.0-sap)
     Draw.sweep(0.0,0.018,run,bow*sap,0.018+0.063*sap,run*(1.0-0.5*sap),tip,
-        0.018+0.126*sap*(1.0-sap),run*(1.0-sap),r*0.64,r*0.19,5,0x86933b,6)
+        0.018+0.126*sap*(1.0-sap),run*(1.0-sap),r*0.64,r*0.19,5,0x86933b,FOLIAGE)
     if d2 < 49.0 && sap > 0.45 {
         let fork = run.min(m.edge)*(sap-0.45)
         let side = if bow > 0.0 { 1.0 } else { -1.0 }
         Draw.sweep(bow*0.5,0.043,run*0.55,bow*0.5+side*fork*0.64,0.033,run*0.55,
-            bow*0.5+side*fork,0.008,run*0.55-fork*0.46,r*0.37,r*0.04,5,0xb1a354,6)
+            bow*0.5+side*fork,0.008,run*0.55-fork*0.46,r*0.37,r*0.04,5,0xb1a354,FOLIAGE)
     }
 }
 fn wound_pool(m: Mark, age: f64, d2: f64, s: f64, garden: f64) needs { Draw } {
     if age > 0.9 && (d2 < 97.0 || (d2 >= 169.0 && d2 < 1324.0)) {
         let key = pressed(pressed(pressed(pressed(pressed(if d2 < 97.0 { 21 } else { 22 },s),m.seed),garden),m.color.to_f64()),
-            if m.kind == 0 { 1.0 } else if m.run > 0.0 { 2.0 } else { 3.0 })
+            if m.kind == STAIN { 1.0 } else if m.run > 0.0 { 2.0 } else { 3.0 })
         if Draw.recall(key) { return }
         pool_art(m,age,d2,s,garden)
         Draw.keep()
@@ -263,18 +263,18 @@ fn pool_art(m: Mark, age: f64, d2: f64, s: f64, garden: f64) needs { Draw } {
     let clotted = soil_curve((age-0.19)*1.5)
     let spread = 0.34+0.66*soil_curve(age*7.1)
     let wet = s*spread*(1.0-0.16*garden)*sat((2304.0-d2)/980.0)
-    let streak = m.kind == 0
+    let streak = m.kind == STAIN
     let shrink = if streak { 0.22 } else if m.run > 0.0 { 0.65 } else { 0.47 }
     let width = wet*(0.43+0.31*m.seed)*(1.0-shrink*clotted)
     let length = wet*(1.06+0.31*soil_variant(m.seed))*(1.0-0.38*clotted)
     let color: i64 = if clotted < 0.72 { m.color } else if m.seed > 0.47 { 0x98091d } else { 0x73091a }
-    Draw.shape(2,0.0,0.004+0.003*m.seed,0.0,width,0.008,length,0.0,0.0,0.0,color,17)
+    Draw.shape(BOULDER,0.0,0.004+0.003*m.seed,0.0,width,0.008,length,0.0,0.0,0.0,color,POOLED_BLOOD)
     if d2 < 169.0 && (!streak || m.seed < 0.48) {
         let bead = wet*sat((169.0-d2)/72.0)
         let side = if m.seed > 0.5 { 1.0 } else { -1.0 }
-        Draw.shape(5,side*width*0.59,0.005,-length*0.83,bead*0.19,0.006,bead*0.54,-side*0.42,0.0,0.0,color,17)
+        Draw.shape(PEBBLE,side*width*0.59,0.005,-length*0.83,bead*0.19,0.006,bead*0.54,-side*0.42,0.0,0.0,color,POOLED_BLOOD)
         if !streak {
-            Draw.shape(5,-side*width*0.74,0.008,-length*0.61,bead*0.09,0.008,bead*0.16,side*0.59,0.0,0.0,m.color,17)
+            Draw.shape(PEBBLE,-side*width*0.74,0.008,-length*0.61,bead*0.09,0.008,bead*0.16,side*0.59,0.0,0.0,m.color,POOLED_BLOOD)
         }
     }
 }
@@ -298,19 +298,19 @@ fn moss_art(m: Mark, s: f64, age: f64, d2: f64, low: f64) needs { Draw } {
     let turn = 6.28318*m.seed
     let shade: i64 = if m.metal { 0x285342 } else if variant < 0.43 { 0x3f6229 } else { 0x335431 }
     let leaf: i64 = if m.metal { 0x609d65 } else if variant < 0.43 { 0x83a546 } else { 0x639347 }
-    Draw.shape(3,0.0,0.016,-spread*0.14,spread*(0.38+0.21*variant),spread*1.04,spread*0.12,
-        0.71*(m.seed-0.5),1.56,0.03,shade,6)
+    Draw.shape(LEAF,0.0,0.016,-spread*0.14,spread*(0.38+0.21*variant),spread*1.04,spread*0.12,
+        0.71*(m.seed-0.5),1.56,0.03,shade,FOLIAGE)
     if d2 > 2500.0 { return }
     let grass = soil_curve((age-0.084-0.057*variant)*3.3)*sat((2500.0-d2)/1275.0)
     let height = s*(0.38+0.54*variant)*grass*low
     // Wind displacement of a blade tip is in metres, independent of scale.
     if height < 0.023 { return }
-    Draw.shape(10,0.0,0.009,-spread*0.16,spread*1.46,height,spread*2.36,0.41*m.seed,0.0,0.0,leaf,13)
+    Draw.shape(SWARD,0.0,0.009,-spread*0.16,spread*1.46,height,spread*2.36,0.41*m.seed,0.0,0.0,leaf,GRASS_BLADE)
     if d2 > 400.0 { return }
     let side = if m.seed < 0.5 { 1.0 } else { -1.0 }
-    Draw.shape(10,side*spread*0.36,0.012,spread*0.27,spread*1.03,spread*0.25,spread*1.62,turn,0.0,0.0,0x6f903b,13)
-    Draw.shape(4,-side*spread*0.29,0.014,-spread*0.49,spread*0.81,height*1.34,spread*0.93,turn,0.0,0.0,
-        if m.metal { 0xa6c467 } else { 0xc4c95e },13)
+    Draw.shape(SWARD,side*spread*0.36,0.012,spread*0.27,spread*1.03,spread*0.25,spread*1.62,turn,0.0,0.0,0x6f903b,GRASS_BLADE)
+    Draw.shape(TUFT,-side*spread*0.29,0.014,-spread*0.49,spread*0.81,height*1.34,spread*0.93,turn,0.0,0.0,
+        if m.metal { 0xa6c467 } else { 0xc4c95e },GRASS_BLADE)
     if d2 > 100.0 { return }
     let blades: i64 = if d2 < 36.0 { 6 } else { 3 }
     for i in 0..blades {
@@ -321,9 +321,9 @@ fn moss_art(m: Mark, s: f64, age: f64, d2: f64, low: f64) needs { Draw } {
         let size = s*phase*(0.26+0.14*sweep_cos(a*2.7)+0.024*k)*(0.4+0.6*low)
         let tilt = 0.24+phase*(0.56+0.076*k)
         let r = sway(tilt)*size
-        Draw.shape(3,sway(a)*r,0.012+sweep_cos(tilt)*size,sweep_cos(a)*r,
+        Draw.shape(LEAF,sway(a)*r,0.012+sweep_cos(tilt)*size,sweep_cos(a)*r,
             (if i%3 == 0 { 0.48 } else { 0.27 })*size,size,0.16*size,a,tilt,0.17*sway(a),
-            if i%3 == 1 { 0x99ba4d } else if i%2 == 0 { leaf } else { shade },6)
+            if i%3 == 1 { 0x99ba4d } else if i%2 == 0 { leaf } else { shade },FOLIAGE)
     }
 }
 
@@ -342,7 +342,7 @@ fn corolla_art(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) ne
     let variant = soil_variant(seed)
     let silk: i64 = if poppy { wound_silk(variant) } else if variant < 0.46 { 0xffc133 } else { 0xffefd4 }
     let inner: i64 = if poppy { 0xff3825 } else if variant < 0.46 { 0xff9425 } else { 0xffda95 }
-    let mesh: i64 = if poppy && detailed { 11 } else { 3 }
+    let mesh: u64 = if poppy && detailed { FINE_LEAF } else { LEAF }
     for i in 0..count {
         let outer = i%2 == 0
         let a = i.to_f64()*6.283185/count.to_f64()+0.13*sway(seed*11.0+i.to_f64())
@@ -351,15 +351,15 @@ fn corolla_art(seed: f64, open: f64, detailed: bool, close: bool, hero: bool) ne
         let r = length*sway(angle)
         let width = if poppy { 0.047+0.071*open } else { 0.021+0.019*open }
         Draw.shape(mesh,r*sway(a),length*sweep_cos(angle),r*sweep_cos(a),width,length*1.13,0.027,
-            a,angle,0.17*sweep_cos(a*2.0),if outer { silk } else { inner },7)
+            a,angle,0.17*sweep_cos(a*2.0),if outer { silk } else { inner },PETAL)
     }
-    Draw.shape(5,0.0,0.038,0.0,0.052,0.033,0.052,0.0,0.0,0.0,if poppy { 0x2d1020 } else { 0xb96018 },7)
+    Draw.shape(PEBBLE,0.0,0.038,0.0,0.052,0.033,0.052,0.0,0.0,0.0,if poppy { 0x2d1020 } else { 0xb96018 },PETAL)
     if close {
-        Draw.shape(5,0.0,0.066,0.0,0.023,0.015,0.023,0.0,0.0,0.0,if poppy { 0xb19945 } else { 0xffce32 },7)
+        Draw.shape(PEBBLE,0.0,0.066,0.0,0.023,0.015,0.023,0.0,0.0,0.0,if poppy { 0xb19945 } else { 0xffce32 },PETAL)
         if detailed {
             for j in 0..7i64 {
                 let a = j.to_f64()*0.897598
-                Draw.shape(3,sway(a)*0.042,0.063,sweep_cos(a)*0.042,0.005,0.017,0.006,a,0.56,0.0,0xf3bb43,7)
+                Draw.shape(LEAF,sway(a)*0.042,0.063,sweep_cos(a)*0.042,0.005,0.017,0.006,a,0.56,0.0,0xf3bb43,PETAL)
             }
         }
     }
@@ -373,7 +373,7 @@ fn wound_poppy(m: Mark, p: V3, air: V3, h: f64, d2: f64, time: f64, low: f64 = 1
     } else { poppy_art(m,p,air,h,d2,time,low) }
 }
 fn poppy_art(m: Mark, p: V3, air: V3, h: f64, d2: f64, time: f64, low: f64) needs { Draw } {
-    let hero = m.kind == 3
+    let hero = m.kind == HERO_FLOWER
     let variant = soil_variant(m.seed)
     let a = 6.283185*m.seed+m.yaw
     let wind = if d2 < 900.0 { 0.066*meadow_breeze(air,time)*sat((900.0-d2)/350.0) } else { 0.0 }
@@ -381,17 +381,17 @@ fn poppy_art(m: Mark, p: V3, air: V3, h: f64, d2: f64, time: f64, low: f64) need
     Draw.push(p.x,p.y,p.z,a,0.0,0.0,h)
     if d2 > 196.0 {
         let silk: i64 = if hero || m.seed < 0.54 { wound_silk(variant) } else if variant < 0.46 { 0xffbd38 } else { 0xffefd4 }
-        Draw.rod(0.0,0.0,0.0,lean,1.0,0.04,0.016,0.009,0x719537,6)
-        Draw.shape(5,lean,1.0,0.04,0.15,0.069,0.15,0.0,0.41,0.24,silk,7)
+        Draw.rod(0.0,0.0,0.0,lean,1.0,0.04,0.016,0.009,0x719537,FOLIAGE)
+        Draw.shape(PEBBLE,lean,1.0,0.04,0.15,0.069,0.15,0.0,0.41,0.24,silk,PETAL)
     } else {
-        Draw.sweep(0.0,0.0,0.0,-0.12,0.57,0.09,lean,1.0,0.04,0.015,0.007,5,0x739641,6)
+        Draw.sweep(0.0,0.0,0.0,-0.12,0.57,0.09,lean,1.0,0.04,0.015,0.007,5,0x739641,FOLIAGE)
         if d2 < 81.0 {
-            Draw.shape(3,-0.13+0.15*lean,0.46,0.055,0.036,0.17,0.029,-0.26,0.18,0.71,0x92aa42,6)
-            Draw.shape(3,0.035+0.31*lean,0.64,0.052,0.03,0.14,0.018,0.29,0.16,-0.84,0x547e3e,6)
+            Draw.shape(LEAF,-0.13+0.15*lean,0.46,0.055,0.036,0.17,0.029,-0.26,0.18,0.71,0x92aa42,FOLIAGE)
+            Draw.shape(LEAF,0.035+0.31*lean,0.64,0.052,0.03,0.14,0.018,0.29,0.16,-0.84,0x547e3e,FOLIAGE)
             if variant < 0.33 || hero {
-                Draw.sweep(-0.06+0.16*lean,0.432,0.05,-0.32,0.99,0.03,-0.38,0.68,0.01,0.009,0.005,5,0x789644,6)
-                Draw.shape(5,-0.375,0.643,0.01,0.038,0.061,0.037,0.0,0.19,0.17,0x83a848,6)
-                Draw.shape(3,-0.38,0.607,0.036,0.016,0.027,0.01,0.19,0.26,0.14,0xe84123,7)
+                Draw.sweep(-0.06+0.16*lean,0.432,0.05,-0.32,0.99,0.03,-0.38,0.68,0.01,0.009,0.005,5,0x789644,FOLIAGE)
+                Draw.shape(PEBBLE,-0.375,0.643,0.01,0.038,0.061,0.037,0.0,0.19,0.17,0x83a848,FOLIAGE)
+                Draw.shape(LEAF,-0.38,0.607,0.036,0.016,0.027,0.01,0.19,0.26,0.14,0xe84123,PETAL)
             }
         }
         let open = soil_curve((time-m.born-0.26-0.104*variant)*3.4)*(if low < 1.0 { beat_in(low,0.3,0.95) } else { 1.0 })
@@ -408,7 +408,7 @@ fn wound_shoot(m: Mark, p: V3, air: V3, s: f64, age: f64, d2: f64, time: f64, lo
     let growth = soil_curve((age-0.126-0.089*variant)*2.87)
     let h = (s*(1.05+0.89*variant)).min(1.09*m.size.max(1.0))*growth*(if d2 >= 900.0 && low < 1.0 { (low*7.0).ceil()/7.0 } else { low })
     if h < 0.007 { return }
-    if m.kind == 3 || m.seed < 0.72 {
+    if m.kind == HERO_FLOWER || m.seed < 0.72 {
         wound_poppy(m,p,air,h,d2,time,low)
     } else if d2 < 484.0 {
         let wind = meadow_breeze(air,time)
@@ -416,8 +416,8 @@ fn wound_shoot(m: Mark, p: V3, air: V3, s: f64, age: f64, d2: f64, time: f64, lo
         Draw.push(p.x,p.y,p.z,m.yaw,0.0,-0.094*wind,height)
         if d2 > 100.0 {
             let color: i64 = if m.seed < 0.82 { 0xe7ce88 } else if m.seed < 0.91 { 0x99a262 } else { groveFlowerColor(2,variant) }
-            Draw.rod(0.0,0.0,0.0,0.08,0.88,0.0,0.011,0.005,0x6d903d,6)
-            Draw.shape(3,0.08,0.91,0.0,0.041,0.12,0.043,m.yaw,0.14,-0.11,color,7)
+            Draw.rod(0.0,0.0,0.0,0.08,0.88,0.0,0.011,0.005,0x6d903d,FOLIAGE)
+            Draw.shape(LEAF,0.08,0.91,0.0,0.041,0.12,0.043,m.yaw,0.14,-0.11,color,PETAL)
         } else if m.seed < 0.82 { meadow_oat(wind,variant > 0.47,d2 < 42.0) }
         else if m.seed < 0.91 { meadow_capsule() }
         else { groveBloom(0.0,0.0,1.0,groveFlowerColor(2,variant),m.seed*6.28318,true) }
@@ -425,19 +425,19 @@ fn wound_shoot(m: Mark, p: V3, air: V3, s: f64, age: f64, d2: f64, time: f64, lo
     }
 }
 fn wound_raft(m: Mark, p: V3, age: f64, fade: f64) needs { Draw } {
-    if m.kind != 3 && m.seed > 0.18 { return }
+    if m.kind != HERO_FLOWER && m.seed > 0.18 { return }
     let open = fade*soil_curve((age-0.1)*2.22)
     if open < 0.02 { return }
     let leaf = open*(0.46+0.43*soil_variant(m.seed))
     let n = p.add(facing(m.yaw+1.12).mul(leaf*0.42))
-    Draw.shape(3,n.x,n.y+0.021,n.z,leaf*0.36,leaf*0.41,0.023,m.yaw,1.56,0.04,0x426521,6)
-    Draw.shape(3,p.x,p.y+0.021,p.z,leaf*0.29,leaf*0.35,0.017,m.yaw+1.16,1.54,0.037,0x5b7e37,6)
-    if m.kind == 3 || m.seed < 0.051 { wildflower(n.x,n.y,n.z,open*0.36,0xffe4ae,m.yaw) }
+    Draw.shape(LEAF,n.x,n.y+0.021,n.z,leaf*0.36,leaf*0.41,0.023,m.yaw,1.56,0.04,0x426521,FOLIAGE)
+    Draw.shape(LEAF,p.x,p.y+0.021,p.z,leaf*0.29,leaf*0.35,0.017,m.yaw+1.16,1.54,0.037,0x5b7e37,FOLIAGE)
+    if m.kind == HERO_FLOWER || m.seed < 0.051 { wildflower(n.x,n.y,n.z,open*0.36,0xffe4ae,m.yaw) }
 }
 // Everything of one mark but its flower, once it has finished growing and
 // the eye is in a band of distance where nothing about it fades.
 fn wound_settled(m: Mark, p: V3, s: f64, age: f64, d2: f64, garden: f64, low: f64) -> bool needs { Draw } {
-    let rooted = m.kind >= 2
+    let rooted = m.kind >= SHOOT
     let band: u64 = if d2 < 36.0 { 81 } else if d2 < 49.0 { 82 } else if d2 < 97.0 { 83 }
         else if d2 >= 169.0 && d2 < 316.0 { 84 } else if rooted && d2 >= 576.0 && d2 < 1225.0 { 85 }
         else if rooted && d2 > 2500.0 && d2 < 14400.0 { 86 } else { 0 }
@@ -446,7 +446,7 @@ fn wound_settled(m: Mark, p: V3, s: f64, age: f64, d2: f64, garden: f64, low: f6
     let shape = pressed(pressed(pressed(pressed(pressed(place,s),m.pitch),m.roll),m.seed),m.run)
     if Draw.recall(pressed(pressed(pressed(shape,m.color.to_f64()+(if m.metal { 0.5 } else { 0.0 })+0.25*low),m.edge),garden)) { return true }
     Draw.push(p.x,p.y,p.z,m.yaw,m.pitch,m.roll,1.0)
-    if m.kind == 1 { fallen_petal(m,s) }
+    if m.kind == FALLEN_PETAL { fallen_petal(m,s) }
     else {
         if m.run > 0.0 && d2 < 576.0 { runner_art(m,age,d2) }
         if s > 0.002 {
@@ -459,22 +459,22 @@ fn wound_settled(m: Mark, p: V3, s: f64, age: f64, d2: f64, garden: f64, low: f6
     true
 }
 fn fallen_petal(m: Mark, s: f64) needs { Draw } {
-    Draw.shape(3,0.0,0.009+0.007*m.seed,0.0,s*(0.52+0.33*m.seed),s,s*0.28,0.0,1.48,0.09,m.color,7)
+    Draw.shape(LEAF,0.0,0.009+0.007*m.seed,0.0,s*(0.52+0.33*m.seed),s,s*0.28,0.0,1.48,0.09,m.color,PETAL)
 }
 fn wound_ground(m: Mark, d2: f64, time: f64, garden: f64, low: f64) needs { Draw } {
-    let rooted = m.kind >= 2
+    let rooted = m.kind >= SHOOT
     let fade = if rooted { sat((32400.0-d2)/18000.0) } else { sat((2304.0-d2)/1600.0) }
     if fade <= 0.0 || m.room < 0.032 { return }
     let age = time-m.born
     let p = m.p.up(m.lift)
     if m.afloat {
-        if m.kind == 0 { return }
+        if m.kind == STAIN { return }
         p.z = p.z+0.28*sin(time*1.72+0.33*p.x-0.74*p.z)+0.48*m.seed
         p.x = p.x+0.14*sin(m.yaw+time*1.52)
         p.y = 0.043+0.006*sin(time*3.29+p.z)
         if rooted { wound_raft(m,p,age,fade); return }
     }
-    let size = if m.kind == 3 { 0.47*m.size.sqrt() } else { m.size }
+    let size = if m.kind == HERO_FLOWER { 0.47*m.size.sqrt() } else { m.size }
     let s = size.min(m.edge*0.56).min(m.room*0.4)*fade
     let since = time-m.fell
     // Grass goes down in steps, so that it can still be drawn from memory.
@@ -485,7 +485,7 @@ fn wound_ground(m: Mark, d2: f64, time: f64, garden: f64, low: f64) needs { Draw
         return
     }
     Draw.push(p.x,p.y,p.z,m.yaw,m.pitch,m.roll,1.0)
-    if m.kind == 1 { fallen_petal(m,s) }
+    if m.kind == FALLEN_PETAL { fallen_petal(m,s) }
     else {
         if m.run > 0.0 && d2 < 576.0 { wound_runner(m,age,d2) }
         if age >= 0.0 && s > 0.002 {
@@ -520,12 +520,12 @@ fn fallen_growth(m: Mark, p: V3, s: f64, age: f64, since: f64, d2: f64, time: f6
 // The underside nobody sees until the floor goes: a clod, still wet, and the
 // runners it was torn from. They trail behind the way it is turning.
 fn torn_roots(m: Mark, s: f64, swing: f64, d2: f64) needs { Draw } {
-    let r = s*(if m.kind == 3 { 0.62 } else { 0.5 })
+    let r = s*(if m.kind == HERO_FLOWER { 0.62 } else { 0.5 })
     if r < 0.012 { return }
-    Draw.shape(5,0.0,-0.19*r,-0.1*r,0.86*r,0.4*r,0.78*r,m.seed*6.3,0.09,0.0,0x3a1c1c,12)
+    Draw.shape(PEBBLE,0.0,-0.19*r,-0.1*r,0.86*r,0.4*r,0.78*r,m.seed*6.3,0.09,0.0,0x3a1c1c,BARK)
     if d2 > 900.0 { return }
-    Draw.shape(5,0.31*r,-0.36*r,0.08*r,0.42*r,0.27*r,0.45*r,m.seed*9.1,0.3,0.2,0x57262a,17)
-    let count: i64 = if d2 > 260.0 { 3 } else if m.kind == 3 { 9 } else { 5 }
+    Draw.shape(PEBBLE,0.31*r,-0.36*r,0.08*r,0.42*r,0.27*r,0.45*r,m.seed*9.1,0.3,0.2,0x57262a,POOLED_BLOOD)
+    let count: i64 = if d2 > 260.0 { 3 } else if m.kind == HERO_FLOWER { 9 } else { 5 }
     for i in 0..count {
         let n = i.to_f64()
         let a = n*2.399963+6.28*m.seed
@@ -534,7 +534,7 @@ fn torn_roots(m: Mark, s: f64, swing: f64, d2: f64) needs { Draw } {
         let z = 0.55*r*cos(a)
         let drift = swing*long*0.55
         Draw.sweep(x,-0.2*r,z,1.7*x,-0.42*long,1.7*z+0.4*drift,1.25*x+0.14*r*sin(4.0*a),-long,1.25*z+drift,
-            0.052*r,0.009*r,5,if i%3 == 0 { 0x9c2422 } else if i%3 == 1 { 0x5c2a22 } else { 0x6e4432 },if i%3 == 0 { 17 } else { 12 })
+            0.052*r,0.009*r,5,if i%3 == 0 { 0x9c2422 } else if i%3 == 1 { 0x5c2a22 } else { 0x6e4432 },if i%3 == 0 { POOLED_BLOOD } else { BARK })
     }
 }
 fn falling_sod(s: Sod, eye: V3, forward: V3, threshold: f64, time: f64) needs { Draw } {

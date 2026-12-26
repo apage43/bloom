@@ -78,15 +78,15 @@ fn egret_legs(side: f64, hip: f64, trail: f64, near: bool) needs { Draw } {
     let foot = xyz(x,0.01-hip,0.067*side)
     let ankle = between(foot,xyz(x*0.57,-0.077,-0.591+side*0.024),trail)
     let hock = xyz(x*1.14,mix(-0.47*hip,-0.093,trail),-0.068-0.236*trail)
-    stem(xyz(x,-0.048,-0.028),hock,0.018,0.012,0x3d4239,7)
-    stem(hock,ankle,0.012,0.008,0x20272a,7)
+    stem(xyz(x,-0.048,-0.028),hock,0.018,0.012,0x3d4239,PETAL)
+    stem(hock,ankle,0.012,0.008,0x20272a,PETAL)
     if !near { return }
-    orb(hock.x,hock.y,hock.z,0.015,0.021,0.017,0x485345,7)
+    orb(hock.x,hock.y,hock.z,0.015,0.021,0.017,0x485345,PETAL)
     for j in -1i64..=1i64 {
         let s = j.to_f64()
         let tip = ankle.add(xyz(0.068*s*(1.0-0.81*trail),-0.004-0.036*trail,
             (0.122-0.046*s.abs())*(1.0-2.0*trail)))
-        stem(ankle,tip,0.006,0.002,0x98722e,7)
+        stem(ankle,tip,0.006,0.002,0x98722e,PETAL)
     }
 }
 
@@ -94,12 +94,12 @@ fn egret_legs(side: f64, hip: f64, trail: f64, near: bool) needs { Draw } {
 // quills bend below the wrist; in a glide they form a shallow arched fan.
 fn egret_wing(side: f64, r: Rookery, spread: f64, beat: f64, power: f64, near: bool) needs { Draw } {
     let furled = 1.0-spread
-    Draw.shape(1,side*0.076,0.024,-0.047,0.075,0.107,0.238,0.0,-0.12,0.0,r.mantle,7)
+    Draw.shape(BALL,side*0.076,0.024,-0.047,0.075,0.107,0.238,0.0,-0.12,0.0,r.mantle,PETAL)
     if near {
         for j in 0..4i64 {
             let f = j.to_f64()
-            Draw.shape(3,side*(0.139-0.008*f),0.051-0.026*f,-0.174+0.018*f,
-                0.024,0.19-0.015*f,0.012,side*0.13,-1.64-0.093*f,0.0,if j == 3 { 0xabbfcb } else { r.mantle },7)
+            Draw.shape(LEAF,side*(0.139-0.008*f),0.051-0.026*f,-0.174+0.018*f,
+                0.024,0.19-0.015*f,0.012,side*0.13,-1.64-0.093*f,0.0,if j == 3 { 0xabbfcb } else { r.mantle },PETAL)
         }
     }
     if spread <= 0.0 { return }
@@ -108,18 +108,18 @@ fn egret_wing(side: f64, r: Rookery, spread: f64, beat: f64, power: f64, near: b
     Draw.push(0.081*side,0.061,0.091,1.39*side*furled,0.0,side*arm,spread)
     let elbow = floor_at(0.397*side,0.0)
     web(floor_at(0.0,0.014),elbow.add(floor_at(0.0,0.062)),
-        floor_at(0.0,-0.267),elbow.add(floor_at(0.0,-0.223)),side*0.036,r.mantle,7)
+        floor_at(0.0,-0.267),elbow.add(floor_at(0.0,-0.223)),side*0.036,r.mantle,PETAL)
     if near {
         for j in 0..5i64 {
             let f = j.to_f64()/4.0
-            Draw.shape(3,side*(0.033+f*0.344),-0.012,-0.21+0.038*f,
+            Draw.shape(LEAF,side*(0.033+f*0.344),-0.012,-0.21+0.038*f,
                 0.067,0.156+0.018*sin(3.14*f),0.016,side*(0.31-0.26*f),-1.72,0.0,
-                if j%2 == 0 { 0xcddbe4 } else { 0xe3e8e6 },7)
+                if j%2 == 0 { 0xcddbe4 } else { 0xe3e8e6 },PETAL)
         }
     }
     Draw.push(elbow.x,0.0,0.0,0.0,0.0,side*(wrist-arm),1.0)
     web(floor_at(0.0,0.062),floor_at(0.316*side,0.026),floor_at(0.0,-0.223),
-        xyz(0.31*side,-0.017,-0.167),side*0.028,0xe0ebf3,7)
+        xyz(0.31*side,-0.017,-0.167),side*0.028,0xe0ebf3,PETAL)
     // Overlap the roots but separate the outer tips into fingers.
     let count: i64 = if near { 8 } else { 4 }
     for k in 0..count {
@@ -132,7 +132,7 @@ fn egret_wing(side: f64, r: Rookery, spread: f64, beat: f64, power: f64, near: b
         let edge = floor_at(side*w*(1.0-0.86*f),w*f)
         let root = xyz(side*a,-0.011,-0.124+0.123*f)
         web(root.sub(edge),tip.sub(edge.mul(0.58)),root.add(edge),tip.add(edge.mul(0.43)),
-            side*0.015,if k%3 == 1 { 0xc2d2dc } else { 0xdbe5ea },7)
+            side*0.015,if k%3 == 1 { 0xc2d2dc } else { 0xdbe5ea },PETAL)
     }
     Draw.pop()
     Draw.pop()
@@ -148,21 +148,21 @@ fn egret_head(r: Rookery, clock: f64, trail: f64, alert: f64, near: bool) needs 
     let height = y*0.49
     // The two quadratics meet at the inflection of the S. Even in flight
     // the white keel of the folded throat projects ahead of the shoulder.
-    Draw.sweep(0.0,0.01,0.127,0.0,0.53*height,0.32,0.0,height,crook+0.058,0.091,0.044,9,r.mantle,7)
-    Draw.sweep(0.0,height,crook+0.058,0.0,y,crook-0.044,0.0,y,z,0.045,0.05,9,0xfbf9ee,7)
+    Draw.sweep(0.0,0.01,0.127,0.0,0.53*height,0.32,0.0,height,crook+0.058,0.091,0.044,9,r.mantle,PETAL)
+    Draw.sweep(0.0,height,crook+0.058,0.0,y,crook-0.044,0.0,y,z,0.045,0.05,9,0xfbf9ee,PETAL)
     let glance = (0.49*sin(1.32*clock)+0.23*sin(3.17*clock))*(1.0-trail)*(1.0-dip)
     let tilt = 0.064+dip*1.04+0.104*relaxed*sin(2.71*clock)-0.084*alert
     Draw.push(0.0,y,z,glance,tilt,0.0,1.0)
-    orb(0.0,0.0,0.0,0.067,0.067,0.106,0xfffdf4,7)
-    Draw.rod(0.0,0.0,0.069,0.0,-0.009,0.287,0.03,0.003,r.bill,7)
+    orb(0.0,0.0,0.0,0.067,0.067,0.106,0xfffdf4,PETAL)
+    Draw.rod(0.0,0.0,0.069,0.0,-0.009,0.287,0.03,0.003,r.bill,PETAL)
     if near {
-        Draw.rod(0.0,-0.019,0.068,0.0,-0.011,0.267,0.014,0.002,0x9c5a19,7)
+        Draw.rod(0.0,-0.019,0.068,0.0,-0.011,0.267,0.014,0.002,0x9c5a19,PETAL)
         for side in [-1.0f64,1.0] {
-            Draw.shape(1,side*0.049,0.006,0.056,0.013,0.019,0.043,-side*0.39,0.0,0.0,0x6b9549,7)
-            orb(side*0.062,0.013,0.036,0.008,0.014,0.015,0xffbd32,7)
-            orb(side*0.068,0.014,0.038,0.005,0.009,0.009,0x171b22,11)
+            Draw.shape(BALL,side*0.049,0.006,0.056,0.013,0.019,0.043,-side*0.39,0.0,0.0,0x6b9549,PETAL)
+            orb(side*0.062,0.013,0.036,0.008,0.014,0.015,0xffbd32,PETAL)
+            orb(side*0.068,0.014,0.038,0.005,0.009,0.009,0x171b22,ENAMEL)
             Draw.sweep(0.018*side,0.046,-0.026,0.031*side,0.069,-0.12,
-                0.036*side,-0.014+0.018*sin(clock*3.2),-0.224,0.009,0.001,6,0xfffcef,7)
+                0.036*side,-0.014+0.018*sin(clock*3.2),-0.224,0.009,0.001,6,0xfffcef,PETAL)
         }
     }
     Draw.pop()
@@ -177,7 +177,7 @@ fn egret_splash(p: V3, age: f64, phase: f64) needs { Draw } {
         let h = t*(1.66+0.51*sin(a*3.81)-4.9*t)
         if t <= 0.0 || h <= 0.0 { continue }
         let d = 0.064+t*(0.91+0.31*cos(a*1.7))
-        Draw.shape(5,p.x+sin(a)*d,0.042+h,p.z+cos(a)*d,0.012,0.025,0.011,a,0.53+5.1*t,0.0,0xcde5e1,7)
+        Draw.shape(PEBBLE,p.x+sin(a)*d,0.042+h,p.z+cos(a)*d,0.012,0.025,0.011,a,0.53+5.1*t,0.0,0xcde5e1,PETAL)
     }
 }
 
@@ -221,14 +221,14 @@ fn birds(g: Game, time: f64) needs { Draw } {
         let bank = trail*(0.18*r.bend*c*c+0.045*sin(w.stroke))
         let heave = 0.039*power*trail*cos(w.stroke-0.73)
         Draw.push(p.x,height+hip*scale+heave,p.z,tangent.x.atan2(tangent.z),0.0,bank,scale)
-        Draw.shape(1,0.0,0.0,0.0,0.123,0.137,0.265,0.0,-0.14,0.0,0xf2f1e5,7)
+        Draw.shape(BALL,0.0,0.0,0.0,0.123,0.137,0.265,0.0,-0.14,0.0,0xf2f1e5,PETAL)
         let fan = 0.12+0.31*spread-0.18*trail
         for j in -2i64..=2i64 {
             let f = j.to_f64()
             if !near && j%2 != 0 { continue }
-            Draw.shape(3,-0.063*f*fan,0.015+0.041*trail,-0.268,
+            Draw.shape(LEAF,-0.063*f*fan,0.015+0.041*trail,-0.268,
                 0.046,0.174-0.012*f.abs(),0.014,0.37*f*fan,-1.68+0.22*trail,0.0,
-                if j == 0 { r.mantle } else { 0xc6d4de },7)
+                if j == 0 { r.mantle } else { 0xc6d4de },PETAL)
         }
         for side in [-1.0f64,1.0] {
             egret_legs(side,hip,trail,near)

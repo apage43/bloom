@@ -71,7 +71,7 @@ fn keep_worst(mut all: Vec<Clash>, c: Clash) {
     all.push(c)
 }
 fn Clashes.look(mut s: Clashes, e: Mob, when: f64) {
-    if e.kind == 3 && e.rise < 1.0 { return }
+    if e.kind == DAM && e.rise < 1.0 { return }
     let at = s.orders.len()
     for i in 0..s.orders.len() { if s.orders[i].kind == e.kind && s.orders[i].phase == e.phase { at = i } }
     if at == s.orders.len() { s.orders.push(e.order()) }
@@ -82,7 +82,7 @@ fn Clashes.look(mut s: Clashes, e: Mob, when: f64) {
     // Who hangs together with whom.
     let kin = Vec.with_capacity<u64>(n)
     for i in 0..n { kin.push(i) }
-    let unit = if e.kind == 3 { 8.5 } else { 1.0 }
+    let unit = if e.kind == DAM { 8.5 } else { 1.0 }
     for i in 0..n {
         let f = c.parts[i]
         if f.kind == GROOVE { continue }
@@ -103,7 +103,7 @@ fn Clashes.look(mut s: Clashes, e: Mob, when: f64) {
     while c.parts[first].kind == GROOVE { first = first+1 }
     // Once the cord has parted there are two bodies, each with all of itself.
     let second = kin[first]
-    if e.kind == 2 && e.hp <= 0 {
+    if e.kind == TRIP && e.hp <= 0 {
         let most: i64 = 0
         for i in 0..n {
             if c.parts[i].kind == GROOVE || kin[i] == kin[first] { continue }
@@ -124,7 +124,7 @@ fn Clashes.watch(mut s: Clashes, g: Game) {
     for e in g.enemies {
         if e.birth > 0.0 { continue }
         s.look(e,g.clock)
-        if e.kind == 3 { s.dam.look(g.land,e,g.clock) }
+        if e.kind == DAM { s.dam.look(g.land,e,g.clock) }
     }
 }
 fn tidy(x: f64) -> f64 { (x*1000.0).round()/1000.0 }

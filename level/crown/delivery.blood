@@ -12,33 +12,33 @@ fn at_feed_tank(o: Opening) -> bool { o.mount == TANK && o.p.y > 54.0 && o.p.x >
 
 fn stop_valve(z: f64, foot: f64) needs { Draw } {
     // Tee, body, and the drop to whatever it feeds.
-    stem(xyz(MAIN_X,MAIN_Y,z),xyz(MAIN_X,foot,z),0.78,0.78,BLACK_IRON,IRON)
-    for y in [58.98f64,57.5] { stem(xyz(MAIN_X,y-0.11,z),xyz(MAIN_X,y+0.11,z),1.08,1.08,WORN_IRON,IRON) }
-    block(MAIN_X,58.24,z,1.9,1.26,1.9,IRON_DARK,IRON)
+    stem(xyz(MAIN_X,MAIN_Y,z),xyz(MAIN_X,foot,z),0.78,0.78,BLACK_IRON,DULL_IRON)
+    for y in [58.98f64,57.5] { stem(xyz(MAIN_X,y-0.11,z),xyz(MAIN_X,y+0.11,z),1.08,1.08,WORN_IRON,DULL_IRON) }
+    block(MAIN_X,58.24,z,1.9,1.26,1.9,IRON_DARK,DULL_IRON)
     // Bonnet, screw and handwheel, out where a hand could reach it.
-    stem(xyz(MAIN_X-0.9,58.24,z),xyz(MAIN_X-1.55,58.24,z),0.62,0.46,BLACK_IRON,IRON)
-    stem(xyz(MAIN_X-1.5,58.24,z),xyz(MAIN_X-2.5,58.24,z),0.1,0.1,0x8a7f74,IRON)
+    stem(xyz(MAIN_X-0.9,58.24,z),xyz(MAIN_X-1.55,58.24,z),0.62,0.46,BLACK_IRON,DULL_IRON)
+    stem(xyz(MAIN_X-1.5,58.24,z),xyz(MAIN_X-2.5,58.24,z),0.1,0.1,0x8a7f74,DULL_IRON)
     Draw.push(MAIN_X-2.3,58.24,z,0.0,0.0,1.5708,1.0)
-    ring(V3 {},0.98,0.1,0x7a3226,IRON,14)
+    ring(V3 {},0.98,0.1,0x7a3226,DULL_IRON,14)
     for k in 0..3i64 {
         let a = k.to_f64()*1.0472+z
-        Draw.rod(-0.94*sin(a),0.0,-0.94*cos(a),0.94*sin(a),0.0,0.94*cos(a),0.055,0.055,0x7a3226,IRON)
+        Draw.rod(-0.94*sin(a),0.0,-0.94*cos(a),0.94*sin(a),0.0,0.94*cos(a),0.055,0.055,0x7a3226,DULL_IRON)
     }
     Draw.pop()
 }
 fn delivery_main() needs { Draw } {
     Draw.kit(true)
     // It comes up from the floor of the hall under the last of the roof.
-    Draw.rod(MAIN_X,0.0,-727.0,MAIN_X,MAIN_Y-3.0,-727.0,MAIN_R,MAIN_R,RUST_IRON,IRON)
-    Draw.sweep(MAIN_X,MAIN_Y-3.0,-727.0,MAIN_X,MAIN_Y,-727.0,MAIN_X,MAIN_Y,-730.0,MAIN_R,MAIN_R,8,RUST_IRON,IRON)
-    Draw.rod(MAIN_X,MAIN_Y,-730.0,MAIN_X,MAIN_Y,-773.2,MAIN_R,MAIN_R,RUST_IRON,IRON)
-    Draw.sweep(MAIN_X,MAIN_Y,-773.2,MAIN_X,MAIN_Y,-776.9,-73.0,MAIN_Y,-776.9,MAIN_R,MAIN_R,8,RUST_IRON,IRON)
+    Draw.rod(MAIN_X,0.0,-727.0,MAIN_X,MAIN_Y-3.0,-727.0,MAIN_R,MAIN_R,RUST_IRON,DULL_IRON)
+    Draw.sweep(MAIN_X,MAIN_Y-3.0,-727.0,MAIN_X,MAIN_Y,-727.0,MAIN_X,MAIN_Y,-730.0,MAIN_R,MAIN_R,8,RUST_IRON,DULL_IRON)
+    Draw.rod(MAIN_X,MAIN_Y,-730.0,MAIN_X,MAIN_Y,-773.2,MAIN_R,MAIN_R,RUST_IRON,DULL_IRON)
+    Draw.sweep(MAIN_X,MAIN_Y,-773.2,MAIN_X,MAIN_Y,-776.9,-73.0,MAIN_Y,-776.9,MAIN_R,MAIN_R,8,RUST_IRON,DULL_IRON)
     // Joints, and a saddle back to the wall at every second one.
     for i in 0..5i64 {
         let z = -740.6-8.0*i.to_f64()
-        Draw.rod(MAIN_X,MAIN_Y,z-0.16,MAIN_X,MAIN_Y,z+0.16,MAIN_R+0.3,MAIN_R+0.3,WORN_IRON,IRON)
-        block(-67.4,MAIN_Y-1.62,z-0.75,5.2,0.5,0.62,BLACK_IRON,IRON)
-        stem(xyz(-65.4,MAIN_Y-4.2,z-0.75),xyz(-69.6,MAIN_Y-1.8,z-0.75),0.17,0.17,BLACK_IRON,IRON)
+        Draw.rod(MAIN_X,MAIN_Y,z-0.16,MAIN_X,MAIN_Y,z+0.16,MAIN_R+0.3,MAIN_R+0.3,WORN_IRON,DULL_IRON)
+        block(-67.4,MAIN_Y-1.62,z-0.75,5.2,0.5,0.62,BLACK_IRON,DULL_IRON)
+        stem(xyz(-65.4,MAIN_Y-4.2,z-0.75),xyz(-69.6,MAIN_Y-1.8,z-0.75),0.17,0.17,BLACK_IRON,DULL_IRON)
     }
     stop_valve(-750.7,54.6)
     stop_valve(-757.13,57.4)
@@ -46,9 +46,9 @@ fn delivery_main() needs { Draw } {
     // One lamp to each valve, hung from the main: it lights the wheel and the
     // floor under it, and leaves the wall behind the animals dark.
     for z in [-750.7f64,-757.13,-768.4] {
-        Draw.rod(MAIN_X-1.5,MAIN_Y-0.2,z+1.7,MAIN_X-2.1,MAIN_Y-0.2,z+1.7,0.05,0.05,BLACK_IRON,IRON)
-        Draw.rod(MAIN_X-2.1,MAIN_Y-0.55,z+1.7,MAIN_X-2.1,MAIN_Y-0.3,z+1.7,0.2,0.2,0xffc176,5)
-        Draw.rod(MAIN_X-2.1,MAIN_Y-0.3,z+1.7,MAIN_X-2.1,MAIN_Y-0.08,z+1.7,0.36,0.14,WORN_IRON,IRON)
+        Draw.rod(MAIN_X-1.5,MAIN_Y-0.2,z+1.7,MAIN_X-2.1,MAIN_Y-0.2,z+1.7,0.05,0.05,BLACK_IRON,DULL_IRON)
+        Draw.rod(MAIN_X-2.1,MAIN_Y-0.55,z+1.7,MAIN_X-2.1,MAIN_Y-0.3,z+1.7,0.2,0.2,0xffc176,GLOWING)
+        Draw.rod(MAIN_X-2.1,MAIN_Y-0.3,z+1.7,MAIN_X-2.1,MAIN_Y-0.08,z+1.7,0.36,0.14,WORN_IRON,DULL_IRON)
     }
     Draw.light(MAIN_X-3.0,MAIN_Y-0.9,-754.0,0xffaf63,8.5,7.5)
     Draw.light(MAIN_X-3.0,MAIN_Y-0.9,-766.7,0xffaf63,6.5,4.6)
@@ -59,28 +59,28 @@ fn delivery_main() needs { Draw } {
 // An iron chamber on the edge of the deck with a grate for a front. Local to
 // the opening's foot; it is solid all round, as a locker is.
 fn strainer_housing() needs { Draw } {
-    block(0.0,1.42,1.2,3.0,2.84,1.44,0x0b0706,IRON)
+    block(0.0,1.42,1.2,3.0,2.84,1.44,0x0b0706,DULL_IRON)
     for side in [-1.0f64,1.0] {
-        block(side*1.56,1.45,0.97,0.22,2.9,1.9,IRON_DARK,IRON)
-        block(side*1.56,2.6,-0.12,0.2,5.2,0.42,BLACK_IRON,IRON)
-        block(side*1.45,2.6,-0.3,0.3,5.2,0.08,WORN_IRON,IRON)
+        block(side*1.56,1.45,0.97,0.22,2.9,1.9,IRON_DARK,DULL_IRON)
+        block(side*1.56,2.6,-0.12,0.2,5.2,0.42,BLACK_IRON,DULL_IRON)
+        block(side*1.45,2.6,-0.3,0.3,5.2,0.08,WORN_IRON,DULL_IRON)
     }
-    block(0.0,2.95,1.0,3.5,0.22,2.0,WORN_IRON,IRON)
-    block(0.0,0.07,-0.1,3.4,0.16,0.5,WORN_IRON,IRON)
-    block(0.0,5.24,-0.08,3.5,0.28,0.56,BLACK_IRON,IRON)
-    for side in [-1.0f64,1.0] { Draw.rod(side*1.3,0.0,1.8,side*1.3,-2.9,0.1,0.14,0.14,BLACK_IRON,IRON) }
+    block(0.0,2.95,1.0,3.5,0.22,2.0,WORN_IRON,DULL_IRON)
+    block(0.0,0.07,-0.1,3.4,0.16,0.5,WORN_IRON,DULL_IRON)
+    block(0.0,5.24,-0.08,3.5,0.28,0.56,BLACK_IRON,DULL_IRON)
+    for side in [-1.0f64,1.0] { Draw.rod(side*1.3,0.0,1.8,side*1.3,-2.9,0.1,0.14,0.14,BLACK_IRON,DULL_IRON) }
 }
 fn strainer_gate(w: Wear, time: f64) needs { Draw } {
     let m = plate_motion(w,time)
     Draw.push(0.0,m.up,-0.12+0.35*m.ring,0.0,-0.03*m.knock,0.0,1.0)
-    for i in 0..8i64 { let x = 0.355*(i.to_f64()-3.5); Draw.rod(x,0.2,0.0,x,2.74,0.0,0.055,0.055,WORN_IRON,IRON) }
-    for y in [0.24f64,1.06,1.9,2.72] { block(0.0,y,-0.02,2.74,0.16,0.13,if y < 0.3 { 0x8a7f74 } else { BLACK_IRON },IRON) }
+    for i in 0..8i64 { let x = 0.355*(i.to_f64()-3.5); Draw.rod(x,0.2,0.0,x,2.74,0.0,0.055,0.055,WORN_IRON,DULL_IRON) }
+    for y in [0.24f64,1.06,1.9,2.72] { block(0.0,y,-0.02,2.74,0.16,0.13,if y < 0.3 { 0x8a7f74 } else { BLACK_IRON },DULL_IRON) }
     Draw.pop()
     if m.t < 0.0 { return }
     let flow = beat_in(m.t,0.0,0.08)*(1.0-beat_in(m.t,0.35,1.5))
-    if flow > 0.02 { web(xyz(-1.1,0.16+0.5*flow,-0.1),xyz(1.1,0.16+0.5*flow,-0.1),xyz(-1.3,0.02,-0.9-1.5*flow),xyz(1.3,0.02,-0.9-1.5*flow),0.34*flow,0xa01019,17) }
+    if flow > 0.02 { web(xyz(-1.1,0.16+0.5*flow,-0.1),xyz(1.1,0.16+0.5*flow,-0.1),xyz(-1.3,0.02,-0.9-1.5*flow),xyz(1.3,0.02,-0.9-1.5*flow),0.34*flow,0xa01019,POOLED_BLOOD) }
     let spread = beat_in(m.t,0.05,1.8)
-    Draw.rod(0.2,0.008,-1.0,0.2,0.02,-1.0,1.4*spread,1.32*spread,0x4a070b,17)
+    Draw.rod(0.2,0.008,-1.0,0.2,0.02,-1.0,1.4*spread,1.32*spread,0x4a070b,POOLED_BLOOD)
 }
 // The tank's lid: two gratings hinged on its long sides. What comes out of
 // the water throws them up, and they stay up.
@@ -89,8 +89,8 @@ fn tank_lids(w: Wear, time: f64) needs { Draw } {
     for side in [-1.0f64,1.0] {
         let lift = 1.86*m.up/PUMP_LIFT*(if side == w.lead { 1.0 } else { 0.9 })+0.05*m.ring
         Draw.push(side*1.5,0.12,1.7,0.0,0.0,side*lift,1.0)
-        for i in 0..6i64 { block(-side*0.72,0.0,-1.4+0.56*i.to_f64(),1.42,0.07,0.09,WORN_IRON,IRON) }
-        for x in [0.06f64,1.42] { block(-side*x,0.0,0.0,0.11,0.1,3.1,BLACK_IRON,IRON) }
+        for i in 0..6i64 { block(-side*0.72,0.0,-1.4+0.56*i.to_f64(),1.42,0.07,0.09,WORN_IRON,DULL_IRON) }
+        for x in [0.06f64,1.42] { block(-side*x,0.0,0.0,0.11,0.1,3.1,BLACK_IRON,DULL_IRON) }
         Draw.pop()
     }
 }

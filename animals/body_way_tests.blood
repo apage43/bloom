@@ -41,7 +41,7 @@ test "the feet of a bellows do not tread on each other" {
             simulate(mut g,input)
             g.sounds.clear()
             for e in g.enemies {
-                if e.kind != 1 || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.toss != 0.0 || e.snare.aloft() || e.leap > 0.0 { continue }
+                if e.kind != BELLOWS || e.hp <= 0 || e.birth > 0.0 || e.sling > 0.0 || e.toss != 0.0 || e.snare.aloft() || e.leap > 0.0 { continue }
                 looked = looked+1
                 let d = bellows_print(1.0).add(e.stance.b).sub(bellows_print(-1.0)).sub(e.stance.a)
                 if d.x < 0.24 && d.z.abs() < 0.36 { crossed = crossed+1 }
@@ -107,7 +107,7 @@ test "growth beside a kerb or a steep plate stops at it" {
     // One narrower than a leaf is long.
     let at = tray()
     let y = wound_surface(g.land,at.up(0.3)).y
-    g.land.add_moving(Slab { p:xyz(at.x+0.4,y+0.1,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:0.1,run:0.2,rise:0.5,depth:0.4,mat:0,color:0,station:0 })
+    g.land.add_moving(Slab { p:xyz(at.x+0.4,y+0.1,at.z),axis:floor_at(0.0,1.0),side:floor_at(1.0,0.0),half:0.1,run:0.2,rise:0.5,depth:0.4,mat:DARK_STONE,color:0,station:0 })
     assert wound_surface(g.land,at.up(0.05)).edge <= 2.0
 }
 test "a dying wall animal lays its face clear of its arms" {

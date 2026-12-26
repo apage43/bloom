@@ -10,10 +10,10 @@ fn haul_cast(x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, color: i64, mat: i6
 fn haul_bar(x: f64, y: f64, u: f64, v: f64, z: f64, h: f64, d: f64, color: i64) -> HaulIron {
     let a = u-x
     let b = v-y
-    HaulIron { p:xyz((x+u)*0.5,(y+v)*0.5,z),size:xyz((a*a+b*b).sqrt(),h,d),roll:b.atan2(a),color,mat:1 }
+    HaulIron { p:xyz((x+u)*0.5,(y+v)*0.5,z),size:xyz((a*a+b*b).sqrt(),h,d),roll:b.atan2(a),color,mat:IRON }
 }
 fn HaulIron.paint(b: HaulIron) needs { Draw } {
-    Draw.shape(0,b.p.x,b.p.y,b.p.z,b.size.x,b.size.y,b.size.z,0.0,0.0,b.roll,b.color,b.mat)
+    Draw.shape(BOX,b.p.x,b.p.y,b.p.z,b.size.x,b.size.y,b.size.z,0.0,0.0,b.roll,b.color,b.mat)
 }
 fn Land.haul_iron(mut land: Land, f: SiteFrame, b: HaulIron) {
     land.cast_beam(f,b.p.x,b.p.y,b.p.z,b.size.x,b.size.y,b.size.z,b.roll)
@@ -51,13 +51,13 @@ fn haul_bents() -> [TimberBent;16] {
      haul_bent(turnout(7),z,7.5)]
 }
 fn TimberBent.leg(b: TimberBent, x: f64) -> [HaulIron;4] {
-    [haul_cast(x,0.53,0.0,4.42,1.68,4.57,0x4b4240,22),
-     haul_cast(x,4.07,0.0,3.49,5.46,3.77,0x7b6a5e,22),
-     haul_cast(x,6.86,0.0,3.96,0.79,4.15,0x514440,22),
-     haul_cast(x,(b.seat+7.2)*0.5,0.0,1.82,b.seat-7.2,2.16,0x443c39,1)]
+    [haul_cast(x,0.53,0.0,4.42,1.68,4.57,0x4b4240,CAST_CONCRETE),
+     haul_cast(x,4.07,0.0,3.49,5.46,3.77,0x7b6a5e,CAST_CONCRETE),
+     haul_cast(x,6.86,0.0,3.96,0.79,4.15,0x514440,CAST_CONCRETE),
+     haul_cast(x,(b.seat+7.2)*0.5,0.0,1.82,b.seat-7.2,2.16,0x443c39,IRON)]
 }
 fn TimberBent.crown(b: TimberBent) -> HaulIron {
-    haul_cast(0.0,b.seat,0.0,b.gauge*2.0+3.48,1.7,3.11,0x644130,1)
+    haul_cast(0.0,b.seat,0.0,b.gauge*2.0+3.48,1.7,3.11,0x644130,IRON)
 }
 fn TimberBent.bracing(b: TimberBent, j: i64) -> [HaulIron;3] {
     let step = (b.seat-7.32)/b.lifts.to_f64()
@@ -66,25 +66,25 @@ fn TimberBent.bracing(b: TimberBent, j: i64) -> [HaulIron;3] {
     let r = b.gauge
     [haul_bar(-r,low,r,high,0.42,0.8,0.72,0x76462f),
      haul_bar(-r,high,r,low,-0.42,0.8,0.72,0x5e4436),
-     haul_cast(0.0,low,0.0,r*2.0,0.57,1.39,0x463a34,1)]
+     haul_cast(0.0,low,0.0,r*2.0,0.57,1.39,0x463a34,IRON)]
 }
 fn TimberBent.paint(b: TimberBent) needs { Draw } {
     haul_frame(b.f)
     b.crown().paint()
-    block(0.0,b.seat-0.67,0.0,b.gauge*2.0+3.68,0.24,3.34,0x9b6945,1)
+    block(0.0,b.seat-0.67,0.0,b.gauge*2.0+3.68,0.24,3.34,0x9b6945,IRON)
     for side in [-1.0f64,1.0] {
         let x = side*b.gauge
         for piece in b.leg(x) { piece.paint() }
-        block(x,1.53,0.0,3.63,0.41,3.91,0x493b37,22)
-        block(x,3.74,0.0,3.54,0.26,3.82,0xb7a795,10)
-        block(x,6.47,0.0,3.84,0.21,4.01,0x947767,10)
-        block(x,7.33,0.0,2.94,0.34,2.93,0x884729,1)
+        block(x,1.53,0.0,3.63,0.41,3.91,0x493b37,CAST_CONCRETE)
+        block(x,3.74,0.0,3.54,0.26,3.82,0xb7a795,BLOCKWORK)
+        block(x,6.47,0.0,3.84,0.21,4.01,0x947767,BLOCKWORK)
+        block(x,7.33,0.0,2.94,0.34,2.93,0x884729,IRON)
         // The uprights have brighter rolled edges and deep recessed webs.
         for face in [-1.0f64,1.0] {
-            block(x,(7.36+b.seat)*0.5,face*1.06,2.08,b.seat-7.36,0.25,0x76513d,1)
-            block(x+side*0.63,4.63,face*1.9,0.47,3.19,0.065,0x645143,22)
+            block(x,(7.36+b.seat)*0.5,face*1.06,2.08,b.seat-7.36,0.25,0x76513d,IRON)
+            block(x+side*0.63,4.63,face*1.9,0.47,3.19,0.065,0x645143,CAST_CONCRETE)
             for k in 0..4 {
-                block(x+side*0.63,5.91-k.to_f64()*0.73,face*1.942,if k == 3 { 0.41 } else { 0.23 },0.105,0.045,0xc4ac85,10)
+                block(x+side*0.63,5.91-k.to_f64()*0.73,face*1.942,if k == 3 { 0.41 } else { 0.23 },0.105,0.045,0xc4ac85,BLOCKWORK)
             }
         }
     }
@@ -92,13 +92,13 @@ fn TimberBent.paint(b: TimberBent) needs { Draw } {
         let webbing = b.bracing(j)
         for piece in webbing { piece.paint() }
         let y = webbing[0].p.y
-        Draw.rod(0.0,y,-0.85,0.0,y,0.85,0.99,0.99,0x433932,1)
-        Draw.rod(0.0,y,-0.97,0.0,y,0.97,0.48,0.48,0xad7444,1)
+        Draw.rod(0.0,y,-0.85,0.0,y,0.85,0.99,0.99,0x433932,IRON)
+        Draw.rod(0.0,y,-0.97,0.0,y,0.97,0.48,0.48,0xad7444,IRON)
         for side in [-1.0f64,1.0] {
             let x = side*b.gauge
             let h = webbing[2].p.y+0.54
-            block(x,h,0.0,2.35,1.48,2.52,0x52372c,1)
-            Draw.rod(x,h,-1.39,x,h,1.39,0.31,0.31,0xa87a50,2)
+            block(x,h,0.0,2.35,1.48,2.52,0x52372c,IRON)
+            Draw.rod(x,h,-1.39,x,h,1.39,0.31,0.31,0xa87a50,BRASS)
         }
     }
     Draw.pop()
@@ -146,14 +146,14 @@ fn HaulTruss.paint(t: HaulTruss) needs { Draw } {
     for side in [-1.0f64,1.0] {
         let z = t.gauge*side
         for piece in t.chords(z) { piece.paint() }
-        ashBeam(0.0,-5.48,t.run,t.run*t.rise-5.48,z,0.24,1.42,0x976444,1)
+        ashBeam(0.0,-5.48,t.run,t.run*t.rise-5.48,z,0.24,1.42,0x976444,IRON)
         for j in 0..t.panels {
             let tie = t.tie(z,j)
             tie.paint()
             let x = t.run*j.to_f64()/t.panels.to_f64()
             let y = t.rise*x-(if j%2 == 0 { 1.86 } else { 5.02 })
-            Draw.rod(x,y,z-0.72,x,y,z+0.72,0.56,0.56,0x4a3430,1)
-            Draw.rod(x,y,z+side*0.71,x,y,z+side*0.81,0.22,0.22,0xc18b56,2)
+            Draw.rod(x,y,z-0.72,x,y,z+0.72,0.56,0.56,0x4a3430,IRON)
+            Draw.rod(x,y,z+side*0.71,x,y,z+side*0.81,0.22,0.22,0xc18b56,BRASS)
         }
     }
     Draw.pop()
@@ -170,31 +170,31 @@ fn haul_signals() -> [HaulSignal;4] {
      HaulSignal { f:span_frame(xyz(-417.2,26.0,-160.8),floor_at(1.0,0.0)),face:1.0,enamel:0x3f4941 }]
 }
 fn haul_standard() -> [HaulIron;4] {
-    [haul_cast(0.0,0.36,0.0,1.64,0.8,1.78,0x534840,22),
-     haul_cast(0.0,1.7,0.0,0.74,2.06,0.74,0x76402b,1),
-     haul_cast(0.0,3.7,0.0,4.72,2.32,0.73,0x362e2a,1),
-     haul_cast(-1.47,5.61,0.0,1.12,1.58,1.42,0x503c32,1)]
+    [haul_cast(0.0,0.36,0.0,1.64,0.8,1.78,0x534840,CAST_CONCRETE),
+     haul_cast(0.0,1.7,0.0,0.74,2.06,0.74,0x76402b,IRON),
+     haul_cast(0.0,3.7,0.0,4.72,2.32,0.73,0x362e2a,IRON),
+     haul_cast(-1.47,5.61,0.0,1.12,1.58,1.42,0x503c32,IRON)]
 }
 fn HaulSignal.paint(s: HaulSignal) needs { Draw } {
     haul_frame(s.f)
     let k = s.face
     for piece in haul_standard() { piece.paint() }
-    block(0.0,0.85,0.0,1.25,0.23,1.34,0x8d684a,1)
-    block(0.0,1.43,0.0,0.78,0.28,0.78,0xd4ac70,1)
-    block(0.0,3.7,k*0.373,4.53,2.11,0.06,s.enamel,1)
+    block(0.0,0.85,0.0,1.25,0.23,1.34,0x8d684a,IRON)
+    block(0.0,1.43,0.0,0.78,0.28,0.78,0xd4ac70,IRON)
+    block(0.0,3.7,k*0.373,4.53,2.11,0.06,s.enamel,IRON)
     for side in [-1.0f64,1.0] {
-        block(0.0,3.7+side*1.09,0.0,4.86,0.13,0.98,0x976140,1)
-        block(side*1.57,3.7,-k*0.41,0.18,2.14,0.17,0x794831,1)
-        for y in [2.85f64,4.55] { Draw.rod(side*2.08,y,k*0.39,side*2.08,y,k*0.48,0.094,0.094,0xc4a273,2) }
+        block(0.0,3.7+side*1.09,0.0,4.86,0.13,0.98,0x976140,IRON)
+        block(side*1.57,3.7,-k*0.41,0.18,2.14,0.17,0x794831,IRON)
+        for y in [2.85f64,4.55] { Draw.rod(side*2.08,y,k*0.39,side*2.08,y,k*0.48,0.094,0.094,0xc4a273,BRASS) }
         for u in [-1.39f64,0.34] {
-            ashBeam(u,3.7+side*0.89,u+1.09,3.7,k*0.424,0.32,0.068,0xf3bf61,11)
+            ashBeam(u,3.7+side*0.89,u+1.09,3.7,k*0.424,0.32,0.068,0xf3bf61,ENAMEL)
         }
     }
     let x = -1.47
-    Draw.rod(x,5.63,0.57*k,x,5.63,0.74*k,0.56,0.56,0x312f2b,1)
-    Draw.rod(x,5.63,0.73*k,x,5.63,0.81*k,0.46,0.41,0xff9c32,5)
-    for y in [5.43f64,5.83] { block(x,y,k*0.825,0.91,0.055,0.062,0x412f24,1) }
-    block(x,6.34,0.12*k,1.3,0.18,1.47,0x9a5530,1)
+    Draw.rod(x,5.63,0.57*k,x,5.63,0.74*k,0.56,0.56,0x312f2b,IRON)
+    Draw.rod(x,5.63,0.73*k,x,5.63,0.81*k,0.46,0.41,0xff9c32,GLOWING)
+    for y in [5.43f64,5.83] { block(x,y,k*0.825,0.91,0.055,0.062,0x412f24,IRON) }
+    block(x,6.34,0.12*k,1.3,0.18,1.47,0x9a5530,IRON)
     Draw.light(x,5.47,k*1.16,0xff9a42,11.8,6.7)
     Draw.pop()
 }
@@ -217,8 +217,8 @@ fn Land.haulage(mut land: Land) {
 // A worn pair of guide shoes describes the bend instead of an arrow floating
 // in the player's view. Both the dark cut and the burnished lip follow grade.
 fn haul_shoe(x: f64, z: f64, length: f64, yaw: f64) needs { Draw } {
-    Draw.shape(0,x,0.012,z,length,0.047,0.414,yaw,0.0,0.0,0x302b29,1)
-    Draw.shape(0,x,0.043,z,length,0.034,0.203,yaw,0.0,0.0,0xbc935c,2)
+    Draw.shape(BOX,x,0.012,z,length,0.047,0.414,yaw,0.0,0.0,0x302b29,IRON)
+    Draw.shape(BOX,x,0.043,z,length,0.034,0.203,yaw,0.0,0.0,0xbc935c,BRASS)
 }
 fn haul_curve(p: V3, approach: V3, depart: V3) needs { Draw } {
     let center = p.sub(approach.mul(8.0)).add(depart.mul(8.0))
@@ -254,29 +254,29 @@ fn haul_rim(a: V3, b: V3, half: f64, rack: bool) needs { Draw } {
     Draw.push(a.x,a.y,a.z,(-v.z).atan2(v.x),0.0,v.y.atan2(v.flat().len()),1.0)
     for side in [-1.0f64,1.0] {
         let z = side*(half-0.09)
-        block(l*0.5,-0.46,z,l-0.12,0.99,0.31,0x493830,1)
-        block(l*0.5,-0.76,z,l-0.08,0.17,0.43,0x956443,1)
+        block(l*0.5,-0.46,z,l-0.12,0.99,0.31,0x493830,IRON)
+        block(l*0.5,-0.76,z,l-0.08,0.17,0.43,0x956443,IRON)
         for j in 0..n {
             let x = step*(j.to_f64()+0.5)
             let u = side*(half-1.57)
-            block(x,0.011,u,step-0.085,0.048,1.08,0x392f2c,1)
-            block(x,0.042,u,step-0.21,0.029,0.87,if j%3 == 1 { 0x614639 } else { 0x775541 },23)
-            block(x-step*0.38,0.061,u,0.27,0.085,1.39,0x463931,1)
+            block(x,0.011,u,step-0.085,0.048,1.08,0x392f2c,IRON)
+            block(x,0.042,u,step-0.21,0.029,0.87,if j%3 == 1 { 0x614639 } else { 0x775541 },TREAD_PLATE)
+            block(x-step*0.38,0.061,u,0.27,0.085,1.39,0x463931,IRON)
             for edge in [-1.0f64,1.0] {
-                Draw.rod(x-step*0.38,0.095,u+edge*0.51,x-step*0.38,0.139,u+edge*0.51,0.084,0.08,0xb28958,2)
+                Draw.rod(x-step*0.38,0.095,u+edge*0.51,x-step*0.38,0.139,u+edge*0.51,0.084,0.08,0xb28958,BRASS)
             }
             let stain = if j%4 == 2 { 0x9a7046 } else { 0xd4a258 }
             if rack {
                 for d in [-0.46f64,0.46] {
-                    Draw.shape(0,x+d,0.024,side*(half-2.93),0.37,0.044,1.48,-side*0.57,0.0,0.0,stain,2)
+                    Draw.shape(BOX,x+d,0.024,side*(half-2.93),0.37,0.044,1.48,-side*0.57,0.0,0.0,stain,BRASS)
                 }
             } else {
-                block(x+0.21,0.023,side*(half-2.43),step*0.72,0.044,0.21,stain,2)
-                block(x,0.018,side*2.32,0.35,0.069,0.91,0x69483a,1)
+                block(x+0.21,0.023,side*(half-2.43),step*0.72,0.044,0.21,stain,BRASS)
+                block(x,0.018,side*2.32,0.35,0.069,0.91,0x69483a,IRON)
             }
             if j%3 == 0 {
-                block(x+0.23,0.075,u,0.94,0.059,0.42,0x352c2a,1)
-                block(x+0.23,0.11,u,0.68,0.043,0.19,0xfa9e3e,5)
+                block(x+0.23,0.075,u,0.94,0.059,0.42,0x352c2a,IRON)
+                block(x+0.23,0.11,u,0.68,0.043,0.19,0xfa9e3e,GLOWING)
             }
         }
     }
@@ -285,8 +285,8 @@ fn haul_rim(a: V3, b: V3, half: f64, rack: bool) needs { Draw } {
         for j in 0..count {
             let x = l*(j.to_f64()+0.5)/count.to_f64()
             for side in [-1.0f64,1.0] {
-                block(x,0.018,side*4.69,0.147,0.046,3.82,0x392f2d,1)
-                block(x-0.056,0.039,side*4.69,0.064,0.027,3.72,0x957256,1)
+                block(x,0.018,side*4.69,0.147,0.046,3.82,0x392f2d,IRON)
+                block(x-0.056,0.039,side*4.69,0.064,0.027,3.72,0x957256,IRON)
             }
         }
     }

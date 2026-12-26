@@ -19,13 +19,13 @@ const FURNACE: i64 = 8      // a fire that never goes out, a long way off
 struct Water { body: u64 = 0, under: u64 = 0, reach: f32 = 1.0, spray: f32 = 0.0, level: f32 = 0.0 }
 fn water_kind(kind: i64) -> Water {
     match kind {
-        1 => Water { body:148, under:149, reach:8.0, spray:0.55, level:1.15 },
-        2 => Water { body:150, under:151, reach:24.0, spray:0.60, level:1.25 },
-        3 => Water { body:152, under:153, reach:4.6, spray:0.16, level:0.50 },
-        4 => Water { body:154, under:153, reach:15.0, spray:0.0, level:0.75 },
-        6 => Water { body:155, under:151, reach:13.0, spray:1.34, level:2.91 },
-        7 => Water { body:158, under:159, reach:15.0, spray:0.0, level:2.10 },
-        8 => Water { body:159, under:159, reach:58.0, spray:0.0, level:0.17 },
+        JET => Water { body:148, under:149, reach:8.0, spray:0.55, level:1.15 },
+        FALL => Water { body:150, under:151, reach:24.0, spray:0.60, level:1.25 },
+        BROOK => Water { body:152, under:153, reach:4.6, spray:0.16, level:0.50 },
+        POOL => Water { body:154, under:153, reach:15.0, spray:0.0, level:0.75 },
+        RING => Water { body:155, under:151, reach:13.0, spray:1.34, level:2.91 },
+        BURN => Water { body:158, under:159, reach:15.0, spray:0.0, level:2.10 },
+        FURNACE => Water { body:159, under:159, reach:58.0, spray:0.0, level:0.17 },
         _ => Water { body:155, under:151, reach:17.0, spray:0.75, level:1.70 }
     }
 }

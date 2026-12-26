@@ -29,16 +29,16 @@ fn flower_walk(g: Game, time: f64) needs { Draw } {
             let north = k < 0.0 && s.abs() < NORTH_BANK
             let knot = if north { -0.05+0.03*cos(0.97*s+0.55*k) } else { 0.13*cos(0.97*s+0.55*k) }
             let axis = between(p,tip,0.5)
-            sinew(p,mid,tip,0.51,0.52,8,tint,12)
+            sinew(p,mid,tip,0.51,0.52,8,tint,BARK)
             let wet = mid.up(0.508+knot)
-            sinew(p.up(0.45),wet,tip.up(0.467),0.083,0.054,5,0x959145,6)
+            sinew(p.up(0.45),wet,tip.up(0.467),0.083,0.054,5,0x959145,FOLIAGE)
             if (n+row)%3 == 1 && growth > 0.48 && !(north && k < -1.0) {
                 let a = s+4.8*k+0.19*sin(time*2.12+s)
                 let h = (if north { 0.09 } else { 0.36+knot })*growth
                 let start = axis.up(0.45)
                 let leaf = start.add(facing(a).mul(0.46)).up(h)
-                stem(start,leaf,0.061,0.02,0x6e992e,6)
-                Draw.shape(3,leaf.x,leaf.y,leaf.z,h*0.83,h*1.32,0.071,a,1.01,0.1,0x7fbc37,6)
+                stem(start,leaf,0.061,0.02,0x6e992e,FOLIAGE)
+                Draw.shape(LEAF,leaf.x,leaf.y,leaf.z,h*0.83,h*1.32,0.071,a,1.01,0.1,0x7fbc37,FOLIAGE)
             }
             p = tip
             x = s
@@ -57,27 +57,27 @@ fn flower_walk(g: Game, time: f64) needs { Draw } {
             // They bend in under the lip there, and carry it from below.
             let top = q.up(if low { -0.30-0.80*radius } else { -0.53 })
             if low { branch.y = branch.y-0.30 }
-            sinew(base.up(-0.56),branch,top,radius,radius*0.8,7,0x643622,12)
+            sinew(base.up(-0.56),branch,top,radius,radius*0.8,7,0x643622,BARK)
             let toe = base.add(xyz(1.38*cos(a),0.02,side*0.84))
             let foot = toe.add(xyz(1.64*sin(5.76*a),0.0,0.23*side))
-            sinew(q.up(if low { -0.75 } else { -0.42 }),toe,foot,0.49*radius,0.056,7,0x67391e,12)
+            sinew(q.up(if low { -0.75 } else { -0.42 }),toe,foot,0.49*radius,0.056,7,0x67391e,BARK)
             let b = q.up(if low { -0.62 } else { -0.36 }).add(floor_at(1.39,0.0))
             let fork = branch.add(floor_at(-1.76,0.87*side))
-            sinew(b,fork,toe,0.23*radius,0.093,7,0x7d6b32,6)
+            sinew(b,fork,toe,0.23*radius,0.093,7,0x7d6b32,FOLIAGE)
             // Keep the northern crown clear. A pale corolla at eye height
             // here would cover the shot to the loaded teeth on the far side.
             if (i%2 == 0 || i == 5) && (side > 0.0 || n.abs() > 6.6) {
                 let h = 0.28+0.15*cos(4.17*a)
                 let tip = q.add(xyz(0.56*cos(a),h,side*0.36).mul(growth))
                 let lean = q.add(xyz(-0.114,0.38,side*0.24))
-                sinew(q.up(-0.42),lean,tip,0.092*growth,0.035*growth,7,0x629233,6)
+                sinew(q.up(-0.42),lean,tip,0.092*growth,0.035*growth,7,0x629233,FOLIAGE)
                 morning_glory(tip,1.63+a*0.08,(0.32+h*0.76)*growth,0.35*a+time*0.16)
             }
         }
         let wrapped = hand_seat().add(xyz(side*4.26,1.42,0.92))
         let pick = cradle(5.7+3.3*side,growth).add(xyz(0.0,-0.42,-2.41))
         let apex = between(wrapped,pick,0.47).add(xyz(side*2.6,0.55,-0.16))
-        sinew(wrapped,apex,pick,0.61*growth,0.228*growth,8,0x557420,6)
+        sinew(wrapped,apex,pick,0.61*growth,0.228*growth,8,0x557420,FOLIAGE)
     }
 }
 
@@ -124,7 +124,7 @@ fn bite_grip(a: DamStep, q: Grip, time: f64) needs { Draw } {
     let live = nail_flesh(load,open)
     let still = nail_flesh(1.0,0.0)
     // The left one burns the lower and the redder.
-    let fire = (if q.kind == 2 { 0.66 } else { 0.80 })*whole*(1.0+0.07*sin(time*13.17))
+    let fire = (if q.kind == RIGHT_WRIST { 0.66 } else { 0.80 })*whole*(1.0+0.07*sin(time*13.17))
     Draw.pelt(heart_coat(3.0+side,fire),live.parts,still.parts,[])
     if open > 0.0 {
         for i in 0..5i64 {
@@ -133,20 +133,19 @@ fn bite_grip(a: DamStep, q: Grip, time: f64) needs { Draw } {
                 if i%2 != 0 { continue }
                 let lip = xyz(sign*0.5*open,1.1*u,0.3)
                 let flower = lip.add(xyz(0.41*sign,-0.097*sign,0.681).mul(open))
-                stem(lip,flower,0.075*open,0.023,0x709621,6)
+                stem(lip,flower,0.075*open,0.023,0x709621,FOLIAGE)
                 morning_glory(flower,u,open*0.61,u+sign+0.21*time)
             }
         }
     }
     Draw.pop()
 }
-const HORN_PLATE: i64 = 43
 fn avulsion(a: DamStep, q: Grip, h: Hide) needs { Draw } {
     let f = q.tear()
     let pulse = 0.78+0.16*sin(5.3*h.t)
     let centre = a.wrist.add(xyz(-0.67,-2.27*f,2.77*f))
     let flesh = 1.72*f
-    orb(centre.x,centre.y,centre.z,1.87*f,1.28*f,flesh*pulse,0xaa0615,31)
+    orb(centre.x,centre.y,centre.z,1.87*f,1.28*f,flesh*pulse,0xaa0615,TORN_MUSCLE)
     for i in 0..22i64 {
         let k = i.to_f64()
         let theta = k*2.41
@@ -160,12 +159,12 @@ fn avulsion(a: DamStep, q: Grip, h: Hide) needs { Draw } {
         let mid = between(bed,tip,0.5).add(radial.mul(0.351)).up(0.57-pulse*1.83)
         let r = (0.26+0.154*cos(2.73*k))*f
         let tint: i64 = match i%3 { 0 => 0x911824, 1 => 0xc39469, _ => 0x78121d }
-        sinew(bed,mid,tip,r,0.084*f,6,tint,16)
+        sinew(bed,mid,tip,r,0.084*f,6,tint,MEMBRANE)
         if release > 0.41 {
             let green = beat_in(q.age-q.caught,0.37,1.216)
             let sprout = xyz(1.86*sin(theta),2.3+0.57*sin(5.1*k),2.69*cos(theta))
             let crown = bed.add(sprout.mul(green))
-            sinew(bed,mid,crown,green*0.186,0.06,6,0x5a862d,6)
+            sinew(bed,mid,crown,green*0.186,0.06,6,0x5a862d,FOLIAGE)
             if i%2 == 0 && green > 0.0 { morning_glory(crown,theta,1.72*green,k+h.t*0.21) }
         }
     }
@@ -177,7 +176,7 @@ fn cross_load(q: Grip, time: f64) needs { Draw } {
     let p = q.palm()
     let end = q.eye()
     let x = brace_organ(3-q.kind)
-    let hue: i64 = if q.kind == 1 { 0xfaa348 } else { 0xff3514 }
+    let hue: i64 = if q.kind == LEFT_WRIST { 0xfaa348 } else { 0xff3514 }
     let pull = q.sectors()
     if q.caught == 0.0 && t > 0.36 {
         let mid = between(p,x,0.5).up(1.67*pull+0.67*sin(t*9.3)).add(floor_at(2.57*s,0.0))
@@ -185,8 +184,8 @@ fn cross_load(q: Grip, time: f64) needs { Draw } {
             let off = j.to_f64()*0.51
             let a = p.add(xyz(0.0,1.3+off,-1.1))
             let u = mid.up(off+sin(time*9.0+off*5.1)*0.13)
-            sinew(a,u,x.up(off+1.01),0.21,0.17,9,0x813b25,16)
-            if pull > 0.0 { sinew(a,u.up(0.174),x.up(off+1.044),0.063*pull,0.042*pull,7,hue,19) }
+            sinew(a,u,x.up(off+1.01),0.21,0.17,9,0x813b25,MEMBRANE)
+            if pull > 0.0 { sinew(a,u.up(0.174),x.up(off+1.044),0.063*pull,0.042*pull,7,hue,VEINED) }
         }
         light(end.add(xyz(-1.08*s,0.0,0.67)),hue,9.31,6.47*pull)
         // A fault propagates across the salt before the palm touches it.
@@ -202,13 +201,13 @@ fn cross_load(q: Grip, time: f64) needs { Draw } {
             let h = f*(0.12+0.19*cos(4.4*a))+3.7*sat(-left)*(2.32+cos(11.8*a))
             let u = strike.flat().add(xyz(0.23*sin(3.47*a),h,1.54*cos(a)))
             let d = 0.11*f
-            Draw.shape(10,u.x,u.y,u.z,d*1.74,d*2.1,d,a,t*12.06,a,0xffe3c2,20)
+            Draw.shape(SWARD,u.x,u.y,u.z,d*1.74,d*2.1,d,a,t*12.06,a,0xffe3c2,SALT_CRUST)
             if strike.y < 5.43 && i%3 == 1 { light(u.up(0.39),0xff7d3a,4.86,1.32*f) }
         }
     } else if q.caught > 0.0 {
         let ripple = beat_in(t-q.caught,0.0,0.47)
         let y = between(end,x,ripple)
-        light(y,if q.kind == 1 { 0xa7ff77 } else { 0xff8521 },11.27,(1.0-beat_in(t-q.caught,0.38,0.91))*6.3)
+        light(y,if q.kind == LEFT_WRIST { 0xa7ff77 } else { 0xff8521 },11.27,(1.0-beat_in(t-q.caught,0.38,0.91))*6.3)
         for j in 0..18 {
             let a = j.to_f64()*2.41
             let f = sat((t-q.caught-0.13*sin(a))*2.1)
@@ -216,7 +215,7 @@ fn cross_load(q: Grip, time: f64) needs { Draw } {
             let radial = facing(a).up(0.54*sin(4.42*a))
             let at = b.add(radial.mul(2.36))
             let wet = b.add(radial.mul(4.54))
-            if f < 1.0 { stem(at,wet,(1.0-f)*0.135,0.037,0xff8c1f,19) }
+            if f < 1.0 { stem(at,wet,(1.0-f)*0.135,0.037,0xff8c1f,VEINED) }
         }
     }
 }

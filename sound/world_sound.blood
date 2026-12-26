@@ -230,7 +230,7 @@ fn Flume.carries(f: Flume, p: V3) -> bool {
 // Same footprint and drawdown as the five by four sheets in basin_water.
 // Floor contacts only. The spiral passes straight over this pool.
 fn Game.in_sump(g: Game, p: V3) -> bool {
-    if g.stage >= 5 || p.y > 0.36 || p.y < -0.1 || p.x < -51.0 || p.x > 12.0 || p.z < -758.0 || p.z > -679.0 { return false }
+    if g.stage >= AT_DAM || p.y > 0.36 || p.y < -0.1 || p.x < -51.0 || p.x > 12.0 || p.z < -758.0 || p.z > -679.0 { return false }
     let left = 1.0-beat_in(drain_age(g),0.12,1.9)
     if p.y >= 0.36*left-0.03 { return false }
     let scale = 0.24+0.76*left
@@ -243,26 +243,26 @@ fn Game.underboot(g: Game, p: V3) -> i64 {
     if g.in_sump(p) { return ANKLE }
     let deep = underfoot(p)
     if deep > 0.05+p.y.max(0.0) { return ANKLE }
-    if deep > 0.0 { return if g.stage == 6 { ANKLE } else { FILM } }
-    for i in 0..spillrun_count() { if spillrun_live(i,g.opened) && spillrun(i).carries(p) { return if g.stage == 6 { ANKLE } else { FILM } } }
-    if button(g.opened,16) && p.z < -422.0 && p.z > -531.0 {
-        for i in 0..8i64 { if headrace_flume(i).carries(p) { return if g.stage == 6 { ANKLE } else { FILM } } }
+    if deep > 0.0 { return if g.stage == RESTORED { ANKLE } else { FILM } }
+    for i in 0..spillrun_count() { if spillrun_live(i,g.opened) && spillrun(i).carries(p) { return if g.stage == RESTORED { ANKLE } else { FILM } } }
+    if button(g.opened,SOUTH_OPEN) && p.z < -422.0 && p.z > -531.0 {
+        for i in 0..8i64 { if headrace_flume(i).carries(p) { return if g.stage == RESTORED { ANKLE } else { FILM } } }
     }
     // The slab's own make: in the waterworks its look is dressed over.
     let under = g.land.foot(p).slab
     if under < 0 { return STONE }
-    match g.land.slabs[under.to_u64()].mat { 23 => GRATING, 1 => PLATE, 2 => PLATE, _ => STONE }
+    match g.land.slabs[under.to_u64()].mat { TREAD_PLATE => GRATING, IRON => PLATE, BRASS => PLATE, _ => STONE }
 }
 // Leaves a shin would touch here.
 fn Game.in_leaves(g: Game, p: V3) -> bool {
-    if g.stage == 6 && !g.failing() && p.y < 0.6 {
+    if g.stage == RESTORED && !g.failing() && p.y < 0.6 {
         let grown = 1060.0*g.garden()-p.distance(floor_at(180.0,-795.0))
         return grown > 22.0 && meadow_bank(p.x,p.z) > 0.8
     }
-    if g.stage == 0 && button(g.opened,2) && p.y > 47.7 && p.y < 49.9 && p.z < -12.0 && -p.z-10.0 < g.flush_run() && p.z > -46.0 {
+    if g.stage == UPPER_ROAD && button(g.opened,LATCH_OPEN) && p.y > 47.7 && p.y < 49.9 && p.z < -12.0 && -p.z-10.0 < g.flush_run() && p.z > -46.0 {
         return (p.x.abs()-2.82).abs() < 0.75
     }
-    if g.flood > 3.0 && g.stage < 6 {
+    if g.flood > 3.0 && g.stage < RESTORED {
         let s = flood_along(p,5.2)
         if s >= 0.0 && s < g.flood-2.0 { return true }
     }
@@ -369,7 +369,7 @@ fn Game.footfalls(mut g: Game, before: Player, dt: f64) {
         g.tread.wet = g.tread.wet-1
     }
     // Behind the head of the flood the floor is only wet.
-    if g.flood > 3.0 && g.stage < 6 && floor != ANKLE && floor != FILM {
+    if g.flood > 3.0 && g.stage < RESTORED && floor != ANKLE && floor != FILM {
         let s = flood_along(p.p,5.2)
         if s >= 0.0 && s < g.flood-3.0 { g.cue(FX_DRIP,p.p,0.44+0.4*uneven(step,5.9)) }
     }
@@ -406,7 +406,7 @@ fn Game.pump_beats(mut g: Game, dt: f64) {
     if eye.z > -647.0 || eye.z < -801.0 || eye.x < -292.0 || eye.x > -64.0 { return }
     let shaft = xyz(-174.0,12.52,-709.0)
     let d = eye.distance(shaft)
-    if d > 106.0 || (g.stage == 6 && g.garden()*1060.0 > shaft.flat().distance(g.center.flat())+0.6*shaft.y) { return }
+    if d > 106.0 || (g.stage == RESTORED && g.garden()*1060.0 > shaft.flat().distance(g.center.flat())+0.6*shaft.y) { return }
     let prior = 1.73*(g.clock-dt)+swale(old,0.0,2.72)
     let now = 1.73*g.clock+swale(g.seal,0.0,2.72)
     for side in [-1.0f64,1.0] {
@@ -422,7 +422,7 @@ fn Game.pump_beats(mut g: Game, dt: f64) {
 }
 // Twelve buckets, eight of them full. One goes by the jamb every 0.63 s.
 fn Game.turn_wheel(mut g: Game) {
-    if !button(g.opened,8) || (g.socket_id == 3 && g.socket_age < 2.4) { return }
+    if !button(g.opened,CLUTCH_OPEN) || (g.socket_id == CLUTCH && g.socket_age < 2.4) { return }
     let n = (overshot_turn(g,g.clock)/0.5235988).floor().to_i64()
     if n == g.tread.bucket { return }
     let first = g.tread.bucket == 0
@@ -435,7 +435,7 @@ fn Game.turn_wheel(mut g: Game) {
 // The salt wheel lets one paddle into the crust every three seconds or so. It
 // is on the skyline of the long road, and is the only thing out there moving.
 fn Game.far_wheel(mut g: Game) {
-    if g.stage > 2 || g.fight.why != 0 { return }
+    if g.stage > BASIN || g.fight.why != 0 { return }
     let c = wheel_origin()
     let d = g.player.p.distance(c)
     if d > 330.0 { return }
@@ -449,7 +449,7 @@ fn Game.far_wheel(mut g: Game) {
 // Wind is only felt: in flight, and on the crest with nothing beside it.
 fn Game.feel_wind(mut g: Game) {
     let p = g.player
-    let high = g.stage == 4 && p.p.y > 58.0 && g.pressure < 0.25
+    let high = g.stage == CROWN && p.p.y > 58.0 && g.pressure < 0.25
     let speed = p.vel.len()
     for i in 0..g.tread.gulls.len() {
         if g.tread.gulls[i] < 0.0 || g.clock < g.tread.gulls[i] { continue }
@@ -499,7 +499,7 @@ fn Game.burn_near(mut g: Game) {
 // A ring goes by: the lip of water it was pushing breaks round your feet, or
 // under them.
 fn Game.lapped(mut g: Game) {
-    if g.stage != 5 { return }
+    if g.stage != AT_DAM { return }
     let d = g.player.p.sub(g.wave_center).flat()
     let rings = [g.wave,g.echo]
     for i in 0..2u64 {
@@ -529,8 +529,8 @@ fn Game.world_beats(mut g: Game, before: Player, lift: f64, dt: f64) {
     g.burn_near()
     g.lapped()
     // The second gate holds back two arcs of water. They start as it clears.
-    if g.door_id == 2 && button(g.opened,4) && lift < 0.16 && g.door_lift >= 0.16 { g.cue(FX_SLUICE,xyz(-268.0,26.6,-103.5),1.0) }
-    if g.stage == 6 && !g.failing() {
+    if g.door_id == PLATES_LOCK && button(g.opened,PLATES_OPEN) && lift < 0.16 && g.door_lift >= 0.16 { g.cue(FX_SLUICE,xyz(-268.0,26.6,-103.5),1.0) }
+    if g.stage == RESTORED && !g.failing() {
         if g.victory >= 0.03 && g.victory-dt < 0.03 { g.cue(FX_ERUPT,g.center.up(1.5),1.0) }
         if g.victory >= 0.76 && g.victory-dt < 0.76 { g.cue(FX_POPPY,g.center.up(3.0),1.25) }
         let drop = LAKE_COVERS+0.05
@@ -562,7 +562,7 @@ fn Flume.nearest(f: Flume, p: V3) -> V3 {
 }
 fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
     let h = Heard { eye }
-    let clean = g.stage == 6
+    let clean = g.stage == RESTORED
     // Every lane is one run of water: hear the part of it you are closest to.
     let lane = V3 {}
     let gap: f64 = 900.0
@@ -572,7 +572,7 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
         let d = q.sub(eye)
         if d.dot(d) < gap { gap = d.dot(d); lane = q }
     }
-    if button(g.opened,16) {
+    if button(g.opened,SOUTH_OPEN) {
         for i in 0..8i64 {
             let q = headrace_flume(i).nearest(eye)
             let d = q.sub(eye)
@@ -590,13 +590,13 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
     h.offer(between_y(eye,clamp(eye.x,-24.0,-6.0),0.4,HEAD_BED,-135.5),FALL,410,1.0)
     let feed = head_inlet()
     h.offer(between_y(eye,clamp(eye.x,feed.lip.x-8.0,feed.lip.x+8.0),HEAD_BED,feed.lip.y,feed.lip.z+1.4),FALL,411,0.55)
-    if button(g.opened,4) {
+    if button(g.opened,PLATES_OPEN) {
         // Both impact patches in sluice_pour, with independent splashes.
         h.offer(xyz(-276.13,26.2,-103.95),JET,300,1.16)
         h.offer(xyz(-259.87,26.2,-103.95),JET,301,1.16)
     }
-    if button(g.opened,8) {
-        let wet = if g.socket_id == 3 { beat_in(g.socket_age,0.52,2.2) } else { 1.0 }
+    if button(g.opened,CLUTCH_OPEN) {
+        let wet = if g.socket_id == CLUTCH { beat_in(g.socket_age,0.52,2.2) } else { 1.0 }
         h.offer(between_y(eye,-180.4,16.5,25.0,-450.2),FALL,420,0.53*wet)
     }
     for i in 1..=vent_count() {
@@ -604,7 +604,7 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
         if !active_jet(j,g.opened) || (i == 19 && g.seal < 1.0) { continue }
         h.offer(j.base.up(0.8),JET,200+i,0.42)
     }
-    if g.stage < 5 && g.stage > 1 {
+    if g.stage < AT_DAM && g.stage > QUARRY {
         // The chamber's curtain until it is shot off at the lip, then the rush
         // down the socket.
         let cut = 1.0-beat_in(drain_age(g),0.05,0.9)
@@ -614,15 +614,15 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
         h.offer(xyz(-14.3,21.0,-718.4),FALL,432,1.61*near*cut)
         if button(g.opened,DRAINED) { h.offer(relief_jet(14).base.up(0.5),FALL,431,0.7) }
     }
-    if g.flood > 0.0 && g.stage < 6 {
+    if g.flood > 0.0 && g.stage < RESTORED {
         // Loud while it runs. Where it has been told to wait, it only laps.
         let running = g.flood > g.tread.flood+0.05
         h.offer(flood_at(g.flood).p.up(0.4),FRONT,462,if running { 0.55 } else { 0.14 })
     }
     // The furnace bell hangs split over the far end of the first road.
-    if g.stage < 2 { h.offer(bell_axis().up(46.0),FURNACE,480,1.0) }
-    if g.stage == 5 && g.tread.burning { h.offer(g.tread.slag,BURN,463,1.0) }
-    if g.stage >= 5 {
+    if g.stage < BASIN { h.offer(bell_axis().up(46.0),FURNACE,480,1.0) }
+    if g.stage == AT_DAM && g.tread.burning { h.offer(g.tread.slag,BURN,463,1.0) }
+    if g.stage >= AT_DAM {
         let foot = xyz(clamp(eye.x,150.0,210.0),0.1,-784.0)
         if !clean { h.offer(foot,POOL,450,if g.engaged { 0.85 } else { 0.6 }) }
         else if g.failing() { h.offer(foot.up(5.0),FALL,451,1.1*sat((g.victory+FAILING-0.3)*1.1)) }
@@ -641,7 +641,7 @@ fn Game.water_near(g: Game, eye: V3) -> [Current;5] {
             // The leading edge keeps its full punch. Once it runs past
             // the player, pull back the spray behind it as the bars lift.
             let behind = beat_in(ring-out.len(),1.9,7.5)
-            let trail = 1.0-behind*(if g.cast == 3 && g.drill.bitten != 1 { 0.79 } else { 0.42 })
+            let trail = 1.0-behind*(if g.cast == BOTH && g.drill.bitten != 1 { 0.79 } else { 0.42 })
             h.offer(g.wave_center.add(out.unit().mul(ring)).up(0.35),RING,if ring == g.wave { 460 } else { 461 },(1.0-ring/93.0)*trail)
         }
     }
