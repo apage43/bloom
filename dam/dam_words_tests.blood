@@ -1,0 +1,72 @@
+namespace bloom
+
+fn Game.waits(mut g: Game, seconds: f64) { for i in 0..(seconds*100.0).round().to_i64() { g.speak(0.01) } }
+test "each step at the dam is said when it comes, and never again once it has been done, not even after dying" {
+    let g = in_act(0,xyz(0.0,0.0,11.0))
+    g.speak(0.01)
+    assert g.words.step == ANY_WRIST && g.words.shown > 4.0
+    g.waits(5.0)
+    assert g.words.shown == 0.0 && !g.knows_step(ANY_WRIST)
+    g.braces = LEFT_WRIST; g.speak(0.01)
+    assert g.words.step == PULL_FLOWER && g.words.shown > 4.0 && g.knows_step(ANY_WRIST)
+    g.owned = BINDWEED; g.speak(0.01)
+    assert g.words.step == CAST_FLOWER && g.words.shown > 4.0
+    // While the flower unfolds nothing is written over it, and the time does not run.
+    g.cast = BINDWEED; g.spell_time = 2.0; g.speak(0.01)
+    let left = g.words.shown
+    g.waits(1.0)
+    assert g.words.step == OTHER_WRIST && g.words.shown == left
+    g.spell_time = 0.0
+    g.waits(5.0)
+    let known = g.familiar.places
+    g.retry()
+    assert g.familiar.places == known
+    let h = in_act(0,xyz(0.0,0.0,11.0))
+    h.familiar = g.familiar
+    h.speak(0.01)
+    assert h.words.step == ANY_WRIST && h.words.shown == 0.0
+}
+test "the fist that can be pinned is named while it can be, and stays unlearned if it goes by" {
+    for hit in [false,true] {
+        let g = in_act(BINDWEED,xyz(0.0,0.0,11.0))
+        g.waits(5.0)
+        g.enemies[0].grip = Grip { kind:LEFT_WRIST,age:2.5 }
+        g.speak(0.01)
+        assert g.words.step == PIN_FIST && g.words.shown > 4.0
+        if hit { let e = g.enemies[0]; assert g.snag(mut e,e.grip.eye()); g.enemies[0] = e } else { g.enemies[0].grip.age = 5.0 }
+        g.speak(0.01)
+        assert g.words.step == OTHER_WRIST && g.knows_step(PIN_FIST) == hit
+        assert g.words.shown > 4.0
+    }
+}
+test "who gets nowhere at the dam for a quarter of a minute is told again, learned or not" {
+    let g = in_act(BOTH,xyz(0.0,0.0,11.0))
+    g.learn_step(SHOOT_HEART)
+    g.waits(14.0)
+    assert g.words.shown == 0.0
+    g.waits(1.5)
+    assert g.words.step == SHOOT_HEART && g.words.shown > 3.0
+    g.boss_hp = g.boss_hp-20
+    g.waits(1.0)
+    assert g.words.shown == 0.0
+}
+test "a shot at the heart from too far says so at once, one that counts says nothing" {
+    for far in [false,true] {
+        let g = in_act(BOTH,xyz(0.0,0.0,if far { 24.0 } else { 9.0 }))
+        g.tick(Input {},0.01)
+        g.enemies[0].lid = 0.0
+        let hp = g.boss_hp
+        sight(mut g,g.enemies[0].organ())
+        assert (g.boss_hp == hp) == far
+        assert g.words.far == far && (g.words.why > 0.0) == far
+    }
+}
+test "at dead stone it takes three in a row, and shut teeth are not a mistake" {
+    let g = in_act(0,xyz(0.0,0.0,14.0))
+    for i in 0..3 { assert g.words.why == 0.0; sight(mut g,g.enemies[0].organ()) }
+    assert g.words.why > 0.0 && !g.words.far
+    let h = in_act(0,xyz(0.0,0.0,14.0))
+    h.enemies[0].lid = 1.0
+    for i in 0..4 { sight(mut h,brace_organ(LEFT_WRIST)) }
+    assert h.words.why == 0.0
+}

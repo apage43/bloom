@@ -128,7 +128,7 @@ fn Game.brace(mut g: Game, part: i64, damage: i64, distance: f64) -> bool {
             g.release(kind)
         }
         g.boss_hp = 1000+g.left_hp+g.right_hp
-    } else if part == DAM_THROAT && g.cast == BOTH && g.spell_time < 1.66 && (distance < 13.0 || (distance < 16.7 && g.high_shot())) {
+    } else if part == DAM_THROAT && g.cast == BOTH && g.spell_time < 1.66 && distance < g.heart_reach() {
         let hp = g.boss_hp
         g.boss_hp = std.num.max(0,g.boss_hp-damage)
         if g.boss_hp == 0 { g.finish() }
@@ -318,8 +318,12 @@ fn Game.shoot(mut g: Game) {
         }
     }
     let carry = Cluster {}
+    // Where a shot at the dam went, if none of it did anything.
+    let missed: i64 = -1
     for i in 0..count {
         let h = hits[i]
+        // Behind shut teeth is the right place at the wrong time.
+        if g.enemies[h.index].kind == DAM && g.enemies[h.index].lid <= 0.5 { missed = std.num.max(missed,if h.part == DAM_THROAT { h.part } else { 0 }) }
         if g.stage < RESTORED { g.strike(h.index,h.damage,h.at,h.critical,h.part) }
         // Only the cluster under the bead can drive an open wound through.
         // Finish settling ordinary pellets before applying the exit hit.
@@ -334,6 +338,7 @@ fn Game.shoot(mut g: Game) {
         }
     }
     if g.engaged && g.player.hitmark == 1.0 { g.blocked = 0.0 }
+    else if g.engaged && missed >= 0 { g.shot_wasted(missed) }
     if broken != -1 { g.relieve(lock,broken) }
 }
 fn Player.interrupt_load(mut p: Player) {

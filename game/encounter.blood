@@ -665,7 +665,7 @@ fn Game.tick(mut g: Game, input: Input, dt: f64) {
         g.world_beats(before,lift,dt)
         if g.stage == AT_DAM { g.powers(input.bits) }
         if g.stage < RESTORED { g.briar(if g.thorny() { input.bits } else { input.bits & ~KEY_CAST },dt) }
-        if g.stage < RESTORED { g.trigger(input.bits,dt) }
+        if g.stage < RESTORED { g.trigger(input.bits,dt); g.speak(dt) }
         if g.stage < RESTORED {
             g.think(dt)
             g.fly(dt)

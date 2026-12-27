@@ -98,7 +98,7 @@ struct Game {
     prefs: Settings = Settings {}, volume_time: f64 = 0.0, guide: bool = false,
     marker: V3 = V3 {}, hint: i64 = 1, locked: bool = false, shards: i64 = 0,
     scent: Scent = Scent {},
-    familiar: Familiar = Familiar {}, bearings: Bearings = Bearings {},
+    familiar: Familiar = Familiar {}, bearings: Bearings = Bearings {}, words: Words = Words {},
     harvest: f64 = 0.0, gathered: i64 = 0, taken: i64 = 0, critical: f64 = 0.0, pressure: f64 = 0.0,
     feed_time: f64 = 0.0,
     wave_hit: bool = false, echo: f64 = 0.0, echo_hit: bool = false, fracture: f64 = 0.0, hammer: f64 = 0.0,

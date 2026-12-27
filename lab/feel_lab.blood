@@ -19,6 +19,7 @@ namespace bloom
 //   thornpanic                four animals at arm's length
 //   thorncrowd                eight animals, for frame times
 //   thorngun                  steady gunfire, then the cast, to weigh one against the other
+//   last lastfar              the open gate; and shot at from too far off
 //   poppy1 .. poppy5          the end, from five ordinary firing positions
 //   in_<animal>_<way><0|1>    one arrival: sho bel tri hin; floor wall ledge
 //                             pipe water fixture; two variants of each
@@ -29,7 +30,7 @@ namespace bloom
 const LAB_FIELD: V3 = V3 { x:-56.0, y:0.0, z:-521.0 }
 // "dam" only starts there: BLOOM_PILOT plays the whole fight.
 fn lab_dam(name: str) -> bool {
-    name == "dam" || name == "arrival" || name == "vines" || name == "sun" || name == "last" || name == "death" || lab_seat(name) != 0
+    name == "dam" || name == "arrival" || name == "vines" || name == "sun" || name == "last" || name == "lastfar" || name == "death" || lab_seat(name) != 0
 }
 fn lab_seat(name: str) -> i64 {
     if name == "poppy1" { 1 } else if name == "poppy2" { 2 } else if name == "poppy3" { 3 } else if name == "poppy4" { 4 } else if name == "poppy5" { 5 } else if name.starts_with("kill:") { 9 } else { 0 }
@@ -115,10 +116,11 @@ fn Game.lab_begin(mut g: Game, name: str) {
         if name != "arrival" && name != "dam" { g.player.p = plug().add(floor_at(0.0,24.0)) }
         if name == "vines" { g.braces = LEFT_WRIST; g.owned = BINDWEED; g.selected = BINDWEED; g.left_hp = 0; g.boss_hp = 2000 }
         if name == "sun" { g.braces = RIGHT_WRIST; g.owned = SUNFLOWER; g.selected = SUNFLOWER; g.right_hp = 0; g.boss_hp = 2000 }
-        if name == "last" || name == "death" || lab_seat(name) != 0 {
+        if name == "last" || name == "lastfar" || name == "death" || lab_seat(name) != 0 {
             g.braces = BOTH; g.owned = BOTH; g.cast = BOTH; g.left_hp = 0; g.right_hp = 0
-            g.boss_hp = if name == "last" { 1000 } else { 60 }
+            g.boss_hp = if name.starts_with("last") { 1000 } else { 60 }
         }
+        if name == "lastfar" { g.player.p = plug().add(floor_at(0.0,34.0)) }
         if lab_seat(name) == 9 { g.ride_lab(name) }
         else if lab_seat(name) != 0 { g.player.p = g.center.add(lab_spot(lab_seat(name))) }
         return
@@ -323,6 +325,10 @@ fn Game.lab_input(mut g: Game, name: str, n: i64) -> Input {
     } else if name == "vines" || name == "sun" {
         g.lab_aim(plug().up(7.5),0.05)
         if n == 150 { input.bits = KEY_CAST }
+    } else if name == "lastfar" {
+        // At the open gate from too far off, which does nothing and says so.
+        if !g.enemies.is_empty() { g.lab_aim(g.enemies[0].organ(),0.12) }
+        shot = n > 90 && n%60 == 0
     } else if name == "last" {
         g.lab_aim(g.center.up(4.4),0.05)
     } else if name == "death" {

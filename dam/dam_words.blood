@@ -1,0 +1,70 @@
+namespace bloom
+
+// What the dam wants of the player, said when it changes and not only to who
+// holds Tab. Each step is said once, until it has been done once: that is kept
+// through a death (familiar.places, from STEPS_LEARNED up). Whoever gets
+// nowhere for STUCK_FOR is told again.
+//
+// And a shot that does nothing says why. From too far away at once, because
+// nothing in the picture shows how far is far; anywhere else on the wall only
+// after WASTED of them in a row, because the sparks say most of it.
+const STEP_SHOWS: f64 = 4.2
+const STUCK_FOR: f64 = 15.0
+const WASTED: i64 = 3
+const WHY_SHOWS: f64 = 1.6
+const STEPS_LEARNED: i64 = 40 // the first bit; the zones have those below
+const HEART_REACH: f64 = 13.0       // metres from the eye to where the shot lands
+const HEART_REACH_HIGH: f64 = 16.7  // from the grown bridge
+const NO_STEP: i64 = 0
+const ANY_WRIST: i64 = 1
+const PULL_FLOWER: i64 = 2
+const CAST_FLOWER: i64 = 3
+const PIN_FIST: i64 = 4
+const OTHER_WRIST: i64 = 5
+const SHOOT_HEART: i64 = 6
+@derive(Copy)
+struct Words {
+    step: i64 = NO_STEP, shown: f64 = 0.0, idle: f64 = 0.0, hp: i64 = 3000,
+    wasted: i64 = 0, why: f64 = 0.0, far: bool = false
+}
+fn Game.dam_step_now(g: Game) -> i64 {
+    if g.stage != AT_DAM || !g.engaged || g.enemies.is_empty() || g.enemies[0].kind != DAM { return NO_STEP }
+    let q = g.enemies[0].grip
+    if g.owned != g.cast { CAST_FLOWER } else if g.braces != g.owned { PULL_FLOWER } else if g.cast == BOTH { SHOOT_HEART }
+    else if q.bare() && !q.loose { PIN_FIST } else if g.braces != 0 { OTHER_WRIST } else { ANY_WRIST }
+}
+fn Game.knows_step(g: Game, step: i64) -> bool { button(g.familiar.places,1i64<<(STEPS_LEARNED+step)) }
+fn Game.learn_step(mut g: Game, step: i64) { g.familiar.places = g.familiar.places | (1i64<<(STEPS_LEARNED+step)) }
+fn Game.heart_reach(g: Game) -> f64 { if g.high_shot() { HEART_REACH_HIGH } else { HEART_REACH } }
+fn Game.speak(mut g: Game, dt: f64) {
+    let w = g.words
+    let step = g.dam_step_now()
+    let hurt = g.boss_hp < w.hp
+    if w.step != step {
+        // A fist that went by has not been pinned.
+        let done = w.step != NO_STEP && step != NO_STEP && (if w.step == PIN_FIST { g.enemies[0].grip.caught > 0.0 } else { step != PIN_FIST })
+        if done { g.learn_step(w.step) }
+        w = Words { step,shown:if step == NO_STEP || g.knows_step(step) { 0.0 } else { STEP_SHOWS } }
+    } else if hurt {
+        w.idle = 0.0
+        w.wasted = 0
+        w.why = 0.0
+        if step == SHOOT_HEART { g.learn_step(step); w.shown = w.shown.min(0.4) }
+    }
+    w.hp = g.boss_hp
+    w.why = decay(w.why,dt)
+    // The flower it has just been dealt has the view to itself.
+    if step != NO_STEP && g.spell_time <= 0.0 {
+        w.shown = decay(w.shown,dt)
+        w.idle = w.idle+dt
+        if w.idle >= STUCK_FOR { w.idle = 0.0; w.shown = STEP_SHOWS }
+    }
+    g.words = w
+}
+// A shot went into the wall and did nothing.
+fn Game.shot_wasted(mut g: Game, part: i64) {
+    if g.spell_time > 0.0 { return }
+    g.words.far = part == DAM_THROAT && g.cast == BOTH
+    g.words.wasted = g.words.wasted+1
+    if g.words.far || g.words.wasted >= WASTED { g.words.why = WHY_SHOWS }
+}

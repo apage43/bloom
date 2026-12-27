@@ -14,10 +14,10 @@ fn stroke(x: f64, y: f64, tx: f64, ty: f64, width: f64, color: i64, alpha: f64) 
 }
 // Either casts: the key, or the mouse's right button. From x, 48 wide.
 const CAST_KEYS: f64 = 48.0
-fn cast_keys(x: f64, y: f64, color: i64) needs { Screen } {
-    label("E",x,y,21.0,0,color,1.0)
-    label("/",x+20.0,y,19.0,0,color,0.6)
-    Screen.mouse(x+38.0,y,10.5,color,1.0)
+fn cast_keys(x: f64, y: f64, color: i64, alpha: f64) needs { Screen } {
+    label("E",x,y,21.0,0,color,alpha)
+    label("/",x+20.0,y,19.0,0,color,0.6*alpha)
+    Screen.mouse(x+38.0,y,10.5,color,alpha)
 }
 fn chevron(x: f64, y: f64, dx: f64, dy: f64, size: f64, color: i64, alpha: f64) needs { Screen } {
     for side in [-1.0f64,1.0] {
@@ -132,7 +132,7 @@ fn player_hud(g: Game, margin: f64) needs { Screen } {
         if full && g.briar_time <= 0.0 {
             let named = g.guide || !g.familiar.cast
             if named { label("Thorns",x+139.0,299.0,21.0,0,c,1.0) }
-            cast_keys(x+if named { 228.0 } else { 139.0 },299.0,c)
+            cast_keys(x+if named { 228.0 } else { 139.0 },299.0,c,1.0)
         }
         for i in 0..3i64 {
             Screen.flower(x+59.0+28.0*i.to_f64(),299.0,if full { 17.0 } else { 13.1 },
@@ -202,17 +202,18 @@ fn route_action(g: Game) -> str {
         5 => if behind_hock(g.player.p) { "Shoot the teeth in the heel" }
             else if g.braces == 0 { "Shoot the teeth at either wrist" }
             else if g.engaged && g.enemies[0].grip.bare() {
-                if g.cast == BINDWEED { "Shoot the moving fist to pin it" } else { "Shoot the burnt tendon" }
+                if g.cast == BINDWEED { "Shoot the moving fist to pin it" } else { "Shoot the moving fist" }
             } else if g.high_shot() { "Fire down on the other wrist" }
             else if g.engaged && g.enemies[0].grip.seated() { "Shoot from the raised roots" }
             else { "Break the other wrist" },
+        // "E" here is drawn as either way to do it: see job.
         6 => if g.marker.distance(shrine(BINDWEED)) < g.marker.distance(shrine(SUNFLOWER)) {
                 if g.can_pluck(shrine(BINDWEED)) { "E    Pull the bindweed" } else { "Pick the bindweed" }
             } else if g.can_pluck(shrine(SUNFLOWER)) { "E    Pull the sunflower" } else { "Pick the sunflower" },
         7 => if g.selected == BINDWEED { "E    Cast bindweed" } else { "E    Cast sunflower" },
         8 => if g.spill.active() { "Dash into the jet for shells" }
-            else if g.player.eye().sub(g.marker).len() > (if g.high_shot() { 18.42 } else { 14.83 }) { "Close in on the split" }
-            else { "Fire into the split" },
+            else if g.player.eye().sub(g.marker).len() > g.heart_reach()+1.8 { "Get close to the heart" }
+            else { "Shoot the heart" },
         9 => "Overlook",
         10 => if g.under { "Follow the pipes under the wheel" } else { "Cross the wheelhouse" },
         11 => "Shoot the clutch",
@@ -232,6 +233,16 @@ fn route_action(g: Game) -> str {
             7 => "Crest shutters", 10 => "Scour pump", 8 => "Crane", _ => "Dam"
         }
     }
+}
+// The job, in the middle under the dam's bar. What the E key does shows the
+// mouse's button too.
+fn job(g: Game, y: f64, size: f64, color: i64, alpha: f64) needs { Screen } {
+    let s = route_action(g)
+    if !s.starts_with("E    ") { label(s,0.0,y,size,1,color,alpha); return }
+    let rest = s.replace("E    ","")
+    let x = -0.5*(CAST_KEYS+14.0+0.49*size*rest.len().to_f64())
+    cast_keys(x,y,color,alpha)
+    label(rest,x+CAST_KEYS+14.0,y,size,0,color,alpha)
 }
 fn route_hud(g: Game, margin: f64) needs { Screen } {
     let b = g.bearings
@@ -258,14 +269,21 @@ fn route_hud(g: Game, margin: f64) needs { Screen } {
     if g.guide && g.hint != 7 && g.player.jet <= 0.0 && g.jet_underfoot() == 0 {
         route_marker(g,margin,color)
     }
+    if g.words.why > 0.0 && g.seed_miss <= 0.0 && !g.guide {
+        let fade = sat(g.words.why*4.0)
+        if g.words.far { label("Too far. Get closer",0.0,89.0,22.0,1,0xffdb97,fade) } else { job(g,89.0,22.0,0xffdb97,fade) }
+    }
     if g.hint == 7 && (g.spell_time > 0.0 || g.owned == g.cast) { return }
     if g.guide {
-        label(route_action(g),0.0,y,23.0,1,color,1.0)
+        job(g,y,23.0,color,1.0)
+    } else if g.engaged {
+        let fade = sat(3.25*g.words.shown)*sat(3.25*(STEP_SHOWS-g.words.shown))
+        if !reminding && g.words.why <= 0.0 { job(g,y,23.0,color,fade) }
     } else if !reminding && g.stage < RESTORED && b.gust > 0.0 && g.player.grounded {
         let fade = sat(3.25*b.gust)*sat(3.25*(3.25-b.gust))
-        if b.stopped || g.locked || g.hint == 16 || g.hint == 7 || (g.engaged && g.blocked > 0.0) {
+        if b.stopped || g.locked || g.hint == 16 || g.hint == 7 {
             label(route_action(g),0.0,y,22.0,1,color,fade)
-        } else if !g.engaged && !g.familiar.traced && b.vent == 0.0 {
+        } else if !g.familiar.traced && b.vent == 0.0 {
             label("Hold Tab to show the path",-margin,-349.0,21.0,0,0xffdfae,fade)
         }
     }
@@ -292,8 +310,8 @@ fn boss_hud(g: Game, margin: f64) needs { Screen } {
             let size = if held && g.selected == i { 27.0+1.8*sin(g.clock*4.0) } else { 20.0 }
             Screen.flower(x,-398.0,size,if held { 1.0 } else { 0.3 },g.clock,color,1.0)
             if g.owned == BOTH && g.cast == 0 { label("$i",x+side*36.0,-398.0,21.0,1,color,1.0) }
-            if held && g.selected == i && g.spell_time <= 0.0 && !g.guide {
-                cast_keys(x-CAST_KEYS*0.5,-352.0,color)
+            if held && g.selected == i && g.spell_time <= 0.0 && !g.guide && g.words.shown <= 0.0 {
+                cast_keys(x-CAST_KEYS*0.5,-352.0,color,1.0)
             }
         }
     }
