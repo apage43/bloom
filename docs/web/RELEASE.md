@@ -84,5 +84,6 @@ The number in a version is the commit it was built from, before the history was 
 | `2026-12-26-f1f5f58` | 26 December 2026 | The last checkpoint is kept between visits: Continue or New game. |
 | `2026-12-26-732c8b3` | 26 December 2026 | The hint for the thorns shows the mouse's right button too. |
 | `2026-12-26-bccd979` | 26 December 2026 | The dam says what it wants, and a wasted shot says why. Any sweep of the hand can grow the bridge. |
+| `2026-12-27-dac57a5` | 27 December 2026 | The salt flat and the stepped wall below the way out are solid. A stray on the lawn there has a vent back. |
 
 The first release needed no sign-in: `wrangler` was signed in on this computer already. Looking the name up before it exists makes this computer remember for a while that it does not; `resolvectl flush-caches` helps.
