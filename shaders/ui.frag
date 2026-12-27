@@ -57,8 +57,28 @@ vec4 cut() {
     return vec4(mix(vec3(.071,.006,.015)+ink.rgb*.29*glow,red,inside),ink.a*max(inside,alpha));
 }
 
+// The mouse on the hint for the thorns: an outline, and the right button full.
+// Dark inside and around like the letters, so that it stands on bright salt.
+float slab(vec2 p, vec2 half_, float r) { vec2 q=abs(p)-half_+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+vec4 mouse() {
+    vec2 p=uv;
+    float px=fwidth(p.y);
+    float body=slab(p,vec2(.68,1.),.62);
+    float wall=max(.13,1.3*px), split=-.12;
+    float line=abs(body+.5*wall)-.5*wall;
+    float seam=max(body,min(abs(p.x)-.5*wall,abs(p.y-split)-.5*wall));
+    seam=max(seam,p.y-split-.5*wall);
+    float key=max(body,max(-p.x,p.y-split));
+    float d=min(min(line,seam),key);
+    float face=1.-smoothstep(-.5*px,.5*px,d);
+    float shadow=.94*(1.-smoothstep(-.02,.27,body));
+    float alpha=face+(1.-face)*shadow;
+    return vec4(mix(vec3(.023,.014,.024),ink.rgb,face/max(.001,alpha)),ink.a*alpha);
+}
+
 void main() {
     if (bloom.x>=0.) { color=poppy(); return; }
+    if (bloom.x< -4.5) { color=mouse(); return; }
     if (bloom.x< -3.5) { color=cut(); return; }
     if (bloom.x< -2.5) { color=ink; return; }
     float coverage=texture(atlas,uv,-.32).a;

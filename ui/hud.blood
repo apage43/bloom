@@ -12,6 +12,13 @@ fn stroke(x: f64, y: f64, tx: f64, ty: f64, width: f64, color: i64, alpha: f64) 
     Screen.line(x,y,tx,ty,width+3.0,0x100b11,alpha*0.88)
     Screen.line(x,y,tx,ty,width,color,alpha)
 }
+// Either casts: the key, or the mouse's right button. From x, 48 wide.
+const CAST_KEYS: f64 = 48.0
+fn cast_keys(x: f64, y: f64, color: i64) needs { Screen } {
+    label("E",x,y,21.0,0,color,1.0)
+    label("/",x+20.0,y,19.0,0,color,0.6)
+    Screen.mouse(x+38.0,y,10.5,color,1.0)
+}
 fn chevron(x: f64, y: f64, dx: f64, dy: f64, size: f64, color: i64, alpha: f64) needs { Screen } {
     for side in [-1.0f64,1.0] {
         stroke(x,y,x+size*(dy*side-dx*0.74),y-size*(dx*side+dy*0.74),size*0.29,color,alpha)
@@ -123,7 +130,9 @@ fn player_hud(g: Game, margin: f64) needs { Screen } {
         let full = sap == 3
         let c: i64 = if full { 0x85ffbd } else { 0x4fc79a }
         if full && g.briar_time <= 0.0 {
-            label(if g.guide || !g.familiar.cast { "E   Thorns" } else { "E" },x+139.0,299.0,21.0,0,c,1.0)
+            let named = g.guide || !g.familiar.cast
+            if named { label("Thorns",x+139.0,299.0,21.0,0,c,1.0) }
+            cast_keys(x+if named { 228.0 } else { 139.0 },299.0,c)
         }
         for i in 0..3i64 {
             Screen.flower(x+59.0+28.0*i.to_f64(),299.0,if full { 17.0 } else { 13.1 },
@@ -284,7 +293,7 @@ fn boss_hud(g: Game, margin: f64) needs { Screen } {
             Screen.flower(x,-398.0,size,if held { 1.0 } else { 0.3 },g.clock,color,1.0)
             if g.owned == BOTH && g.cast == 0 { label("$i",x+side*36.0,-398.0,21.0,1,color,1.0) }
             if held && g.selected == i && g.spell_time <= 0.0 && !g.guide {
-                label("E",x,-352.0,21.0,1,color,1.0)
+                cast_keys(x-CAST_KEYS*0.5,-352.0,color)
             }
         }
     }

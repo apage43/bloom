@@ -17,10 +17,12 @@ service Screen {
     fn text(s: [u8], x: f64, y: f64, size: f64, tracking: f64, font: i64, align: i64, color: i64, alpha: f64)
     fn flower(x: f64, y: f64, radius: f64, ratio: f64, phase: f64, color: i64, alpha: f64)
     fn cut(dx: f64, dy: f64, radius: f64, width: f64, age: f64, alpha: f64)
+    // A mouse with its right button lit, `size` from its middle to either end.
+    fn mouse(x: f64, y: f64, size: f64, color: i64, alpha: f64)
     fn finish()
 }
 
-// Negative fill values select damage (-4), strokes (-3), titles (-2)
+// Negative fill values select the mouse (-5), damage (-4), strokes (-3), titles (-2)
 // and glyphs (-1); the poppy instead carries its fill fraction and phase.
 fn ui_ink(color: i64, alpha: f64, fill: f32, phase: f32) -> UIVertex {
     UIVertex { x: 0.0, y: 0.0, u: 0.0, v: 0.0,
@@ -127,6 +129,11 @@ layer Screen.Batch: Screen needs { Letters } {
             ui_quad(mut batch.vertices,ink.at(x-a-u,y-b-v,-1.0,-1.0),ink.at(x+a-u,y+b-v,1.0,-1.0),
                 ink.at(x+a+u,y+b+v,1.0,1.0),ink.at(x-a+u,y-b+v,-1.0,1.0))
         }
+    }
+    fn mouse(x: f64, y: f64, size: f64, color: i64, alpha: f64) {
+        let ink = ui_ink(color,alpha,-5.0,0.0)
+        let r = size*1.3 // room for its shadow
+        storage.with { mut batch => ui_rect(mut batch.vertices,ink,x-r,y-r,x+r,y+r,-1.3,-1.3,1.3,1.3) }
     }
     fn finish() {
         storage.with { mut batch =>
