@@ -12,7 +12,7 @@ const FITS: i64 = 368          // 32 for each staged fight, then the strays
 const NOT_YET: f64 = 1.0e9
 const WOOD: i64 = 0x6d4a31
 const WOOD_DUST: i64 = 0xb09070
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Use { born: f64 = 1.0e9, snap: f64 = 0.0, span: f64 = 1.0, kind: i64 = 0, style: i64 = 0, lead: f64 = 1.0,
     pre: f64 = 0.0, view: f64 = 1.0, grip: bool = false }
 fn Use.since(u: Use, time: f64) -> f64 { time-u.born-u.snap }

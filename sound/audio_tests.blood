@@ -36,7 +36,7 @@ fn Rig.run(mut r: Rig, frames: i64, block: i64) -> Vec<f32> {
     }
     heard
 }
-fn silent(xs: Vec<f32>) -> bool {
+fn silent(xs: [f32]) -> bool {
     for x in xs { if x != 0.0 { return false } }
     true
 }
@@ -378,6 +378,20 @@ test "playing again after victory starts clean" {
     assert silent(r.run(RATE*58/100,128)) && near(r.run(500,128)[499],500)
 }
 
+test "back at the title the music fades, and a run gone on with starts its own" {
+    for fought in [false,true] {
+        let r = rig(ALL)
+        if fought { r.brawl(200000) } else { r.calm(9*RATE,256) }
+        r.hear(Ear { mode:PAUSE, clock:200.0, ..r.ear })
+        r.hear(Ear { mode:TITLE, volume:1.0 })
+        let fade = r.run(RATE,256)
+        assert fade[0] != 0.0 && silent(fade[RATE.to_u64()/2..]) && r.d.cue == OPENING
+        assert silent(r.run(20*RATE,256))
+        // Further on, as a checkpoint brings it back.
+        r.hear(Ear { mode:PLAY, clock:190.0, cue:GROWTH, volume:1.0 })
+        assert first_sound(r.run(3*RATE,256)) >= 0 && r.d.state == CALMED
+    }
+}
 test "a death stops the music, and a retry comes back in at once somewhere new" {
     let r = rig(CALM)
     r.ear.clock = 100.0

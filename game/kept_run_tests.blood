@@ -1,0 +1,132 @@
+namespace bloom
+
+// What differs between two games of all that a checkpoint brings back.
+fn differ<T: bind.Pack>(name: str, a: T, b: T, mut out: str) {
+    let x = std.buf.new<u8>()
+    let y = std.buf.new<u8>()
+    a.pack(mut x)
+    b.pack(mut y)
+    if !std.bytes.eq(x.view_of(),y.view_of()) { out.push(" $name") }
+}
+fn whole_numbers(g: Game) -> Vec<i64> { [g.stage,g.zone,g.next,g.branch,g.kills,g.opened,g.valves,g.intake,g.sap,g.taken,g.owned,g.cast,g.boss_hp,g.fx.petals] }
+fn other_numbers(g: Game) -> Vec<f64> { [g.clock,g.seal,g.collapse,g.flood,g.scour.cut,g.scour.part,g.fx.time,g.fx.trail,g.marker.x,g.marker.y,g.marker.z] }
+fn differences(a: Game, b: Game, exact: bool) -> str {
+    let out = ""
+    differ("player",a.player,b.player,mut out); differ("save",a.save,b.save,mut out);
+    differ("rooms",a.rooms,b.rooms,mut out); differ("bouts",a.bouts,b.bouts,mut out)
+    differ("numbers",whole_numbers(a),whole_numbers(b),mut out); differ("lengths",other_numbers(a),other_numbers(b),mut out)
+    differ("chance",a.random,b.random,mut out); differ("fx chance",a.fx.rng,b.fx.rng,mut out); differ("aligned",a.fx.aligned,b.fx.aligned,mut out)
+    differ("beds",a.fx.beds,b.fx.beds,mut out); differ("flying",a.fx.flying,b.fx.flying,mut out); differ("sods",a.fx.sods,b.fx.sods,mut out)
+    differ("pits",a.fx.pits,b.fx.pits,mut out); differ("walls",a.openings.list,b.openings.list,mut out)
+    if exact { differ("familiar",a.familiar,b.familiar,mut out); differ("hedges",a.thickets,b.thickets,mut out) }
+    differ("floors",a.land.slabs,b.land.slabs,mut out); differ("reeds",a.land.reeds,b.land.reeds,mut out)
+    if a.fx.ground.len() != b.fx.ground.len() { out.push(" marks ${a.fx.ground.len()}/${b.fx.ground.len()}") }
+    else {
+        let n: i64 = 0
+        let first: u64 = 0
+        for i in 0..a.fx.ground.len() {
+            let m = a.fx.ground[i]
+            let k = b.fx.ground[i]
+            m.logged = false; k.logged = false
+            let one = ""
+            differ("m",m,k,mut one)
+            if one != "" { if n == 0 { first = i }; n = n+1 }
+        }
+        if n != 0 {
+            let m = a.fx.ground[first]
+            let k = b.fx.ground[first]
+            out.push(" $n marks of ${a.fx.ground.len()}, first $first aligned ${a.fx.aligned}: kind ${m.kind}/${k.kind} y ${m.p.y}/${k.p.y} slab ${m.slab}/${k.slab} prev ${m.prev}/${k.prev} gone ${m.gone}/${k.gone} edge ${m.edge}/${k.edge}")
+        }
+    }
+    out
+}
+// Plays a road. At every checkpoint the run is written while play goes on, or all
+// at once as when the game is closed (`further` 0, and then nothing at all may
+// differ, not even by how much a hedge has grown); then the player loses, and one who comes back to the closed
+// game must find exactly what the one who stayed does, and go on the same way.
+// `further`: frames played on after the checkpoint, so that something has to be
+// undone. Hedges grow on meanwhile and more is familiar: dying takes neither back.
+fn closed_and_opened(lower: bool, further: i64, from: i64, to: i64) -> str {
+    let driver = Pilot { lower,sun_first:lower }
+    let g = new_game()
+    let s = new_scribe(g)
+    let seen: i64 = 0
+    for i in 0..70000 {
+        let input = pilot(g,driver)
+        simulate(mut g,input)
+        g.sounds.clear()
+        if g.stage == RESTORED || g.player.health == 0 { break }
+        let whole = if further == 0 { s.rest(g) } else { s.turn(g) }
+        if !whole { continue }
+        seen = seen+1
+        if seen < from { continue }
+        if seen > to { return "" }
+        assert is_run(s.out.view_of())
+        for k in 0..further { if g.save.elapsed == s.of && g.player.health > 0 { let more = pilot(g,driver); simulate(mut g,more); g.sounds.clear() } }
+        if g.save.elapsed != s.of || g.stage == RESTORED { continue }
+        let back = new_game()
+        assert back.take_up(s.out.view_of(),s.level)
+        g.retry()
+        let now = differences(g,back,further == 0)
+        if now != "" { return "at ${g.next}:$now" }
+        back.familiar = g.familiar // the dam teaches only what has not been learned
+        for k in 0..400 {
+            let a = pilot(g,driver)
+            let b = pilot(back,driver)
+            simulate(mut g,a); simulate(mut back,b)
+            g.sounds.clear(); back.sounds.clear()
+            if g.player.p.distance(back.player.p) != 0.0 || g.player.health != back.player.health { return "another way ${k} frames on from ${g.next}" }
+        }
+        let then = differences(g,back,further == 0)
+        if then != "" { return "going on from ${g.next}:$then" }
+    }
+    if seen < from { "only $seen checkpoints" } else { "" }
+}
+test "who closes the game and comes back at once finds what dying brings back: the upper road, first half" { let wrong = closed_and_opened(false,0,1,5); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back finds what dying brings back: the upper road, first half" { let wrong = closed_and_opened(false,240,1,5); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back at once finds what dying brings back: the upper road, second half" { let wrong = closed_and_opened(false,0,6,99); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back finds what dying brings back: the upper road, second half" { let wrong = closed_and_opened(false,240,6,99); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back at once finds what dying brings back: the lower road, first half" { let wrong = closed_and_opened(true,0,1,5); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back finds what dying brings back: the lower road, first half" { let wrong = closed_and_opened(true,240,1,5); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back at once finds what dying brings back: the lower road, second half" { let wrong = closed_and_opened(true,0,6,99); std.test.assert_msg(wrong == "",wrong) }
+test "who closes the game and comes back finds what dying brings back: the lower road, second half" { let wrong = closed_and_opened(true,240,6,99); std.test.assert_msg(wrong == "",wrong) }
+
+test "a damaged run is no run, and one from another level keeps its place but not its garden" {
+    let driver = Pilot {}
+    let g = new_game()
+    let s = new_scribe(g)
+    for i in 0..20000 { let input = pilot(g,driver); simulate(mut g,input); g.sounds.clear(); if s.turn(g) { break } }
+    let n = s.out.len()
+    assert n > 100000 && is_run(s.out.view_of())
+    for cut in [0u64,7,8,47,48,n/2,n-1] { assert !is_run(s.out.slice(0,cut)) }
+    for at in [0u64,9,17,40,n/3,n-9,n-1] {
+        let bad = Vec.with_capacity<u8>(n)
+        for b in s.out.view_of() { bad.push(b) }
+        bad[at] = bad[at]^4
+        let other = new_game()
+        assert !is_run(bad) && !other.take_up(bad,s.level) && other.clock == 0.0
+    }
+    let other = new_game()
+    assert other.take_up(s.out.view_of(),s.level+1)
+    assert other.next == g.save.next && other.opened == g.save.opened && other.kills == g.save.kills && other.fx.petals == g.fx.saved.petals
+    assert other.fx.ground.is_empty() && other.openings.list.is_empty() && other.thickets.is_empty()
+    for i in 0..1200 { let input = pilot(other,driver); simulate(mut other,input); other.sounds.clear() }
+    assert other.player.health > 0 && other.fx.ground.len() > 0
+}
+// One of each, with a number of its own for every kind of thing in a run.
+test "a structure in a run has changed: count RUN_FORMAT up, then put the new length here" {
+    let out = std.buf.new<u8>()
+    let g = new_game()
+    let mark = Mark { p:V3 {},size:0.0,yaw:0.0,color:0,kind:0,born:0.0,seed:0.0,prev:0 }
+    Outline { save:g.save,familiar:g.familiar,count:0,aligned:0,rng:0,time:0.0,petals:0,trail:0.0 }.pack(mut out)
+    mark.pack(mut out)
+    Sod { m:mark,p:V3 {},v:V3 {},size:0.0,yaw:0.0 }.pack(mut out)
+    Pit { p:V3 {},r:0.0 }.pack(mut out)
+    Fleck { p:V3 {},v:V3 {},size:0.0,spin:0.0,kind:0,color:0 }.pack(mut out)
+    WoundBed { p:V3 {},pose:slab(0.0,0.0,0.0,0.0,0.0,0.0,0,0) }.pack(mut out)
+    Break { p:V3 {},foot:V3 {},out:V3 {},way:0,kind:0,style:0,seed:0.0,size:0.0,born:0.0,snap:0.0,color:0,mat:0 }.pack(mut out)
+    Reed { p:V3 {},cut:V3 {} }.pack(mut out)
+    Thicket { prey:[0.0],rest:[0.0],due:[Due {}],path:[Station {}],spines:[Spine {}],plates:[Slate {}],chunks:[Chunk {}],roots:[Station {}] }.pack(mut out)
+    assert RUN_FORMAT == 1
+    assert out.len() == 2349
+}

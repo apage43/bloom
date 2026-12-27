@@ -412,8 +412,10 @@ fn Director.go(mut d: Director, cue: i64, fight: bool) {
 // sidestep through a doorway changes nothing. The clock runs backwards only on
 // a retry or a new game, and then the score follows the checkpoint back.
 fn Director.listen(mut d: Director, before: Ear, ear: Ear) {
-    if before.stage == RESTORED && ear.stage != RESTORED {
-        d.clear(d.now,RATE*12/100)
+    // The title, like the start of a run, has no music of its own.
+    let home = ear.mode == TITLE && before.mode != TITLE
+    if home || (before.stage == RESTORED && ear.stage != RESTORED) {
+        d.clear(d.now,if home { RATE*45/100 } else { RATE*12/100 })
         d.state = SILENT
         d.hush = -1
         d.cue = OPENING

@@ -1,0 +1,231 @@
+namespace bloom
+
+// The last checkpoint, written down so that the run outlives the program: the
+// title then offers Continue. What it brings back is what dying brings back
+// (Game.retry), the garden and the torn walls included.
+//
+// The garden is most of it: some fifty thousand marks by the end, seven
+// megabytes. So a run is written over some twenty frames, not in one. That is
+// safe because what a checkpoint holds stands still until the next one: marks
+// are only ever added behind it, and one that a moving floor has disturbed has
+// its old self in the undo list.
+//
+//   magic, RUN_FORMAT, print of the level, where the garden starts,
+//   Outline, garden, hash of all before it
+//
+// A run whose level has changed since keeps its outline and loses its garden,
+// whose marks lie on floors by number. Change RUN_FORMAT with any structure in
+// here (kept_run_tests says when): then an old run is no run.
+const RUN_MAGIC: u64 = 0x4e55524d4f4f4c42 // "BLOOMRUN"
+const RUN_FORMAT: u64 = 1
+const RUN_LIMIT: u64 = 67108864
+const MARKS_A_FRAME: u64 = 2048
+
+@derive(Copy, bind.Pack)
+struct Outline {
+    save: Checkpoint, familiar: Familiar,
+    count: u64, aligned: u64, rng: u64, time: f64, petals: i64, trail: f64
+}
+
+// The four that hold lists of a fixed length, which can't be derived.
+fn put_all<T: bind.Pack+std.Copy>(xs: [T], mut out: buf<u8>) { for x in xs { x.pack(mut out) } }
+impl bind.Pack for Rooms {
+    fn pack(x: Self, mut out: buf<u8>) { put_all(x.visited,mut out); x.hatches.pack(mut out); x.hips.pack(mut out) }
+    fn unpack(bytes: [u8], mut r: bind.Reader) -> Self fails { std.Malformed } {
+        let x = Rooms {}
+        for i in 0..x.visited.len() { x.visited[i] = bind.Pack.unpack(bytes,mut r)? }
+        x.hatches = bind.Pack.unpack(bytes,mut r)?
+        x.hips = bind.Pack.unpack(bytes,mut r)?
+        x
+    }
+}
+impl bind.Pack for Bouts {
+    fn pack(x: Self, mut out: buf<u8>) {
+        x.begun.pack(mut out); put_all(x.sent,mut out); x.fed.pack(mut out)
+        x.gap.pack(mut out); x.quiet.pack(mut out); x.met.pack(mut out); put_all(x.used,mut out)
+    }
+    fn unpack(bytes: [u8], mut r: bind.Reader) -> Self fails { std.Malformed } {
+        let x = Bouts {}
+        x.begun = bind.Pack.unpack(bytes,mut r)?
+        for i in 0..x.sent.len() { x.sent[i] = bind.Pack.unpack(bytes,mut r)? }
+        x.fed = bind.Pack.unpack(bytes,mut r)?
+        x.gap = bind.Pack.unpack(bytes,mut r)?
+        x.quiet = bind.Pack.unpack(bytes,mut r)?
+        x.met = bind.Pack.unpack(bytes,mut r)?
+        for i in 0..x.used.len() { x.used[i] = bind.Pack.unpack(bytes,mut r)? }
+        x
+    }
+}
+impl bind.Pack for Wear {
+    fn pack(x: Self, mut out: buf<u8>) { x.one.pack(mut out); x.two.pack(mut out); x.last.pack(mut out); x.lead.pack(mut out); put_all(x.floor,mut out) }
+    fn unpack(bytes: [u8], mut r: bind.Reader) -> Self fails { std.Malformed } {
+        let x = Wear {}
+        x.one = bind.Pack.unpack(bytes,mut r)?
+        x.two = bind.Pack.unpack(bytes,mut r)?
+        x.last = bind.Pack.unpack(bytes,mut r)?
+        x.lead = bind.Pack.unpack(bytes,mut r)?
+        for i in 0..x.floor.len() { x.floor[i] = bind.Pack.unpack(bytes,mut r)? }
+        x
+    }
+}
+impl bind.Pack for Break {
+    fn pack(x: Self, mut out: buf<u8>) {
+        x.p.pack(mut out); x.foot.pack(mut out); x.out.pack(mut out); x.way.pack(mut out)
+        x.kind.pack(mut out); x.style.pack(mut out); x.seed.pack(mut out); x.size.pack(mut out)
+        x.born.pack(mut out); x.snap.pack(mut out); x.color.pack(mut out); x.mat.pack(mut out)
+        x.iron.pack(mut out); x.bloom.pack(mut out); x.span.pack(mut out); x.heave.pack(mut out)
+        put_all(x.rest,mut out); x.fit.pack(mut out); x.pool.pack(mut out); x.wear.pack(mut out)
+    }
+    fn unpack(bytes: [u8], mut r: bind.Reader) -> Self fails { std.Malformed } {
+        let p: V3 = bind.Pack.unpack(bytes,mut r)?
+        let foot: V3 = bind.Pack.unpack(bytes,mut r)?
+        let out: V3 = bind.Pack.unpack(bytes,mut r)?
+        let way: i64 = bind.Pack.unpack(bytes,mut r)?
+        let kind: i64 = bind.Pack.unpack(bytes,mut r)?
+        let style: i64 = bind.Pack.unpack(bytes,mut r)?
+        let seed: f64 = bind.Pack.unpack(bytes,mut r)?
+        let size: f64 = bind.Pack.unpack(bytes,mut r)?
+        let born: f64 = bind.Pack.unpack(bytes,mut r)?
+        let snap: f64 = bind.Pack.unpack(bytes,mut r)?
+        let color: i64 = bind.Pack.unpack(bytes,mut r)?
+        let mat: i64 = bind.Pack.unpack(bytes,mut r)?
+        let iron: bool = bind.Pack.unpack(bytes,mut r)?
+        let bloom: f64 = bind.Pack.unpack(bytes,mut r)?
+        let span: f64 = bind.Pack.unpack(bytes,mut r)?
+        let heave: f64 = bind.Pack.unpack(bytes,mut r)?
+        let x = Break { p,foot,out,way,kind,style,seed,size,born,snap,color,mat,iron,bloom,span,heave }
+        for i in 0..x.rest.len() { x.rest[i] = bind.Pack.unpack(bytes,mut r)? }
+        x.fit = bind.Pack.unpack(bytes,mut r)?
+        x.pool = bind.Pack.unpack(bytes,mut r)?
+        x.wear = bind.Pack.unpack(bytes,mut r)?
+        x
+    }
+}
+
+// What the floors of a new level come to. Marks on them are only worth
+// something in a level whose floors are the same.
+fn level_print(g: Game) -> u64 {
+    let out = std.buf.new<u8>()
+    for s in g.land.slabs { s.pack(mut out) }
+    for o in g.openings.fits { o.p.pack(mut out); o.d.pack(mut out) }
+    std.hash.wyhash(out.view_of(),RUN_FORMAT)
+}
+struct Scribe {
+    level: u64, of: f64 = 0.0,   // the time of the checkpoint it has written or is writing
+    going: bool = false, at: u64 = 0, signed: bool = false, out: buf<u8>
+}
+// From a new game, whose floors have not moved yet.
+fn new_scribe(g: Game) -> Scribe { Scribe { level:level_print(g),out:std.buf.new<u8>() } }
+// A frame's worth of writing. True when the whole run stands in `out`.
+fn Scribe.turn(mut s: Scribe, g: Game) -> bool {
+    if g.save.elapsed != s.of {
+        s.of = g.save.elapsed
+        s.going = s.of > 0.0
+        s.at = 0
+        s.signed = false
+        s.out.clear()
+        if s.going { s.begin(g); return false }
+    }
+    if !s.going { return false }
+    // The last thing, in a frame of its own.
+    if s.signed {
+        let sum = std.hash.wyhash(s.out.view_of(),RUN_MAGIC)
+        s.out.push_le(sum,8)
+        s.going = false
+        return true
+    }
+    let end = std.num.min(s.at+MARKS_A_FRAME,g.fx.saved.count)
+    for i in s.at..end {
+        let m = g.fx.ground[i]
+        if m.logged {
+            for u in g.fx.undo { if u.index == i { m = u.was; break } }
+            m.logged = false
+        }
+        m.pack(mut s.out)
+    }
+    s.at = end
+    if end == g.fx.saved.count { s.finish(g); s.signed = true }
+    false
+}
+// All that is left of it at once: the run is about to be left.
+fn Scribe.rest(mut s: Scribe, g: Game) -> bool {
+    if g.save.elapsed == s.of && !s.going { return false }
+    while !s.turn(g) { if !s.going { return false } }
+    true
+}
+fn Scribe.begin(mut s: Scribe, g: Game) {
+    let kept = g.fx.saved
+    s.out.reserve(kept.count*150+1048576)
+    s.out.push_le(RUN_MAGIC,8)
+    s.out.push_le(RUN_FORMAT,8)
+    s.out.push_le(s.level,8)
+    s.out.push_le(0,8)
+    let line = Outline { save:g.save,familiar:g.familiar,count:kept.count,aligned:kept.aligned,rng:kept.rng,time:kept.time,petals:kept.petals,trail:kept.trail }
+    line.pack(mut s.out)
+    let at = s.out.len()
+    std.bytes.store_u64_le(mut s.out,24,at)
+    kept.beds.pack(mut s.out)
+    kept.flying.pack(mut s.out)
+    kept.sods.pack(mut s.out)
+    g.openings.kept.pack(mut s.out)
+    kept.pits.pack(mut s.out)
+    for i in 0..kept.pits { g.fx.pits[i].pack(mut s.out) }
+}
+fn Scribe.finish(mut s: Scribe, g: Game) {
+    g.save.reed_count.pack(mut s.out)
+    for i in 0..g.save.reed_count { g.land.reeds[i].pack(mut s.out) }
+    // Hedges planted since the checkpoint go when it comes back: see Game.prune.
+    let n: u64 = 0
+    for t in g.thickets { if t.born <= g.save.elapsed { n = n+1 } }
+    n.pack(mut s.out)
+    for t in g.thickets { if t.born <= g.save.elapsed { t.pack(mut s.out) } }
+}
+fn Scribe.hand_over(mut s: Scribe) -> Vec<u8> { bind.derive.vec_from_buf(std.mem.replace(mut s.out,std.buf.new<u8>())) }
+
+// Whether this is a run, whole, that this game can go on with.
+fn is_run(bytes: [u8]) -> bool {
+    let n = bytes.len()
+    if n < 48 || n > RUN_LIMIT { return false }
+    std.bytes.load_u64_le(bytes,0) == RUN_MAGIC && std.bytes.load_u64_le(bytes,8) == RUN_FORMAT &&
+        std.bytes.load_u64_le(bytes,n-8) == std.hash.wyhash(bytes[0..n-8],RUN_MAGIC)
+}
+fn unpack_some<T: bind.Pack>(bytes: [u8], mut r: bind.Reader, n: u64, mut to: Vec<T>) fails { std.Malformed } {
+    for i in 0..n { let x: T = bind.Pack.unpack(bytes,mut r)?; to.push(move x) }
+}
+fn Game.lay_garden(mut g: Game, bytes: [u8], mut r: bind.Reader, line: Outline) fails { std.Malformed } {
+    g.fx.saved.beds = bind.Pack.unpack(bytes,mut r)?
+    g.fx.saved.flying = bind.Pack.unpack(bytes,mut r)?
+    g.fx.saved.sods = bind.Pack.unpack(bytes,mut r)?
+    g.openings.kept = bind.Pack.unpack(bytes,mut r)?
+    let pits: u64 = bind.Pack.unpack(bytes,mut r)?
+    unpack_some(bytes,mut r,pits,mut g.fx.pits)?
+    unpack_some(bytes,mut r,line.count,mut g.fx.ground)?
+    let reeds: u64 = bind.Pack.unpack(bytes,mut r)?
+    unpack_some(bytes,mut r,reeds,mut g.land.reeds)?
+    let hedges: u64 = bind.Pack.unpack(bytes,mut r)?
+    unpack_some(bytes,mut r,hedges,mut g.thickets)?
+    g.fx.saved.pits = pits
+    g.fx.saved.count = line.count
+    g.fx.saved.aligned = line.aligned
+}
+// Goes on with a run, from a new game. Laid out as it was when the checkpoint was
+// made, and then the way back is the one that dying takes.
+fn Game.take_up(mut g: Game, bytes: [u8], level: u64) -> bool {
+    if !is_run(bytes) { return false }
+    let body = bytes[0..bytes.len()-8]
+    try {
+        let r = bind.reader_with_limit(body,RUN_LIMIT)?
+        r.at = 32
+        let line: Outline = bind.Pack.unpack(body,mut r)?
+        g.save = line.save
+        g.familiar = line.familiar
+        if std.bytes.load_u64_le(bytes,16) == level { g.lay_garden(body,mut r,line)? }
+        else { g.save.reed_count = 0 }
+        g.fx.saved.rng = line.rng
+        g.fx.saved.time = line.time
+        g.fx.saved.petals = line.petals
+        g.fx.saved.trail = line.trail
+    } catch { std.Malformed { .. } | bind.TooLarge { .. } => { return false } }
+    g.retry()
+    true
+}

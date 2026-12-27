@@ -51,7 +51,7 @@ test "the keys that worked on the title and the pause page still do" {
     assert t.frame(KEY_LEAVE) == QUIT_ITEM && t.frame(KEY_ESCAPE) == NO_ITEM && t.frame(KEY_RETRY) == NO_ITEM
     let p = desk(false)
     assert p.frame(KEY_ENTER) == GO_ITEM && p.frame(KEY_ESCAPE) == GO_ITEM
-    assert p.frame(KEY_RETRY) == RETRY_ITEM && p.frame(KEY_LEAVE) == QUIT_ITEM
+    assert p.frame(KEY_RETRY) == RETRY_ITEM && p.frame(KEY_LEAVE) == TITLE_ITEM
     // A page deeper they can't end the game or lose ground by accident.
     p.m.turn(false,SETTINGS_PAGE,p.s)
     assert p.frame(KEY_LEAVE) == NO_ITEM && p.frame(KEY_RETRY) == NO_ITEM && p.m.page == SETTINGS_PAGE
@@ -61,14 +61,35 @@ test "where there is nowhere to quit to, no row and no key ends the game" {
         let d = desk(title)
         d.m.stays = true
         d.m.open(title,0)
-        for item in menu_items(title,ROOT_PAGE,d.m.stays) { assert item != QUIT_ITEM }
-        assert d.frame(KEY_LEAVE) == NO_ITEM
+        for item in d.m.items(title) { assert item != QUIT_ITEM }
+        assert d.frame(KEY_LEAVE) == (if title { NO_ITEM } else { TITLE_ITEM })
         // And the rows still go round, with none missing.
-        let last: i64 = if title { 2 } else { 3 }
+        let last: i64 = if title { 2 } else { 4 }
         d.arrow(1)
         assert d.m.row == last
         d.arrow(2)
         assert d.m.row == 0 && d.frame(KEY_ENTER) == GO_ITEM
+    }
+}
+test "with a run to go on with, the title offers that first and a new game next" {
+    for stays in [true,false] {
+        let d = desk(true)
+        d.m.stays = stays
+        d.m.kept = true
+        d.m.open(true,0)
+        assert d.m.kept && d.frame(KEY_ENTER) == CONTINUE_ITEM
+        d.arrow(2)
+        assert d.frame(KEY_ENTER) == NEW_ITEM
+        let p = sheet(d.aspect)
+        d.idle(10)
+        d.point(title_x(p.edge),menu_y(true,ROOT_PAGE,0))
+        assert d.click() == CONTINUE_ITEM
+        d.point(title_x(p.edge),menu_y(true,ROOT_PAGE,1))
+        assert d.click() == NEW_ITEM
+        d.point(title_x(p.edge),menu_y(true,ROOT_PAGE,4))
+        assert d.click() == (if stays { NO_ITEM } else { QUIT_ITEM })
+        // The page fits above the foot of the screen.
+        assert menu_y(true,ROOT_PAGE,4) < 400.0
     }
 }
 test "every row can be changed by keys alone, wrapping at both ends" {

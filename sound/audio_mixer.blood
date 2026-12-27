@@ -1,6 +1,7 @@
 namespace bloom
 
 const RATE: i64 = 48000
+const TITLE: i64 = 0
 const PLAY: i64 = 1
 const PAUSE: i64 = 2
 const DEAD: i64 = 4
@@ -175,12 +176,13 @@ pub fn audio_accept(mut stream: AudioStream, ear: Ear, events: [Trigger]) {
 fn Mixer.accept(mut m: Mixer, ear: Ear, events: [Trigger]) {
     if !m.ready { m.given = Pair { l:m.music,r:m.effects }; m.music = m.music*ear.music; m.effects = m.effects*ear.effects; m.master = ear.volume*0.76; m.ready = true }
     let restart = m.ear.mode == DEAD && ear.mode == PLAY
-    if restart || (m.ear.stage == RESTORED) != (ear.stage == RESTORED) {
+    let home = ear.mode == TITLE && m.ear.mode != TITLE
+    if restart || home || (m.ear.stage == RESTORED) != (ear.stage == RESTORED) {
         // Retire old tails (including delayed reflections) with a short ramp.
         for i in 0..m.count {
             // Both sheets are still falling across the daylight cut.
             let id = m.voices[i].source.id.to_i64()
-            if !restart && ear.stage == RESTORED && (id == FX_LAKE_LEFT || id == FX_LAKE_RIGHT) { continue }
+            if !restart && !home && ear.stage == RESTORED && (id == FX_LAKE_LEFT || id == FX_LAKE_RIGHT) { continue }
             m.voices[i].stop = true
         }
         m.tip = 0

@@ -1,0 +1,24 @@
+namespace bloom
+
+// Where the run of game/kept_run is kept while the game is closed: a file beside
+// the settings, or whatever the browser has (web/blood/web_main.blood).
+service Shelf {
+    fn take(path: str) -> Vec<u8>          // nothing there: no bytes
+    fn put(path: str, run: Vec<u8>)        // no bytes: nothing is kept any more
+}
+layer Shelf.File: Shelf needs { std.sys.Fs, std.sys.Stdio } {
+    fn take(path: str) -> Vec<u8> {
+        if path == "" { return Vec.new<u8>() }
+        try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => Vec.new<u8>() }
+    }
+    // In play, so without waiting for the disk (write_atomic): if the power goes
+    // just then, the run may be gone, but never half there (is_run).
+    fn put(path: str, run: Vec<u8>) {
+        if path == "" { return }
+        try {
+            if run.len() == 0 { if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }; return }
+            std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+            std.sys.Fs.write_atomic(path,run)?
+        } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("BLOOM | could not save the run to $path") }
+    }
+}

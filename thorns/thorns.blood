@@ -42,7 +42,7 @@ const FX_SPLINT: i64 = sound_id("thorn-splint")   // one thin split: the far run
 const FX_LODGE: i64 = sound_id("thorn-lodge")     // flesh too far off to hear the wet of it
 const FX_LEAF: i64 = sound_id("thorn-leaf")       // one flower head letting go of its folds
 
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Footing {
     p: V3 = V3 {}, slab: i64 = -1, f: f64 = 0.0, u: f64 = 0.0,
     mat: i64 = 15, color: i64 = 0x6a6a70,
@@ -50,27 +50,28 @@ struct Footing {
     fall: f64 = 0.0, pit: bool = false
 }
 // One station of the root. `air` marks the far end of a leap over a gap.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Station { foot: Footing = Footing {}, s: f64 = 0.0, when: f64 = 0.0, air: bool = false }
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Spine {
     foot: Footing = Footing {}, out: V3 = V3 {}, tall: f64 = 1.0, start: f64 = 0.0, r: f64 = 0.05,
     seed: f64 = 0.0, ring: i64 = 0, impale: bool = false
 }
 // A piece of the real floor, hinged where it was still held.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Slate {
     foot: Footing = Footing {}, yaw: f64 = 0.0, w: f64 = 0.4, d: f64 = 0.4, start: f64 = 0.0,
     lift: f64 = 0.0, lean: f64 = 0.0, seed: f64 = 0.0
 }
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Chunk {
     from: V3 = V3 {}, v: V3 = V3 {}, rest: Footing = Footing {}, flight: f64 = 0.0, start: f64 = 0.0,
     size: f64 = 0.1, seed: f64 = 0.0
 }
 // A sound of the hedge that belongs to a moment a little further on.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Due { when: f64 = 0.0, id: i64 = 0, p: V3 = V3 {}, gain: f64 = 1.0 }
+@derive(bind.Pack)
 struct Thicket {
     age: f64 = 0.0, born: f64 = 0.0, hit: f64 = 0.3, burst: f64 = 0.46, live: bool = true,
     mark: f64 = -1.0, reached: bool = false, burst_done: bool = false, rolls: i64 = 0,

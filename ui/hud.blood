@@ -289,14 +289,14 @@ fn boss_hud(g: Game, margin: f64) needs { Screen } {
         }
     }
 }
-fn hud(g: Game, time: f64, aspect: f64, hide: bool, stays: bool) needs { Screen } {
+fn hud(g: Game, time: f64, aspect: f64, hide: bool) needs { Screen } {
     let edge = aspect*450.0
     let margin = edge-39.0
     if g.player.health <= 0 {
         bar(-edge,0.0,edge*2.0,900.0,0x0c0308,0.61)
         Screen.flower(0.0,-111.0,48.0,0.11,time,0xff1725,1.0)
         Screen.text("You died",0.0,-15.0,58.0,1.1,1,1,0xfff2e3,1.0)
-        label(if stays { "Enter   Retry" } else { "Enter   Retry        Q   Quit" },0.0,89.0,23.0,1,0xffd496,1.0)
+        label("Enter   Retry        Q   Title",0.0,89.0,23.0,1,0xffd496,1.0)
     } else if hide { return }
     else if g.stage == RESTORED {
         let fade = sat(g.victory-11.0)*sat(17.0-g.victory)

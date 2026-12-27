@@ -6,7 +6,7 @@ struct Input {
     bits: i64 = 0, width: i32 = 0, height: i32 = 0, hand: Hand = Hand {}
 }
 
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Player {
     p: V3, vel: V3 = V3 {}, yaw: f64 = 0.0, pitch: f64 = 0.035,
     health: i64 = 100, ammo: i64 = 8, reload: f64 = 0.0, cooldown: f64 = 0.0,
@@ -71,7 +71,7 @@ struct Bolt {
 struct Cue { id: i64, p: V3, gain: f64 }
 @derive(Copy)
 struct Seed { p: V3, life: f64 = 2.0, fall: f64 = 0.0 }
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Checkpoint {
     player: Player, next: i64, stage: i64, kills: i64, opened: i64, random: u64,
     elapsed: f64, taken: i64, seal: f64, lower: bool, collapse: f64 = 0.0,

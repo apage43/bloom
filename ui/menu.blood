@@ -34,15 +34,18 @@ const RESET_ITEM: i64 = 11
 const BACK_ITEM: i64 = 12
 const RESOLUTION_ITEM: i64 = 13
 const HOLD_ITEM: i64 = 14
+const CONTINUE_ITEM: i64 = 15
+const NEW_ITEM: i64 = 16
+const TITLE_ITEM: i64 = 17
 
-// stays: the game has nowhere to quit to. A page of a browser can't close itself,
-// and what is left of it when the game ends is only good for a reload.
-fn menu_items(title: bool, page: i64, stays: bool) -> [i64;9] {
-    let quit = if stays { NO_ITEM } else { QUIT_ITEM }
+fn Menu.items(m: Menu, title: bool) -> [i64;9] {
+    let page = m.page
+    let quit = if m.stays { NO_ITEM } else { QUIT_ITEM }
     if page == SETTINGS_PAGE { [MASTER_ITEM,MUSIC_ITEM,EFFECTS_ITEM,MOUSE_ITEM,INVERT_ITEM,RESOLUTION_ITEM,HOLD_ITEM,RESET_ITEM,BACK_ITEM] }
     else if page == CONTROLS_PAGE { [BACK_ITEM,0,0,0,0,0,0,0,0] }
+    else if title && m.kept { [CONTINUE_ITEM,NEW_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,quit,0,0,0,0] }
     else if title { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,quit,0,0,0,0,0] }
-    else { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,RETRY_ITEM,quit,0,0,0,0] }
+    else { [GO_ITEM,SETTINGS_ITEM,CONTROLS_ITEM,RETRY_ITEM,TITLE_ITEM,0,0,0,0] }
 }
 fn is_slider(item: i64) -> bool { (item >= MASTER_ITEM && item <= MOUSE_ITEM) || item == RESOLUTION_ITEM }
 
@@ -68,7 +71,10 @@ fn title_x(edge: f64) -> f64 { -edge*0.45 }
 
 @derive(Copy)
 struct Menu {
-    stays: bool = false,
+    // stays: the game has nowhere to quit to. A page of a browser can't close itself,
+    // and what is left of it when the game ends is only good for a reload.
+    // kept: there is a run to go on with.
+    stays: bool = false, kept: bool = false,
     page: i64 = 0, row: i64 = 0, under: i64 = 0, // under: the row to come back to
     grabbed: i64 = -1, pressed: i64 = -1,        // rows the left button went down on
     looking: bool = false, aside: bool = false, yaw: f64 = 0.0, pitch: f64 = 0.0,
@@ -86,8 +92,7 @@ fn arrows(bits: i64) -> i64 {
 // have to come up before they mean anything on it.
 fn Menu.open(mut m: Menu, title: bool, bits: i64) {
     let age = m.age
-    let stays = m.stays
-    m = Menu { stays,age,dir:arrows(bits),wait:1.0e9,settle:0.12,mark:menu_y(title,ROOT_PAGE,0) }
+    m = Menu { stays:m.stays,kept:m.kept,age,dir:arrows(bits),wait:1.0e9,settle:0.12,mark:menu_y(title,ROOT_PAGE,0) }
 }
 fn Menu.turn(mut m: Menu, title: bool, page: i64, s: Settings) {
     if page == ROOT_PAGE { m.row = m.under } else { m.under = m.row; m.row = 0 }
@@ -121,7 +126,7 @@ fn Menu.steps(mut m: Menu, bits: i64, edges: i64, dt: f64) -> i64 {
     if m.run > 1.4 && dir > 2 { n*2 } else { n }
 }
 fn Menu.over(m: Menu, title: bool, p: Sheet, x: f64, y: f64) -> i64 {
-    let items = menu_items(title,m.page,m.stays)
+    let items = m.items(title)
     let root = m.page == ROOT_PAGE
     let left = if root && title { title_x(p.edge)-124.0*p.s } else { p.x-54.0*p.s }
     let right = if root && title { title_x(p.edge)+124.0*p.s } else { p.end+16.0*p.s }
@@ -167,14 +172,14 @@ fn Settings.drag(mut s: Settings, item: i64, t: f64) {
 }
 // The answer is an item the game itself has to act on, or NO_ITEM.
 fn Menu.choose(mut m: Menu, mut s: Settings, title: bool) -> i64 {
-    let item = menu_items(title,m.page,m.stays)[m.row.to_u64()]
+    let item = m.items(title)[m.row.to_u64()]
     match item {
         SETTINGS_ITEM => m.turn(title,SETTINGS_PAGE,s),
         CONTROLS_ITEM => m.turn(title,CONTROLS_PAGE,s),
         BACK_ITEM => m.turn(title,ROOT_PAGE,s),
         INVERT_ITEM | HOLD_ITEM => s.flip(item),
         RESET_ITEM => { s = Settings {} },
-        GO_ITEM | RETRY_ITEM | QUIT_ITEM => { return item },
+        GO_ITEM | RETRY_ITEM | QUIT_ITEM | CONTINUE_ITEM | NEW_ITEM | TITLE_ITEM => { return item },
         _ => {}
     }
     NO_ITEM
@@ -206,7 +211,7 @@ fn Menu.press(mut m: Menu, mut s: Settings, input: Input, title: bool, steps: i6
     let h = input.hand
     let p = sheet(input.aspect)
     if m.page == SETTINGS_PAGE && m.grabbed < 0 && button(h.edges,RIGHT_DOWN) { m.looking = true; return NO_ITEM }
-    let items = menu_items(title,m.page,m.stays)
+    let items = m.items(title)
     let over = m.over(title,p,h.x,h.y)
     m.settle = decay(m.settle,input.elapsed)
     if h.moved != 0 && m.settle <= 0.0 && m.grabbed < 0 && over >= 0 { m.row = over }
@@ -227,7 +232,7 @@ fn Menu.press(mut m: Menu, mut s: Settings, input: Input, title: bool, steps: i6
         m.pressed = -1
         if from >= 0 && from == over { m.row = from; return m.choose(mut s,title) }
     }
-    if m.page == ROOT_PAGE && !m.stays && button(keys,KEY_LEAVE) { return QUIT_ITEM }
+    if m.page == ROOT_PAGE && button(keys,KEY_LEAVE) { return if !title { TITLE_ITEM } else if m.stays { NO_ITEM } else { QUIT_ITEM } }
     if m.page == ROOT_PAGE && !title && button(keys,KEY_RETRY) { return RETRY_ITEM }
     if button(keys,KEY_ESCAPE) {
         if m.page != ROOT_PAGE { m.turn(title,ROOT_PAGE,s); return NO_ITEM }

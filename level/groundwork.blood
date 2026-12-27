@@ -26,10 +26,10 @@ namespace bloom
 // One note. slab is index+1 of a moved floor, 0 for a circle.
 @derive(Copy)
 struct Stir { slab: u64 = 0, was: Slab, p: V3 = V3 {}, reach: f64 = 0.0, tall: f64 = 2.5, hole: bool = false }
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Pit { p: V3, r: f64 }
 // A torn plant in the air. m keeps its looks; m.p is not used.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Sod {
     m: Mark, p: V3, v: V3, size: f64, yaw: f64, turn: f64 = 0.0, spin: f64 = 0.0, roll: f64 = 0.0,
     age: f64 = 0.0, probe: f64 = 0.0, shed: f64 = 0.1, hops: i64 = 0, frail: bool = false, lost: f64 = -40.0

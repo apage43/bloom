@@ -11,7 +11,7 @@ const STAIN: i64 = 0
 const FALLEN_PETAL: i64 = 1
 const SHOOT: i64 = 2
 const HERO_FLOWER: i64 = 3
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Fleck {
     p: V3, v: V3, size: f64, age: f64 = 0.0, spin: f64, kind: i64, color: i64,
     probe: f64 = 0.0, fertile: bool = false, strand: u64 = 0,
@@ -19,7 +19,7 @@ struct Fleck {
 }
 // A clot, a fallen petal, a length of flowering seam, or the heart of a kill.
 // The two lists per eight-metre bed let distant gardens skip all loose debris.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Mark {
     p: V3, size: f64, yaw: f64, color: i64, kind: i64, born: f64, seed: f64,
     pitch: f64 = 0.0, roll: f64 = 0.0, prev: u64, afloat: bool = false,
@@ -30,7 +30,7 @@ struct Mark {
 }
 // A bed is eight metres of still ground, or the whole of one moving floor
 // (rider is that slab's index+1, pose the pose its marks are placed for).
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct WoundBed { p: V3, roots: u64 = 0, loose: u64 = 0, reach: f64 = 10.6, rider: u64 = 0, pose: Slab }
 struct WoundSave {
     beds: Vec<WoundBed>, flying: Vec<Fleck>, sods: Vec<Sod>, count: u64 = 0, aligned: u64 = 0, pits: u64 = 0,

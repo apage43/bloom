@@ -3,7 +3,7 @@ namespace bloom
 // Arithmetic that every part of the game uses. Lengths are metres, +Y is up,
 // a yaw of 0 looks down -Z and angles are radians.
 
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct V3 { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
 @inline(always)
 fn xyz(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }

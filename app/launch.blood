@@ -4,6 +4,7 @@ struct Launch {
     playback: i64, start: i64 = 0, end: i64 = 0, seed: u64 = 177013,
     lower: bool, sun: bool, scenic: bool, bonus: bool, hide: bool, trace: bool, clash: bool,
     scene: str = "", average: bool, settings: str = "", script: bool = false, habit: i64 = 0, luck: u64 = 9001, audit: bool = false, hold: i64 = 0, sixty: bool = false,
+    run: str = "", // where the run is kept, beside the settings
     stays: bool = false // there is nowhere to quit to: the browser says BLOOM_STAYS=1
 }
 fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
@@ -24,6 +25,12 @@ fn launch_options() -> Option<Launch> needs { std.sys.Env, std.sys.Stdio } {
     opts.habit = if person == "still" { STANDS } else if person == "quick" { MOVES } else if person == "lost" { LOST } else { 0 }
     opts.settings = settings_file(playback)
     opts.script = playback == 0 && std.sys.Env.var_non_empty("BLOOM_SCRIPT").is_some()
+    // A scripted player leaves the real one's run alone, unless it is given a place of
+    // its own. BLOOM_KEEP names one for a replay too, whose run can then be gone on with.
+    if std.sys.Env.var_non_empty("BLOOM_KEEP") is .Some(path) { opts.run = path }
+    else if opts.settings != "" && (!opts.script || std.sys.Env.var_non_empty("BLOOM_SETTINGS").is_some()) {
+        opts.run = "${std.path.parent(opts.settings) ?? "."}/run"
+    }
     if playback != 0 { opts.scene = std.sys.Env.var("BLOOM_SCENE") ?? "" }
     opts.hold = std.num.parse_i64(std.sys.Env.var("BLOOM_HOLD") ?? "") ?? 0
     if std.sys.Env.var("BLOOM_LUCK") is .Some(text) { opts.luck = (std.num.parse_u64(text) ?? 9001) }

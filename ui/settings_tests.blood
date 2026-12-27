@@ -224,3 +224,36 @@ test "every BLOOM_REPLAY mode starts from the defaults whatever the file says" {
         assert load_settings(o.settings).master == 10
     }
 }
+test "the run lies beside the settings, and neither a replay nor a scripted player touches the real one" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Null } {
+        std.sys.Env.Test.set("HOME","/home/x")
+        let .Some(o) = launch_options() else { assert false; return }
+        assert o.run == "/home/x/.config/bloom-high-water/run"
+        std.sys.Env.Test.set("BLOOM_SCRIPT","quit")
+        let .Some(s) = launch_options() else { assert false; return }
+        assert s.run == ""
+        std.sys.Env.Test.set("BLOOM_SETTINGS","/tmp/a/settings.txt")
+        let .Some(t) = launch_options() else { assert false; return }
+        assert t.run == "/tmp/a/run"
+        std.sys.Env.Test.set("BLOOM_REPLAY","1")
+        let .Some(r) = launch_options() else { assert false; return }
+        assert r.run == ""
+        std.sys.Env.Test.set("BLOOM_KEEP","/tmp/b/run")
+        let .Some(k) = launch_options() else { assert false; return }
+        assert k.run == "/tmp/b/run"
+    }
+}
+test "a run is kept, taken and thrown away, and where there is no place for it nothing fails" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, Shelf.File } {
+        let path = "/home/x/.config/bloom-high-water/run"
+        assert Shelf.take(path).len() == 0
+        Shelf.put(path,[])
+        Shelf.put(path,[1,2,3])
+        let back = Shelf.take(path)
+        assert back.len() == 3 && back[2] == 3
+        Shelf.put(path,[])
+        assert Shelf.take(path).len() == 0
+        Shelf.put("",[1])
+        assert Shelf.take("").len() == 0
+    }
+}

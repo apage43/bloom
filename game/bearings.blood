@@ -2,7 +2,7 @@ namespace bloom
 
 // What the player has already seen survives a retry. Time lost at a particular
 // obstacle doesn't: dying mustn't drop a hint on the new spawn point.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Familiar {
     places: i64 = 0, traced: bool = false, launched: bool = false, cast: bool = false,
     // Has once shot into teeth that a missed fist had torn open.

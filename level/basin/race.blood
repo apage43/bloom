@@ -3,7 +3,7 @@ namespace bloom
 // The outfall enters from the side. It sweeps across the salt, splits at
 // the still and turns right through the scoured channel along the far bank.
 // The root fan takes energy out of this field, not out of stick or air input.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Reed { p: V3, cut: V3, age: f64 = 0.0, width: f64 = 1.0 }
 fn in_race(p: V3) -> bool {
     p.x > 65.5 && p.x < 122.0 && p.z < -419.0 && p.z > -469.0 && p.y < 0.57

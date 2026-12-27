@@ -27,13 +27,14 @@ fn item_name(item: i64, title: bool, restored: bool) -> str {
         GO_ITEM => if title { "Play" } else { "Resume" },
         SETTINGS_ITEM => "Settings", CONTROLS_ITEM => "Controls",
         RETRY_ITEM => if restored { "Rejoin route" } else { "Retry checkpoint" },
+        CONTINUE_ITEM => "Continue", NEW_ITEM => "New game", TITLE_ITEM => "Quit to title",
         QUIT_ITEM => "Quit", MASTER_ITEM => "Master", MUSIC_ITEM => "Music", EFFECTS_ITEM => "Effects",
         MOUSE_ITEM => "Sensitivity", INVERT_ITEM => "Invert mouse", RESOLUTION_ITEM => "Resolution", HOLD_ITEM => "Hold 60 FPS", RESET_ITEM => "Reset to defaults",
         BACK_ITEM => "Back", _ => ""
     }
 }
 fn item_key(item: i64) -> str {
-    match item { GO_ITEM => "Esc", RETRY_ITEM => "Backspace", QUIT_ITEM => "Q", _ => "" }
+    match item { GO_ITEM => "Esc", RETRY_ITEM => "Backspace", TITLE_ITEM => "Q", _ => "" }
 }
 fn Settings.place(s: Settings, item: i64) -> f64 {
     match item {
@@ -72,8 +73,8 @@ fn title_card(m: Menu, time: f64, edge: f64, hide: bool) needs { Screen } {
     if hide { return } // only the name: for the picture beside a link, web/card.jpg
     let pulse = 0.88+0.12*cos(time*2.6)
     Screen.flower(x-94.0*scale,m.mark,17.0*scale,1.0,time,0xff2921,pulse)
-    let items = menu_items(true,ROOT_PAGE,m.stays)
-    for i in 0..4u64 {
+    let items = m.items(true)
+    for i in 0..5u64 {
         let on = m.row == i.to_i64()
         label(item_name(items[i],true,false),x,menu_y(true,ROOT_PAGE,i.to_i64()),24.0*scale,1,if on { 0xfff8e8 } else { 0xe4cdb4 },if on { 1.0 } else { 0.8 })
     }
@@ -98,7 +99,7 @@ fn Menu.draw(m: Menu, g: Game, time: f64, aspect: f64, title: bool, hide: bool) 
         bar(from+step*i.to_f64(),m.mark,step,46.0,0xd8452a,0.30*u*u)
     }
     Screen.flower(p.x-28.0*p.s,m.mark,14.0*p.s,1.0,m.age,0xff2921,1.0)
-    let items = menu_items(title,m.page,m.stays)
+    let items = m.items(title)
     let size = if m.page == ROOT_PAGE { 30.0 } else { 25.0 }
     for i in 0..items.len() {
         let item = items[i]

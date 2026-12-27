@@ -2,7 +2,7 @@ namespace bloom
 
 // A plane clipped to an oriented rectangle. Rise is dy per horizontal metre.
 // Deck, ramp, wall and cover use the same bounds for feet, line of fire and drawing.
-@derive(Copy)
+@derive(Copy, bind.Pack)
 struct Slab {
     p: V3, axis: V3, side: V3, half: f64, run: f64, rise: f64, depth: f64,
     mat: i64, color: i64, station: i64 = -1, gate: i64 = 0, visible: bool = true,
