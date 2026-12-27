@@ -1,0 +1,192 @@
+namespace bloom
+
+// ---- The solid of the pans (pans.blood) and of the spring stairs
+// (spring.blood). Both are drawn as thin sheets, so what stops a body has to
+// be laid under them here, along the same lines. Nobody has business up there,
+// but the lawn under the way out runs right up to the stairs, the yard to the
+// cliff, and the old river bed on to the flat's south end.
+//
+// Away from those edges the flat is crust like the rest of the pan: whoever
+// gets on to it, over or under, goes back to the last checkpoint (crust.blood).
+const PANS_SHUT: f64 = -256.0    // north of this it is only a view
+const PANS_LAID: f64 = -262.0    // the floors go on a little past that
+const STAIR_SHUT: f64 = 264.0    // the stairs run on east of the works' own shore
+
+// A face through these points, height in y, solid for `deep` metres towards
+// `into`. It takes as few straight blocks as stay within `stray` of the line.
+fn Land.bluff(mut land: Land, line: Vec<V3>, into: V3, deep: f64, stray: f64) {
+    let i: u64 = 0
+    while i+1 < line.len() {
+        let a = line[i]
+        let j = i+1
+        // Two points one above the other: the next bed begins.
+        if line[j].sub(a).flat().len() < 0.05 { i = j; continue }
+        while j+1 < line.len() && (line[j+1].y-a.y).abs() < 0.05 {
+            let axis = line[j+1].sub(a).flat().unit()
+            let off: f64 = 0.0
+            for k in i+1..=j {
+                let d = line[k].sub(a).flat()
+                off = off.max((d.x*axis.z-d.z*axis.x).abs())
+            }
+            if off > stray { break }
+            j = j+1
+        }
+        let b = line[j]
+        let run = b.sub(a).flat()
+        let axis = run.unit()
+        let side = floor_at(axis.z,-axis.x)
+        if side.dot(into) < 0.0 { side = side.mul(-1.0) }
+        let top = (a.y+b.y)*0.5
+        land.add(Slab { p:between(a,b,0.5).flat().add(side.mul(deep*0.5)).up(top),axis,side,half:deep*0.5,run:run.len()*0.5+0.02,
+            rise:0.0,depth:top+1.24,mat:SALTBED,color:SALT_FACE,visible:false,station:-2 })
+        i = j
+    }
+}
+// How far the foremost part of step k stands out at x: a body meets that.
+fn stair_front(x: f64, k: i64) -> V3 {
+    let c = stair_cut(x,k)
+    xyz(x,stair_level(k)+0.05,c.brow.z.min(c.waist.z).min(c.foot.z))
+}
+fn Land.stair_ground(mut land: Land) {
+    let into = floor_at(0.0,1.0)
+    for k in 0..(STAIR_BEDS-1) {
+        let line = Vec.new<V3>()
+        let x = STAIR_WEST
+        // Behind a notch in the lip the turned blocks part. Square ones,
+        // four steps of the drawing wide, fill the bed to the one above.
+        let near: f64 = -1000.0
+        let far: f64 = -1000.0
+        let n: i64 = 0
+        while x < STAIR_SHUT {
+            let p = stair_front(x,k)
+            let back = if k > 0 { stair_front(x,k-1).z+1.0 } else { -585.0 }
+            line.push(p)
+            near = near.max(p.z)
+            far = far.max(back)
+            if n == 4 {
+                if far > near+0.2 {
+                    let s = slab(x-2.6,p.y,0.5*(near+far),5.22,p.y+1.24,far-near,SALT_CROWN,SALTBED)
+                    s.visible = false
+                    s.station = -2
+                    land.add(s)
+                }
+                n = 0
+                near = p.z
+                far = back
+            }
+            n = n+1
+            x = x+1.3
+        }
+        // The lowest bed is the one a body leans on.
+        land.bluff(line,into,6.0,if k == STAIR_BEDS-2 { 0.12 } else { 0.5 })
+    }
+    // The flat behind the top step.
+    let top = stair_level(0)+0.05
+    land.add(slab(0.5*(108.0+STAIR_SHUT),top,-583.0,STAIR_SHUT-108.0,top+1.24,24.0,SALT_CROWN,SALTBED))
+    land.slabs[land.slabs.len()-1].visible = false
+}
+// The cliff over the yard: three beds, each worn back from the last.
+fn Land.pans_cliff(mut land: Land) {
+    let lines = [Vec.new<V3>(),Vec.new<V3>(),Vec.new<V3>()]
+    let i: i64 = 17
+    while PANS_SOUTH-6.0*i.to_f64() > -598.0 {
+        let z = PANS_SOUTH-6.0*i.to_f64()
+        i = i+1
+        let high = pans_shore(z,-1.0,5).y+pan_rise(5,-1.0)
+        let x = pans_west(z)
+        for j in 0..3u64 {
+            let up = if j == 0 { high } else { high*(3.0-j.to_f64())/3.0-0.3 }
+            x = x-0.7
+            lines[j].push(xyz(x,up,z))
+            x = x-pan_ledge(z,j.to_i64())
+        }
+    }
+    for j in 0..3u64 { land.bluff(lines[j],floor_at(1.0,0.0),if j == 0 { 8.0 } else { 6.0 },if j == 2 { 0.15 } else { 0.5 }) }
+}
+// The east bank of the old bed, step by step, and its fall to the plain. Here
+// a body can walk out of the river and up on to the flat.
+fn Land.pans_steps(mut land: Land) {
+    let east: f64 = 128.0
+    for k in 0..10i64 {
+        let line = Vec.new<V3>()
+        let i: i64 = 0
+        while PANS_SOUTH-6.0*i.to_f64() > PANS_LAID-6.0 {
+            let z = PANS_SOUTH-6.0*i.to_f64()
+            i = i+1
+            let p = pans_shore(z,1.0,k)
+            line.push(p.up(pan_rise(k,1.0)))
+        }
+        let deep: f64 = 2.0
+        for n in 1..line.len() {
+            let a = line[n-1]
+            let b = line[n]
+            let from = a.x.max(b.x)
+            deep = deep.max((a.x-b.x).abs()+1.0)
+            if from > east-1.0 { continue }
+            let s = slab(0.5*(from+east),0.5*(a.y+b.y),0.5*(a.z+b.z),east-from,a.y+1.24,a.z-b.z+0.02,SALT_CROWN,SALTBED)
+            s.visible = false
+            s.station = -2
+            land.add(s)
+        }
+        let near = Vec.new<V3>()
+        for p in line { if p.x < east { near.push(p) } }
+        land.bluff(near,floor_at(1.0,0.0),deep.min(9.0),0.15)
+    }
+    let bed = slab(pans_course(-257.0),pans_bed(-257.0)+0.05,-257.0,2.0*pans_half(-257.0),pans_bed(-257.0)+1.24,12.0,SALT_FACE,SALTBED)
+    bed.visible = false
+    land.add(bed)
+    // Its south end, as pan_toe draws it.
+    let lines = [Vec.new<V3>(),Vec.new<V3>(),Vec.new<V3>()]
+    let was = pans_shore(PANS_SOUTH,1.0,0).up(pan_rise(0,1.0))
+    for k in 1..=10i64 {
+        let foot = if k == 10 { was.east(PANS_EAST-was.x) } else { pans_shore(PANS_SOUTH,1.0,k) }
+        let n: i64 = if k == 10 { 30 } else { 4 }
+        for i in 0..=n {
+            let p = between(was,foot,i.to_f64()/n.to_f64())
+            if p.x > east+20.0 { break }
+            lines[0].push(p.add(floor_at(0.0,0.8)))
+            for j in 1..3u64 { lines[j].push(bow(p,j.to_i64()).add(floor_at(0.0,0.8)).up(p.y*(3.0-j.to_f64())/3.0-0.1)) }
+        }
+        was = foot.up(pan_rise(k,1.0))
+        if foot.x > east { break }
+    }
+    for j in 0..3u64 {
+        // Square blocks back to the flat, behind the turned ones: narrow
+        // where the line runs steeply, or a wedge stays open between.
+        for n in 1..lines[j].len() {
+            let a = lines[j][n-1]
+            let b = lines[j][n]
+            if b.x-a.x < 0.05 { continue }
+            let parts = 1+((b.z-a.z).abs()/2.5).to_i64()
+            for i in 0..parts {
+                let c = between(a,b,i.to_f64()/parts.to_f64())
+                let d = between(a,b,(i.to_f64()+1.0)/parts.to_f64())
+                let near = c.z.min(d.z)
+                if near < PANS_SOUTH+0.2 { continue }
+                let top = c.y.min(d.y)
+                let s = slab(0.5*(c.x+d.x),top,0.5*(near+PANS_SOUTH)-0.5,d.x-c.x+0.04,top+1.24,near-PANS_SOUTH+1.0,SALT_CROWN,SALTBED)
+                s.visible = false
+                s.station = -2
+                land.add(s)
+            }
+        }
+        land.bluff(lines[j],floor_at(0.0,-1.0),if j == 0 { 2.0 } else { 5.0 },0.15)
+    }
+}
+fn Land.pans_ground(mut land: Land) {
+    // The bank that stood here before the flat was laid over it is not drawn
+    // any more, and stood up to a storey higher or lower.
+    for i in 0..land.slabs.len() {
+        let s = land.slabs[i]
+        if s.gate == 0 && !s.moves && s.p.z > PANS_LAID && in_pans(s.p) { land.take_out(i) }
+    }
+    land.stair_ground()
+    land.pans_cliff()
+    land.pans_steps()
+}
+// The view: north of the bank, inside the cliff and behind the top step. East
+// of the works' shore it is crust from the river on.
+fn far_on_the_pans(p: V3) -> bool {
+    if !in_pans(p) || p.y > 44.0 { return false }
+    p.x > 115.0 && p.z > PANS_SHUT || (p.z < PANS_SHUT && p.z > -591.0 && p.x > pans_west(p.z)+2.0)
+}

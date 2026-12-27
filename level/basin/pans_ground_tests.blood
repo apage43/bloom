@@ -1,0 +1,107 @@
+namespace bloom
+
+// Runs, and jumps again and again, for seven seconds.
+fn storms(mut g: Game, p: V3, yaw: f64, leaping: bool) -> V3 {
+    g.player = Player { p,yaw }
+    for i in 0..700i64 {
+        let jump = leaping && (i%130 == 0 || i%130 == 38)
+        g.walk(Input { bits:if jump { KEY_FORWARD|KEY_JUMP } else { KEY_FORWARD } },0.01)
+        g.sounds.clear()
+    }
+    g.player.p
+}
+
+// Found by a player on the walk home: the whole stair let them in.
+test "nobody walks or jumps into the spring stairs from the lawn below the way out" {
+    let g = reach_game(10)
+    let out = ""
+    for i in 0..84i64 {
+        let x = 100.0+1.9*i.to_f64()
+        for leaping in [false,true] {
+            for lean in [-0.5f64,0.0,0.5] {
+                let e = storms(mut g,floor_at(x,-650.0),std.f64.PI+lean,leaping)
+                if e.x < STAIR_WEST || e.x > STAIR_SHUT { continue }
+                if e.z > stair_front(e.x,7).z+0.1 { out = "${out}\nfrom ${x} to ${e.x} ${e.y} ${e.z}" }
+            }
+        }
+    }
+    assert out == ""
+}
+
+test "nobody walks or jumps into the cliff over the yard, or under the flat's south end" {
+    let g = reach_game(10)
+    let out = ""
+    for i in 0..110i64 {
+        let z = -268.0-3.0*i.to_f64()
+        let e = storms(mut g,floor_at(pans_west(z)-12.0,z),-0.5*std.f64.PI,i%2 == 1)
+        if in_pans(e) && e.x > pans_west(e.z)+0.5 { out = "${out}\nyard from ${z} to ${e.x} ${e.y} ${e.z}" }
+    }
+    for i in 0..45i64 {
+        let x = 30.0+2.0*i.to_f64()
+        let e = storms(mut g,floor_at(x,-98.0),0.0,i%2 == 1)
+        if e.z < PANS_SOUTH && e.y < 12.0 { out = "${out}\nsouth from ${x} to ${e.x} ${e.y} ${e.z}" }
+    }
+    assert out == ""
+}
+
+// The tread of the highest step that begins west of here.
+fn drawn_flat(p: V3) -> f64 {
+    let top = 0.0
+    for k in 0..10i64 {
+        let i = ((PANS_SOUTH-p.z)/6.0).floor()
+        let a = pans_shore(PANS_SOUTH-6.0*i,1.0,k)
+        let b = pans_shore(PANS_SOUTH-6.0*i-6.0,1.0,k)
+        let t = (PANS_SOUTH-6.0*i-p.z)/6.0
+        if p.x > mix(a.x,b.x,t)+0.175 { top = a.y+pan_rise(k,1.0) }
+    }
+    top
+}
+test "the flat above the old river bed is solid where it is drawn" {
+    let g = reach_game(10)
+    let out = ""
+    let wrong: i64 = 0
+    let asked: i64 = 0
+    for i in 0..33i64 {
+        for j in 0..40i64 {
+            let p = floor_at(-6.0+3.0*j.to_f64(),-158.5-2.9*i.to_f64())
+            let want = drawn_flat(p)
+            if want == 0.0 || p.x < pans_shore(p.z,1.0,0).x+1.0 { continue }
+            asked = asked+1
+            let have = support(g.land,p,60.0,0.0)
+            if (have-want).abs() > 0.1 { wrong = wrong+1; if wrong < 20 { out = "${out}\n${p.x} ${p.z}: ${have} for ${want}" } }
+        }
+    }
+    // The edges lie within a hand of the line, not on it.
+    assert asked > 700
+    if wrong*50 >= asked { assert out == "" }
+}
+
+test "no vent is buried" {
+    let g = reach_game(1)
+    for i in 1..=vent_count() {
+        let p = relief_jet(i).base
+        assert !in_pans(p)
+        for a in 0..8i64 { let d = facing(0.7854*a.to_f64()); assert g.wall(p.up(1.0),d,2.0) >= 1.9 || i == 19 || i == WING_VENT }
+    }
+}
+
+test "whoever gets on to the far flat all the same is put back on the walk home" {
+    for p in [floor_at(120.0,-400.0),xyz(150.0,stair_level(0)+0.05,-585.0),floor_at(60.0,-300.0)] {
+        let g = reach_game(10)
+        g.player = Player { p }
+        assert out_on_the_pan(p)
+        for i in 0..120 { g.tick(Input {},1.0/60.0) }
+        assert g.player.health > 0 && !out_on_the_pan(g.player.p)
+    }
+}
+
+test "the lawn below the crest has a way back before the shutters are open, into the old yard" {
+    let g = reach_game(5)
+    g.player = Player { p:lawn_jet().base }
+    assert g.jet_underfoot() == LAWN_VENT
+    g.walk(Input { bits:KEY_JUMP },0.01)
+    for i in 0..1200 { g.walk(Input {},0.01); g.sounds.clear(); if g.player.grounded { break } }
+    assert g.player.p.distance(lawn_jet().to) < 3.0 && in_yard(g.player.p) && behind_the_line(g.player.p,g.opened)
+    // Then the crane road's own vents take over.
+    assert !active_jet(lawn_jet(),UP_TO_SHUTTERS) && active_jet(relief_jet(10),UP_TO_SHUTTERS)
+}

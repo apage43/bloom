@@ -14,7 +14,7 @@ fn relief_jet(i: i64) -> Jet {
         7 => Jet { base:floor_at(-133.0,-721.0),to:xyz(-91.0,55.0,-747.0),lock:GASKET },
         8 => Jet { base:floor_at(62.0,-733.0),to:xyz(25.0,33.0,-698.0),lock:SHUTTERS },
         9 => Jet { base:floor_at(125.0,-664.0),to:xyz(110.0,16.0,-671.5),lock:SHUTTERS },
-        10 => Jet { base:floor_at(132.0,-624.0),to:xyz(109.0,16.0,-672.0),lock:SHUTTERS },
+        10 => Jet { base:floor_at(132.0,-643.0),to:xyz(109.0,16.0,-672.0),lock:SHUTTERS },
         11 => Jet { base:floor_at(218.0,-681.0),to:xyz(141.0,8.6,-696.2),lock:CRANE_LINE },
         12 => Jet { base:floor_at(141.0,-668.0),to:xyz(108.6,16.0,-670.4),lock:SHUTTERS },
         13 => Jet { base:floor_at(-118.0,-765.5),to:xyz(-85.0,55.0,-765.5),lock:GASKET },
@@ -25,6 +25,7 @@ fn relief_jet(i: i64) -> Jet {
         18 => Jet { base:floor_at(-250.9,-741.5),to:xyz(-240.0,4.0,-757.0),lock:GASKET },
         19 => Jet { base:xyz(-230.6,4.0,-760.62),to:xyz(-90.0,55.0,-748.0),lock:GASKET },
         YARD_VENT => yard_jet(),
+        LAWN_VENT => lawn_jet(),
         _ => wing_jet()
     }
 }

@@ -29,6 +29,7 @@ fn out_on_the_pan(p: V3) -> bool {
     // The outer face of the wind walk is sheer to the pan, bar its string
     // courses, and nobody climbs back up those.
     if (p.z < -803.5 && p.x < -62.0) || (p.z < -780.0 && p.x < -310.0) { return p.y < 46.0 }
+    if far_on_the_pans(p) { return true }
     if p.y > 24.0 { return false }
     if p.z < SHORES[0].z { return true }
     let i: u64 = 0

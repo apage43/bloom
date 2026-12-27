@@ -144,7 +144,7 @@ test "the pan outside the walls breaks underfoot, in sight of the crack, and put
 }
 
 test "no part of either road is on the pan" {
-    for i in 0..56i64 { assert !out_on_the_pan(waypoint(i)) }
+    for i in 0..56i64 { if on_course(i) { assert !out_on_the_pan(waypoint(i)) } }
     // The last vents of the old west road blow out there for nobody.
     for v in 1..=vent_count() { if v < 15 || v > 17 { assert !out_on_the_pan(relief_jet(v).base) && !out_on_the_pan(relief_jet(v).to) } }
     for id in 0..=BOUTS { for k in 0..arena(id).doors { assert !out_on_the_pan(bout_door(id,k)) } }

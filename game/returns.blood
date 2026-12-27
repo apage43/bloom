@@ -65,6 +65,12 @@ fn Land.fallen_course(mut land: Land) {
 const YARD_VENT: i64 = 20
 fn yard_jet() -> Jet { Jet { base:floor_at(175.0,-760.0),to:xyz(147.7,6.4,-700.6),lock:-CRANE_LINE,loft:40.0 } }
 
+// The lawn below the crest is walled off from the works until the shutters
+// lift, which wakes the vents under the crane road. Until then one of its own
+// throws a stray over the rocks into the old yard, whose service doors open.
+const LAWN_VENT: i64 = 21
+fn lawn_jet() -> Jet { Jet { base:floor_at(50.0,-640.0),to:floor_at(20.0,-540.0),lock:-SHUTTERS,loft:50.0 } }
+
 // The glazed overflow is dry until the chamber drains, and shut at both
 // ends. Like the service doors it stands open to anybody already inside.
 fn in_dry_overflow(p: V3, opened: i64) -> bool {

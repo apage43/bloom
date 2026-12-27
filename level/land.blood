@@ -240,6 +240,7 @@ fn make_land() -> Land {
     let sites = meadow_plan(land)
     sites.sort_by_key { tree => (tree.front*256.0).to_i64() }
     land.trees = move sites
+    land.pans_ground()
     land.stirred.clear()
     land
 }

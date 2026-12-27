@@ -126,7 +126,9 @@ test "whoever climbs over a rim into the closed ground finds a service door stan
 test "the hill beside the start is not a trap: a vent at its foot puts a stray back where the run begins" {
     let g = new_game()
     g.guide = true
-    g.player.p = floor_at(47.0,-182.0)
+    // On the edge of the salt flat, over the vent's hollow.
+    g.player.p = floor_at(60.0,-170.0)
+    g.player.p.y = support(g.land,g.player.p,40.0,0.3)
     assert outside_the_works(g.player.p)
     assert follow_petals(mut g,relief_jet(5).base,2400)
     assert g.jet_underfoot() == 5

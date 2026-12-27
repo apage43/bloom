@@ -2,7 +2,7 @@ namespace bloom
 
 // The broken louvres catch what comes off an animal on the top flight.
 // This is a way across, not another lock. Walk the outside if you prefer.
-const WING_VENT: i64 = 21
+const WING_VENT: i64 = 22
 const VENT_X: f64 = -66.0
 const WING_PITCH: f64 = 0.4206 // the fall of the flight it lies in
 @derive(Copy)
