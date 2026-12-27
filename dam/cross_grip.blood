@@ -9,7 +9,9 @@ struct Grip {
     kind: i64 = 0, age: f64 = 0.0, lane: f64 = -784.8,
     caught: f64 = 0.0, struck: bool = false, recoil: f64 = 0.0, load: f64 = 0.0,
     // One of the ordinary cuts of dam_acts: shot, it goes home instead of tearing off.
-    loose: bool = false
+    loose: bool = false,
+    // One of those the vines still wait for: caught, it grows the bridge like the first.
+    pins: bool = false
 }
 fn Grip.live(q: Grip) -> bool {
     if q.kind == 0 { return false }
@@ -18,7 +20,9 @@ fn Grip.live(q: Grip) -> bool {
 }
 fn Grip.side(q: Grip) -> f64 { if q.kind == LEFT_WRIST { 1.0 } else { -1.0 } }
 fn Grip.bare(q: Grip) -> bool { q.kind != 0 && q.caught == 0.0 && q.age >= 1.48 && q.age < 4.46 }
-fn Grip.pinned(q: Grip) -> bool { q.kind == LEFT_WRIST && q.caught > 0.0 && !q.loose }
+// Worth catching for more than the wound it opens.
+fn Grip.catchable(q: Grip) -> bool { !q.loose || q.pins }
+fn Grip.pinned(q: Grip) -> bool { q.kind == LEFT_WRIST && q.caught > 0.0 && q.catchable() }
 fn Grip.seated(q: Grip) -> bool { q.pinned() && q.age-q.caught >= 0.86 }
 fn Grip.root(q: Grip) -> f64 {
     if q.pinned() { beat_in(q.age-q.caught,0.17,1.27) } else { 0.0 }
@@ -83,6 +87,12 @@ fn Game.snag(mut g: Game, mut e: Mob, at: V3) -> bool {
     e.grip.caught = q.age
     e.grip.struck = true
     if q.loose || g.braces != 0 { g.drill.open = PRIZE }
+    if e.grip.pinned() {
+        // It crosses no more, and the bridge has time to grow.
+        g.drill.hand = false
+        g.drill.called = false
+        e.timer = e.timer.max(1.29)
+    }
     let kind = 3-q.kind
     let wrist = brace_organ(kind)
     // First the nail gives. Game.work_lid answers at the wrist.
@@ -94,7 +104,7 @@ fn Game.snag(mut g: Game, mut e: Mob, at: V3) -> bool {
     // The cord between them is hauled tight: it runs from the nail to the wrist.
     if q.loose || g.braces != 0 { for i in 1..=6i64 { g.fx.sparks(between(at,wrist,i.to_f64()/7.0),14,0xffc060) }; g.fx.jet(at,wrist,1.4); g.fx.spray(wrist,90,1.5) }
     if !button(g.braces,kind) {
-        let _ = g.brace(kind,if q.loose { 210 } else if q.kind == LEFT_WRIST { 185 } else { 638 },0.0)
+        let _ = g.brace(kind,if !q.catchable() { 210 } else if q.kind == LEFT_WRIST { 185 } else { 638 },0.0)
         e.braces = g.braces
         e.hp = g.boss_hp
     }

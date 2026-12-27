@@ -31,7 +31,7 @@ fn Game.dam_step_now(g: Game) -> i64 {
     if g.stage != AT_DAM || !g.engaged || g.enemies.is_empty() || g.enemies[0].kind != DAM { return NO_STEP }
     let q = g.enemies[0].grip
     if g.owned != g.cast { CAST_FLOWER } else if g.braces != g.owned { PULL_FLOWER } else if g.cast == BOTH { SHOOT_HEART }
-    else if q.bare() && !q.loose { PIN_FIST } else if g.braces != 0 { OTHER_WRIST } else { ANY_WRIST }
+    else if q.bare() && q.catchable() { PIN_FIST } else if g.braces != 0 { OTHER_WRIST } else { ANY_WRIST }
 }
 fn Game.knows_step(g: Game, step: i64) -> bool { button(g.familiar.places,1i64<<(STEPS_LEARNED+step)) }
 fn Game.learn_step(mut g: Game, step: i64) { g.familiar.places = g.familiar.places | (1i64<<(STEPS_LEARNED+step)) }

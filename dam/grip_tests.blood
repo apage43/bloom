@@ -105,3 +105,30 @@ test "taking the descending hand hurts once, a timed dash turns it and leaves th
         }
     }
 }
+test "every sweep can grow the bridge while only the vines are cast, and no other can" {
+    for case in 0..3i64 {
+        let cast: i64 = if case == 1 { SUNFLOWER } else { BINDWEED }
+        let g = in_act(cast,xyz(0.0,0.0,14.0))
+        // The third time the wrist it hangs on goes while it is on its way.
+        let e = g.enemies[0]
+        g.reach_out(mut e)
+        g.enemies[0] = e
+        assert g.enemies[0].grip.loose && g.enemies[0].grip.pins == (cast == BINDWEED)
+        for i in 0..260 { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01) }
+        assert g.enemies[0].grip.bare()
+        if case == 2 { g.right_hp = 0; g.braces = BOTH; g.release(RIGHT_WRIST) } else { sight(mut g,g.enemies[0].grip.eye()) }
+        for i in 0..200 { g.enemies.truncate(1); g.player.health = 100; g.tick(Input {},0.01) }
+        assert g.enemies[0].grip.pinned() == (case == 0)
+        assert (floor_level(g.land,cradle(0.0,1.0)) > 4.5) == (case == 0)
+    }
+}
+test "a hurt wrist never calls away the hand that holds the bridge" {
+    let g = in_act(BINDWEED,xyz(0.0,0.0,14.0))
+    g.enemies[0].grip = Grip { kind:LEFT_WRIST,age:6.0,caught:2.4,struck:true }
+    for i in 0..1500 {
+        g.enemies.truncate(1); g.player.health = 100
+        if i%100 == 50 { g.flinches(200) }
+        g.tick(Input {},0.01)
+        assert g.enemies[0].grip.pinned()
+    }
+}

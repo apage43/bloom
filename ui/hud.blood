@@ -202,7 +202,7 @@ fn route_action(g: Game) -> str {
         5 => if behind_hock(g.player.p) { "Shoot the teeth in the heel" }
             else if g.braces == 0 { "Shoot the teeth at either wrist" }
             else if g.engaged && g.enemies[0].grip.bare() {
-                if g.cast == BINDWEED { "Shoot the moving fist to pin it" } else { "Shoot the moving fist" }
+                if g.cast == BINDWEED { "Shoot the glowing nail to pin the hand" } else { "Shoot the glowing nail" }
             } else if g.high_shot() { "Fire down on the other wrist" }
             else if g.engaged && g.enemies[0].grip.seated() { "Shoot from the raised roots" }
             else { "Break the other wrist" },
