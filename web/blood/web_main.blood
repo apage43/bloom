@@ -11,6 +11,10 @@ extern service Page {
     // from the last visit, and what the game has now.
     fn kept(mut text: [u8]) -> i64 = "bl_web_kept"
     fn keep(text: [u8]) = "bl_web_keep"
+    // The run (game/kept_run): how long it is, and it.
+    fn run_length() -> i64 = "bl_web_run_length"
+    fn take_run(mut run: [u8]) = "bl_web_take_run"
+    fn put_run(run: [u8]) = "bl_web_put_run"
 }
 // A browser has no environment. The page's address stands in for it, so
 // every BLOOM_... switch means the same in both versions.
@@ -48,12 +52,20 @@ fn lay_out_settings() needs { Page, std.sys.Fs } {
         if bytes.len() != 0 { std.sys.Fs.write(KEPT,bytes)? }
     } catch { std.sys.IoError { .. } => {} }
 }
+layer Shelf.Page: Shelf needs { Page } {
+    fn take(path: str) -> Vec<u8> {
+        let run = Vec.filled<u8>(Page.run_length().to_u64(),0)
+        if run.len() != 0 { Page.take_run(mut run) }
+        run
+    }
+    fn put(path: str, run: Vec<u8>) { Page.put_run(run) }
+}
 pub fn main() -> u8 needs { std.sys.Stdio } {
     provide { Page } {
         let map = page_options()
         let room = Vec.filled<u8>(64*std.mem.size_of<Trigger>(),0)
         Page.lend(mut room)
-        provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, Sound.Kept, std.sys.MemFs } {
+        provide { Host, Gpu, Draw.Batch, Letters, Screen.Batch, AudioDevice, std.sys.Env.Fixed(move map), Sound.Live, Sound.Kept, Shelf.Page, std.sys.MemFs } {
             lay_out_settings()
             let .Some(opts) = launch_options() else { return 1 }
             if opts.playback == 8 { chart() }

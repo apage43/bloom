@@ -9,6 +9,7 @@ import { Renderer } from './render.js';
 import { Input } from './input.js';
 import { Sound } from './sound.js';
 import { stream } from './packs.js';
+import * as shelf from './shelf.js';
 import { cannot, there, FULL, SLOW } from './trouble.js';
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
@@ -122,7 +123,7 @@ class Host {
         back.unmap(); back.destroy();
     }
     async close() {
-        await Promise.all(this.waits); await this.closing;
+        await Promise.all(this.waits); await this.closing; await shelf.settled();
         if (this.gaps) say('gaps ' + this.gaps.map(g => g.toFixed(1)).join(' '));
         document.exitPointerLock?.();
         await end();
@@ -147,6 +148,8 @@ class Host {
             // not keep anything still plays.
             bl_web_kept: (at, n) => { let text; try { text = localStorage[KEPT]; } catch {} const b = new TextEncoder().encode(this.kept = text ?? ''); M.bytes(at, n).set(b.subarray(0, n)); return BigInt(Math.min(n, b.length)); },
             bl_web_keep: (at, n) => { const text = new TextDecoder().decode(M.bytes(at, n)); if (text !== this.kept) { this.kept = text; try { localStorage[KEPT] = text; } catch {} } },
+            bl_web_run_length: () => BigInt(shelf.run.length), bl_web_take_run: (at, n) => { M.bytes(at, n).set(shelf.run.subarray(0, Number(n))); },
+            bl_web_put_run: (at, n) => shelf.put(M.bytes(at, n)),
             bl_open: mode => {
                 this.mode = Number(mode); this.then = performance.now();
                 if (!this.replay) renderer.watched = () => { const hint = document.getElementById('hint'); hint.textContent = SLOW; hint.hidden = false; renderer.watched = null; say('told the player that the card is slow'); setTimeout(() => { hint.hidden = true; }, 12000); };
@@ -210,6 +213,7 @@ async function start() {
     const module = WebAssembly.compileStreaming(fetch(files.bloom).then(there)), first = files.packs[0], have = new Map(), text = name => new TextDecoder().decode(have.get(name));
     module.catch(e => e.gone && end(String(e.stack ?? e)));
     const opening = openCard(options, new Promise(yes => { files.shaders = yes; }));
+    const kept = shelf.open();
     opening.catch(() => {}); // told below, once there is room for it
     for await (const { got, name, bytes } of stream(first)) {
         if (name) { have.set(name, bytes); if (name === 'shaders.json') files.shaders(JSON.parse(text(name))); }
@@ -241,6 +245,7 @@ async function start() {
     if (options.only === 'prepare') return end();
     if (options.only === 'built') whole.then(() => stopped || end());
     if (stopped) return;
+    await Promise.race([kept, new Promise(r => setTimeout(r, 3000))]);
     tell();
     canvas.focus();
     await WebAssembly.promising(game.exports._start)();

@@ -18,8 +18,9 @@ If "Always Use HTTPS" is off for the domain, turn it on. The browser gives a pag
 
        node web/tools/site.mjs releases/VERSION/site
        DIST=releases/VERSION/site node web/tools/play.mjs /tmp/try BLOOM_REPLAY=1 BLOOM_SIZE=1920x1080
+       DIST=releases/VERSION/site node web/tools/back.mjs /tmp/back
 
-   The first checks every file, the second plays it unseen and leaves pictures in `/tmp/try`. To play it yourself: `python3 -m http.server 8000 -d releases/VERSION/site`, then `http://localhost:8000`.
+   The first checks every file, the second plays it unseen and leaves pictures in `/tmp/try`. The third leaves in the middle of a run and comes back; it says `all right` after about ten minutes. To play it yourself: `python3 -m http.server 8000 -d releases/VERSION/site`, then `http://localhost:8000`.
 4. **The owner says yes** to this version.
 5. **Upload:**
 
