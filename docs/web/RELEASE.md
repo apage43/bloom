@@ -81,5 +81,6 @@ The number in a version is the commit it was built from, before the history was 
 | `2026-12-26-e08ffc5` | 26 December 2026 | The pump bridge carries its lamps and its vent ring up and down with it; thirteen ladders stand square on the edges they hang from. |
 | `2026-12-26-95c320f` | 26 December 2026 | The same game, built with Blood 0.0.24. A link to the source beside the licences. |
 | `2026-12-26-5855f45` | 26 December 2026 | No Quit: a page can't close itself, and it cost the run. |
+| `2026-12-26-f1f5f58` | 26 December 2026 | The last checkpoint is kept between visits: Continue or New game. |
 
 The first release needed no sign-in: `wrangler` was signed in on this computer already. Looking the name up before it exists makes this computer remember for a while that it does not; `resolvectl flush-caches` helps.
