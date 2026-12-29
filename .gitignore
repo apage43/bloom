@@ -19,3 +19,7 @@
 __pycache__/
 /releases/
 /.wrangler/
+/spawn/node_modules/
+/spawn/package.json
+/spawn/package-lock.json
+/spawn/port/__pycache__/
