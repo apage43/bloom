@@ -1,0 +1,83 @@
+namespace bloom
+
+// Bloom as a drawing library for a game that keeps its own state elsewhere.
+// spawn/build.py puts this file beside a copy of the game's files, whose
+// `main` it takes the place of. Each frame the host lays down what there is
+// to see, as plain numbers, and gets the original's picture of it. Nothing is
+// decided here and nothing has to be kept: it can be thrown away and begun anew.
+extern service Look {
+    // Waits for the next frame, then fills `state`. False: stop.
+    fn next(mut state: [f64]) -> i64 = "bl_look"
+}
+const LOOK_HEAD: u64 = 64
+const LOOK_MOB: u64 = 24
+const LOOK_MOST: u64 = 16
+
+// Where each number stands. spawn/look.js has the same list.
+fn Game.seen(mut g: Game, s: [f64]) {
+    let p = g.player
+    g.clock = s[1]
+    p.p = xyz(s[8],s[9],s[10]); p.vel = xyz(s[11],s[12],s[13])
+    p.yaw = s[14]; p.pitch = s[15]; p.lean = s[16]
+    p.health = s[17].to_i64(); p.ammo = s[18].to_i64()
+    p.reload = s[19]; p.cooldown = s[20]; p.kick = s[21]
+    p.dash = s[22]; p.fuel = s[23]; p.step = s[24]; p.speed = s[25]
+    p.hurt = s[26]; p.grace = s[27]; p.hitmark = s[28]
+    p.sway_x = s[29]; p.sway_y = s[30]; p.dip = s[31]
+    p.grounded = s[32] > 0.5; p.last_hit = s[33]
+    g.player = p
+    g.stage = s[40].to_i64(); g.zone = g.stage; g.next = s[41].to_i64()
+    g.opened = s[42].to_i64(); g.valves = s[43].to_i64(); g.sap = s[44].to_i64()
+    g.kills = s[45].to_i64(); g.door_id = s[46].to_i64(); g.door_lift = s[47]
+    g.shake = s[48]; g.flash = s[49]; g.dead_time = s[50]; g.victory = s[51]
+    g.bare = s[52] > 0.5
+    let count = std.num.min(s[60].to_u64(),LOOK_MOST)
+    let next = Vec.with_capacity<Mob>(LOOK_MOST)
+    for i in 0..count {
+        let a = LOOK_HEAD+i*LOOK_MOB
+        let phase = s[a]
+        // The same animal as in the last frame keeps its feet where they are.
+        let e = Mob { kind:s[a+1].to_i64(),p:xyz(s[a+2],s[a+3],s[a+4]),size:1.0,hp:1,max_hp:1,phase,timer:0.0 }
+        for old in g.enemies { if old.phase == phase { e = old } }
+        let was = e.p
+        e.p = xyz(s[a+2],s[a+3],s[a+4]); e.yaw = s[a+5]
+        e.hp = s[a+6].to_i64(); e.max_hp = s[a+7].to_i64()
+        e.wind = s[a+8]; e.lunge = s[a+9]; e.action = s[a+10].to_i64()
+        e.death = s[a+11]; e.hurt = s[a+12]; e.stagger = s[a+13]
+        e.birth = s[a+14]; e.size = s[a+15]; e.spit = s[a+16] > 0.5
+        e.target = xyz(s[a+17],s[a+18],s[a+19])
+        // Its walk is only ever seen, so it is worked out here.
+        let travel = was.distance(e.p)
+        if travel < 3.0 && s[2] > 0.0 {
+            e.stride = mix(e.stride,sat(travel/(s[2]*3.8)),sat(s[2]*10.0))
+            e.gait = e.gait+travel*(if e.kind == SHOULDER { 2.4 } else if e.kind == BELLOWS { 1.9 } else { 3.2 })/e.size
+            e.travel = e.travel+travel
+        }
+        e.anim = g.clock
+        e.growth = mix(e.growth,1.0-e.hp.to_f64()/e.max_hp.to_f64().max(1.0),sat(s[2]*5.41))
+        // A new one starts with its feet under it; from then on they step.
+        let old = e
+        old.p = was
+        settle_feet(mut e,old,s[2])
+        if e.hp > 0 && e.kind != HINGE { e.feet_in(g.land,s[2]); ground_feet(mut e,old,g.land) }
+        next.push(e)
+    }
+    g.enemies = next
+}
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { Look, Gpu, Draw.Batch } {
+        let g = new_game()
+        let meadow = meadow_book()
+        let state = Vec.filled<f64>(LOOK_HEAD+LOOK_MOB*LOOK_MOST,0.0)
+        Draw.begin()
+        build_level(g.land,0)
+        while Look.next(mut state) != 0 {
+            g.seen(state)
+            let dt = state[2]
+            g.fx.tick(dt,g.land)
+            scene(g,g.clock,state[0] > 0.5,state[3],mut meadow)
+            Draw.finish(state[4].to_i32(),state[5].to_i32(),1.0,0)
+        }
+        0
+    }
+}
