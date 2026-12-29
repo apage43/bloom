@@ -1,0 +1,12 @@
+namespace bloom
+
+// The other end of app/bridge.blood: the page the wasm runs in.
+extern service Listener {
+    fn state(numbers: [f64]) = "bl_state"
+    fn orders(mut into: [f64]) -> i64 = "bl_orders"
+}
+layer Bridge.Listener: Bridge needs { Listener } {
+    fn open() -> bool { true }
+    fn say(state: [f64]) { Listener.state(state) }
+    fn orders(mut into: [f64]) -> i64 { Listener.orders(mut into) }
+}

@@ -301,7 +301,9 @@ fn Game.bout_record(g: Game) -> Bouts {
 // A bite already on its way when the player turned from it can still land.
 fn Game.fair_bite(g: Game, e: Mob, damage: i64) -> i64 {
     if e.kind == DAM || !g.unseen(e) { return damage }
-    std.num.min(damage,std.num.max(1,g.player.health-1))
+    let spare = g.player.health-1
+    if g.rules.bite > 1.0 { spare = (spare.to_f64()/g.rules.bite).floor().to_i64() }
+    std.num.min(damage,std.num.max(1,spare))
 }
 fn Game.unseen(g: Game, e: Mob) -> bool {
     let d = e.p.sub(g.player.p).flat()

@@ -70,7 +70,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
             let .Some(opts) = launch_options() else { return 1 }
             if opts.playback == 8 { chart() }
             else if opts.playback == 7 { tour(opts) }
-            else { play(opts) }
+            else { provide { Bridge.Shut } { play(opts) } }
             0
         }
     }

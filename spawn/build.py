@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Build the drawing library: .blood/spawn/look.wasm.
+"""Build for the Spawn port, into .blood/spawn.
 
-The same Blood files as the game, with spawn/blood/look_main.blood as its way
-in. The game's own files are copied, never changed.
+    python3 spawn/build.py          look.wasm, the drawing library
+    python3 spawn/build.py play     play.wasm, the browser's game with its bridge open
+
+The same Blood files as the game. look has spawn/blood/look_main.blood as its
+way in; play has the browser version's own (web/blood/web_main.blood), with
+Bridge.Listener (spawn/play) where that one has Bridge.Shut (app/bridge.blood).
+The game's own files are copied, never changed.
 """
-import os, shutil, subprocess
+import os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = f'{ROOT}/.blood/spawn'
 BLOOD = os.path.expanduser('~/.blood/toolchains/v0.0.24/blood')
+what = sys.argv[1] if len(sys.argv) > 1 else 'look'
+assert what in ('look', 'play'), __doc__
 pkg = f'{WORK}/pkg'
 shutil.rmtree(pkg, ignore_errors=True)
 os.makedirs(pkg)
@@ -23,6 +30,13 @@ for at, folders, files in os.walk(ROOT):
 head, found, rest = open(entry).read().partition('\npub fn main()')
 assert found and '\nfn ' not in rest, 'main.blood: main() must come last'
 open(entry, 'w').write(head)
-for f in os.listdir(f'{ROOT}/spawn/blood'): shutil.copy(f'{ROOT}/spawn/blood/{f}', pkg)
-subprocess.run([BLOOD, 'build', 'bloom.main', '--release', '--target', 'wasm32-wasip1', '-o', f'{WORK}/look.wasm'], cwd=pkg, check=True)
-print(os.path.getsize(f'{WORK}/look.wasm'), 'bytes')
+for folder in ('spawn/blood',) if what == 'look' else ('web/blood', 'spawn/play'):
+    for f in os.listdir(f'{ROOT}/{folder}'): shutil.copy(f'{ROOT}/{folder}/{f}', pkg)
+if what == 'play':
+    way = open(f'{pkg}/web_main.blood').read()
+    for old, new in (('provide { Bridge.Shut } {', 'provide { Listener, Bridge.Listener } {'),):
+        assert way.count(old) == 1, f'web_main.blood: {old} is not there once'
+        way = way.replace(old, new)
+    open(f'{pkg}/web_main.blood', 'w').write(way)
+subprocess.run([BLOOD, 'build', 'bloom.main', '--release', '--target', 'wasm32-wasip1', '-o', f'{WORK}/{what}.wasm'], cwd=pkg, check=True)
+print(os.path.getsize(f'{WORK}/{what}.wasm'), 'bytes')

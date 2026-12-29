@@ -1,0 +1,170 @@
+namespace bloom
+
+// A host written for a test: it keeps what it was told and asks for what stands
+// in `asked`, the same way the page does.
+fn asks(mut t: Teller, mut g: Game, order: [f64;8]) -> bool {
+    for i in 0..ORDER { t.asked[i] = order[i] }
+    t.ticket = order[1]
+    let ok = t.grant(mut g,0)
+    t.ticket = 0.0
+    g.rules = t.rules
+    ok
+}
+fn same_place(a: V3, b: V3) -> bool { a.x == b.x && a.y == b.y && a.z == b.z }
+fn Game.animal(g: Game, phase: f64) -> Mob {
+    for e in g.enemies { if e.phase == phase { return e } }
+    assert false
+    g.enemies[0]
+}
+fn Teller.count_news(t: Teller, what: i64) -> i64 {
+    let n: i64 = 0
+    for i in 0..t.news { if t.state[STATE_HEAD+STATE_MOBS*STATE_MOB+i*STATE_EVENT] == what.to_f64() { n = n+1 } }
+    n
+}
+test "a game that is told about is the game, and what is told agrees with it" {
+    let driver = Pilot {}
+    let a = new_game()
+    let b = new_game()
+    let t = new_teller()
+    let kills: i64 = 0
+    let shots: i64 = 0
+    let fired: i64 = 0
+    let saves: i64 = 0
+    let hurt: i64 = 0
+    let healed: i64 = 0
+    for f in 0..7200 {
+        let input = pilot(a,driver)
+        simulate(mut a,input)
+        input = pilot(b,driver)
+        simulate(mut b,input)
+        for s in b.sounds { if s.id == FX_GUN { fired = fired+1 } }
+        t.compare(b)
+        t.lay_out(b,PLAY,input.elapsed)
+        kills = kills+t.count_news(NEWS_KILL)
+        shots = shots+t.count_news(NEWS_SHOT)
+        saves = saves+t.count_news(NEWS_CHECKPOINT)
+        for i in 0..t.news {
+            let at = STATE_HEAD+STATE_MOBS*STATE_MOB+i*STATE_EVENT
+            if t.state[at] == NEWS_HURT.to_f64() { hurt = hurt+t.state[at+2].to_i64() }
+            if t.state[at] == NEWS_HEAL.to_f64() { healed = healed+t.state[at+2].to_i64() }
+        }
+        assert t.count_news(NEWS_BEGIN) == 0 && t.news < STATE_EVENTS
+        t.news = 0
+        assert same_place(a.player.p,b.player.p) && same_place(a.player.vel,b.player.vel) && a.random == b.random && a.clock == b.clock
+        assert a.enemies.len() == b.enemies.len()
+        for i in 0..a.enemies.len() { assert same_place(a.enemies[i].p,b.enemies[i].p) && a.enemies[i].hp == b.enemies[i].hp && a.enemies[i].wind == b.enemies[i].wind }
+        a.sounds.clear(); b.sounds.clear()
+    }
+    assert kills == b.kills && kills > 10
+    assert shots == fired && shots > 20 && saves > 1
+    assert 100-hurt+healed == b.player.health
+}
+test "an animal keeps its number, and a retry begins anew" {
+    let g = new_game()
+    let t = new_teller()
+    t.compare(g)
+    g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-9.0)),0.0)
+    g.summon(TRIP,g.player.p.add(floor_at(3.0,-9.0)),0.0)
+    g.clock = g.clock+0.1
+    t.compare(g)
+    assert t.known.len() == 2 && t.count_news(NEWS_COME) == 2
+    let second = t.known[1].id
+    // The first is gone from the list; the second is still who it was.
+    g.enemies[0] = g.enemies[1]
+    g.enemies.truncate(1)
+    g.clock = g.clock+0.1
+    t.compare(g)
+    assert t.known.len() == 1 && t.known[0].id == second
+    g.store()
+    g.clock = g.clock+4.0
+    t.clock = g.clock
+    g.retry()
+    t.news = 0
+    t.compare(g)
+    assert t.count_news(NEWS_BEGIN) == 1 && t.known.len() == 0 && t.life == 2
+}
+test "every order does what it says, by the rules' own means" {
+    let g = new_game()
+    let t = new_teller()
+    for f in 0..200 { simulate(mut g,Input { elapsed:0.016 }) }
+    t.remember(g)
+    let front = g.player.p.add(floor_at(0.0,-8.0))
+    let dice = g.random
+    // Some of the court's own may be about already.
+    let before = g.enemies.len()
+    for i in 0..before { t.meet(g.enemies[i]) }
+    t.news = 0
+    assert asks(mut t,mut g,[2.0,41.0,0.0,front.x,front.y,front.z,0.0,0.0])
+    let came = g.enemies[before]
+    assert g.random == dice && g.enemies.len() == before+1 && came.kind == SHOULDER && came.entering()
+    assert t.news == 1 && t.state[STATE_HEAD+STATE_MOBS*STATE_MOB] == NEWS_COME.to_f64() && t.state[STATE_HEAD+STATE_MOBS*STATE_MOB+7] == 41.0
+    let id = t.last_id.to_f64()
+    while g.animal(came.phase).birth > 0.0 { g.player.health = 100; simulate(mut g,Input { elapsed:0.016 }); g.sounds.clear(); t.compare(g); t.news = 0 }
+    let full = g.animal(came.phase).hp
+    let kills = g.kills
+    g.player.hitmark = 0.0
+    assert asks(mut t,mut g,[3.0,0.0,id,30.0,0.0,0.0,0.0,0.0]) && g.animal(came.phase).hp == full-30 && g.player.hitmark == 0.0
+    assert asks(mut t,mut g,[4.0,0.0,id,10.0,0.0,0.0,0.0,0.0]) && g.animal(came.phase).hp == full-20
+    assert asks(mut t,mut g,[4.0,0.0,id,999.0,0.0,0.0,0.0,0.0]) && g.animal(came.phase).hp == came.max_hp
+    assert asks(mut t,mut g,[3.0,0.0,id,999.0,0.0,0.0,0.0,0.0]) && g.animal(came.phase).hp == 0 && g.kills == kills+1
+    assert !asks(mut t,mut g,[3.0,0.0,id,5.0,0.0,0.0,0.0,0.0])
+    // The player: hurt as by a blow, with the moment of grace after it.
+    g.player.grace = 0.0
+    g.player.health = 100
+    assert asks(mut t,mut g,[5.0,0.0,30.0,0.0,50.0,0.0,0.0,0.0]) && g.player.health == 70
+    assert !asks(mut t,mut g,[5.0,0.0,30.0,0.0,50.0,0.0,0.0,0.0])
+    assert asks(mut t,mut g,[6.0,0.0,10.0,0.0,0.0,0.0,0.0,0.0]) && g.player.health == 80
+}
+test "nonsense is refused" {
+    let g = new_game()
+    let t = new_teller()
+    let nan = 0.0/0.0
+    let far = g.player.p
+    assert !asks(mut t,mut g,[2.0,0.0,3.0,far.x,far.y,far.z-8.0,0.0,0.0])      // the dam comes when it comes
+    assert !asks(mut t,mut g,[2.0,0.0,0.0,far.x,far.y+30.0,far.z-8.0,0.0,0.0]) // no floor there
+    assert !asks(mut t,mut g,[2.0,0.0,0.0,nan,far.y,far.z,0.0,0.0])
+    assert !asks(mut t,mut g,[nan,0.0,1.0,1.0,1.0,1.0,0.0,0.0])
+    assert !asks(mut t,mut g,[3.0,0.0,99.0,5.0,0.0,0.0,0.0,0.0])
+    assert !asks(mut t,mut g,[7.0,0.0,5.0,0.0,0.0,0.0,0.0,0.0])                // not the next one
+    assert !asks(mut t,mut g,[77.0,0.0,5.0,0.0,0.0,0.0,0.0,0.0])
+    assert asks(mut t,mut g,[1.0,0.0,99.0,-3.0,1.0,1.0,0.0,0.0]) && g.rules.pace == 4.0 && g.rules.chase == 0.0
+    assert g.enemies.is_empty() && g.opened == 0
+}
+test "factors: pace, blows and bites" {
+    let g = new_game()
+    let t = new_teller()
+    assert asks(mut t,mut g,[1.0,0.0,1.5,1.0,2.0,0.5,0.0,0.0])
+    let p = g.player.p
+    for f in 0..40 { simulate(mut g,Input { elapsed:0.016,bits:KEY_FORWARD }) }
+    assert g.player.vel.flat().len() > 13.0 && g.player.p.distance(p) > 5.0
+    g.player.grace = 0.0
+    g.hurt(V3 {},30)
+    assert g.player.health == 85
+    g.summon(SHOULDER,g.player.p.add(floor_at(0.0,-9.0)),0.0)
+    let n = g.enemies.len()-1
+    let hp = g.enemies[n].hp
+    g.strike(n,20,g.enemies[n].chest(),false,0)
+    assert g.enemies[n].hp == hp-40
+    // Nothing gets through at all: no flash, no moment of grace.
+    assert asks(mut t,mut g,[1.0,0.0,1.0,1.0,1.0,0.0,0.0,0.0])
+    g.player.grace = 0.0
+    g.hurt(V3 {},30)
+    assert g.player.health == 85 && g.player.grace == 0.0
+}
+test "the gates can be opened one after the other, and the level goes on" {
+    let g = new_game()
+    let t = new_teller()
+    let opened: i64 = 0
+    while g.live_lock() != 0 {
+        let id = g.live_lock()
+        assert asks(mut t,mut g,[7.0,0.0,id.to_f64(),0.0,0.0,0.0,0.0,0.0])
+        assert g.live_lock() != id
+        opened = opened+1
+        for f in 0..240 { g.player.health = 100; simulate(mut g,Input { elapsed:0.016 }); g.sounds.clear() }
+    }
+    assert opened == 8 && !asks(mut t,mut g,[7.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+    t.news = 0
+    t.compare(g)
+    t.lay_out(g,PLAY,0.016)
+    assert t.state[7] == 0.0
+}

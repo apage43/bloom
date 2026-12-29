@@ -1,12 +1,12 @@
 namespace bloom
 
 fn Game.hurt(mut g: Game, origin: V3, damage: i64) {
-    if g.player.grace > 0.0 || g.player.health <= 0 || g.stage == RESTORED { return }
+    if g.player.grace > 0.0 || g.player.health <= 0 || g.stage == RESTORED || g.rules.bite == 0.0 { return }
     g.player.hurt = 1.0
     g.player.last_hit = towards(origin.sub(g.player.p))
     g.player.struck_at = g.clock
     g.player.grace = 0.54
-    g.player.health = std.num.max(0,g.player.health-damage)
+    g.player.health = std.num.max(0,g.player.health-scaled(damage,g.rules.bite))
     g.shake = g.shake.max(0.89)
 }
 fn contact_grade(land: Land, e: Mob) -> V3 {
@@ -290,7 +290,7 @@ fn Game.hunt(mut g: Game, actor: Mob, dt: f64) -> Mob {
     }
     let steer = decay(e.turn.abs(),dt*1.31)
     e.turn = if e.turn < 0.0 { -steer } else { steer }
-    g.stride(e,run.mul(dt),dt)
+    g.stride(e,run.mul(dt*g.rules.chase),dt)
 }
 // Between two clots there is room for a runner and half a pace each way. It
 // is measured across each fan's own line of flight, so the gap is as wide out

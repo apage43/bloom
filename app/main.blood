@@ -39,7 +39,7 @@ fn log_run(g: Game, snap: i64) needs { std.sys.Stdio } {
     let p = g.player.p
     std.sys.Stdio.eprintln("t=${g.clock} stage=${g.stage} next=${g.next}/${g.branch}/${g.circuit} at ${p.x},${p.y},${p.z} hp=${g.player.health} kills=${g.kills} petals=${g.fx.petals} alive=${g.alive()} lock=${g.live_lock()} boss=${g.boss_hp} cast=${g.cast} view=$snap")
 }
-fn play(opts: Launch) needs { Host, Draw, Screen, Sound, Shelf, std.sys.Stdio, std.sys.Fs } {
+fn play(opts: Launch) needs { Host, Draw, Screen, Sound, Shelf, Bridge, std.sys.Stdio, std.sys.Fs } {
     let playback = opts.playback
     let takeover = playback == 6
     Host.open(if takeover { 0 } else { playback })
@@ -79,6 +79,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, Shelf, std.sys.Stdio, s
     let bodies = clashes()
     let company = meets()
     let watch = new_audit()
+    let teller = new_teller()
     let meadow = meadow_book()
     let pace = Pace {}
     let hold = Hold {}
@@ -152,6 +153,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, Shelf, std.sys.Stdio, s
         // To disk only from a page, once its sliders are left alone, never in play.
         if mode != 1 && menu.page != SETTINGS_PAGE && g.prefs != kept { kept = g.prefs; save_settings(opts.settings,kept) }
         if mode == 1 {
+            teller.heed(mut g)
             let prev = g.next
             let before = g.stage
             let lower = g.branch
@@ -179,6 +181,7 @@ fn play(opts: Launch) needs { Host, Draw, Screen, Sound, Shelf, std.sys.Stdio, s
                 assert (opts.average || g.player.health > 0) && (opts.average || idle <= 1380) && g.clock < 2000.0
             }
         } else if mode == 0 { time = time+input.elapsed.min(0.04) }
+        teller.tell(g,mode,input.elapsed)
         if keeps {
             if g.stage != RESTORED { if scribe.turn(g) { run = scribe.hand_over(); Shelf.put(opts.run,run) } }
             else if run.len() != 0 { run = Vec.new<u8>(); Shelf.put(opts.run,run) } // won: nothing to go on with
@@ -261,7 +264,8 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
         let .Some(opts) = launch_options() else { return 1 }
         if opts.playback == 8 { chart() }
         else if opts.playback == 7 { tour(opts) }
-        else { play(opts) }
+        else if std.sys.Env.var("BLOOM_BRIDGE") is .Some(_) { provide { Bridge.Deaf } { play(opts) } }
+        else { provide { Bridge.Shut } { play(opts) } }
         0
     }
 }

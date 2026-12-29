@@ -31,7 +31,7 @@ def wasm():
     # The game's files may stand in folders of their own; the copy keeps them.
     entry = None
     for at, folders, files in os.walk(ROOT):
-        folders[:] = [d for d in folders if not d.startswith('.') and not (at == ROOT and d in ('web', 'docs', 'tools'))]
+        folders[:] = [d for d in folders if not d.startswith('.') and not (at == ROOT and d in ('web', 'spawn', 'docs', 'tools'))]
         for f in files:
             if not f.endswith('.blood') or f.endswith('_tests.blood') or f == 'package.blood': continue
             to = os.path.join(pkg, os.path.relpath(at, ROOT), f)

@@ -113,7 +113,8 @@ struct Game {
     socket_age: f64 = 5.0, socket_id: i64 = 0, socket_slot: i64 = 0,
     tread: Tread = Tread {}, flows: [Current;5] = [Current {};5],
     seal: f64 = 0.0, tear: V3 = V3 {}, collapse: f64 = 0.0, shells: bool = true,
-    ride: Ride = Ride {}, hush: Hush = Hush {}, pack: Pack = Pack {}, surge: Surge = Surge {}, drill: Drill = Drill {}
+    ride: Ride = Ride {}, hush: Hush = Hush {}, pack: Pack = Pack {}, surge: Surge = Surge {}, drill: Drill = Drill {},
+    rules: Rules = Rules {}
 }
 fn Game.garden(g: Game) -> f64 { sat((g.victory-0.4)/13.0) }
 fn Game.alive(g: Game) -> i64 {
@@ -211,8 +212,8 @@ fn Game.walk(mut g: Game, input: Input, dt: f64) {
     } else if p.dash <= 0.0 {
         let steer = if p.grounded { 25.0 } else if wish.dot(wish) == 0.0 { 4.3 } else { 12.8 }
         let accel = 1.0-(-dt*steer).exp()
-        p.vel.x = mix(p.vel.x,wish.x*9.35,accel)
-        p.vel.z = mix(p.vel.z,wish.z*9.35,accel)
+        p.vel.x = mix(p.vel.x,wish.x*9.35*g.rules.pace,accel)
+        p.vel.z = mix(p.vel.z,wish.z*9.35*g.rules.pace,accel)
         p.vel.y = p.vel.y-22.0*dt
     }
     let goal = p.p.add(p.vel.mul(dt))

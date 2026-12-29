@@ -1,0 +1,257 @@
+namespace bloom
+
+// The game told in plain numbers, once a frame, for a host that wants to show
+// it, watch it or change it (the Spawn port). The rules stay what they are: a
+// frame is read after it was played, and the few things a host may ask for are
+// done before the next one, between two steps, by the rules' own means. A host
+// that asks for nothing plays the game bit for bit as it is without one.
+//
+// world/mirror.js of the port has the same places for the same numbers.
+service Bridge {
+    fn open() -> bool                       // false: nobody listens, nothing is worked out
+    fn say(state: [f64])
+    fn orders(mut into: [f64]) -> i64       // how many there are, each ORDER numbers long
+}
+layer Bridge.Shut: Bridge {
+    fn open() -> bool { false }
+    fn say(state: [f64]) {}
+    fn orders(mut into: [f64]) -> i64 { 0 }
+}
+// Everything a host would be told is worked out and dropped (BLOOM_BRIDGE=1):
+// the audit runs must then come out the same as without it.
+layer Bridge.Deaf: Bridge {
+    fn open() -> bool { true }
+    fn say(state: [f64]) {}
+    fn orders(mut into: [f64]) -> i64 { 0 }
+}
+const BRIDGE_FORM: f64 = 1.0
+const STATE_HEAD: u64 = 48
+const STATE_MOB: u64 = 16
+const STATE_MOBS: u64 = 24
+const STATE_EVENT: u64 = 8
+const STATE_EVENTS: u64 = 48
+const ORDER: u64 = 8
+const ORDERS: u64 = 32
+// No more than the fights themselves would have about.
+const GUESTS_UP_TO: u64 = 12
+
+// What happened: kind, animal, how much, where (three), and two more.
+const NEWS_SHOT: i64 = 1        // where from; the way it went is the player's
+const NEWS_HIT: i64 = 2         // a blow of the player's landed: shot, thorn or shoulder
+const NEWS_WOUND: i64 = 3       // animal, health lost, where; its kind, 1 if a weak point was hit
+const NEWS_KILL: i64 = 4        // animal, 0, where; its kind
+const NEWS_HURT: i64 = 5        // -, health lost, where the player was; from which side
+const NEWS_HEAL: i64 = 6        // -, health gained
+const NEWS_CHECKPOINT: i64 = 7  // -, place on the route
+const NEWS_GATE: i64 = 8        // -, its number in locks.blood, where
+const NEWS_ACT: i64 = 9         // -, act of the dam
+const NEWS_STAGE: i64 = 10      // -, stretch of the level (route.blood)
+const NEWS_COME: i64 = 11       // animal, 0, where; its kind, the ticket of the order that sent it
+const NEWS_BEGIN: i64 = 12      // a new life or another run: all before it is void
+const NEWS_DEATH: i64 = 13      // the player's
+
+// What may be asked for: kind, ticket, and up to six numbers.
+const ASK_FACTORS: i64 = 1      // player's pace, animals' pace, player's blows, animals' blows
+const ASK_COME: i64 = 2         // kind, where
+const ASK_WOUND: i64 = 3        // animal, how much
+const ASK_MEND: i64 = 4         // animal, how much
+const ASK_HURT: i64 = 5         // how much, where from
+const ASK_HEAL: i64 = 6         // how much
+const ASK_GATE: i64 = 7         // the lock, which has to be the next one; 0: whichever it is
+
+// What a host may turn up or down. All 1: the game.
+@derive(Copy)
+struct Rules { pace: f64 = 1.0, chase: f64 = 1.0, blow: f64 = 1.0, bite: f64 = 1.0 }
+fn scaled(n: i64, by: f64) -> i64 { if by == 1.0 { n } else { (n.to_f64()*by).round().to_i64() } }
+
+// An animal has no name in the rules. Its `phase` is drawn once when it comes
+// and never changes, so that tells one from another within a life.
+@derive(Copy)
+struct Known { phase: f64, id: i64, hp: i64, here: bool = true }
+struct Teller {
+    state: Vec<f64>, asked: Vec<f64>, news: u64 = 0, known: Vec<Known>, last_id: i64 = 0,
+    rules: Rules = Rules {}, done: i64 = 0, refused: i64 = 0, life: i64 = 1, ticket: f64 = 0.0,
+    clock: f64 = 0.0, saved: f64 = 0.0, health: i64 = 100, cooldown: f64 = 0.0, hitmark: f64 = 0.0,
+    opened: i64 = 0, act: i64 = 0, stage: i64 = 0
+}
+fn new_teller() -> Teller {
+    Teller { state:Vec.filled<f64>(STATE_HEAD+STATE_MOBS*STATE_MOB+STATE_EVENTS*STATE_EVENT,0.0),
+        asked:Vec.filled<f64>(ORDERS*ORDER,0.0),known:Vec.with_capacity<Known>(32) }
+}
+fn Teller.note(mut t: Teller, what: i64, id: i64, n: f64, p: V3, more: f64, last: f64) {
+    if t.news >= STATE_EVENTS { return }
+    let a = STATE_HEAD+STATE_MOBS*STATE_MOB+t.news*STATE_EVENT
+    t.state[a] = what.to_f64(); t.state[a+1] = id.to_f64(); t.state[a+2] = n
+    t.state[a+3] = p.x; t.state[a+4] = p.y; t.state[a+5] = p.z
+    t.state[a+6] = more; t.state[a+7] = last
+    t.news = t.news+1
+}
+// 0 before the dam stands up, then its acts as the fight counts them, and 4 once it is down.
+fn Game.act_told(g: Game) -> i64 { if g.stage == RESTORED { 4 } else if g.engaged { g.dam_act() } else { 0 } }
+fn Teller.remember(mut t: Teller, g: Game) {
+    t.clock = g.clock
+    t.saved = g.save.elapsed
+    t.health = g.player.health
+    t.cooldown = g.player.cooldown
+    t.hitmark = g.player.hitmark
+    t.opened = g.opened
+    t.act = g.act_told()
+    t.stage = g.stage
+}
+fn Teller.find(t: Teller, phase: f64) -> i64 {
+    for i in 0..t.known.len() { if t.known[i].phase == phase { return i.to_i64() } }
+    -1
+}
+fn Teller.meet(mut t: Teller, e: Mob) {
+    t.last_id = t.last_id+1
+    t.known.push(Known { phase:e.phase,id:t.last_id,hp:e.max_hp })
+    t.note(NEWS_COME,t.last_id,0.0,e.p,e.kind.to_f64(),t.ticket)
+}
+// What this frame changed, by comparing it with the one before.
+fn Teller.compare(mut t: Teller, g: Game) {
+    let p = g.player
+    // Going back to a checkpoint sets the clock back; going on with a kept run sets it on.
+    if g.clock < t.clock || g.clock-t.clock > 1.0 {
+        t.known.clear()
+        t.life = t.life+1
+        t.note(NEWS_BEGIN,0,g.save.next.to_f64(),p.p,g.stage.to_f64(),0.0)
+        t.remember(g)
+        for i in 0..g.enemies.len() { t.meet(g.enemies[i]) }
+        return
+    }
+    if p.cooldown > t.cooldown { t.note(NEWS_SHOT,0,0.0,p.eye(),p.yaw,p.pitch) }
+    if p.hitmark > t.hitmark { t.note(NEWS_HIT,0,0.0,p.p,0.0,0.0) }
+    for i in 0..t.known.len() { t.known[i].here = false }
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if t.find(e.phase) < 0 { t.meet(e) }
+        let k = t.find(e.phase).to_u64()
+        t.known[k].here = true
+        let was = t.known[k].hp
+        if e.hp < was {
+            t.note(NEWS_WOUND,t.known[k].id,(was-e.hp).to_f64(),e.body_point(e.wound),e.kind.to_f64(),if g.critical > 0.2 { 1.0 } else { 0.0 })
+            if e.hp <= 0 { t.note(NEWS_KILL,t.known[k].id,0.0,e.p,e.kind.to_f64(),0.0) }
+        }
+        t.known[k].hp = e.hp
+    }
+    let kept: u64 = 0
+    for i in 0..t.known.len() { if t.known[i].here { t.known[kept] = t.known[i]; kept = kept+1 } }
+    t.known.truncate(kept)
+    if p.health < t.health {
+        t.note(NEWS_HURT,0,(t.health-p.health).to_f64(),p.p,p.last_hit,0.0)
+        if p.health <= 0 { t.note(NEWS_DEATH,0,0.0,p.p,0.0,0.0) }
+    } else if p.health > t.health { t.note(NEWS_HEAL,0,(p.health-t.health).to_f64(),p.p,0.0,0.0) }
+    if g.opened != t.opened {
+        for id in LATCH..=STRAY { if button(g.opened,1i64<<id) && !button(t.opened,1i64<<id) { t.note(NEWS_GATE,0,id.to_f64(),valve_point(id,0),0.0,0.0) } }
+    }
+    if g.stage != t.stage { t.note(NEWS_STAGE,0,g.stage.to_f64(),p.p,0.0,0.0) }
+    if g.save.elapsed != t.saved { t.note(NEWS_CHECKPOINT,0,g.save.next.to_f64(),g.save.player.p,g.save.stage.to_f64(),0.0) }
+    if g.act_told() != t.act { t.note(NEWS_ACT,0,g.act_told().to_f64(),g.center,0.0,0.0) }
+    t.remember(g)
+}
+fn Mob.doing(e: Mob) -> i64 {
+    if e.hp <= 0 { 5 } else if e.birth > 0.0 { 0 } else if e.stagger > 0.0 { 4 } else if e.lunge > 0.0 { 3 } else if e.wind > 0.0 { 2 } else { 1 }
+}
+fn Teller.lay_out(mut t: Teller, g: Game, mode: i64, elapsed: f64) {
+    let p = g.player
+    let head: [f64;48] = [BRIDGE_FORM,mode.to_f64(),g.clock,elapsed,g.stage.to_f64(),g.next.to_f64(),g.opened.to_f64(),g.live_lock().to_f64(),
+        g.save.next.to_f64(),g.save.elapsed,g.kills.to_f64(),g.act_told().to_f64(),g.victory,g.dead_time,t.life.to_f64(),g.pressure,
+        p.p.x,p.p.y,p.p.z,p.vel.x,p.vel.y,p.vel.z,p.yaw,p.pitch,
+        p.health.to_f64(),p.ammo.to_f64(),p.reload,p.dash,p.fuel,if p.grounded { 1.0 } else { 0.0 },g.sap.to_f64(),p.hurt,
+        g.boss_hp.to_f64(),g.left_hp.to_f64(),g.right_hp.to_f64(),g.cast.to_f64(),g.braces.to_f64(),g.owned.to_f64(),0.0,0.0,
+        std.num.min(g.enemies.len(),STATE_MOBS).to_f64(),t.news.to_f64(),t.done.to_f64(),t.refused.to_f64(),
+        t.rules.pace,t.rules.chase,t.rules.blow,t.rules.bite]
+    for i in 0..STATE_HEAD { t.state[i] = head[i] }
+    for i in 0..std.num.min(g.enemies.len(),STATE_MOBS) {
+        let e = g.enemies[i]
+        let k = t.find(e.phase)
+        let at = STATE_HEAD+i*STATE_MOB
+        let row: [f64;16] = [if k < 0 { 0.0 } else { t.known[k.to_u64()].id.to_f64() },e.kind.to_f64(),e.p.x,e.p.y,e.p.z,e.yaw,
+            e.hp.to_f64(),e.max_hp.to_f64(),e.doing().to_f64(),e.size,e.wind,e.lunge,e.bout.to_f64(),e.birth,e.stagger,e.death]
+        for j in 0..STATE_MOB { t.state[at+j] = row[j] }
+    }
+}
+// After a frame, whatever page is up.
+fn Teller.tell(mut t: Teller, g: Game, mode: i64, elapsed: f64) needs { Bridge } {
+    if !Bridge.open() { return }
+    t.compare(g)
+    t.lay_out(g,mode,elapsed)
+    Bridge.say(t.state)
+    t.news = 0
+}
+// Before a frame of play. A new game or a retry makes a new Game: the factors are the host's and stay.
+fn Teller.heed(mut t: Teller, mut g: Game) needs { Bridge } {
+    if !Bridge.open() { return }
+    let n = std.num.min(Bridge.orders(mut t.asked).to_u64(),ORDERS)
+    for i in 0..n {
+        t.ticket = t.asked[i*ORDER+1]
+        if t.grant(mut g,i*ORDER) { t.done = t.done+1 } else { t.refused = t.refused+1 }
+        t.ticket = 0.0
+    }
+    g.rules = t.rules
+}
+// A number from outside that can be worked with, brought into its bounds.
+fn sane(x: f64, low: f64, high: f64) -> f64 { if x >= low && x <= high { x } else if x > high { high } else { low } }
+fn Teller.grant(mut t: Teller, mut g: Game, at: u64) -> bool {
+    let what = sane(t.asked[at],0.0,99.0).to_i64()
+    let a = t.asked[at+2]
+    let b = t.asked[at+3]
+    let c = t.asked[at+4]
+    let d = t.asked[at+5]
+    if !(a.abs() < 1.0e6 && b.abs() < 1.0e6 && c.abs() < 1.0e6 && d.abs() < 1.0e6) { return false }
+    if what == ASK_FACTORS {
+        t.rules = Rules { pace:sane(a,0.0,4.0),chase:sane(b,0.0,4.0),blow:sane(c,0.0,20.0),bite:sane(d,0.0,20.0) }
+        return true
+    }
+    if g.stage >= RESTORED || g.player.health <= 0 { return false }
+    if what == ASK_COME { return t.bring(mut g,a.to_i64(),xyz(b,c,d)) }
+    if what == ASK_WOUND || what == ASK_MEND {
+        // The dam is taken apart piece by piece, by the player.
+        for i in 0..t.known.len() {
+            if t.known[i].id != a.to_i64() { continue }
+            for j in 0..g.enemies.len() {
+                let e = g.enemies[j]
+                if e.phase != t.known[i].phase || e.hp <= 0 || e.kind == DAM || b < 1.0 { continue }
+                if what == ASK_MEND { g.enemies[j].hp = std.num.min(e.max_hp,e.hp+b.to_i64()); t.known[i].hp = g.enemies[j].hp; return true }
+                // The mark on the bead says the player hit something. They did not.
+                let mark = g.player.hitmark
+                let crit = g.critical
+                g.wound(j,b.to_i64(),e.chest(),false,0)
+                g.player.hitmark = mark
+                g.critical = crit
+                return true
+            }
+        }
+        return false
+    }
+    if what == ASK_HURT { if a < 1.0 { return false }; let was = g.player.health; g.struck(xyz(b,c,d),a.to_i64(),FX_BLUNT); return g.player.health < was }
+    if what == ASK_HEAL { if a < 1.0 { return false }; g.player.health = std.num.min(100,g.player.health+a.to_i64()); return true }
+    if what == ASK_GATE {
+        // They hang one on the other: only the next in line can go, as in play.
+        let id = g.live_lock()
+        if id == 0 || (a.to_i64() != 0 && a.to_i64() != id) { return false }
+        let mark = g.player.hitmark
+        if id == SCOUR && g.scour.cut > 0.0 { return false }
+        if valve_count(id) == 0 { g.open_gate(id,valve_point(id,0)) }
+        for slot in 0..valve_count(id) { if g.live_lock() == id { g.relieve(id,slot) } }
+        g.player.hitmark = mark
+        return true
+    }
+    false
+}
+// It comes in the way its kind does, out of whatever is beside the place.
+fn Teller.bring(mut t: Teller, mut g: Game, kind: i64, at: V3) -> bool {
+    if kind < SHOULDER || kind > TRIP || g.enemies.len() >= GUESTS_UP_TO { return false }
+    let p = at
+    p.y = floor_level(g.land,at.up(0.9))
+    if (p.y-at.y).abs() > 2.0 { return false }
+    let n = g.enemies.len()
+    // Not the dice of the fight: the next fight stays the one it would have been.
+    let dice = g.random
+    g.random = 1+(t.last_id.to_u64()*48271+77)%2147483646
+    let came = g.burst_in(kind,p,0.0,g.door_for(kind,p))
+    g.random = dice
+    if !came || g.enemies.len() == n { return false }
+    t.meet(g.enemies[n])
+    true
+}
